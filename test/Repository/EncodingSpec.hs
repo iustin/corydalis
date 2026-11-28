@@ -18,6 +18,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -}
 
 {-# LANGUAGE NoImplicitPrelude #-}
+{-# LANGUAGE NumericUnderscores #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 module Repository.EncodingSpec (spec) where
@@ -30,16 +31,22 @@ import qualified Data.Store
 import           Repository
 import           Repository.Encoding
 import           TestImport
+import           Utils.Timestamp (Timestamp (..))
 
 -- | A repository with one folder holding a composite image and its
 -- component, and its configuration.
 sampleRepository :: Config -> (Config, Repository)
 sampleRepository config =
-  let image name files range =
-        mkImage config name "test" Nothing Nothing (map simpleFile files) Nothing [] [] range MediaImage def
+  let -- Distinct times, including both ends of their range, so that
+      -- the round trip shows if one is lost or swapped.
+      file (name, m, c) = (simpleFile name) { fileMTime = Timestamp m
+                                            , fileCTime = Timestamp c }
+      image name files range =
+        mkImage config name "test" Nothing Nothing (map file files) Nothing [] [] range MediaImage def
       dirs = foldl' addImageToRepo Map.empty
-               [ image "d_01" ["d_01.jpg"] Nothing
-               , image "d_01-02" ["d_01-02.jpg"] (Just (ImageRange "d_" 1 2 2))
+               [ image "d_01" [("d_01.jpg", 1_795_901_627_123_456_789, -1)] Nothing
+               , image "d_01-02" [("d_01-02.jpg", minBound, maxBound)]
+                   (Just (ImageRange "d_" 1 2 2))
                ]
   in (config, startupRepository { repoDirs = dirs, repoSerial = 5 })
 

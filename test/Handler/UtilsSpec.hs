@@ -18,6 +18,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -}
 
 {-# LANGUAGE NoImplicitPrelude #-}
+{-# LANGUAGE NumericUnderscores #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 module Handler.UtilsSpec (spec) where
@@ -41,6 +42,7 @@ import           Indexer       (Symbol (..))
 import           Repository    (File (..), Image (..), PicDir (..), RepoDirs,
                                 imageTimeKey)
 import           Stats         (CameraInfo (..), Occurrence (..))
+import           Utils.Timestamp (Timestamp (..))
 
 spec :: Spec
 spec = do
@@ -145,12 +147,12 @@ timeSpec = describe "time formatting" $ do
     showLocalTimeSeconds zoned `shouldBe` "2024-03-05 00:00:00 UTC"
     let frac = zoned { zonedTimeToLocalTime =
                          LocalTime (fromGregorian 2024 3 5)
-                                   (TimeOfDay 3 8 52.520415773751) }
+                                   (TimeOfDay 3 8 52.520_415_773_751) }
     showLocalTimeSeconds frac `shouldBe` "2024-03-05 03:08:52 UTC"
   it "formats exif times" $
     showExifTime (ExifTime zoned) `shouldBe` "2024-03-05 00:00:00.0000 UTC"
   it "formats timestamps as UTC" $
-    showTimestamp 86400 `shouldBe` "1970-01-02 00:00:00.0000 UTC"
+    showTimestamp 86_400 `shouldBe` "1970-01-02 00:00:00.0000 UTC"
   it "formats dates" $ do
     showLocalDate (fromGregorian 2024 3 5) `shouldBe` "2024-03-05"
     showLocalDateWithFormat "%Y" (fromGregorian 2024 3 5) `shouldBe` "2024"
@@ -161,8 +163,12 @@ timeSpec = describe "time formatting" $ do
     showFileTimestamp Nothing `shouldBe` ""
     showFileLatestTS Nothing `shouldBe` ""
   it "formats file timestamps" $ do
-    let f = (simpleFile "a.jpg") { fileMTime = 86400 }
+    let f = (simpleFile "a.jpg") { fileMTime = Timestamp 86_400_000_000_000 }
     showFileTimestamp (Just f) `shouldBe` "1970-01-02 00:00:00.0000 UTC"
+  it "formats the latest of a file's times" $ do
+    let f = (simpleFile "a.jpg") { fileMTime = Timestamp 86_400_000_000_000
+                                 , fileCTime = Timestamp 172_800_000_000_000 }
+    showFileLatestTS (Just f) `shouldBe` "1970-01-03 00:00:00.0000 UTC"
   it "formats rates and percentages" $ do
     formatPicRate 10 5 7 `shouldBe` "3.50"
     formatPercent 12.5 `shouldBe` Just "12.50"

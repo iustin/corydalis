@@ -43,6 +43,7 @@ import           Indexer
 import           Pics
 import           Repository
 import           Stats               (DateRange)
+import           Utils.Timestamp     (timestampToPOSIX)
 
 showFile :: Repository.File -> Widget
 showFile f = do

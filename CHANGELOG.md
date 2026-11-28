@@ -74,6 +74,14 @@
   live heap) goes from 89 MB to 45 MB. Reading the cache takes about
   0.3 s more on that library (from about 1.0 s to 1.3 s), and a scan
   does the same extra work.
+- The library takes about a tenth less memory: each file's modification
+  and change times are now stored as a 64-bit count of nanoseconds,
+  the precision the file system gives, instead of as picoseconds in an
+  arbitrary-precision number, which took 48 bytes more per time. On
+  the same generated library (51,000 files), the live heap goes from
+  45 MiB to 40 MiB, and the repository cache gets 3% smaller. The
+  times shown are the same. The first start after upgrading scans the
+  library again, as the repository cache format changes.
 
 - The repository cache now has a format version, which changes with
   the shape of the data it holds, and a cache of another version is

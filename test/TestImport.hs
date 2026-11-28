@@ -66,6 +66,7 @@ import           Yesod.Core.Unsafe              (fakeHandlerGetLogger)
 import           Yesod.Default.Config2          (loadYamlSettings,
                                                  makeYesodLogger, useEnv)
 import           Yesod.Test                     as X
+import           Utils.Timestamp                (Timestamp (..))
 
 import qualified Control.Exception              as E
 import qualified Data.ByteString                as BS
@@ -531,8 +532,8 @@ mkInode name = InodeInfo
   { inodeName = name
   , inodeDirs = []
   , inodeIsDir = False
-  , inodeMTime = 0
-  , inodeCTime = 0
+  , inodeMTime = Timestamp 0
+  , inodeCTime = Timestamp 0
   , inodeSize = 0
   }
 
@@ -543,7 +544,7 @@ touchFile path = do
 
 simpleFile :: Text -> File
 simpleFile filename =
-  File { fileName = TS.fromText filename, fileCTime = 0, fileMTime = 0, fileSize = 0, fileParent = mkSym "test", fileDirs = mkSym "", fileExif = def }
+  File { fileName = TS.fromText filename, fileCTime = Timestamp 0, fileMTime = Timestamp 0, fileSize = 0, fileParent = mkSym "test", fileDirs = mkSym "", fileExif = def }
 
 -- | Generates a picture that only hos untracked (orphaned) elements.
 simpleUntrackedImage :: Config -> Text -> Text -> Image
@@ -561,8 +562,8 @@ simpleUntrackedImage config (TS.fromText -> parent) name =
 -- change would be lost.
 exifImage :: Config -> Text -> Text -> (Exif -> Exif) -> Image
 exifImage config parent name change =
-  let raw = File { fileName = TS.fromText (name <> ".nef"), fileCTime = 0
-                 , fileMTime = 0, fileSize = 0, fileParent = mkSym parent
+  let raw = File { fileName = TS.fromText (name <> ".nef"), fileCTime = Timestamp 0
+                 , fileMTime = Timestamp 0, fileSize = 0, fileParent = mkSym parent
                  , fileDirs = mkSym "", fileExif = change def }
   in mkImage config (ImageName (TS.fromText name)) (TS.fromText parent)
              (Just raw) Nothing [] Nothing [] [] Nothing MediaImage def
@@ -573,7 +574,7 @@ exifDate y m d = ExifTime (ZonedTime (LocalTime (fromGregorian y m d) midnight) 
 
 simpleRawImage :: Config -> Image
 simpleRawImage config =
-  let f = File { fileName = "a.nef", fileCTime = 0, fileMTime = 0, fileSize = 0, fileParent = mkSym "test", fileDirs = mkSym "", fileExif = def }
+  let f = File { fileName = "a.nef", fileCTime = Timestamp 0, fileMTime = Timestamp 0, fileSize = 0, fileParent = mkSym "test", fileDirs = mkSym "", fileExif = def }
   in mkImage config "a" "test" (Just f) Nothing []
              Nothing [] [] Nothing MediaImage def
 

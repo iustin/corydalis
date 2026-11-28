@@ -35,6 +35,7 @@ import           Stats                 (Occurrence (..), Trends)
 import           System.Posix.Types    (FileOffset)
 import           Utils.Parsing         (parseDecimal)
 import           Utils.Storage         (relativeStoragePath)
+import           Utils.Timestamp       (timestampToPOSIX)
 
 import           Data.Aeson.Key        (fromText)
 import qualified Data.Map.Strict       as Map
@@ -206,7 +207,7 @@ showExifDate =
   maybe "?" showExifTime . exifCreateDate . imgExif
 
 showFileTimestamp :: Maybe File -> Text
-showFileTimestamp = maybe "" (showTimestamp . fileMTime)
+showFileTimestamp = maybe "" (showTimestamp . timestampToPOSIX . fileMTime)
 
 showFileLatestTS :: Maybe File -> Text
 showFileLatestTS = maybe "" (showTimestamp . fileLastTouch)

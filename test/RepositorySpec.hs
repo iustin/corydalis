@@ -33,6 +33,7 @@ import           Exif
 import           Repository
 import           Repository.Build  (finishFolder)
 import           TestImport
+import           Utils.Timestamp   (Timestamp (..))
 
 -- | A file for which exiftool reported the given MIME type.
 fileWithMimeType :: Maybe Text -> File
@@ -43,23 +44,23 @@ spec :: Spec
 spec = parallel $ do
   describe "inode info" $ do
     it "works without directories" $ \_ -> do
-      let ii = InodeInfo "file.jpg" [] False 0 0 0
+      let ii = InodeInfo "file.jpg" [] False (Timestamp 0) (Timestamp 0) 0
       inodeFullName ii `shouldBe` "file.jpg"
     it "returns the full path for an inode" $ \_ -> do
-      let ii = InodeInfo "file.jpg" ["subdir", "dir"] False 0 0 0
+      let ii = InodeInfo "file.jpg" ["subdir", "dir"] False (Timestamp 0) (Timestamp 0) 0
       inodeFullName ii `shouldBe` "dir/subdir/file.jpg"
 
   describe "file info" $ do
     it "empty parents return the file name" $ \_ -> do
-      let f = File { fileName = "file.jpg", fileCTime = 0, fileMTime = 0, fileSize = 0, fileParent = mkSym "", fileDirs = mkSym "", fileExif = def }
+      let f = File { fileName = "file.jpg", fileCTime = Timestamp 0, fileMTime = Timestamp 0, fileSize = 0, fileParent = mkSym "", fileDirs = mkSym "", fileExif = def }
       fileFullPath f `shouldBe` "file.jpg"
       fileRelPath f `shouldBe` "file.jpg"
     it "returns the full path for a file" $ \_ -> do
-      let f = File { fileName = "file.jpg", fileCTime = 0, fileMTime = 0, fileSize = 0, fileDirs = mkSym "", fileParent = mkSym "/pics/2022", fileExif = def }
+      let f = File { fileName = "file.jpg", fileCTime = Timestamp 0, fileMTime = Timestamp 0, fileSize = 0, fileDirs = mkSym "", fileParent = mkSym "/pics/2022", fileExif = def }
       fileFullPath f `shouldBe` "/pics/2022/file.jpg"
       fileRelPath f `shouldBe` "file.jpg"
     it "returns the full path for a file with dirs" $ \_ -> do
-      let f = File { fileName = "file.jpg", fileCTime = 0, fileMTime = 0, fileSize = 0, fileDirs = mkSym "dir/subdir", fileParent = mkSym "/pics/2022", fileExif = def }
+      let f = File { fileName = "file.jpg", fileCTime = Timestamp 0, fileMTime = Timestamp 0, fileSize = 0, fileDirs = mkSym "dir/subdir", fileParent = mkSym "/pics/2022", fileExif = def }
       fileFullPath f `shouldBe` "/pics/2022/dir/subdir/file.jpg"
       fileRelPath f `shouldBe` "dir/subdir/file.jpg"
 
