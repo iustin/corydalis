@@ -39,6 +39,7 @@ module Pics
   , movieToServe
   , transformForFile
   , transformForImage
+  , displaySizeForImage
 #ifdef TEST
   , filePathLastTouch
   , findBestSize
@@ -847,6 +848,31 @@ transformForFile  = affineTransform . exifOrientation . fileExif
 transformForImage :: Image -> Transform
 transformForImage =
   maybe def transformForFile . fileToView
+
+-- | The width and height at which a browser shows an image, if
+-- known: the dimensions of the file to view, swapped if its
+-- orientation turns it on its side. The image grid shows the previews
+-- directly, as images; the previews keep the orientation of the
+-- picture as metadata, and browsers apply it to an image they show.
+--
+-- This is only a good guess, good enough to lay out a page before the
+-- pictures load: what is actually shown can be a preview embedded in a
+-- raw file, with its own dimensions and orientation. An image with
+-- only a movie has no file to view, so no known size.
+--
+-- Both dimensions are positive, so that the size has an aspect ratio.
+-- The exif reader already drops other values; this covers exif data
+-- not built by it (e.g. by hand, as tests do).
+displaySizeForImage :: Image -> Maybe (Int, Int)
+displaySizeForImage img = do
+  exif <- fileExif <$> fileToView img
+  width <- exifWidth exif
+  height <- exifHeight exif
+  guard $ width > 0 && height > 0
+  return $ case affineTransform (exifOrientation exif) of
+    Transform RCenter _ _ -> (width, height)
+    Transform RLeft _ _   -> (height, width)
+    Transform RRight _ _  -> (height, width)
 
 fileToView :: Image -> Maybe File
 fileToView img =
