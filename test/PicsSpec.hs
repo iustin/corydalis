@@ -1048,6 +1048,42 @@ spec = parallel $ do
                                      , fileCTime = timestampFromPOSIX 2e9 }
         fileLastTouch f `shouldBe` timestampFromPOSIX 2e9
 
+    describe "displaySizeForImage" $ do
+      let sized w h o = def { exifWidth = Just w, exifHeight = Just h, exifOrientation = o }
+          jpeg e = (simpleFile "a.jpg") { fileExif = e }
+          raw e = (simpleFile "a.nef") { fileExif = e }
+          image config r js =
+            mkImage config "a" "test" r Nothing js Nothing [] [] Nothing MediaImage def
+      it "is unknown without a file to view, or without both dimensions" $ \config -> do
+        displaySizeForImage (simpleUntrackedImage config "test" "a") `shouldBe` Nothing
+        displaySizeForImage (simpleRawImage config) `shouldBe` Nothing
+        displaySizeForImage (image config Nothing [jpeg def { exifWidth = Just 10 }])
+          `shouldBe` Nothing
+        displaySizeForImage (image config Nothing [jpeg def { exifHeight = Just 10 }])
+          `shouldBe` Nothing
+      it "is unknown if a dimension isn't positive" $ \config ->
+        -- Such a size has no aspect ratio.
+        forM_ [(0, 10), (10, 0), (-10, 10), (10, -10)] $ \(w, h) ->
+          displaySizeForImage (image config Nothing [jpeg $ sized w h OrientationTopLeft])
+            `shouldBe` Nothing
+      it "is the size of the file to view" $ \config -> do
+        let rawFile = raw $ sized 600 400 OrientationTopLeft
+        displaySizeForImage (image config (Just rawFile) []) `shouldBe` Just (600, 400)
+        -- The jpeg is the one shown, as for 'transformForImage'.
+        displaySizeForImage
+          (image config (Just rawFile) [jpeg $ sized 300 200 OrientationTopLeft])
+          `shouldBe` Just (300, 200)
+      it "keeps the size for the orientations that don't turn the image on its side" $ \config ->
+        forM_ [ OrientationTopLeft, OrientationTopRight
+              , OrientationBotRight, OrientationBotLeft ] $ \o ->
+          displaySizeForImage (image config Nothing [jpeg $ sized 600 400 o])
+            `shouldBe` Just (600, 400)
+      it "swaps the size for the orientations that turn the image on its side" $ \config ->
+        forM_ [ OrientationLeftTop, OrientationRightTop
+              , OrientationRightBot, OrientationLeftBot ] $ \o ->
+          displaySizeForImage (image config Nothing [jpeg $ sized 600 400 o])
+            `shouldBe` Just (400, 600)
+
     describe "viewableAsIs" $ do
       it "matches configured viewable extensions" $ \config -> do
         viewableAsIs "photo.jpg" config `shouldBe` True
