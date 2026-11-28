@@ -3,7 +3,7 @@
   Folder #
     <small>#{name}
 
-<div .row data-masonry=#{dataMasonry}>
+<div .row>
   <div .col-12 .col-md-5 .mb-4>
     <div .card>
       <div .card-header>Folder storage

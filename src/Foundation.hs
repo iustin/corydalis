@@ -154,11 +154,11 @@ hstsHeaderValue =
   "max-age=" <> encodeUtf8 (tshow (365 * 24 * 3600 :: Int)) <> "; includeSubDomains"
 
 data PageStyle
-  = PageBasic  -- ^ Only the most basic CSS/JS. Well, with masonry since
-               -- Bootstrap 5. Sigh. Also sortable tables, which are small.
+  = PageBasic  -- ^ Only the most basic CSS/JS. Also sortable tables,
+               -- which are small.
   | PageView   -- ^ A page with our viewer.
   | PagePlot   -- ^ A page with plotly and tableviewer.
-  | PageGrid   -- ^ A page with infinitescroll.
+  | PageGrid   -- ^ A page with the image grid (infinite scroll).
 
 -- | The style sheet of all the pages: Bootstrap, Font Awesome and ours,
 -- bundled by esbuild (see @css/bundle.css@).
