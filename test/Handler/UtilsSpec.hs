@@ -152,7 +152,7 @@ timeSpec = describe "time formatting" $ do
   it "formats exif times" $
     showExifTime (ExifTime zoned) `shouldBe` "2024-03-05 00:00:00.0000 UTC"
   it "formats timestamps as UTC" $
-    showTimestamp 86_400 `shouldBe` "1970-01-02 00:00:00.0000 UTC"
+    showTimestamp (Timestamp 86_400_000_000_000) `shouldBe` "1970-01-02 00:00:00.0000 UTC"
   it "formats dates" $ do
     showLocalDate (fromGregorian 2024 3 5) `shouldBe` "2024-03-05"
     showLocalDateWithFormat "%Y" (fromGregorian 2024 3 5) `shouldBe` "2024"

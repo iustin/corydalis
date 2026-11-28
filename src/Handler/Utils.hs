@@ -35,7 +35,7 @@ import           Stats                 (Occurrence (..), Trends)
 import           System.Posix.Types    (FileOffset)
 import           Utils.Parsing         (parseDecimal)
 import           Utils.Storage         (relativeStoragePath)
-import           Utils.Timestamp       (timestampToPOSIX)
+import           Utils.Timestamp       (Timestamp, timestampToPOSIX)
 
 import           Data.Aeson.Key        (fromText)
 import qualified Data.Map.Strict       as Map
@@ -170,9 +170,9 @@ lensOthers = unknownLens { liName = mkSymbolizedItem ("others"::Text), liSpec = 
 formatMaybeSymbolUnknown :: Maybe SymbolizedItem -> Text
 formatMaybeSymbolUnknown = maybe "unknown" deSymbolizeItem
 
-showTimestamp :: NominalDiffTime -> Text
+showTimestamp :: Timestamp -> Text
 showTimestamp =
-  showLocalTime . utcToZonedTime utc . posixSecondsToUTCTime
+  showLocalTime . utcToZonedTime utc . posixSecondsToUTCTime . timestampToPOSIX
 
 showLocalTime :: ZonedTime -> Text
 showLocalTime =
@@ -207,10 +207,10 @@ showExifDate =
   maybe "?" showExifTime . exifCreateDate . imgExif
 
 showFileTimestamp :: Maybe File -> Text
-showFileTimestamp = maybe "" (showTimestamp . timestampToPOSIX . fileMTime)
+showFileTimestamp = maybe "" (showTimestamp . fileMTime)
 
 showFileLatestTS :: Maybe File -> Text
-showFileLatestTS = maybe "" (showTimestamp . timestampToPOSIX . fileLastTouch)
+showFileLatestTS = maybe "" (showTimestamp . fileLastTouch)
 
 imgRowClass :: Image -> Text
 imgRowClass img =
