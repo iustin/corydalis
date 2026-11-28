@@ -210,7 +210,7 @@ showFileTimestamp :: Maybe File -> Text
 showFileTimestamp = maybe "" (showTimestamp . timestampToPOSIX . fileMTime)
 
 showFileLatestTS :: Maybe File -> Text
-showFileLatestTS = maybe "" (showTimestamp . fileLastTouch)
+showFileLatestTS = maybe "" (showTimestamp . timestampToPOSIX . fileLastTouch)
 
 imgRowClass :: Image -> Text
 imgRowClass img =

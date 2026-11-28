@@ -34,6 +34,9 @@ module Utils.Timestamp
   ( Timestamp(..)
   , timestampFromPOSIX
   , timestampToPOSIX
+  , statusMTime
+  , statusCTime
+  , statusLastTouch
   ) where
 
 import           Control.DeepSeq       (NFData)
@@ -45,6 +48,8 @@ import           Data.Time.Clock       (nominalDiffTimeToSeconds,
                                         secondsToNominalDiffTime)
 import           Data.Time.Clock.POSIX (POSIXTime)
 import           GHC.Generics          (Generic)
+import           System.Posix.Files    (FileStatus, modificationTimeHiRes,
+                                        statusChangeTimeHiRes)
 
 -- | Nanoseconds since the epoch (1970-01-01 00:00 UTC). This covers the
 -- years 1677 to 2262; see 'timestampFromPOSIX' for times outside them.
@@ -70,3 +75,16 @@ timestampFromPOSIX t =
 timestampToPOSIX :: Timestamp -> POSIXTime
 timestampToPOSIX (Timestamp ns) =
   secondsToNominalDiffTime . MkFixed $ toInteger ns * 1_000
+
+-- | A file's modification time, from its status.
+statusMTime :: FileStatus -> Timestamp
+statusMTime = timestampFromPOSIX . modificationTimeHiRes
+
+-- | A file's status change time, from its status.
+statusCTime :: FileStatus -> Timestamp
+statusCTime = timestampFromPOSIX . statusChangeTimeHiRes
+
+-- | The last time a file was touched, the later of its modification and
+-- status change times, from its status.
+statusLastTouch :: FileStatus -> Timestamp
+statusLastTouch st = statusMTime st `max` statusCTime st

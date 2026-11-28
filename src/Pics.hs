@@ -78,7 +78,6 @@ import           Data.Semigroup
 import qualified Data.Set                as Set
 import qualified Data.Text               as Text
 import qualified Data.Text.Short         as TS
-import           Data.Time.Clock.POSIX
 import           System.Directory        hiding (isSymbolicLink)
 import qualified System.Environment
 import qualified System.IO
@@ -116,14 +115,12 @@ instance Exception ImageError
 newtype ImageSize = ImageSize Int
 
 -- | Return the last time a file has been touched (latest of ctime/mtime).
-fileLastTouch :: File -> POSIXTime
-fileLastTouch f = timestampToPOSIX (fileMTime f `max` fileCTime f)
+fileLastTouch :: File -> Timestamp
+fileLastTouch f = fileMTime f `max` fileCTime f
 
 -- | Retun the last time a path on disk has been touched.
-filePathLastTouch :: FilePath -> IO POSIXTime
-filePathLastTouch p = do
-  stat <- getSymbolicLinkStatus p
-  return $ modificationTimeHiRes stat `max` statusChangeTimeHiRes stat
+filePathLastTouch :: FilePath -> IO Timestamp
+filePathLastTouch p = statusLastTouch <$> getSymbolicLinkStatus p
 
 -- | The endings of the cache files' names in use: "-" and the suffix of
 -- the configured sizes, the embedded images (and movie frames), and the
@@ -170,20 +167,20 @@ scaledImagePath config path res =
 -- or its parent directory is a regular file) also needs building, so
 -- that the build reports the problem, the way its callers report
 -- errors, instead of the check throwing.
-cacheFileNeedsBuild :: FilePath -> POSIXTime -> IO Bool
+cacheFileNeedsBuild :: FilePath -> Timestamp -> IO Bool
 cacheFileNeedsBuild fpath mtime = isNothing <$> upToDateCacheFile fpath mtime
 
 -- | The last time an up to date cache file was touched (see
 -- 'filePathLastTouch'), or 'Nothing' if it needs building (see
 -- 'cacheFileNeedsBuild'), from a single look at the file, so that it
 -- can't change in between.
-upToDateCacheFile :: FilePath -> POSIXTime -> IO (Maybe POSIXTime)
+upToDateCacheFile :: FilePath -> Timestamp -> IO (Maybe Timestamp)
 upToDateCacheFile fpath mtime = do
   stat <- tryIO $ getFileStatus fpath
   return $ case stat of
-    Right st | modificationTimeHiRes st >= mtime,
+    Right st | statusMTime st >= mtime,
                System.Posix.Files.fileSize st /= 0 ->
-      Just $ modificationTimeHiRes st `max` statusChangeTimeHiRes st
+      Just $ statusLastTouch st
     _ -> Nothing
 
 -- | Whether a scaled preview for this request size needs generating.
@@ -193,7 +190,7 @@ upToDateCacheFile fpath mtime = do
 -- sizes (already in that set) the snap is identity. Returns 'False'
 -- when no cached size applies (request smaller than every configured
 -- size).
-scaledCacheNeedsBuild :: Config -> FilePath -> POSIXTime -> ImageSize -> IO Bool
+scaledCacheNeedsBuild :: Config -> FilePath -> Timestamp -> ImageSize -> IO Bool
 scaledCacheNeedsBuild config origPath mtime size =
   case findBestSize size (cfgAllImageSizes config) of
     Nothing  -> return False
@@ -236,7 +233,7 @@ imagePendingSizes logfn config storageDirs img sizes = try $ do
 -- PostScript or SVG document named @photo.jpg@ as such. If no decoder
 -- is known for the file (the 'Left' case), the preview can't be built.
 loadCachedOrBuild :: ToolLimits -> Config -> FilePath -> FilePath -> Either Text String
-                  -> MimeType -> POSIXTime -> ImageSize
+                  -> MimeType -> Timestamp -> ImageSize
                   -> IO (Bool, MimeType, FilePath)
 loadCachedOrBuild tools config origPath bytesPath decoder mime mtime size = do
   let res = findBestSize size (cfgAllImageSizes config)
@@ -587,7 +584,7 @@ embeddedArgs tag path = ["-b", "-" ++ tag, "--", path]
 -- saved, and an error is returned. A previously extracted image is
 -- reused, unless it is older than the given modification time of the
 -- source file.
-extractEmbedded :: ToolLimits -> Config -> FilePath -> POSIXTime -> String
+extractEmbedded :: ToolLimits -> Config -> FilePath -> Timestamp -> String
                 -> IO (Either Text (MimeType, FilePath))
 extractEmbedded tools config path mtime tag = do
   let outputPath = embeddedImagePath config path
@@ -617,7 +614,7 @@ extractEmbedded tools config path mtime tag = do
       return goodRet
 
 -- | Extract the first valid thumbnail from an image.
-bestEmbedded :: ToolLimits -> Config -> FilePath -> POSIXTime -> IO (Either Text (MimeType, FilePath))
+bestEmbedded :: ToolLimits -> Config -> FilePath -> Timestamp -> IO (Either Text (MimeType, FilePath))
 bestEmbedded tools config path mtime =
   go config path previewTags
   where go _ _ [] = return $ Left "No tags available"
@@ -673,7 +670,7 @@ firstFrameArgs demuxer path output = [
 --
 -- As for embedded images, a previously extracted frame is reused,
 -- unless it is older than the given modification time of the movie.
-extractFirstFrame :: ToolLimits -> Config -> FilePath -> POSIXTime
+extractFirstFrame :: ToolLimits -> Config -> FilePath -> Timestamp
                   -> IO (Either Text (MimeType, FilePath))
 extractFirstFrame tools config path mtime =
   case movieDemuxer config path of
@@ -795,7 +792,7 @@ imageViewSource config img
 -- extracting it if needed. Also returns the ImageMagick decoder to use
 -- for the viewable file.
 getViewableVersion :: ToolLimits -> LogFn -> Config -> Image
-                   -> IO (File, FilePath, Either Text String, MimeType, POSIXTime)
+                   -> IO (File, FilePath, Either Text String, MimeType, Timestamp)
 getViewableVersion tools logfn config img = do
   (f, kind) <- maybe (throwIO ImageNotViewable) return $ imageViewSource config img
   ensureStorageFile logfn config f

@@ -29,7 +29,6 @@ import           Data.Either      (isLeft, isRight)
 import qualified Data.Set         as Set
 import qualified Control.Exception
 import           Control.Exception (AsyncException (ThreadKilled))
-import           Data.Time.Clock.POSIX (POSIXTime)
 import           Control.Concurrent.STM.TSem (signalTSem, waitTSem)
 import           System.Directory (createDirectoryIfMissing, doesDirectoryExist,
                                    doesFileExist, listDirectory, renameFile)
@@ -51,16 +50,15 @@ import           Repository
 import           Repository.Scan
 import           Repository.State
 import           Utils.Storage      (resolveStorageDirs)
-import           Utils.Timestamp    (Timestamp (..), timestampFromPOSIX,
-                                     timestampToPOSIX)
+import           Utils.Timestamp    (Timestamp (..), timestampFromPOSIX)
 import           Utils.Tools        (decodeToolOutput, readToolProcess)
 import           TestImport
 
 -- | A modification time far in the future (in 2096), newer than any test
 -- file, for cache files to always be outdated. After that year, the
 -- tests using it will fail and it will need to be updated.
-farFutureTime :: POSIXTime
-farFutureTime = 4000000000
+farFutureTime :: Timestamp
+farFutureTime = timestampFromPOSIX 4000000000
 
 -- | A small, valid SVG image.
 --
@@ -170,7 +168,7 @@ writeMovie path = do
 buildThumbnail :: Config -> FilePath -> Either Text String
                -> IO (Either ImageError (Bool, MimeType, FilePath))
 buildThumbnail config path decoder =
-  try $ testToolLimits >>= \tools -> loadCachedOrBuild tools config path path decoder "image/jpeg" 0
+  try $ testToolLimits >>= \tools -> loadCachedOrBuild tools config path path decoder "image/jpeg" (Timestamp 0)
           (ImageSize (cfgThumbnailSize config))
 
 -- | Checks that building the thumbnail failed without creating it.
@@ -195,7 +193,7 @@ buildPreview config path = buildPreviewOf config path "jpeg"
 buildPreviewOf :: Config -> FilePath -> String
                -> IO (Either ImageError (Bool, MimeType, FilePath))
 buildPreviewOf config path decoder =
-  try $ testToolLimits >>= \tools -> loadCachedOrBuild tools config path path (Right decoder) "image/jpeg" 0 previewSize
+  try $ testToolLimits >>= \tools -> loadCachedOrBuild tools config path path (Right decoder) "image/jpeg" (Timestamp 0) previewSize
 
 -- | Checks that a preview was built, as the only file in its directory
 -- (so with no other output or temporary files next to it), and returns
@@ -245,14 +243,14 @@ policyReadableCoders = do
          ]
 
 -- | 'extractEmbedded', with the default tool limits.
-extractEmbeddedT :: Config -> FilePath -> POSIXTime -> String
+extractEmbeddedT :: Config -> FilePath -> Timestamp -> String
                  -> IO (Either Text (MimeType, FilePath))
 extractEmbeddedT config path mtime tag = do
   tools <- testToolLimits
   extractEmbedded tools config path mtime tag
 
 -- | 'extractFirstFrame', with the default tool limits.
-extractFirstFrameT :: Config -> FilePath -> POSIXTime
+extractFirstFrameT :: Config -> FilePath -> Timestamp
                    -> IO (Either Text (MimeType, FilePath))
 extractFirstFrameT config path mtime = do
   tools <- testToolLimits
@@ -580,7 +578,7 @@ spec = parallel $ do
       writePreviewJpeg extracted
       tools <- testToolLimits
       result <- try $ loadCachedOrBuild tools config picture extracted (Right "jpeg")
-                        "image/jpeg" 0 previewSize
+                        "image/jpeg" (Timestamp 0) previewSize
       void $ shouldBeOnlyPreviewOf config picture result
     it "fails if the picture can't be read, naming it" $ \config -> do
       requireConvert
@@ -723,7 +721,7 @@ spec = parallel $ do
             path = cfgCacheDir config </> "photo.mie"
         writePreviewJpeg preview
         writeFileWithPreview preview path
-        result <- extractEmbeddedT config path 0 "PreviewImage"
+        result <- extractEmbeddedT config path (Timestamp 0) "PreviewImage"
         case result of
           Left msg -> expectationFailure ("Failed to extract the preview: " ++ show msg)
           Right (mime, extracted) -> do
@@ -751,7 +749,7 @@ spec = parallel $ do
         writePreviewJpeg preview
         writeFileWithPreview preview path
         blockCacheDir config path
-        result <- extractEmbeddedT config path 0 "PreviewImage"
+        result <- extractEmbeddedT config path (Timestamp 0) "PreviewImage"
         result `shouldSatisfy` isLeft
     it "waits for a slot before creating any file" $
       withConfig' $ \config -> do
@@ -761,7 +759,7 @@ spec = parallel $ do
         -- neither exiftool nor a real picture.
         let path = cfgCacheDir config </> "photo.mie"
         _ <- waitsForSlotFirst config (embeddedImagePath config path) $ \tools ->
-          extractEmbedded tools config path 0 "PreviewImage"
+          extractEmbedded tools config path (Timestamp 0) "PreviewImage"
         return ()
     it "fails if there is no embedded image" $
       withConfig' $ \config -> do
@@ -771,13 +769,13 @@ spec = parallel $ do
             path = cfgCacheDir config </> "photo.mie"
         writePreviewJpeg preview
         writeFileWithPreview preview path
-        result <- extractEmbeddedT config path 0 "JpgFromRaw"
+        result <- extractEmbeddedT config path (Timestamp 0) "JpgFromRaw"
         result `shouldBeLeftWithMessage` "No embedded image JpgFromRaw found"
         -- Nor is any (temporary) file left behind.
         let output = embeddedImagePath config path
         doesFileExist output `shouldReturn` False
         listDirectory (takeDirectory output) `shouldReturn` []
-    forM_ [(False, "reuses an up to date", 0), (True, "rebuilds an outdated", farFutureTime)] $
+    forM_ [(False, "reuses an up to date", Timestamp 0), (True, "rebuilds an outdated", farFutureTime)] $
       \(rebuilt, what, mtime) ->
         it (what ++ " embedded image") $
           withConfig' $ \config -> do
@@ -788,7 +786,7 @@ spec = parallel $ do
             writePreviewJpeg preview
             writeFileWithPreview preview path
             expected <- readFile preview
-            extractEmbeddedT config path 0 "PreviewImage" >>= \case
+            extractEmbeddedT config path (Timestamp 0) "PreviewImage" >>= \case
               Left msg -> expectationFailure ("Failed to extract the preview: " ++ show msg)
               Right (_, extracted) -> do
                 writeFile extracted ("old" :: ByteString)
@@ -801,7 +799,7 @@ spec = parallel $ do
       requireFfmpeg
       let path = cfgCacheDir config </> "movie.mp4"
       writeMovie path
-      result <- extractFirstFrameT config path 0
+      result <- extractFirstFrameT config path (Timestamp 0)
       case result of
         Left msg -> expectationFailure ("Failed to extract the frame: " ++ show msg)
         Right (mime, frame) -> do
@@ -812,7 +810,7 @@ spec = parallel $ do
       requireFfmpeg
       let path = cfgCacheDir config </> "movie.avi"
       writeMovie path
-      extractFirstFrameT config path 0 >>= \case
+      extractFirstFrameT config path (Timestamp 0) >>= \case
         Left msg -> expectationFailure ("Failed to extract the frame: " ++ show msg)
         Right (_, frame) -> do
           contents <- readFile frame
@@ -823,7 +821,7 @@ spec = parallel $ do
           path = cfgCacheDir config </> "fake.mp4"
       writeMovie avi
       renameFile avi path
-      result <- extractFirstFrameT config path 0
+      result <- extractFirstFrameT config path (Timestamp 0)
       result `shouldSatisfy` isLeft
       doesFileExist (embeddedImagePath config path) `shouldReturn` False
     it "refuses a concat script named as a movie" $ \config -> do
@@ -834,7 +832,7 @@ spec = parallel $ do
           path = dir </> "script.mp4"
       writeMovie (dir </> "other.mp4")
       writeFile path ("ffconcat version 1.0\nfile 'other.mp4'\n" :: ByteString)
-      result <- extractFirstFrameT config path 0
+      result <- extractFirstFrameT config path (Timestamp 0)
       result `shouldSatisfy` isLeft
       doesFileExist (embeddedImagePath config path) `shouldReturn` False
     it "returns an error if the frame's cache file name is too long" $ \config -> do
@@ -846,14 +844,14 @@ spec = parallel $ do
       -- have cache files; otherwise, checking the cache file only finds
       -- that its directory is missing.
       createDirectoryIfMissing True (takeDirectory (embeddedImagePath config path))
-      result <- extractFirstFrameT config path 0
+      result <- extractFirstFrameT config path (Timestamp 0)
       result `shouldSatisfy` isLeft
     it "returns an error if the frame's cache directory is a file" $ \config -> do
       requireFfmpeg
       let path = cfgCacheDir config </> "movie.mp4"
       writeMovie path
       blockCacheDir config path
-      result <- extractFirstFrameT config path 0
+      result <- extractFirstFrameT config path (Timestamp 0)
       result `shouldSatisfy` isLeft
     it "leaves no file behind on failure" $ \config -> do
       requireFfmpeg
@@ -861,7 +859,7 @@ spec = parallel $ do
           path = dir </> "broken.mp4"
       createDirectoryIfMissing True dir
       writeFile path ("not a movie" :: ByteString)
-      extractFirstFrameT config path 0 >>= (`shouldSatisfy` isLeft)
+      extractFirstFrameT config path (Timestamp 0) >>= (`shouldSatisfy` isLeft)
       let (outDir, _) = splitFileName (embeddedImagePath config path)
       outputs <- listDirectory outDir
       outputs `shouldSatisfy` all (\f -> not ("broken.mp4-" `isPrefixOf` f))
@@ -870,7 +868,7 @@ spec = parallel $ do
       requireFfmpeg
       let path = cfgCacheDir config </> "broken.mp4"
       writeFile path ("not a movie" :: ByteString)
-      result <- extractFirstFrameT config path 0
+      result <- extractFirstFrameT config path (Timestamp 0)
       case result of
         -- Without its banner (which starts with "ffmpeg version").
         Left msg -> do
@@ -897,20 +895,20 @@ spec = parallel $ do
       -- ffmpeg nor a real movie.
       let path = cfgCacheDir config </> "movie.mp4"
       _ <- waitsForSlotFirst config (embeddedImagePath config path) $ \tools ->
-        extractFirstFrame tools config path 0
+        extractFirstFrame tools config path (Timestamp 0)
       return ()
     it "refuses movies without a configured demuxer" $ \config -> do
       let path = cfgCacheDir config </> "movie.xyz"
       writeFile path ("whatever" :: ByteString)
-      result <- extractFirstFrameT config path 0
+      result <- extractFirstFrameT config path (Timestamp 0)
       result `shouldBeLeftWithMessage` "No movie demuxer configured for extension 'xyz'"
-    forM_ [(False, "reuses an up to date", 0), (True, "rebuilds an outdated", farFutureTime)] $
+    forM_ [(False, "reuses an up to date", Timestamp 0), (True, "rebuilds an outdated", farFutureTime)] $
       \(rebuilt, what, mtime) ->
         it (what ++ " frame") $ \config -> do
           requireFfmpeg
           let path = cfgCacheDir config </> "movie.mp4"
           writeMovie path
-          extractFirstFrameT config path 0 >>= \case
+          extractFirstFrameT config path (Timestamp 0) >>= \case
             Left msg -> expectationFailure ("Failed to extract the frame: " ++ show msg)
             Right (_, frame) -> do
               writeFile frame ("old" :: ByteString)
@@ -944,7 +942,7 @@ spec = parallel $ do
   withConfig $ do
     describe "scaled cache freshness" $ do
       it "treats a missing cache file as needing a rebuild" $ \config ->
-        cacheFileNeedsBuild (cfgCacheDir config </> "missing") 0 `shouldReturn` True
+        cacheFileNeedsBuild (cfgCacheDir config </> "missing") (Timestamp 0) `shouldReturn` True
       it "treats an older cache file as needing a rebuild" $ \config -> do
         let path = cfgCacheDir config </> "stale"
         touchFile path
@@ -952,24 +950,24 @@ spec = parallel $ do
       it "treats a newer cache file as up to date" $ \config -> do
         let path = cfgCacheDir config </> "fresh"
         writeNonEmpty path
-        cacheFileNeedsBuild path 0 `shouldReturn` False
+        cacheFileNeedsBuild path (Timestamp 0) `shouldReturn` False
       it "treats a cache file in a non-directory as needing a rebuild" $ \config -> do
         let parent = cfgCacheDir config </> "file"
         writeNonEmpty parent
-        cacheFileNeedsBuild (parent </> "preview") 0 `shouldReturn` True
+        cacheFileNeedsBuild (parent </> "preview") (Timestamp 0) `shouldReturn` True
       it "treats a cache file with a too long name as needing a rebuild" $ \config ->
-        cacheFileNeedsBuild (cfgCacheDir config </> tooLongName) 0 `shouldReturn` True
+        cacheFileNeedsBuild (cfgCacheDir config </> tooLongName) (Timestamp 0) `shouldReturn` True
       it "treats an empty cache file as needing a rebuild" $ \config -> do
         -- E.g. as left behind by a failed conversion in older versions.
         let path = cfgCacheDir config </> "empty"
         touchFile path
-        cacheFileNeedsBuild path 0 `shouldReturn` True
+        cacheFileNeedsBuild path (Timestamp 0) `shouldReturn` True
       it "does not need a scaled cache when no configured size applies" $ \config ->
         -- Note: this works as long as size 1 is not in the test image sizes.
-        scaledCacheNeedsBuild config "x.jpg" 0 (ImageSize 1) `shouldReturn` False
+        scaledCacheNeedsBuild config "x.jpg" (Timestamp 0) (ImageSize 1) `shouldReturn` False
       it "needs a rebuild when the scaled cache is missing" $ \config ->
         -- Note: this again works if the 1920 or smaller is in the test sizes.
-        scaledCacheNeedsBuild config (cfgCacheDir config </> "src.jpg") 0 (ImageSize 1920)
+        scaledCacheNeedsBuild config (cfgCacheDir config </> "src.jpg") (Timestamp 0) (ImageSize 1920)
           `shouldReturn` True
       it "is up to date when the scaled cache is newer than the source" $ \config -> do
         -- Note: again, the size needs to be in sync with the image sizes
@@ -980,7 +978,7 @@ spec = parallel $ do
           Nothing -> expectationFailure "expected a cached size for 1920"
           Just res -> do
             writeNonEmpty (scaledImagePath config orig res)
-            scaledCacheNeedsBuild config orig 0 size `shouldReturn` False
+            scaledCacheNeedsBuild config orig (Timestamp 0) size `shouldReturn` False
 
     describe "writeViaTempFile" $ do
       let target config = cfgCacheDir config </> "sub" </> "file"
@@ -1043,12 +1041,12 @@ spec = parallel $ do
         property $ \m c ->
           fileLastTouch ((simpleFile "a.jpg") { fileMTime = Timestamp m
                                                , fileCTime = Timestamp c })
-            `shouldBe` timestampToPOSIX (Timestamp (max m c))
+            `shouldBe` Timestamp (max m c)
       it "follows the change time when the modification time is older" $ \_ -> do
         -- E.g. a file copied with its times kept (cp -p, rsync -t).
         let f = (simpleFile "a.jpg") { fileMTime = timestampFromPOSIX 1e9
                                      , fileCTime = timestampFromPOSIX 2e9 }
-        fileLastTouch f `shouldBe` 2e9
+        fileLastTouch f `shouldBe` timestampFromPOSIX 2e9
 
     describe "viewableAsIs" $ do
       it "matches configured viewable extensions" $ \config -> do
@@ -1060,16 +1058,16 @@ spec = parallel $ do
     describe "upToDateCacheFile" $ do
       it "gives the time of an up to date cache file, from one look" $ \ctx -> do
         let path = cfgCacheDir (ctxConfig ctx) </> "cached"
-        upToDateCacheFile path 0 `shouldReturn` Nothing
+        upToDateCacheFile path (Timestamp 0) `shouldReturn` Nothing
         writeFile path ("" :: ByteString)
         -- Empty files are never valid images.
-        upToDateCacheFile path 0 `shouldReturn` Nothing
+        upToDateCacheFile path (Timestamp 0) `shouldReturn` Nothing
         writeNonEmpty path
         -- The time of its last change (as filePathLastTouch).
         touched <- filePathLastTouch path
-        upToDateCacheFile path 0 `shouldReturn` Just touched
+        upToDateCacheFile path (Timestamp 0) `shouldReturn` Just touched
         -- Older than its source.
-        upToDateCacheFile path 4e9 `shouldReturn` Nothing
+        upToDateCacheFile path farFutureTime `shouldReturn` Nothing
 
     describe "imageViewSource" $ do
       it "picks the file an image is viewed from, and how" $ \ctx -> do
