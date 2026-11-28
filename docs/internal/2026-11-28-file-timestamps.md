@@ -37,12 +37,13 @@ A new `Utils.Timestamp` module defines `newtype Timestamp = Timestamp
 Int64`, nanoseconds since the epoch, with exact conversions from and to
 `POSIXTime`. `File` and `InodeInfo` store their two times as unpacked
 `Timestamp`s, so each takes one word inside the record and nothing
-else on the heap. The scan converts the times from `stat` when it
-builds an `InodeInfo`. `fileLastTouch` and the exif cache staleness
-check in the scan convert back to `POSIXTime`, as the times they are
-compared with (the cache files' times, also from `stat`) are
-`POSIXTime`s; the image page converts back to format the time with
-`showTimestamp`.
+else on the heap. The times are converted where they are read from
+`stat` (`statusMTime`, `statusCTime` and `statusLastTouch`), for the
+files and for the cache files alike, and stay `Timestamp`s from there:
+the staleness checks (`fileLastTouch` against the previews and
+extracted images, the scan against the exif caches) compare `Int64`s
+instead of `Integer`s. Only `showTimestamp`, for the image page,
+converts back to `POSIXTime`, to format the time.
 
 An `Int64` of nanoseconds covers the years 1677 to 2262, but some file
 systems store times beyond them (ext4 up to 2446). Times outside the
@@ -51,9 +52,8 @@ earlier than every time inside it, and a time before it as no later.
 The staleness check only compares a file's times with those of its
 cache files, which are written now and so are inside the range; for
 them, that gives the same answer as the exact times. A file dated 2300
-is then newer than its cache files, as it was before.
-Times finer than nanoseconds (which `stat` can't give) are rounded
-towards the past.
+is then newer than its cache files, as it was before. Times finer than
+nanoseconds (which `stat` can't give) are rounded towards the past.
 
 ## Alternatives
 
@@ -118,10 +118,10 @@ times are within the noise of each other.
 - The repository cache's shape changes, so its pinned version does
   too, and the first start after upgrading scans the library again.
   The binary exif cache doesn't hold `File`, so it isn't affected.
-- Code reading a file's times gets a `Timestamp`, and converts with
-  `timestampToPOSIX` where it needs a `POSIXTime`; tests build times
-  with `Timestamp` (nanoseconds) or `timestampFromPOSIX` instead of
-  number literals.
+- Code reading a file's times, or a cache file's, gets a `Timestamp`;
+  `Timestamp` has no `Num` instance, so tests build times with
+  `Timestamp` (nanoseconds) or `timestampFromPOSIX` instead of number
+  literals.
 - The exif dates (`ExifTime`, a `ZonedTime`) aren't bignums, but take
   seven heap objects each; making them compact as well is planned as a
   separate change, with its own record.
