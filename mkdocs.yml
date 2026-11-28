@@ -24,5 +24,6 @@ nav:
   - internal/2026-11-27-restore-sharing-on-cache-load.md
   - internal/2026-11-27-test-coverage-per-module.md
   - internal/2026-11-28-bexif-format-version.md
+  - internal/2026-11-28-file-timestamps.md
 - TODOs: todo.md
 - Changelog: changelog.md

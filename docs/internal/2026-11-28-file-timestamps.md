@@ -14,18 +14,18 @@ as `stat` gives them through the `unix` package.
 in an `Integer`. 2^63 picoseconds are only about 107 days, so every
 time after April 1970 is a bignum: an `IP` constructor (16 bytes) and
 a byte array with a two-word payload (32 bytes with its header), 48
-bytes behind the field's pointer, for each of the two times of each file. The `time` library
-chooses exactness and an unlimited range over compactness; for storing
-many timestamps that costs memory, and nothing is gained from it here:
-the file system gives nanoseconds, so the last three digits are always
-zero.
+bytes behind the field's pointer, for each of the two times of each
+file. The `time` library chooses exactness and an unlimited range over
+compactness; for storing many timestamps that costs memory, and
+nothing is gained from it here: the file system gives nanoseconds, so
+the last three digits are always zero.
 
 The times are read in three places: `fileLastTouch` (the later of the
 two, compared with the times of the previews and extracted images to
 decide whether they are stale), the scan (the same comparison for the
 exif caches, from the `InodeInfo` times), and the file details on the
-image page. Both times are kept, and a birth time may be added later, so the fields stay
-rather than being reduced to their maximum.
+image page. Both times are kept, and a birth time may be added later,
+so the fields stay rather than being reduced to their maximum.
 
 The memory investigation that led to the exif sharing pass (see
 [Sharing equal exif values per folder](2026-11-27-exif-sharing.md))
