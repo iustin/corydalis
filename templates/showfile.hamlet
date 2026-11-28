@@ -7,7 +7,7 @@
     <td><span class="monolight">#{quoteMarkup $ showPath $ Repository.fileFullPath f}
   <tr>
     <td>Last modified
-    <td><span class="monolight">#{showTimestamp $ timestampToPOSIX $ Repository.fileMTime f}
+    <td><span class="monolight">#{showTimestamp $ Repository.fileMTime f}
   <tr>
     <td>Size
     <td .numeric><span class="monolight">#{showBinary $ Repository.fileSize f}

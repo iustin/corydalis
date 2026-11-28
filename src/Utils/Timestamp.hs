@@ -30,6 +30,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- fits a machine word: 'Timestamp' stores them as an 'Int64', which a
 -- record holds with no extra heap object when its field is strict and
 -- has an @UNPACK@ pragma.
+--
+-- Times are read from a file's status with 'statusMTime', 'statusCTime'
+-- and 'statusLastTouch', compared as 'Timestamp's, and converted to
+-- 'POSIXTime' only for display.
 module Utils.Timestamp
   ( Timestamp(..)
   , timestampFromPOSIX
