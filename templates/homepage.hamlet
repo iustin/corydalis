@@ -4,7 +4,7 @@
 $maybe msg <- homeMessage
    #{preEscapedToMarkup msg}
 
-<div .row data-masonry=#{dataMasonry}>
+<div .row>
   ^{allPicsDiv randomImage}
 
   ^{itemDiv TYear True (years, [])}

@@ -151,16 +151,6 @@ imageGrid _config imagesize params images =
               >
       |]
 
-folderGrid :: Int -> UrlParams -> Atom -> [PicDir] -> Widget
-folderGrid imagesize params atom dirs =
-  [whamlet|
-    <div .grid>
-      <div .grid-sizer .col-12 .col-lg-6 .col-xl-4 .p-0>
-      $forall d <- dirs
-        <div .grid-item .col-12 .col-lg-6 .col-xl-4 .p-0>
-          ^{folderCover imagesize True params atom d}
-          |]
-
 showExif :: Exif -> Widget
 showExif Exif {..} = do
   let create_date = showExifTime <$> exifCreateDate
