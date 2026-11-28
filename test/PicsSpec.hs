@@ -42,6 +42,7 @@ import           System.Posix.IO   (OpenMode (..), closeFd, defaultFileFlags,
                                    openFd)
 import qualified System.IO
 import           System.Process.Typed (proc, readProcess, setCloseFds)
+import           Test.QuickCheck  (property)
 
 import           Cache            (cacheTempDir)
 import           Exif
@@ -50,6 +51,8 @@ import           Repository
 import           Repository.Scan
 import           Repository.State
 import           Utils.Storage      (resolveStorageDirs)
+import           Utils.Timestamp    (Timestamp (..), timestampFromPOSIX,
+                                     timestampToPOSIX)
 import           Utils.Tools        (decodeToolOutput, readToolProcess)
 import           TestImport
 
@@ -1035,6 +1038,18 @@ spec = parallel $ do
             img = mkImage config "a" "test" Nothing Nothing [f] Nothing [] [] Nothing MediaImage def
         transformParams (transformForImage img) `shouldBe` transformParams (affineTransform OrientationRightTop)
 
+    describe "fileLastTouch" $ do
+      it "is the later of the modification and change times" $ \_ ->
+        property $ \m c ->
+          fileLastTouch ((simpleFile "a.jpg") { fileMTime = Timestamp m
+                                               , fileCTime = Timestamp c })
+            `shouldBe` timestampToPOSIX (Timestamp (max m c))
+      it "follows the change time when the modification time is older" $ \_ -> do
+        -- E.g. a file copied with its times kept (cp -p, rsync -t).
+        let f = (simpleFile "a.jpg") { fileMTime = timestampFromPOSIX 1e9
+                                     , fileCTime = timestampFromPOSIX 2e9 }
+        fileLastTouch f `shouldBe` 2e9
+
     describe "viewableAsIs" $ do
       it "matches configured viewable extensions" $ \config -> do
         viewableAsIs "photo.jpg" config `shouldBe` True
@@ -1112,7 +1127,7 @@ spec = parallel $ do
       it "rebuilds everything from a stale extracted preview" $ \ctx -> do
         let config = ctxConfig ctx
             -- Changed after the extracted preview and previews below.
-            raw = (rawFile ctx) { fileMTime = 4e9 }
+            raw = (rawFile ctx) { fileMTime = timestampFromPOSIX 4e9 }
             path = fileFullPath raw
             sizes = autoSizeList ctx
         writeFile path ("raw" :: ByteString)

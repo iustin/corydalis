@@ -122,7 +122,6 @@ import           Data.Char               (isAlphaNum, isAscii)
 import qualified Data.Text               as Text
 import qualified Data.Text.Short         as TS
 import           Data.Time.Calendar
-import           Data.Time.Clock.POSIX
 import           Data.Time.LocalTime
 import           System.FilePath
 import           System.Posix.Types
@@ -134,6 +133,7 @@ import           Import.NoFoundation     hiding (fileName, fileSize, path)
 import           Stats                   (CameraInfo (..), DateRange,
                                           Occurrence (..), mergeMinMaxPair,
                                           ocFromSize)
+import           Utils.Timestamp
 
 -- Readability alias.
 type MimeType = Text
@@ -141,8 +141,8 @@ type MimeType = Text
 data File = File
   { fileName   :: !ShortText
   , fileDirs   :: !SymbolizedItem
-  , fileCTime  :: !POSIXTime
-  , fileMTime  :: !POSIXTime
+  , fileCTime  :: {-# UNPACK #-} !Timestamp
+  , fileMTime  :: {-# UNPACK #-} !Timestamp
   , fileSize   :: !FileOffset
   , fileParent :: !SymbolizedItem
   , fileExif   :: !Exif
@@ -316,8 +316,8 @@ data InodeInfo = InodeInfo
                                --   Not all path elements are represented,
                                --   only ones under which we recurse.
   , inodeIsDir :: !Bool
-  , inodeMTime :: !POSIXTime
-  , inodeCTime :: !POSIXTime
+  , inodeMTime :: {-# UNPACK #-} !Timestamp
+  , inodeCTime :: {-# UNPACK #-} !Timestamp
   , inodeSize  :: !FileOffset
   }
 
@@ -950,4 +950,4 @@ type CachedRepo = (CacheRevision, Config, Repository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "qnMbemvlEj9jeEhIuoLY46qZkkE="
+repoCacheVersion = hashedVersionConfig "jIe2ukpYw5F8TUVlSg3C0QilU-g="

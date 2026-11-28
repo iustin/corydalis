@@ -19,6 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 {-# LANGUAGE LambdaCase        #-}
 {-# LANGUAGE NoImplicitPrelude #-}
+{-# LANGUAGE NumericUnderscores #-}
 {-# LANGUAGE OverloadedStrings #-}
 
 module Repository.ScanSpec (spec) where
@@ -38,9 +39,12 @@ import           System.Directory (createDirectoryIfMissing, doesDirectoryExist,
                                    doesFileExist, doesPathExist)
 import           System.FilePath  (pathSeparator, takeDirectory, takeFileName)
 import           System.Posix.Files (FileStatus, createNamedPipe,
-                                     createSymbolicLink,
+                                     createSymbolicLink, getFileStatus,
                                      getSymbolicLinkStatus,
+                                     modificationTimeHiRes,
                                      ownerReadMode, ownerWriteMode,
+                                     setFileTimesHiRes,
+                                     statusChangeTimeHiRes,
                                      unionFileModes)
 import           Control.Monad.Logger (LogLevel (..))
 import           System.Log.FastLogger (fromLogStr)
@@ -54,6 +58,7 @@ import           Repository.Build
 import           Repository.Encoding (encodeRepository)
 import           Repository.Scan
 import           Repository.State
+import           Utils.Timestamp    (timestampFromPOSIX, timestampToPOSIX)
 import           Utils.Yaml         (maxYamlSize)
 import           TestImport
 
@@ -724,6 +729,26 @@ spec = parallel $ do
         map inodeName files `shouldMatchList` ["file.nef"]
         dirs `shouldNotContain` [".", "..", ".thumbnails"]
         skipped `shouldBe` []
+      it "keeps the files' times, as stat gives them" $ \ctx -> do
+        let config = ctxConfig ctx
+            tmp = cfgCacheDir config </> "listing"
+            path = tmp </> "file.nef"
+        touchFile path
+        -- An old modification time, with nanoseconds; the change time
+        -- is then now.
+        setFileTimesHiRes path 1_000_000_000.123_456_789 1_000_000_000.123_456_789
+        st <- getFileStatus path
+        (_, files, _) <- getDirContents config tmp
+        case files of
+          [ii] -> do
+            inodeMTime ii `shouldBe` timestampFromPOSIX (modificationTimeHiRes st)
+            inodeCTime ii `shouldBe` timestampFromPOSIX (statusChangeTimeHiRes st)
+            inodeCTime ii `shouldSatisfy` (> inodeMTime ii)
+            -- What the cache freshness checks compare with.
+            touched <- filePathLastTouch path
+            timestampToPOSIX (max (inodeMTime ii) (inodeCTime ii))
+              `shouldBe` touched
+          _ -> expectationFailure $ "expected one file, got " ++ show (map inodeName files)
       it "skips symbolic links and special files" $ \ctx -> do
         let config = ctxConfig ctx
             tmp = cfgCacheDir config </> "listing"

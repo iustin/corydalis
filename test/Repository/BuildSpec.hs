@@ -36,6 +36,7 @@ import           Repository
 import           Repository.Build
 import           System.Posix.Types (FileOffset)
 import           TestImport
+import           Utils.Timestamp    (Timestamp (..))
 
 parentSym :: SymbolizedItem
 parentSym = mkSym "/pics/folder"
@@ -89,27 +90,27 @@ spec :: Spec
 spec = parallel $ do
   describe "build file from inode" $ do
     it "builds a file from an inode with no subdirs" $ \_ -> do
-      let ii = InodeInfo "file.jpg" [] False 0 0 0
+      let ii = InodeInfo "file.jpg" [] False (Timestamp 1) (Timestamp 2) 0
           exif = def
           f = mkFileFromInode (mkSym "/pics/2022") ii exif
       fileName f `shouldBe` "file.jpg"
       fileParent f `shouldBe` mkSym "/pics/2022"
       fileDirs f `shouldBe` mkSym ""
-      fileCTime f `shouldBe` 0
-      fileMTime f `shouldBe` 0
+      fileMTime f `shouldBe` Timestamp 1
+      fileCTime f `shouldBe` Timestamp 2
       fileSize f `shouldBe` 0
       fileExif f `shouldBe` exif
       fileFullPath f `shouldBe` "/pics/2022/file.jpg"
       fileRelPath f `shouldBe` "file.jpg"
     it "builds a file from an inode" $ \_ -> do
-      let ii = InodeInfo "file.jpg" ["subdir", "dir"] False 0 0 0
+      let ii = InodeInfo "file.jpg" ["subdir", "dir"] False (Timestamp 1) (Timestamp 2) 0
           exif = def
           f = mkFileFromInode (mkSym "/pics/2022") ii exif
       fileName f `shouldBe` "file.jpg"
       fileParent f `shouldBe` mkSym "/pics/2022"
       fileDirs f `shouldBe` mkSym "dir/subdir"
-      fileCTime f `shouldBe` 0
-      fileMTime f `shouldBe` 0
+      fileMTime f `shouldBe` Timestamp 1
+      fileCTime f `shouldBe` Timestamp 2
       fileSize f `shouldBe` 0
       fileExif f `shouldBe` exif
       fileFullPath f `shouldBe` "/pics/2022/dir/subdir/file.jpg"

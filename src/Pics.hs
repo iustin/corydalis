@@ -102,6 +102,7 @@ import           Utils.Tools
 import           Utils.Storage           (ResolvedStorageDirs,
                                           isCanonicalStoragePath,
                                           isCanonicalStoragePathIn)
+import           Utils.Timestamp
 
 import           Repository
 
@@ -116,7 +117,7 @@ newtype ImageSize = ImageSize Int
 
 -- | Return the last time a file has been touched (latest of ctime/mtime).
 fileLastTouch :: File -> POSIXTime
-fileLastTouch f = fileMTime f `max` fileCTime f
+fileLastTouch f = timestampToPOSIX (fileMTime f `max` fileCTime f)
 
 -- | Retun the last time a path on disk has been touched.
 filePathLastTouch :: FilePath -> IO POSIXTime
