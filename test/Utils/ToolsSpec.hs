@@ -163,7 +163,7 @@ spec = do
                   withAsync (cancel running) $ \canceller -> do
                     waitUntilBlocked BlockedOnException (asyncThreadId canceller)
                     putMVar cancelQueued ()
-                    timeout (5 * 1000000) (wait canceller) `shouldReturn` Just ())
+                    timeout lastResort (wait canceller) `shouldReturn` Just ())
                 `finally` void (tryPutMVar cancelQueued ())
               waitCatch running >>= \case
                 Left e  -> (fromException e :: Maybe AsyncCancelled) `shouldSatisfy` isJust
@@ -212,8 +212,8 @@ spec = do
                     -- hClose (which would block under UnliftIO's
                     -- uninterruptibleMask_).
                     withAsync (cancel running) $ \c2 ->
-                      timeout (5 * 1000000) (wait c2) `shouldReturn` Just ()
-                    timeout (5 * 1000000) (wait c1) `shouldReturn` Just ())
+                      timeout lastResort (wait c2) `shouldReturn` Just ()
+                    timeout lastResort (wait c1) `shouldReturn` Just ())
                 `finally` void (tryIO $ signalProcess sigKILL bgPid)
       takeFreeSlots tools `shouldReturn` 1
   describe "withToolSlot" $ do
