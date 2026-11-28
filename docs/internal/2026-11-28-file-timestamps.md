@@ -1,0 +1,127 @@
+# File times as nanoseconds
+
+Date: 2026-11-28. Status: accepted, in [PR
+#118](https://github.com/iustin/corydalis/pull/118).
+
+## Context
+
+Each `File` in the repository keeps the file's change and modification
+times (`fileCTime`, `fileMTime`), and the scan's `InodeInfo` keeps the
+same two while a folder is being built. They were `POSIXTime` values,
+as `stat` gives them through the `unix` package.
+
+`POSIXTime` (`NominalDiffTime`) is a fixed-point number of picoseconds
+in an `Integer`. 2^63 picoseconds are only about 107 days, so every
+time after April 1970 is a bignum: an `IP` constructor (16 bytes) and
+a byte array with a two-word payload (32 bytes with its header), 48
+bytes behind the field's pointer, for each of the two times of each file. The `time` library
+chooses exactness and an unlimited range over compactness; for storing
+many timestamps that costs memory, and nothing is gained from it here:
+the file system gives nanoseconds, so the last three digits are always
+zero.
+
+The times are read in three places: `fileLastTouch` (the later of the
+two, compared with the times of the previews and extracted images to
+decide whether they are stale), the scan (the same comparison for the
+exif caches, from the `InodeInfo` times), and the file details on the
+image page. Both times are kept, and a birth time may be added later, so the fields stay
+rather than being reduced to their maximum.
+
+The memory investigation that led to the exif sharing pass (see
+[Sharing equal exif values per folder](2026-11-27-exif-sharing.md))
+estimated these bignums at about 4 MB on its test library.
+
+## Decision
+
+A new `Utils.Timestamp` module defines `newtype Timestamp = Timestamp
+Int64`, nanoseconds since the epoch, with exact conversions from and to
+`POSIXTime`. `File` and `InodeInfo` store their two times as unpacked
+`Timestamp`s, so each takes one word inside the record and nothing
+else on the heap. The scan converts the times from `stat` when it
+builds an `InodeInfo`. `fileLastTouch` and the exif cache staleness
+check in the scan convert back to `POSIXTime`, as the times they are
+compared with (the cache files' times, also from `stat`) are
+`POSIXTime`s; the image page converts back to format the time with
+`showTimestamp`.
+
+An `Int64` of nanoseconds covers the years 1677 to 2262, but some file
+systems store times beyond them (ext4 up to 2446). Times outside the
+range saturate at its ends: a time after it still compares as no
+earlier than every time inside it, and a time before it as no later.
+The staleness check only compares a file's times with those of its
+cache files, which are written now and so are inside the range; for
+them, that gives the same answer as the exact times. A file dated 2300
+is then newer than its cache files, as it was before.
+Times finer than nanoseconds (which `stat` can't give) are rounded
+towards the past.
+
+## Alternatives
+
+**Keeping only the later of the two times** (one field instead of
+two). It saves the same bignums and one more word per file, but loses
+information that is shown today, and that would be wanted next to a
+birth time later. Rejected.
+
+**A library type**: `clock`'s `TimeSpec` (two `Int64`s, seconds and
+nanoseconds), `chronos`' `Time` (one `Int64` of nanoseconds), or
+`thyme` (`Int64` microseconds). The first takes two words instead of
+one, the second is a new dependency for a ten-line type, and the third
+loses precision. Rejected.
+
+**`Word64` nanoseconds** (from 1970 to 2554) or **two words** (seconds
+and nanoseconds, no practical limit). The first can't represent files
+dated before 1970, which exist (e.g. from badly set clocks or
+archives); the second doubles the size to keep exact the times after
+2262, which some file systems can store (ext4 up to 2446) but which
+only a wrong clock or a deliberate `touch` produces. Saturating at the
+ends of an `Int64` keeps the comparisons right for those rare files.
+Rejected.
+
+**Reading the times without going through `POSIXTime`.** The `unix`
+package only gives the high-resolution times as `POSIXTime`, so the
+scan allocates a few temporary bignums per time while converting.
+They aren't kept, so it doesn't matter for the repository's memory.
+
+## Measurements
+
+Measured with GHC 9.10.3, `-O2` (the non-dev build's setting),
+on a 4-core Intel Xeon (2.1 GHz) cloud machine, ext4, warm page cache.
+
+**Per value**, with a small program creating 200,000 values and
+measuring the live heap: a `POSIXTime` from a recent file time takes
+48 bytes beyond its pointer; an unpacked `Timestamp` takes none.
+
+**On a library**: main at 0634a62 against this change, on a generated
+library of 25,800 pictures and 51,000 files (600 folders of 42 raw and
+42 JPEG files, plus a panorama each, made from 12 JPEG templates
+tagged with exiftool). A local benchmark program, built without the
+dev flag in place of the scanner, loads the repository (from its
+cache, or by scanning), and prints the live heap after two major
+garbage collections.
+
+| | main | `Timestamp` |
+|-|------|-------------|
+| Live heap after loading the cache | 44.98 MiB | 40.31 MiB |
+| Live heap after a rescan | 45.16 MiB | 40.49 MiB |
+| Repository cache size | 51.6 MB | 49.9 MB |
+| Loading the cache (3–5 runs) | 1.16–1.37 s | 1.21–1.44 s |
+
+The saving, 4.67 MiB, is the expected 51,000 × 2 × 48 bytes; a heap
+profile of the scratch version of this change showed the `IP`
+constructors (1.63 MB) and 3.25 MB of byte arrays gone. The load
+times are within the noise of each other.
+
+## Consequences
+
+- The library takes about a tenth less memory on this test library;
+  the saving is 96 bytes per file, whatever the library.
+- The repository cache's shape changes, so its pinned version does
+  too, and the first start after upgrading scans the library again.
+  The binary exif cache doesn't hold `File`, so it isn't affected.
+- Code reading a file's times gets a `Timestamp`, and converts with
+  `timestampToPOSIX` where it needs a `POSIXTime`; tests build times
+  with `Timestamp` (nanoseconds) or `timestampFromPOSIX` instead of
+  number literals.
+- The exif dates (`ExifTime`, a `ZonedTime`) aren't bignums, but take
+  seven heap objects each; making them compact as well is planned as a
+  separate change, with its own record.
