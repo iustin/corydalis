@@ -1,0 +1,72 @@
+{-
+
+Copyright (C) 2013 Iustin Pop
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+-}
+
+{-# LANGUAGE DeriveDataTypeable         #-}
+{-# LANGUAGE DeriveGeneric              #-}
+{-# LANGUAGE GeneralizedNewtypeDeriving #-}
+{-# LANGUAGE NumericUnderscores         #-}
+
+-- | A compact file system timestamp.
+--
+-- 'POSIXTime' counts picoseconds in an 'Integer', so any time after
+-- April 1970 is a bignum on the heap (48 bytes behind each field).
+-- File system times come from @stat@ with nanosecond precision, which
+-- fits a machine word: 'Timestamp' stores them as an 'Int64', which a
+-- record holds with no extra heap object when its field is strict and
+-- has an @UNPACK@ pragma.
+module Utils.Timestamp
+  ( Timestamp(..)
+  , timestampFromPOSIX
+  , timestampToPOSIX
+  ) where
+
+import           Control.DeepSeq       (NFData)
+import           Data.Data             (Data)
+import           Data.Fixed            (Fixed (..))
+import           Data.Int              (Int64)
+import           Data.Store            (Store)
+import           Data.Time.Clock       (nominalDiffTimeToSeconds,
+                                        secondsToNominalDiffTime)
+import           Data.Time.Clock.POSIX (POSIXTime)
+import           GHC.Generics          (Generic)
+
+-- | Nanoseconds since the epoch (1970-01-01 00:00 UTC). This covers the
+-- years 1677 to 2262; see 'timestampFromPOSIX' for times outside them.
+newtype Timestamp = Timestamp { timestampNanos :: Int64 }
+  deriving (Eq, Ord, Show, Generic, Data, NFData, Store)
+
+-- | Converts a 'POSIXTime', exactly for any time inside the range with
+-- nanosecond precision, such as those from @stat@. Finer digits are
+-- dropped (rounding towards the past). Times outside the range saturate
+-- at its ends, so a time after it still compares as no earlier than
+-- every time inside it, and a time before it as no later. A file's
+-- times are only compared with those of the cache files made from it,
+-- which are written now and so are inside the range; for them, the
+-- answer is the same as with the exact times.
+timestampFromPOSIX :: POSIXTime -> Timestamp
+timestampFromPOSIX t =
+  Timestamp . fromInteger $ max (toInteger (minBound :: Int64))
+                                (min (toInteger (maxBound :: Int64)) ns)
+  where MkFixed ps = nominalDiffTimeToSeconds t
+        ns = ps `div` 1_000
+
+-- | Converts back to a 'POSIXTime', exactly.
+timestampToPOSIX :: Timestamp -> POSIXTime
+timestampToPOSIX (Timestamp ns) =
+  secondsToNominalDiffTime . MkFixed $ toInteger ns * 1_000

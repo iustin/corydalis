@@ -180,6 +180,7 @@ library:
     - Utils.Session
     - Utils.Socket
     - Utils.Storage
+    - Utils.Timestamp
     - Utils.Tools
     - Utils.Yaml
   other-modules:
