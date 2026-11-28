@@ -40,6 +40,7 @@ A record has these parts:
 - 2026-11-27: [Restoring sharing after loading the repository cache](2026-11-27-restore-sharing-on-cache-load.md)
 - 2026-11-27: [Coverage only for the code under test: hpc off per test module](2026-11-27-test-coverage-per-module.md)
 - 2026-11-28: [A format version for the binary exif cache](2026-11-28-bexif-format-version.md)
+- 2026-11-28: [File times as nanoseconds](2026-11-28-file-timestamps.md)
 
 The records dated before 2026-11-28 were written on that day, after
 the fact, from the pull requests, commit messages and investigation
