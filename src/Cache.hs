@@ -34,7 +34,6 @@ module Cache ( cachedBasename
 import qualified Data.ByteString       as BS (ByteString, readFile, writeFile)
 import qualified Data.ByteString.Lazy  as BSL (ByteString, writeFile)
 import           Data.List.NonEmpty    hiding (isPrefixOf, zip)
-import           Data.Time.Clock.POSIX
 import           System.Directory      (canonicalizePath,
                                         createDirectoryIfMissing,
                                         removeFile, removePathForcibly)
@@ -44,6 +43,7 @@ import           System.Posix.Files
 
 import           Import.NoFoundation   hiding (path, tail, toList)
 import           Utils.Storage         (isWithinDir)
+import           Utils.Timestamp       (Timestamp (..), statusLastTouch)
 
 -- | Builds a cache file path from an original path and a suffix.
 cachedBasename :: Config   -- ^ Application configuration (cache directory).
@@ -121,14 +121,6 @@ writeCacheFile config path fn contents = do
   createDirectoryIfMissing True parent
   writeContents rpath contents
 
--- | Returns the later of a file's modification and status-change times.
-newestTime :: FileStatus -- ^ File status as returned by 'getFileStatus'.
-           -> POSIXTime  -- ^ Latest of mtime and ctime.
-newestTime stat =
-  let mtime = modificationTimeHiRes stat
-      ctime = statusChangeTimeHiRes stat
-  in max mtime ctime
-
 -- | Returns the status of a path, or 'Nothing' if missing or
 -- inaccessible (permission denied).
 --
@@ -144,15 +136,15 @@ statusOf path =
 -- | Returns the last time a path was touched (the later of its
 -- modification and status-change times), or 'Nothing' if missing or
 -- inaccessible.
-touchedAt :: FilePath -> IO (Maybe POSIXTime)
-touchedAt path = fmap newestTime <$> statusOf path
+touchedAt :: FilePath -> IO (Maybe Timestamp)
+touchedAt path = fmap statusLastTouch <$> statusOf path
 
 -- | Returns the last time a path was touched, or 0 if missing or
 -- inaccessible (see 'touchedAt').
 lastTouch :: FilePath     -- ^ Path to stat.
-          -> IO POSIXTime -- ^ Latest of mtime and ctime, or 0 if missing
+          -> IO Timestamp -- ^ Latest of mtime and ctime, or 0 if missing
                           -- or inaccessible.
-lastTouch path = fromMaybe 0 <$> touchedAt path
+lastTouch path = fromMaybe (Timestamp 0) <$> touchedAt path
 
 -- | Checks whether the given paths have non-decreasing last-touch times.
 pathsSorted :: NonEmpty FilePath -- ^ Paths in expected chronological order.
@@ -201,12 +193,12 @@ readCacheFile config path fn validate extras = do
 -- A missing or unreadable file (permission denied), one that isn't a
 -- regular file, and one older than the given time give nothing.
 readCacheFileSince :: FilePath   -- ^ Path to the cache file.
-                   -> POSIXTime  -- ^ The time it must not be older than.
+                   -> Timestamp  -- ^ The time it must not be older than.
                    -> IO (Maybe BS.ByteString)
 readCacheFileSince path since = do
   stat <- statusOf path
   case stat of
-    Just st | isRegularFile st && newestTime st >= since -> readContents path
+    Just st | isRegularFile st && statusLastTouch st >= since -> readContents path
     _ -> return Nothing
 
 -- | Deletes a cache file, given that it lies under the cache directory.

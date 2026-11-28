@@ -31,6 +31,7 @@ import           System.Posix.Files (createNamedPipe, setFileTimesHiRes)
 
 import           Cache
 import           TestImport
+import           Utils.Timestamp (timestampFromPOSIX)
 
 failDelete :: Config -> FilePath -> IO ()
 failDelete (cfgCacheDir -> cache) path = do
@@ -116,7 +117,7 @@ spec = parallel $ withConfig $ do
           BS8.writeFile (cachePath config) cacheData
         -- With a last resort time limit, in case the read blocks.
         readSince path since =
-          timeout (30 * 1000000) (readCacheFileSince path since)
+          timeout (30 * 1000000) (readCacheFileSince path (timestampFromPOSIX since))
 
     it "reads a cache file at least as new as the given time" $ \config -> do
       writeCache config

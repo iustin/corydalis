@@ -26,6 +26,7 @@ module Exif.LoadSpec (spec) where
 import           Exif
 import           Exif.Load
 import           TestImport
+import           Utils.Timestamp (Timestamp (..), timestampFromPOSIX)
 
 import           ClassyPrelude.Yesod
 import           Data.Aeson
@@ -34,7 +35,7 @@ import qualified Data.ByteString     as BS
 import qualified Data.Store
 import           Data.Either         (isLeft, isRight)
 import qualified Data.Map            as Map
-import           Data.Time.Clock.POSIX (POSIXTime, getPOSIXTime)
+import           Data.Time.Clock.POSIX (getPOSIXTime)
 import           System.Directory    (createDirectory, doesFileExist,
                                       listDirectory, removeFile)
 import           Control.Concurrent.STM.TSem (signalTSem, waitTSem)
@@ -109,8 +110,8 @@ tmpFilesWhileRunning config dir = do
 
 -- | Files given to 'getExif' without their last change: no exif cache
 -- is older than that.
-untimed :: [FilePath] -> [(FilePath, POSIXTime)]
-untimed = map (, 0)
+untimed :: [FilePath] -> [(FilePath, Timestamp)]
+untimed = map (, Timestamp 0)
 
 spec :: Spec
 spec = parallel $ do
@@ -175,11 +176,11 @@ spec = parallel $ do
       initial `shouldBe` 1
       written <- getPOSIXTime
       -- Not changed since: read from the cache.
-      (fromCache, exifs) <- getExif noLog tools config dir [("normal.jpg", written - 3600)]
+      (fromCache, exifs) <- getExif noLog tools config dir [("normal.jpg", timestampFromPOSIX (written - 3600))]
       fromCache `shouldBe` 0
       (isRight <$> lookup "normal.jpg" exifs) `shouldBe` Just True
       -- Changed after the caches were written: read again.
-      (reread, exifs') <- getExif noLog tools config dir [("normal.jpg", written + 3600)]
+      (reread, exifs') <- getExif noLog tools config dir [("normal.jpg", timestampFromPOSIX (written + 3600))]
       reread `shouldBe` 1
       (isRight <$> lookup "normal.jpg" exifs') `shouldBe` Just True
 
@@ -191,7 +192,7 @@ spec = parallel $ do
       now <- getPOSIXTime
       let picture = dir </> "normal.jpg"
           stale = Left "stale binary cache" :: EExif
-          readAgain = getExif noLog tools config dir [("normal.jpg", now - 7200)]
+          readAgain = getExif noLog tools config dir [("normal.jpg", timestampFromPOSIX (now - 7200))]
       -- A binary cache telling apart where the result comes from.
       BS.writeFile (bExifPath config picture) (encodeBExif stale)
       (fromBinary, exifs) <- readAgain
@@ -217,7 +218,7 @@ spec = parallel $ do
         now <- getPOSIXTime
         let picture = dir </> "normal.jpg"
             expected = lookup "normal.jpg" initial
-            readAgain = getExif noLog tools config dir [("normal.jpg", now - 7200)]
+            readAgain = getExif noLog tools config dir [("normal.jpg", timestampFromPOSIX (now - 7200))]
         (isRight <$> expected) `shouldBe` Just True
         -- Telling apart where the result comes from.
         BS.writeFile (bExifPath config picture) contents
@@ -248,7 +249,7 @@ spec = parallel $ do
         _ <- getExif noLog tools config dir (untimed ["normal.jpg"])
         now <- getPOSIXTime
         removeFile (exifPath config (dir </> "normal.jpg"))
-        (reread, exifs) <- getExif noLog tools config dir [("normal.jpg", timeOf now)]
+        (reread, exifs) <- getExif noLog tools config dir [("normal.jpg", timestampFromPOSIX (timeOf now))]
         reread `shouldBe` 1
         (isRight <$> lookup "normal.jpg" exifs) `shouldBe` Just True
 

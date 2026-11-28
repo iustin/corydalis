@@ -131,8 +131,8 @@ getDirContents config root = do
                  let !ii = InodeInfo { inodeName  = path
                                      , inodeDirs  = []
                                      , inodeIsDir = isDirectory stat
-                                     , inodeMTime = timestampFromPOSIX (modificationTimeHiRes stat)
-                                     , inodeCTime = timestampFromPOSIX (statusChangeTimeHiRes stat)
+                                     , inodeMTime = statusMTime stat
+                                     , inodeCTime = statusCTime stat
                                      , inodeSize  = System.Posix.Files.fileSize stat
                                      }
                  ii' <- evaluate $!! ii
@@ -335,7 +335,7 @@ loadFolder ctx name path isSource = do
     toLogStr (show (length contents)) <> " inodes)"
   let known = filter (isKnownMediaInode config) contents
   (readexifs, lcache) <- getExif logfn (ctxScanToolLimits ctx) config path $
-                           map (\i -> (inodeFullName i, timestampToPOSIX (inodeMTime i `max` inodeCTime i)))
+                           map (\i -> (inodeFullName i, inodeMTime i `max` inodeCTime i))
                                known
   logfn LevelDebug $ "loadFolder yaml " <> toLogStr path
   let warnYaml reason = logfn LevelWarn $ "Folder " <> toLogStr path <>

@@ -50,7 +50,6 @@ import           Data.Store.Core           (unsafeEncodeWith)
 import           Data.Store.Version        (decodeWithVersionQ,
                                             encodeWithVersionQ)
 import qualified Data.Text                 as Text
-import           Data.Time.Clock.POSIX     (POSIXTime)
 import           System.Directory          (createDirectoryIfMissing)
 import           System.Log.FastLogger     (toLogStr)
 import           System.Process.Typed
@@ -58,6 +57,7 @@ import           System.Process.Typed
 import           Cache
 import           Exif
 import           Import.NoFoundation       hiding (path)
+import           Utils.Timestamp           (Timestamp)
 import           Utils.Tools               (decodeToolOutput, runToolToFile,
                                             withToolSlot)
 
@@ -94,7 +94,7 @@ writeBExif config path =
 -- one with another format version (see 'bExifCacheVersion'), or from
 -- before versions; 'getExif' then reads the raw exif cache, and writes
 -- the binary one again.
-readBExif :: Config -> POSIXTime -> FilePath -> IO (Maybe EExif)
+readBExif :: Config -> Timestamp -> FilePath -> IO (Maybe EExif)
 readBExif config fileTime path = do
   rawTime <- touchedAt (exifPath config path)
   contents <- case rawTime of
@@ -117,7 +117,7 @@ writeExifs config dir er = do
 -- | Tries to read the (raw) exif cache for a given file, given the
 -- file's last change (see 'touchedAt'): the cache is used only if it is
 -- at least as new.
-readExif :: Config -> POSIXTime -> FilePath -> IO (Maybe (Either Text RawExif))
+readExif :: Config -> Timestamp -> FilePath -> IO (Maybe (Either Text RawExif))
 readExif config fileTime path = do
   contents <- readCacheFileSince (exifPath config path) fileTime
   return $ contents >>= Just . first Text.pack . eitherDecodeStrict'
@@ -141,7 +141,7 @@ insertForced m k e = do
 -- not used.
 getExif :: LogFn
         -> ToolLimits  -- ^ The limits of the scan's exiftool runs.
-        -> Config -> FilePath -> [(FilePath, POSIXTime)]
+        -> Config -> FilePath -> [(FilePath, Timestamp)]
         -> IO (Int, Map Text EExif)
 getExif logfn tools config dir files = do
   logfn LevelDebug $ "getExif " <> toLogStr dir <> ": " <>

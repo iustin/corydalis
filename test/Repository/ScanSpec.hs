@@ -749,8 +749,7 @@ spec = parallel $ do
             inodeCTime ii `shouldSatisfy` (> inodeMTime ii)
             -- What the cache freshness checks compare with.
             touched <- filePathLastTouch path
-            timestampToPOSIX (max (inodeMTime ii) (inodeCTime ii))
-              `shouldBe` touched
+            max (inodeMTime ii) (inodeCTime ii) `shouldBe` touched
           _ -> expectationFailure $ "expected one file, got " ++ show (map inodeName files)
       it "skips symbolic links and special files" $ \ctx -> do
         let config = ctxConfig ctx
