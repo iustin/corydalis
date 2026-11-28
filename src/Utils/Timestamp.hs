@@ -48,7 +48,7 @@ import           GHC.Generics          (Generic)
 
 -- | Nanoseconds since the epoch (1970-01-01 00:00 UTC). This covers the
 -- years 1677 to 2262; see 'timestampFromPOSIX' for times outside them.
-newtype Timestamp = Timestamp { timestampNanos :: Int64 }
+newtype Timestamp = Timestamp Int64
   deriving (Eq, Ord, Show, Generic, Data, NFData, Store)
 
 -- | Converts a 'POSIXTime', exactly for any time inside the range with
