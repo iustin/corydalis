@@ -58,7 +58,7 @@ import           Repository.Build
 import           Repository.Encoding (encodeRepository)
 import           Repository.Scan
 import           Repository.State
-import           Utils.Timestamp    (timestampFromPOSIX, timestampToPOSIX)
+import           Utils.Timestamp    (timestampToPOSIX)
 import           Utils.Yaml         (maxYamlSize)
 import           TestImport
 
@@ -736,13 +736,16 @@ spec = parallel $ do
         touchFile path
         -- An old modification time, with nanoseconds; the change time
         -- is then now.
-        setFileTimesHiRes path 1_000_000_000.123_456_789 1_000_000_000.123_456_789
+        let old = 1_000_000_000.123_456_789
+        setFileTimesHiRes path old old
         st <- getFileStatus path
         (_, files, _) <- getDirContents config tmp
         case files of
           [ii] -> do
-            inodeMTime ii `shouldBe` timestampFromPOSIX (modificationTimeHiRes st)
-            inodeCTime ii `shouldBe` timestampFromPOSIX (statusChangeTimeHiRes st)
+            -- Compared as POSIXTime, so that the nanoseconds are checked
+            -- end to end, not only that the same conversion was applied.
+            timestampToPOSIX (inodeMTime ii) `shouldBe` modificationTimeHiRes st
+            timestampToPOSIX (inodeCTime ii) `shouldBe` statusChangeTimeHiRes st
             inodeCTime ii `shouldSatisfy` (> inodeMTime ii)
             -- What the cache freshness checks compare with.
             touched <- filePathLastTouch path
