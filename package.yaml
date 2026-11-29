@@ -144,6 +144,7 @@ library:
     - Handler.Curate
     - Handler.FlaggedImages
     - Handler.Folder
+    - Handler.FolderGroups
     - Handler.Home
     - Handler.Image
     - Handler.Items

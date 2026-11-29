@@ -1,0 +1,210 @@
+{-
+
+Copyright (C) 2013 Iustin Pop
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+-}
+
+{-# LANGUAGE NoCPP             #-}
+{-# LANGUAGE NoImplicitPrelude #-}
+{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE TupleSections     #-}
+
+{-|
+
+How the folders list presents its folders: their kinds, their names,
+and their grouping by year and month. No handler code, so that it can
+be tested on its own.
+
+-}
+
+module Handler.FolderGroups
+  ( folderKinds
+  , kindName
+  , kindPlural
+  , kindIcon
+  , folderDisplayName
+  , YearGroup(..)
+  , MonthGroup(..)
+  , mgShown
+  , mgFolded
+  , groupFolders
+  , foldMinFolders
+  , foldMinDayToDay
+  , monthFolders
+  , yearFolders
+  ) where
+
+import           Data.Char           (isDigit)
+import           Data.Time.Calendar  (fromGregorianValid)
+import qualified Data.Text           as Text
+
+import           AtomTypes           (EventKindOp (..))
+import           Import.NoFoundation
+
+-- | The kinds of folders, in the order the folders list offers them:
+-- the kinds of events (the trips first, the events of any other kind
+-- last), then the folders without an event (the "day-to-day" ones).
+folderKinds :: [EventKindOp]
+folderKinds =
+  [ EKGrandVacation
+  , EKGetaway
+  , EKBirthday
+  , EKWorkTrip
+  , EKGeneric
+  , EKNoEvent
+  ]
+
+-- | The name of a folder's kind, for one folder.
+kindName :: EventKindOp -> Text
+kindName EKGrandVacation = "Grand vacation"
+kindName EKGetaway       = "Getaway"
+kindName EKBirthday      = "Birthday"
+kindName EKWorkTrip      = "Work trip"
+kindName EKGeneric       = "Event"
+kindName EKNoEvent       = "Day-to-day"
+
+-- | The name of a folder's kind, for a set of folders.
+kindPlural :: EventKindOp -> Text
+kindPlural EKGrandVacation = "Grand vacations"
+kindPlural EKGetaway       = "Getaways"
+kindPlural EKBirthday      = "Birthdays"
+kindPlural EKWorkTrip      = "Work trips"
+kindPlural EKGeneric       = "Other events"
+kindPlural EKNoEvent       = "Day-to-day"
+
+-- | The icon (as Font Awesome classes) of a folder's kind. For an
+-- event, it is the icon its kind has elsewhere: a copy of what
+-- @atomIcon@ ("Handler.Utils") gives for the kind's symbol, which a
+-- test compares.
+kindIcon :: EventKindOp -> Text
+kindIcon EKGrandVacation = "fa-solid fa-mountain-sun"
+kindIcon EKGetaway       = "fa-solid fa-car-side"
+kindIcon EKBirthday      = "fa-solid fa-cake-candles"
+kindIcon EKWorkTrip      = "fa-solid fa-briefcase"
+kindIcon EKGeneric       = "fa-regular fa-calendar-check"
+kindIcon EKNoEvent       = "fa-regular fa-folder"
+
+-- | The name to show for a folder where its date is shown next to
+-- it: the folder's name without the dates it starts with
+-- (@2024-07-11 Norway@ gives @Norway@, and so does
+-- @2024-07-11_2024-07-19 Norway@).
+--
+-- The dates are dropped only if the first of them is a day of the
+-- folder's pictures (from the first to the last, as given): only then
+-- does the date shown next to the name say the same thing. A folder
+-- named after another date than its pictures', or one without dated
+-- pictures, keeps its name, and so does a name that is nothing but
+-- dates, or doesn't start with one.
+folderDisplayName :: Maybe (Day, Day)  -- ^ The days of the first and
+                                       -- of the last picture.
+                  -> Text
+                  -> Text
+folderDisplayName range name =
+  case stripDate name of
+    Just (day, rest)
+      | maybe False (\(begin, end) -> begin <= day && day <= end) range
+      , let title = go rest
+      , not (Text.null title) -> title
+    _ -> name
+  where
+    go t = let t' = Text.dropWhile isSeparator t
+           in maybe t' (go . snd) $ stripDate t'
+    stripDate t = do
+      let (date, rest) = Text.splitAt 10 t
+      [year, month, day] <- Just $ Text.splitOn "-" date
+      guard $ map Text.length [year, month, day] == [4, 2, 2]
+      guard $ Text.all isDigit (year <> month <> day)
+      valid <- fromGregorianValid <$> readMay year <*> readMay month <*> readMay day
+      (, rest) <$> valid
+    isSeparator c = c `elem` (" -_.,"::String)
+
+-- | The folders of a year, month by month. The year is missing for
+-- the folders without a date, which are in a single group, at the
+-- end.
+data YearGroup a = YearGroup
+  { ygYear   :: !(Maybe Integer)
+  , ygMonths :: ![MonthGroup a]
+  } deriving (Show, Eq)
+
+-- | The folders of a month, in the order of their dates, each with
+-- whether it is folded: shown together with the other folded ones as
+-- a single item (the day-to-day folders of a month, in a year with
+-- many folders), and not on its own.
+data MonthGroup a = MonthGroup
+  { mgMonth   :: !(Maybe Int)  -- ^ From 1 to 12; missing with the year.
+  , mgFolders :: ![(a, Bool)]
+  } deriving (Show, Eq)
+
+-- | The folders of a month shown each on its own.
+mgShown :: MonthGroup a -> [a]
+mgShown mg = [ f | (f, False) <- mgFolders mg ]
+
+-- | The folders of a month shown together, as a single item.
+mgFolded :: MonthGroup a -> [a]
+mgFolded mg = [ f | (f, True) <- mgFolders mg ]
+
+-- | All the folders of a month.
+monthFolders :: MonthGroup a -> [a]
+monthFolders = map fst . mgFolders
+
+-- | All the folders of a year.
+yearFolders :: YearGroup a -> [a]
+yearFolders = concatMap monthFolders . ygMonths
+
+-- | The number of folders from which a year is too long to show every
+-- folder on its own: the day-to-day folders of such a year are folded,
+-- month by month. A guess: ten folders per month, which the covers
+-- view still shows as a row or two of covers.
+foldMinFolders :: Int
+foldMinFolders = 120
+
+-- | The number of day-to-day folders from which a month (of a year
+-- with many folders) folds them: a single one takes no more room than
+-- the item standing for it.
+foldMinDayToDay :: Int
+foldMinDayToDay = 2
+
+-- | Groups folders by year and month, in the order of their dates
+-- (the oldest first), the folders without a date last. Folders of the
+-- same date keep their order.
+--
+-- In a year with at least 'foldMinFolders' folders, the folders that
+-- aren't events are folded in every month that has at least
+-- 'foldMinDayToDay' of them. The folders without a date count as a
+-- year of a single month.
+groupFolders :: (a -> Maybe Day)  -- ^ The date of a folder.
+             -> (a -> Bool)       -- ^ Whether a folder is an event.
+             -> [a]
+             -> [YearGroup a]
+groupFolders date isEvent =
+  map yearGroup . groupOn (fmap fst . fst) .
+  map (\f -> (yearMonth <$> date f, f)) .
+  sortOn (\f -> (isNothing (date f), date f))
+  where
+    yearMonth day = let (y, m, _) = toGregorian day in (y, m)
+    groupOn key = groupBy ((==) `on` key)
+    yearGroup [] = YearGroup Nothing []
+    yearGroup fs@((ym, _):_) =
+      let folding = length fs >= foldMinFolders
+      in YearGroup { ygYear = fst <$> ym
+                   , ygMonths = map (monthGroup folding . map snd) $
+                                groupOn fst fs
+                   }
+    monthGroup folding fs =
+      let month = listToMaybe fs >>= date >>= Just . snd . yearMonth
+          others = length $ filter (not . isEvent) fs
+          folded f = folding && others >= foldMinDayToDay && not (isEvent f)
+      in MonthGroup month [ (f, folded f) | f <- fs ]
