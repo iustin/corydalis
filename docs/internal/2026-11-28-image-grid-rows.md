@@ -112,8 +112,12 @@ rows), laid out by the style sheet alone:
   it. The document says which page it starts with, so that the script
   doesn't have to assume the first;
 - the script keeps the address itself, at the last page that has
-  reached the window (replacing the entry in the history, once the
-  scrolling pauses), in both directions. The library's own history
+  reached the window (replacing the entry in the history, 150 ms
+  after the scrolling starts and at most that often while it goes on,
+  and right away on a click, which can leave the page before that),
+  in both directions. A first version waited for the scrolling to
+  pause, so a picture tapped while the scrolling was still slowing
+  down left the address a page behind. The library's own history
   option takes the document it started with as one page, and expects
   the server to answer with a page alone: on leaving the page it
   scrolls the window to where that page would be, from an `unload`
