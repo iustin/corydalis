@@ -51,7 +51,7 @@ $doctype 5
         <div .navbar-nav>
             $# Submitted by the rescan button, which lives in #rescan-status
             $# so that it can be updated in place without its token.
-            <form #rescan-form action=@{ReloadR} method=post .d-none>
+            <form #rescan-form action=@{ReloadR} method=post .d-none data-rescan>
                 $maybe tok <- mtok
                   <input type=hidden name=#{defaultCsrfParamName} value=#{tok}>
                 <!-- This unused input is needed to avoid Chrome's SPDY protocol error. Sigh… -->

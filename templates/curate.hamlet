@@ -107,7 +107,7 @@ $else
      No images were found. Is the configuration correct?
 
 You can also
-<form action=@{ReloadR} method=post style="display: inline-block">
+<form action=@{ReloadR} method=post style="display: inline-block" data-rescan>
   $maybe tok <- mtok
     <input type=hidden name=#{defaultCsrfParamName} value=#{tok}>
   <input type="hidden" name="unused" value="unused">

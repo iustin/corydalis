@@ -21,9 +21,11 @@ import { setupFlagActions } from './flag-actions';
 import { setupLiveUpdates } from './live-update';
 import { showPageNotices } from './notices';
 import { notify } from './notify';
+import { setupRescanForms } from './rescan';
 import { setupSortableTables } from './tablesort';
 
 showPageNotices(notify);
+setupRescanForms({ notify });
 setupFlagActions(notify);
 setupSortableTables();
 setupLiveUpdates(document, { notify });

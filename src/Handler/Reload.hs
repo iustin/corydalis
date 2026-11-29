@@ -30,10 +30,23 @@ module Handler.Reload
 import           Handler.Utils
 import           Import
 
-postReloadR :: Handler Html
+-- | Starts a rescan.
+--
+-- The page's script (see @js/rescan.ts@) asks for JSON: the reply holds
+-- the notice to show, and the navigation bar's rescan button and status
+-- link, to update them in place right away (see
+-- 'liveRescanStatus'). Otherwise, as for a plain form without scripts,
+-- the reply redirects back to the referring page, where the rescan
+-- button shows the rescan.
+postReloadR :: Handler TypedContent
 postReloadR = do
-  setSameOriginUltDestReferer
   reloadPics
-  setMessage "Rescan triggered"
-  setSession msgTypeKey msgSuccess
-  redirectUltDest HomeR
+  selectRep $ do
+    provideRep $ do
+      setSameOriginUltDestReferer
+      redirectUltDest HomeR :: Handler Html
+    provideRep $ do
+      status <- liveRescanStatus >>= liveUpdate
+      return $ object [ "notice" .= Notice NoticeSuccess "Rescan triggered"
+                      , "rescan-status" .= status
+                      ]

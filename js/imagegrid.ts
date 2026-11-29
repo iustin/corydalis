@@ -24,10 +24,12 @@ import { setupLiveUpdates } from './live-update';
 import { showPageNotices } from './notices';
 import { notify } from './notify-toast';
 import { whenReady } from './ready';
+import { setupRescanForms } from './rescan';
 
 // Only Bootstrap's toasts, for the notifications (see js/notify-toast.ts):
 // the page doesn't use the rest of Bootstrap.
 showPageNotices(notify);
+setupRescanForms({ notify });
 setupLiveUpdates(document, { notify });
 
 whenReady(() =>
