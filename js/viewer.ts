@@ -22,10 +22,12 @@ import screenfull from 'screenfull';
 import 'bootstrap';
 import { Modal } from 'bootstrap';
 import { setupLiveUpdates } from './live-update';
+import { showPageNotices } from './notices';
 import { notify } from './notify';
 import { whenReady } from './ready';
 import { startViewer } from './viewer-app';
 
+showPageNotices(notify);
 setupLiveUpdates(document, { notify });
 
 whenReady(function () {

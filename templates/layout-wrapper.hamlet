@@ -98,8 +98,16 @@ $doctype 5
                     Login
 
     <div .container-fluid .flex-grow-1 #main role="main">
+        $# Without scripts, which show them as toasts, the page's notices
+        $# are shown as alerts.
+        $if not (null notices)
+          <noscript>
+            $forall notice <- notices
+              <div .alert .alert-#{noticeKindName (noticeKind notice)}>
+                #{noticeText notice}
         ^{pageBody pc}
 
-    $# Where transient notifications appear, see js/toast.ts.
-    <div .toast-container .position-fixed .bottom-0 .end-0 .p-3 #toast-container>
+    $# Where transient notifications appear, see js/toast.ts; it also
+    $# holds the page's notices, shown as such by js/notices.ts.
+    <div .toast-container .position-fixed .bottom-0 .end-0 .p-3 #toast-container data-notices=#{noticesJson notices}>
 

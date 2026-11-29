@@ -88,6 +88,8 @@ import           Repository
 import           Repository.Scan
 import           Repository.State
 import           Utils.Logging        (sanitizeLogStr)
+import           Utils.Notices        (Notice (..), noticeKindName,
+                                       noticesJson, pageNotices)
 import           Utils.Session        (requestNewCsrfToken,
                                        rotatingCsrfSessions)
 
@@ -312,6 +314,10 @@ instance Yesod App where
             parentsIdx = zip3 inflist parents crumbsVisibilityClasses
 
         mtok <- reqToken <$> getRequest
+        -- Read last, so that all the page's notices are included, also
+        -- those added above (e.g. the expired login, found by
+        -- maybeAuthId) or by the page's widget.
+        notices <- pageNotices
         withUrlRenderer $(hamletFile "templates/layout-wrapper.hamlet")
 
     -- The page to be redirected to when authentication is required.
