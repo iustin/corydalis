@@ -4,6 +4,18 @@ $if null fpFolders
 $else
   ^{foldersHead FoldersCovers page tools}
 
+  $if length kinds > 1
+    <div .kind-chips role="group" aria-label="Show only these kinds of folders">
+      $forall (kind, number) <- kinds
+        <button type="button" .chip data-kind="#{showEventKind kind}" aria-pressed="false">
+          <span class="#{kindIcon kind}" aria-hidden="true">
+          #{kindPlural kind}
+          <span .chip-count>#{sformat commas number}
+
+  <div #folder-filter-status .filter-status role="status" hidden>
+    <span .filter-count>
+    <button type="button" .btn .btn-sm .btn-link .filter-clear>Clear
+
   <div #folder-covers .folder-covers :multiYear:.multi-year>
     $forall YearGroup year monthGroups <- groups
       $with yearAll <- concatMap monthFolders monthGroups
