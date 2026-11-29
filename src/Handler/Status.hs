@@ -29,6 +29,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Handler.Status
   ( getStatusR
+  , getStatusLiveR
   , getStatusErrorsR
   , ProgressKind(..)
   , remainingTime
@@ -409,8 +410,10 @@ repoScanProgress ctx repoState = do
       overall_striptxt = if overall_strip then "progress-bar-striped" else ""::Text
   $(widgetFile "scanprogress")
 
-getStatusR :: Handler Html
-getStatusR = do
+-- | The part of the status page that changes while the repository is
+-- being scanned, and whether it still changes (see 'repoStatusBusy').
+statusContents :: Handler (Widget, Bool)
+statusContents = do
   repo <- getPics
   ctx <- getContext
   let repoState = repoStatus repo
@@ -424,9 +427,21 @@ getStatusR = do
         <*> readTVar (ctxRenderCheckProgress ctx)
   cleanProgress <- liftIO $ getCleanProgress ctx
   now <- liftIO getZonedTime
+  return ($(widgetFile "status-contents"), repoStatusBusy repoState)
+
+getStatusR :: Handler Html
+getStatusR = do
+  (contents, busy) <- statusContents
+  let activeText = if busy then "true" else "false"::Text
   defaultLayout $ do
     setHtmlTitle "status"
     $(widgetFile "status")
+
+-- | The status page's changing part, for updating it in place while
+-- the repository is being scanned (see js/live-update.ts): its HTML,
+-- and whether it still changes, i.e. whether to ask again.
+getStatusLiveR :: Handler Value
+getStatusLiveR = statusContents >>= liveUpdate >>= returnJson
 
 getStatusErrorsR :: Handler Html
 getStatusErrorsR = do

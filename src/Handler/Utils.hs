@@ -47,6 +47,7 @@ import           Data.Time
 import           Data.Time.Clock.POSIX
 import           System.Random         (getStdRandom, randomR)
 import           Text.Blaze            (Markup, ToMarkup, string, toMarkup)
+import           Text.Blaze.Html.Renderer.Text (renderHtml)
 
 
 -- | Formats a double as a percent value. NaN values are transformed
@@ -613,3 +614,19 @@ randomPick images = do
       -- This _should_ be safe, since idx in the right range. If not,
       -- well...
       return . Just . snd . Map.elemAt idx $ images
+
+-- | A part of a page updated in place while the repository is being
+-- scanned (see js/live-update.ts), from its widget and whether it still
+-- changes: as JSON, with its HTML (without the page around it) and
+-- whether to ask for it again.
+--
+-- Only the widget's body is kept: a part can't bring style sheets or
+-- scripts of its own (e.g. a @.lucius@ or @.julius@ file next to its
+-- template), as these would be lost at each update.
+liveUpdate :: (Widget, Bool) -> Handler Value
+liveUpdate (part, changes) = do
+  pc <- widgetToPageContent part
+  html <- withUrlRenderer $ pageBody pc
+  return $ object [ "html" .= renderHtml html
+                  , "active" .= changes
+                  ]
