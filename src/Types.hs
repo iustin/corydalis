@@ -96,6 +96,7 @@ module Types ( Config(..)
              , EventSource(..)
              , Event(..)
              , implicitDateRangeDesc
+             , implicitPicCountDesc
              ) where
 
 import           Control.Applicative
@@ -800,6 +801,9 @@ data EventSource
 
 implicitDateRangeDesc :: SymbolizedItem
 implicitDateRangeDesc = mkSymbolizedItem ("Auto-computed on date range" :: Text)
+
+implicitPicCountDesc :: SymbolizedItem
+implicitPicCountDesc = mkSymbolizedItem ("Auto-computed on the number of pictures" :: Text)
 
 instance Store EventSource
 

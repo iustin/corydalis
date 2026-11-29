@@ -438,8 +438,13 @@ underscores and case don't matter); and `people` is optional. The file
 must be a regular file (not a symbolic link) of at most 64 KiB; one
 that can't be read or parsed is ignored, with a warning in the logs.
 
-Folders without such a file, whose pictures span more than two days,
-get an inferred event: a getaway, or a grand vacation from a week.
+Folders without such a file can get an inferred event, named after
+the folder:
+
+- if their pictures span more than two days, a getaway, or a grand
+  vacation from a week;
+- otherwise, if they have at least 52 pictures (movies included), a
+  generic event.
 
 Events are shown on the folder page, summarised on the home page, and
 folders can be searched by them (see the event atoms in the [full

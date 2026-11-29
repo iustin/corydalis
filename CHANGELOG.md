@@ -73,6 +73,15 @@
   is open, scrolling further says that loading more images failed,
   instead of "no more images".
 
+- A folder with at least 52 pictures (movies included), and no event
+  of its own (declared in its `corydalis.yaml`, or inferred from its
+  pictures spanning more than two days), now gets an inferred generic
+  event, named after the folder: that many pictures of a short span
+  were most likely taken on an occasion. So searches by event and the
+  home page's event kinds now find these folders too. A repository
+  cache written by an earlier version is not used, so the first start
+  after the upgrade scans again.
+
 - The static files (scripts, style sheets, fonts) are now embedded in
   the `corydalis` binary, so the `static` directory no longer needs to
   be installed with it, and the files always match it; the scripts and

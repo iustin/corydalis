@@ -187,6 +187,15 @@ it is written in no byte of the cache, but it is part of the shape.
 The binary exif cache holds `ShortText` and `SymbolizedItem` too, so
 for these two rename `BExifRevision` (in `Exif`) as well (see below).
 
+Rename the constructor of `CacheRevision` as well when a value derived
+while building the folders and the repository is computed differently
+from the same files, e.g. when the rules that infer a folder's event
+change: loading a cache computes the folders' values again, but not
+the repository's own (`repoStats` and `repoExif`, e.g. the number of
+folders per kind of event), which would no longer match them. A
+change to how a file's exif is read needs a new `BExifRevision` too
+(see below), as a scan reads the binary exif cache first.
+
 The names of library types are part of the shape too, so a resolver
 upgrade can change the hash with no change to the code; update it then
 as well.

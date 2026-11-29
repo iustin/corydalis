@@ -42,7 +42,10 @@ module Repository.Build
   , mergeFolders
   , splitPathExt
   , mkFileFromInode
+  , implicitEvent
   , implicitEventFromDateRange
+  , implicitEventFromPicCount
+  , implicitEventMinPics
   , loadImage
 #endif
   ) where
@@ -239,6 +242,21 @@ mkFileFromInode parent ii exif =
         , fileExif   = exif
         }
 
+-- | The event inferred for a folder that doesn't declare one, from the
+-- dates its pictures span and from how many they are. The dates come
+-- first, as they say more about the kind of event; so the count only
+-- matters for pictures of a short span, or without dates: that many
+-- were most likely taken on an occasion (an outing, a party), unlike
+-- the few of an ordinary day.
+implicitEvent :: ShortText -> Maybe DateRange -> Int -> Maybe Event
+implicitEvent name range npics =
+  implicitEventFromDateRange name range <|>
+  implicitEventFromPicCount name npics
+
+-- | The event inferred from the dates a folder's pictures span: a
+-- getaway if the last one's date is more than two days after the
+-- first one's (e.g. the 1st to the 4th), a grand vacation if at least
+-- seven days after.
 implicitEventFromDateRange :: ShortText -> Maybe DateRange -> Maybe Event
 implicitEventFromDateRange name range = do
   (start, end) <- range
@@ -247,6 +265,18 @@ implicitEventFromDateRange name range = do
   pure $ if days >= 7
     then GrandVacationEvent { eventName = name, eventPeople = [], eventSource = EventImplicit implicitDateRangeDesc }
     else GetawayEvent { eventName = name, eventPeople = [], eventSource = EventImplicit implicitDateRangeDesc }
+
+-- | The least number of pictures for which a folder gets an inferred
+-- event from their number alone (see 'implicitEventFromPicCount').
+implicitEventMinPics :: Int
+implicitEventMinPics = 52
+
+-- | The event inferred from the number of pictures of a folder: a
+-- generic one, from 'implicitEventMinPics' pictures.
+implicitEventFromPicCount :: ShortText -> Int -> Maybe Event
+implicitEventFromPicCount name npics = do
+  guard $ npics >= implicitEventMinPics
+  pure GenericEvent { eventName = name, eventPeople = [], eventSource = EventImplicit implicitPicCountDesc }
 
 -- | Classifies a scanned inode into an image.
 loadImage :: Config
@@ -478,5 +508,5 @@ finishFolder unshared =
          -- An implicit event is computed again, so that finishing a
          -- folder twice gives the same result.
          , pdEvent = explicitEvent (pdEvent dir) <|>
-                     implicitEventFromDateRange (pdName dir) (sDateRange stats)
+                     implicitEvent (pdName dir) (sDateRange stats) (Map.size images)
          }
