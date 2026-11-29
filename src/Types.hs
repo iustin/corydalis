@@ -84,6 +84,8 @@ module Types ( Config(..)
              , newToolLimits
              , ViewMode(..)
              , FoldersView(..)
+             , formatFoldersView
+             , parseFoldersView
              , formatViewMode
              , parseViewMode
              , SymbolizedItem(..)
@@ -737,6 +739,17 @@ parseViewMode _              = Nothing
 data FoldersView = FoldersCovers
                  | FoldersList
   deriving (Eq, Show, Enum, Bounded)
+
+-- | The name of a view of the folders list, as kept in its cookie.
+formatFoldersView :: FoldersView -> ByteString
+formatFoldersView FoldersCovers = "covers"
+formatFoldersView FoldersList   = "list"
+
+-- | The view of the folders list with the given name.
+parseFoldersView :: Text -> Maybe FoldersView
+parseFoldersView "covers" = Just FoldersCovers
+parseFoldersView "list"   = Just FoldersList
+parseFoldersView _        = Nothing
 
 newtype SymbolizedItem = SymbolizedItem { siSymbol :: Symbol }
   deriving (Show, Eq, Ord, Generic)

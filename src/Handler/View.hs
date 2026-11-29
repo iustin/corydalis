@@ -343,6 +343,7 @@ viewInfoForImage :: UrlParams -> SearchResults -> ShortText -> ImageName -> Hand
 viewInfoForImage params (images, folders) folder iname = do
   picdir <- getFolder folder
   render <- getUrlRenderParams
+  foldersR <- getFoldersRoute
   img <- locateCurrentImage picdir iname images
   let ImageNeighbours {..} = imageNeighbours (images, folders) img
       mk i = mkImageInfo i render params
@@ -351,7 +352,7 @@ viewInfoForImage params (images, folders) folder iname = do
   return $
     ViewInfo y (render yurl [])
       folder (render (FolderR folder) params)
-      (render ListFoldersR params)
+      (render foldersR params)
       (imgName img) (render (ImageR folder (imgName img)) params)
       (mk nbFirst) (mk <$> nbPrevFolder) (mk <$> nbPrev) (mk img)
       (mk <$> nbNext) (mk <$> nbNextFolder) (mk nbLast) Nothing
