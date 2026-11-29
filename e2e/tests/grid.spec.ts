@@ -515,6 +515,11 @@ test('a page that fails to load is not taken for the last one', async ({
   // The browser's error for the request, and the script's.
   consoleErrors.allow(/Failed to load resource/);
   consoleErrors.allow(/Failed to load more images/);
+  // While the server is still scanning (right after its start), the
+  // page also follows the scan (the rescan button), which then fails
+  // too, once, in whichever order.
+  consoleErrors.allow(/Failed to load resource/);
+  consoleErrors.allow(/session has expired/);
   await page.mouse.wheel(0, 100_000);
   await expect(
     page.locator('.page-load-status .infinite-scroll-error'),
