@@ -25,8 +25,8 @@ Events tell the folders that matter from the rest. A collection can
 have a few hundred folders in a year, most of them a few pictures of
 an ordinary day, with the occasions among them. A list of a year's
 folders is unusable at that size unless the everyday ones can be
-folded away, which the redesign of the folders list (planned next)
-does: folders with an event get a cover each, the others are grouped
+folded away, which the
+[redesign of the folders list](2026-11-29-folders-views.md) does: folders with an event get a cover each, the others are grouped
 by month.
 
 That only works if the events are known, and declaring them is work

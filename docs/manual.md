@@ -16,8 +16,8 @@ there's not much to it:
 - or, browse by folder type (in the "Curate library" section)
 
 Once you select a search (or category), you're by default in image browse
-mode (or, if the search you chose doesn't apply to images, you're in
-folder list mode). You can now scroll up/down now, and clicking on a
+mode (or, if the search you chose doesn't apply to images, you're
+shown [the folders](#the-folders) it found). You can now scroll up/down now, and clicking on a
 picture takes you to the dedicated image viewer, where you can then
 navigate back and forth in the same virtual image list as the browse mode
 was showing.
@@ -58,7 +58,8 @@ controls:
 - `D` (key): download the current image;
 - `x`/`n` (keys): flag the image for review, respectively un-flag it;
 - `b`, `l` and `L` (keys): switch to the image grid, the image list,
-  respectively the folder list, for the current search;
+  respectively the folders (in the view used last), for the current
+  search;
 - `backspace`/`delete`/ `<` (keys): navigate backwards in history (useful
   in full screen mode).
 - `>` (greater than): navigate forwards in history.
@@ -81,6 +82,53 @@ choice is remembered by the browser (per browser, not per user).
 If you want to understand more how Corydalis looks at pictures, read
 on.
 
+### The folders
+
+A search that finds folders shows them in one of two views, chosen
+by the tabs below the summary of what was found; the browser
+remembers the view used last.
+
+- **Covers**: the folders by year and month, the oldest first, each
+  as a picture with its name (without the date it starts with, if
+  that is a day of its pictures), the icon of its kind if it is an
+  [event](#folder-events) or looks like one, the date of its first picture, the days
+  it spans if more than one, and the number of its pictures. In a
+  year of many folders (120 or more), only the events are shown as
+  covers; the other folders of a month, if more than one, are behind
+  a single item ("27 day-to-day"), which leads to them in the list.
+  Following it doesn't make the list the view remembered.
+- **List**: a [table](#tables) of the folders, with their kind,
+  countries, cities and people. Where there are both events and
+  other folders, a switch chooses between the events and all the
+  folders; it starts at the events where the covers view folds the
+  others.
+
+Both views have, at the right of the tabs:
+
+- a box that filters the folders by name as you type: a folder is
+  shown if its name has all the words typed, in any order, ignoring
+  case and accents (the date in the name counts, so `2024-03` works).
+  It only looks at the names of the folders already found; for
+  anything else, use the search. In the covers view, the matching
+  folders are shown as one set of covers, including the ones behind
+  their month's item; in the list, the box filters the rows that
+  the switch lists, and says how many more match among the others;
+- "Jump to", which scrolls to a year or, when the folders are of one
+  year, to a month. In the covers view it is of no use while a
+  filter is set, as the folders are then not grouped. In the list,
+  it lists all the folders if the switch is at the events and the
+  year or month has none, and it doesn't offer the years or months
+  without a folder matching the name typed;
+- "Pictures", which leads to the pictures that the same search
+  finds (not always all the pictures of the folders shown), as a
+  grid, one by one, or as a list. It is of no use for a search that
+  can only find folders, such as one by events.
+
+The covers view also has a button per kind of folder (when the
+folders are of more than one kind), with the number of its folders;
+pressing some of them shows only the folders of those kinds, as one
+set of covers.
+
 ### Tables
 
 The tabular views (folder and image lists, camera and lens statistics,
@@ -91,7 +139,7 @@ etc.) can be sorted and filtered in the browser:
   reverses it if it's already one. The headers are buttons, so this
   works from the keyboard too (tab to a header, then enter or space);
 - when the table is sorted (first) by some columns, e.g. a folder's
-  first picture date, or the image list's folder, the rows are grouped by
+  date, or the image list's folder, the rows are grouped by
   that column (by month, for dates), with the number of rows in each
   group;
 - the boxes below the headers filter the rows; the filters of all
@@ -346,7 +394,7 @@ in effect skipping the discovery of which atoms would match for
 "Zürich" and directly using the province keyword.
 
 If the resulting filters can't find pictures (e.g. events), the
-search shows the matching folders, in the folder list.
+search shows the matching [folders](#the-folders).
 
 Quick searches are limited to 200 characters and 10 (distinct) words,
 as each word is checked against the whole repository. For anonymous
@@ -465,6 +513,10 @@ Events are shown on the folder page (with the file that declares
 them; for a folder without one, the hint), summarised on the home page, and folders can be
 searched by them (see the event atoms in the [full search
 API](#full-search-api)); hints are not searched.
+
+[The views of the folders](#the-folders) tell the events apart from
+the other (day-to-day) folders; there, a folder that declares nothing
+and looks like an event counts as one, of the kind it looks like.
 
 ## File-system organisation
 
