@@ -29,14 +29,15 @@ import           Handler.Cookies
 import           Handler.Browse   (getBrowseImagesR)
 import           Handler.List     (getListFoldersR, getListImagesR)
 import           Handler.Search   (getQuickSearchR, getSearchR,
-                                   getSearchViewR, skippedMessage,
-                                   getBestHandler)
+                                   getSearchViewR, getBestHandler)
+import           Handler.Utils    (skippedMessage, skippedParams)
 import           Handler.View     (getRandomImageInfoR)
 import           Indexer         (Atom (..), StrOp (..),
                                   maxQuickSearchLength)
 import           Repository.Scan  (launchScanFileSystem, waitForScan)
 import           Repository.State (getSearchResults)
 import           TestImport
+import           Utils.Notices    (Notice (..), NoticeKind (..))
 
 checkRedirAndHeader :: YesodExample App ()
 checkRedirAndHeader = do
@@ -88,16 +89,83 @@ handlerSpec = parallel $ withApp $ do
       login
       get (QuickSearchR, [("q", Text.replicate (maxQuickSearchLength + 1) "x")])
       statusIs 400
-    it "lists at most five skipped filters" $ do
+    describe "lists at most five skipped filters" $ do
       let atoms n = [ Country (OpEqual (fromString ('c' : show i))) | i <- [1..n :: Int] ]
-          five = skippedMessage (atoms 5)
-          seven = skippedMessage (atoms 7)
-      (liftIO :: IO () -> YesodExample App ()) $ do
-        five `shouldSatisfy` ("c5" `isInfixOf`)
-        five `shouldSatisfy` (not . ("more" `isInfixOf`))
-        seven `shouldSatisfy` ("c5" `isInfixOf`)
-        seven `shouldSatisfy` (not . ("c6" `isInfixOf`))
-        seven `shouldSatisfy` ("and 2 more." `isSuffixOf`)
+      it "in the parameters" $ (liftIO :: IO () -> YesodExample App ()) $ do
+        skippedParams (atoms 5) `shouldBe`
+          [ ("skipped-country", "c" <> tshow i) | i <- [1..5 :: Int] ]
+        skippedParams (atoms 7) `shouldBe`
+          skippedParams (atoms 5) ++ [("skipped-more", "2")]
+      it "in the message" $ (liftIO :: IO () -> YesodExample App ()) $ do
+        skippedMessage (atoms 5) 0 `shouldSatisfy` ("c5." `isSuffixOf`)
+        skippedMessage (atoms 5) 2 `shouldSatisfy` ("c5 and 2 more." `isSuffixOf`)
+      it "in the page" $ do
+        login
+        get (ListImagesR, skippedParams (atoms 7))
+        statusIs 200
+        checkPageNotices
+          [ Notice NoticeWarning $ skippedMessage (atoms 5) 2 ]
+        bodyNotContains "country is c6"
+    describe "tells the page it leads to about the skipped filters" $ do
+      let quickSearch = do
+            injectProblemImage
+            login
+            -- Found as a problem, so searching by other symbols is
+            -- skipped.
+            get (QuickSearchR, [("q", "format")])
+            statusIs 303
+            location <- responseLocation
+            liftIO $ location `shouldSatisfy`
+              maybe False ("skipped-" `isInfixOf`)
+      it "in its address and notices, but not its links" $ do
+        quickSearch
+        followRedirectOK
+        bodyNotContains "Nothing found"
+        bodyContains "had no results so they were skipped"
+        bodyContains "country contains format"
+        -- Only the notice tells about them: no links keep them.
+        bodyNotContains "skipped-"
+      it "also in the viewer" $ do
+        testSetCookie $ lastViewCookie False ViewSingleImage
+        quickSearch
+        -- The viewer's search first redirects to its first image.
+        get . decodeUtf8 . fromMaybe "" =<< responseLocation
+        statusIs 303
+        location <- responseLocation
+        liftIO $ location `shouldSatisfy` maybe False ("skipped-" `isInfixOf`)
+        followRedirectOK
+        bodyContains "had no results so they were skipped"
+      it "without a notice when nothing was skipped" $ do
+        injectProblemImage
+        login
+        get (QuickSearchR, [("q", "problem:format")])
+        location <- responseLocation
+        liftIO $ location `shouldSatisfy`
+          maybe False (not . ("skipped-" `isInfixOf`))
+        followRedirectOK
+        bodyNotContains "Nothing found"
+        bodyContains "data-notices=\"[]\""
+    it "ignores invalid skipped filters" $ do
+      login
+      forM_ [ [("skipped-year", "x")]
+            -- No filters, only how many others.
+            , [("skipped-more", "2")]
+            -- Too many.
+            , replicate 51 ("skipped-country", "x")
+            ] $ \params -> do
+        get (ListImagesR, params)
+        statusIs 200
+        checkPageNotices []
+    it "describes the skipped filters" $ do
+      login
+      get (ListImagesR, skippedParams [ Country (OpEqual "Atlantis")
+                                      , Country (OpEqual "Mu")
+                                      ])
+      statusIs 200
+      checkPageNotices
+        [ Notice NoticeWarning "The following filters had no results so \
+                               \they were skipped: country is Atlantis, \
+                               \country is Mu." ]
     it "checks for fruitless search" $ do
       login
       get (QuickSearchR, [("q", "1900")])

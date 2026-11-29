@@ -28,12 +28,10 @@ module Handler.Search ( getQuickSearchR
                       , getSearchFoldersNoYearR
                       , getSearchR
                       , getSearchViewR
-                      , skippedMessage
                       , getBestHandler
                       ) where
 
 import qualified Data.Map.Strict as Map
-import qualified Data.Text       as Text
 
 import           Handler.Utils
 import           Handler.Widgets (noItemsFound)
@@ -70,7 +68,11 @@ getSearchViewR = do
     (ctx, _, search_params, atom, search_string, _) <- searchContext
     images <- fst <$> liftIO (searchImages ctx atom)
     case Map.minView images of
-      Just (i, _) -> redirect (ViewR (imgParent i) (imgName i), search_params)
+      Just (i, _) -> do
+        -- Redirects to the viewer, which then tells about the skipped
+        -- filters, so they are passed on.
+        skipped <- requestSkippedParams
+        redirect (ViewR (imgParent i) (imgName i), search_params ++ skipped)
       Nothing     -> defaultLayout $ do
         setHtmlTitle "Searching images"
         [whamlet|
@@ -95,26 +97,10 @@ getQuickSearchR = do
       setHtmlTitle "quick search"
       $(widgetFile "quicksearchfail")
     Just atom' -> do
-      unless (null skipped) $ do
-        setMessage . toHtml $ skippedMessage skipped
-        setSession msgTypeKey msgWarning
       viewMode <- getLastViewMode
       let handler = getBestHandler viewMode (atomFindsFiles atom')
-      redirect (handler, atomToParams atom')
-
--- | The message listing the filters skipped by a quick search.
---
--- It lists at most a few of them, as the message is kept in the
--- session (cookie) until shown, and the cookie's size is limited.
-skippedMessage :: [Atom] -> Text
-skippedMessage skipped =
-  let maxShown = 5
-      (shown', rest) = splitAt maxShown skipped
-      more = if null rest
-               then ""
-               else sformat (" and " % int % " more") (length rest)
-  in "The following filters had no results so they were skipped: " <>
-     ", " `Text.intercalate` map atomDescription shown' <> more <> "."
+      -- The page tells about the skipped filters, see 'getAtomParams'.
+      redirect (handler, atomToParams atom' ++ skippedParams skipped)
 
 getSearchFoldersByYearR :: Text -> Handler Html
 getSearchFoldersByYearR year = do
