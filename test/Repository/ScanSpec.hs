@@ -819,6 +819,19 @@ spec = parallel $ do
           }
         Map.notMember "corydalis" (pdImages pic) `shouldBe` True
         map fileName (pdUntracked pic) `shouldBe` ["corydalis.yaml"]
+      it "names an event after the folder if the file gives no name" $ \ctx -> do
+        let folder = sourceDir ctx </> "2024-03-03-hike"
+        touchFile (folder </> "a.nef")
+        writeFile (folder </> "corydalis.yaml") ("kind: getaway\n" :: ByteString)
+        pic <- loadFolder ctx "2024-03-03-hike" folder True
+        pdEvent pic `shouldBe` Tagged (TS.fromString (folder </> "corydalis.yaml"))
+          Event { eventKind = GetawayEvent, eventName = "2024-03-03-hike", eventPeople = [] }
+      it "loads a day-to-day folder from corydalis.yaml" $ \ctx -> do
+        let folder = sourceDir ctx </> "2024-04-04-day"
+        touchFile (folder </> "a.nef")
+        writeFile (folder </> "corydalis.yaml") ("kind: day-to-day\n" :: ByteString)
+        pic <- loadFolder ctx "2024-04-04-day" folder True
+        pdEvent pic `shouldBe` DayToDay (TS.fromString (folder </> "corydalis.yaml"))
       describe "with an unusable corydalis.yaml" $ do
         let checkIgnored name setup = it name $ \ctx -> do
               let folder = sourceDir ctx </> "2024-05-05-yaml"
@@ -828,6 +841,8 @@ spec = parallel $ do
               pdEvent pic `shouldBe` Unreviewed
             elsewhere ctx = outputDir ctx </> "elsewhere.yaml"
             yaml = "name: Birthday\nkind: birthday\n" :: ByteString
+        checkIgnored "ignores, and reports, an unknown kind" $ \_ folder ->
+          writeFile (folder </> "corydalis.yaml") ("kind: holiday\n" :: ByteString)
         checkIgnored "ignores, and reports, a symbolic link" $ \ctx folder -> do
           writeFile (elsewhere ctx) yaml
           createSymbolicLink (elsewhere ctx) (folder </> "corydalis.yaml")

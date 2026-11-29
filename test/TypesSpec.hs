@@ -228,6 +228,9 @@ spec = parallel $ do
     it "forces what a folder's file says" $ do
       let ev = Event GenericEvent "trip" []
       evaluate (rnf Unreviewed) `shouldReturn` ()
+      evaluate (rnf (DayToDay "c.yaml")) `shouldReturn` ()
+      evaluate (rnf (DayToDay (error "path")))
+        `shouldThrow` anyErrorCall
       evaluate (rnf (Tagged "c.yaml" ev)) `shouldReturn` ()
       evaluate (Tagged (error "path") ev)
         `shouldThrow` anyErrorCall
@@ -238,6 +241,15 @@ spec = parallel $ do
       let ev = Event BirthdayEvent "party" ["Ann"]
       taggedEvent (Tagged "c.yaml" ev) `shouldBe` Just ev
       taggedEvent Unreviewed `shouldBe` Nothing
+      taggedEvent (DayToDay "c.yaml") `shouldBe` Nothing
+  describe "curationFromDecl" $ do
+    it "keeps the file's path for a day-to-day folder" $
+      curationFromDecl "folder" "/p/c.yaml" DeclDayToDay `shouldBe` DayToDay "/p/c.yaml"
+    it "builds the declared event, named after the folder if unnamed" $ do
+      curationFromDecl "folder" "/p/c.yaml" (DeclEvent BirthdayEvent (Just "Party") ["Ann"])
+        `shouldBe` Tagged "/p/c.yaml" (Event BirthdayEvent "Party" ["Ann"])
+      curationFromDecl "folder" "/p/c.yaml" (DeclEvent GetawayEvent Nothing [])
+        `shouldBe` Tagged "/p/c.yaml" (Event GetawayEvent "folder" [])
   describe "hintKind" $
     it "suggests a kind for each hint" $ do
       hintKind SeveralDays `shouldBe` GetawayEvent

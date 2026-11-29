@@ -35,17 +35,40 @@ spec = describe "loadYaml" $ do
     withSystemTempDirectory "corydalis-yaml" $ \dir -> do
       let path = dir </> "corydalis.yaml"
       BS.writeFile path "name: Trip\npeople: [Alice]\n"
-      loadYaml path `shouldReturn` Right Event
-        { eventKind = GenericEvent
-        , eventName = "Trip"
-        , eventPeople = ["Alice"]
-        }
+      loadYaml path `shouldReturn` Right (DeclEvent GenericEvent (Just "Trip") ["Alice"])
+  it "loads an event without a name, or with an empty one" $
+    withSystemTempDirectory "corydalis-yaml" $ \dir -> do
+      let path = dir </> "corydalis.yaml"
+      BS.writeFile path "kind: birthday\n"
+      loadYaml path `shouldReturn` Right (DeclEvent BirthdayEvent Nothing [])
+      BS.writeFile path "name: '  '\nkind: work-trip\npeople: [Ann]\n"
+      loadYaml path `shouldReturn` Right (DeclEvent WorkTripEvent Nothing ["Ann"])
+  it "drops the spaces around the name and the people, and empty people" $
+    withSystemTempDirectory "corydalis-yaml" $ \dir -> do
+      let path = dir </> "corydalis.yaml"
+      BS.writeFile path "name: '  Trip '\npeople: [' Ann ', '', '  ', Bob]\n"
+      loadYaml path `shouldReturn` Right (DeclEvent GenericEvent (Just "Trip") ["Ann", "Bob"])
+      BS.writeFile path "name:\n"
+      loadYaml path `shouldReturn` Right (DeclEvent GenericEvent Nothing [])
+  it "loads a day-to-day folder, however the kind is spelled" $
+    withSystemTempDirectory "corydalis-yaml" $ \dir -> do
+      let path = dir </> "corydalis.yaml"
+      forM_ ["day-to-day", "Day to day", "day_to_day", "DAYTODAY"] $ \kind -> do
+        BS.writeFile path ("kind: " <> kind <> "\n")
+        loadYaml path `shouldReturn` Right DeclDayToDay
+      BS.writeFile path "kind: day-to-day\nname: Ignored\npeople: [Ann]\n"
+      loadYaml path `shouldReturn` Right DeclDayToDay
+  it "returns the error for an unknown kind" $
+    withSystemTempDirectory "corydalis-yaml" $ \dir -> do
+      let path = dir </> "corydalis.yaml"
+      BS.writeFile path "kind: holiday\n"
+      (loadYaml path :: IO (Either String EventDecl)) >>= (`shouldSatisfy` isLeft)
   it "returns the error for an invalid file" $
     withSystemTempDirectory "corydalis-yaml" $ \dir -> do
       let path = dir </> "corydalis.yaml"
       BS.writeFile path "name: [unclosed\n"
-      (loadYaml path :: IO (Either String Event)) >>= (`shouldSatisfy` isLeft)
+      (loadYaml path :: IO (Either String EventDecl)) >>= (`shouldSatisfy` isLeft)
   it "returns the error for a file that can't be read" $
     withSystemTempDirectory "corydalis-yaml" $ \dir ->
-      (loadYaml (dir </> "missing") :: IO (Either String Event))
+      (loadYaml (dir </> "missing") :: IO (Either String EventDecl))
         >>= (`shouldSatisfy` isLeft)

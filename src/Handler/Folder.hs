@@ -70,6 +70,13 @@ showFolderEvent _ Unreviewed (Just hint) =
     <div .mb-2>No event is declared for this folder.
     <div .text-muted>#{hintDescription hint}
   |]
+showFolderEvent showPath (DayToDay path) _ =
+  [whamlet|
+    <div .mb-2>This folder is day-to-day, not an event.
+    <div .text-muted>This is declared in #
+      <span .monolight>#{quoteMarkup $ showPath $ TS.toString path}
+      .
+  |]
 showFolderEvent showPath (Tagged path ev) _ = do
   let (kindLabel, kindSymbol) = eventKindInfo (eventKind ev)
       kindIcon = atomIcon kindSymbol

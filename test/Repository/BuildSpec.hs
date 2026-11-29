@@ -175,6 +175,8 @@ spec = parallel $ do
       it "highlights an undeclared folder that looks like an event" $ \config -> do
         folderHint (manyPics config) `shouldBe` Just ManyPictures
         folderHighlighted (manyPics config) `shouldBe` True
+      it "doesn't highlight a day-to-day folder, whatever it looks like" $ \config ->
+        folderHighlighted (manyPics config) { pdEvent = DayToDay "c.yaml" } `shouldBe` False
       it "doesn't highlight an undeclared folder that doesn't look like one" $ \_ -> do
         folderHint fewPics `shouldBe` Nothing
         folderHighlighted fewPics `shouldBe` False
@@ -681,6 +683,18 @@ spec = parallel $ do
         let mergedNew = addDirToRepo (ctxConfig ctx) (withEvent birthday) (Map.singleton "trip" (withEvent getaway))
             mergedOld = addDirToRepo (ctxConfig ctx) (withEvent getaway) (Map.singleton "trip" (withEvent birthday))
         pdEvent (mergedNew Map.! "trip") `shouldBe` birthday
+        pdEvent (mergedOld Map.! "trip") `shouldBe` getaway
+      it "keeps a day-to-day folder's file as for an event" $ \ctx -> do
+        let dayToDay = DayToDay "/src/trip/corydalis.yaml"
+            mergedNew = addDirToRepo (ctxConfig ctx) (withEvent dayToDay) (Map.singleton "trip" picDirnoEvent)
+            mergedOld = addDirToRepo (ctxConfig ctx) picDirnoEvent (Map.singleton "trip" (withEvent dayToDay))
+        pdEvent (mergedNew Map.! "trip") `shouldBe` dayToDay
+        pdEvent (mergedOld Map.! "trip") `shouldBe` dayToDay
+      it "keeps the file of the directory merged in, if both have one" $ \ctx -> do
+        let dayToDay = DayToDay "/src/trip/corydalis.yaml"
+            mergedNew = addDirToRepo (ctxConfig ctx) (withEvent dayToDay) (Map.singleton "trip" (withEvent getaway))
+            mergedOld = addDirToRepo (ctxConfig ctx) (withEvent getaway) (Map.singleton "trip" (withEvent dayToDay))
+        pdEvent (mergedNew Map.! "trip") `shouldBe` dayToDay
         pdEvent (mergedOld Map.! "trip") `shouldBe` getaway
 
 -- | Checks that restoring the sharing in a finished folder (as when it

@@ -61,6 +61,24 @@ spec = parallel $ withApp $ do
         bodyContains "Ann"
         bodyContains "This event is declared in"
         bodyContains (dir </> "corydalis.yaml")
+    it "names an unnamed event after the folder" $ do
+      _ <- addEventFolder "2020-02-02-event" "kind: birthday\n"
+      login
+      get $ FolderR "2020-02-02-event"
+      statusIs 200
+      bodyContains "Birthday:"
+      htmlAnyContain "span" "2020-02-02-event"
+    it "shows a day-to-day folder, and the file saying so, not what it looks like" $ do
+      dir <- addEventFolderWith "2020-02-02-event"
+               [ "pic-" <> show i <> ".jpg" | i <- [1 .. hintMinPics] ]
+               "kind: day-to-day\n"
+      login
+      get $ FolderR "2020-02-02-event"
+      statusIs 200
+      bodyContains "This folder is day-to-day, not an event."
+      bodyContains "This is declared in"
+      bodyContains (dir </> "corydalis.yaml")
+      bodyNotContains "looks like"
     it "shows events without people" $ do
       _ <- addEventFolder "2020-02-02-event" "name: Alone\nkind: generic\n"
       login

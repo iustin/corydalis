@@ -247,12 +247,14 @@ folderHint :: PicDir -> Maybe EventHint
 folderHint dir = eventHint (sDateRange (pdStats dir)) (Map.size (pdImages dir))
 
 -- | Whether a folder is highlighted as an event: if it declares one,
--- or if it declares nothing and looks like one ('folderHint').
+-- or if it declares nothing (neither an event nor day-to-day) and
+-- looks like one ('folderHint').
 folderHighlighted :: PicDir -> Bool
 folderHighlighted dir =
   case pdEvent dir of
-    Tagged {}  -> True
-    Unreviewed -> isJust (folderHint dir)
+    Tagged {}   -> True
+    DayToDay {} -> False
+    Unreviewed  -> isJust (folderHint dir)
 
 -- | Whether a folder looks like an event, from the dates its pictures
 -- span and from how many they are. The dates come first, as they say
