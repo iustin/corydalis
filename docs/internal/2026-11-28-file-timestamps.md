@@ -1,9 +1,19 @@
-# File times as nanoseconds
+# Smaller time fields
 
-Date: 2026-11-28. Status: accepted, in [PR
-#118](https://github.com/iustin/corydalis/pull/118).
+Date: 2026-11-28, with the exif dates on 2026-11-29. Status: accepted,
+in [PR #118](https://github.com/iustin/corydalis/pull/118) (file
+times) and [PR #119](https://github.com/iustin/corydalis/pull/119)
+(exif dates).
 
-## Context
+The repository keeps two kinds of times: each file's change and
+modification times, and each picture's date from its exif. Both used
+types from the `time` library that favour exactness and range over
+compactness. The file times are now compact; for the exif dates, a
+compact type was measured, but only their time zones are shared.
+
+## File times
+
+### Context
 
 Each `File` in the repository keeps the file's change and modification
 times (`fileCTime`, `fileMTime`), and the scan's `InodeInfo` keeps the
@@ -31,7 +41,7 @@ The memory investigation that led to the exif sharing pass (see
 [Sharing equal exif values per folder](2026-11-27-exif-sharing.md))
 estimated these bignums at about 4 MB on its test library.
 
-## Decision
+### Decision
 
 A new `Utils.Timestamp` module defines `newtype Timestamp = Timestamp
 Int64`, nanoseconds since the epoch, with exact conversions from and to
@@ -55,7 +65,7 @@ them, that gives the same answer as the exact times. A file dated 2300
 is then newer than its cache files, as it was before. Times finer than
 nanoseconds (which `stat` can't give) are rounded towards the past.
 
-## Alternatives
+### Alternatives
 
 **Keeping only the later of the two times** (one field instead of
 two). It saves the same bignums and one more word per file, but loses
@@ -82,7 +92,7 @@ package only gives the high-resolution times as `POSIXTime`, so the
 scan allocates a few temporary bignums per time while converting.
 They aren't kept, so it doesn't matter for the repository's memory.
 
-## Measurements
+### Measurements
 
 Measured with GHC 9.10.3, `-O2` (the non-dev build's setting),
 on a 4-core Intel Xeon (2.1 GHz) cloud machine, ext4, warm page cache.
@@ -111,7 +121,7 @@ profile of the scratch version of this change showed the `IP`
 constructors (1.63 MB) and 3.25 MB of byte arrays gone. The load
 times are within the noise of each other.
 
-## Consequences
+### Consequences
 
 - The library takes about a tenth less memory on this test library;
   the saving is 96 bytes per file, whatever the library.
@@ -123,5 +133,94 @@ times are within the noise of each other.
   `Timestamp` (nanoseconds) or `timestampFromPOSIX` instead of number
   literals.
 - The exif dates (`ExifTime`, a `ZonedTime`) aren't bignums, but take
-  seven heap objects each; making them compact as well is planned as a
-  separate change, with its own record.
+  six heap objects each; making them compact as well was planned as a
+  second change (see [Exif dates](#exif-dates) below: in the end, only
+  their time zones are shared).
+
+## Exif dates
+
+### Context
+
+A picture's date (`ExifTime`, the capture date from its exif) is a
+`ZonedTime`: a `ZonedTime`, a `LocalTime`, a `Day` (an `Integer`), a
+`TimeOfDay` (whose seconds are a `Pico`, an `Integer` too) and a
+`TimeZone`, 144 bytes in six heap objects. The repository keeps one
+per picture: the sharing pass (see [Sharing equal exif values per
+folder](2026-11-27-exif-sharing.md)) keeps each distinct date of a
+folder once, so a raw and its JPEG share theirs, but the dates of
+different pictures differ.
+
+The plan was to make them compact as the file times: a day and the
+nanoseconds of the day as two unpacked `Int64`s, plus the time zone.
+The day keeps an unlimited range, unlike nanoseconds since the epoch
+(1677 to 2262): a picture can be of anything, e.g. a document from
+1500. Before writing it as a pull request, the numbers were measured
+again against the complexity it brings.
+
+### Decision
+
+The date type stays a `ZonedTime`. The sharing pass shares the dates'
+time zones instead: most dates of a folder differ, but their zones are
+the same few. A new table keeps each zone once, keyed by all its
+fields (offset, summer-only flag, name), and a new date takes the
+zone kept for an earlier equal zone. Nothing is stored differently, so
+neither cache changes.
+
+### Alternatives
+
+**The compact date type** (a day and nanoseconds as unpacked `Int64`s,
+plus the zone, shared as above). It saves 2.73 MiB on the test
+library, against 0.77 MiB for sharing the zones alone. But it takes
+about 150 lines, against about ten:
+
+- Equality and order compare instants, so they have to compute the
+  instant by hand, as `zonedTimeToUTC` does (the zone moves the hour
+  and the minute, and a leap second's seconds stay in their minute).
+- Building a date needs a range check, so it can fail.
+- The time sort key of a folder (`ImageTimeKey`) holds the date's
+  `LocalTime`, which today is the date's own object. With a compact
+  date, the key would build a `LocalTime` for each picture, and the
+  change alone takes *more* memory than before (40.76 MiB against
+  40.31 MiB). The key then needs a type of its own that holds the
+  date itself (a newtype over it, ordered by local time).
+- Both the binary exif cache and the repository cache change, so the
+  first start re-parses every picture's exif from its JSON cache
+  (about 50 s on the test library, instead of the 27 s of a scan).
+
+The extra 1.96 MiB is about 80 bytes per picture. Rejected for that
+complexity; it can be reconsidered for larger libraries with these
+numbers.
+
+**Nanoseconds since the epoch in one `Int64`** (the file times'
+type). One word less per date, but limited to the years 1677 to 2262,
+which is wrong for pictures (see the context). Rejected when planning.
+
+### Measurements
+
+Measured as for the file times above (same machine, build, library
+and benchmark program; one date per picture), on main at e4b2727,
+after the file times change.
+
+| | Live heap after loading the cache | After a rescan |
+|-|-----------------------------------|----------------|
+| main | 40.31 MiB | 40.49 MiB |
+| Compact date type alone | 40.76 MiB | 40.93 MiB |
+| Compact date type, zones shared, sort key holding the date | 37.58 MiB | 37.76 MiB |
+| Zones shared (the change made) | 39.54 MiB | 39.69 MiB |
+
+The compact date type's repository cache was 48.4 MB, against 49.9 MB.
+Loading the cache took 1.16 to 1.29 s with each, within the noise. The
+saving of sharing the zones, 0.77 MiB, is 32 bytes per date: a
+`TimeZone` constructor. Its usual empty name is a static closure, and
+so is its offset after a garbage collection when it is from -16 to 255
+minutes, as on the test library; a date with another offset (e.g. in
+the Americas, or from UTC+05:00 east) saves 16 bytes more, for the
+boxed offset.
+
+### Consequences
+
+- The library takes about 2% less memory, with no cache change, so no
+  scan or exif re-parsing after upgrading.
+- The zones are shared after a scan and after loading the cache
+  alike, as both finish each folder with the sharing pass.
+- The dates stay `ZonedTime`s, with their library equality and order.
