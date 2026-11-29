@@ -143,6 +143,15 @@ spec = parallel $ withApp $ do
       -- Nothing is folded in a short year.
       htmlCount ".rest-tile" 0
       htmlCount ".folder-tile.folded" 0
+    it "keeps in a name the date that isn't of the folder's pictures" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ dated config "2019-01-01 Scans" "1" 2024 3 20 ]
+      login
+      checkRoute BrowseFoldersR
+      htmlAllContain "#m2024-03 .tile-name" "2019-01-01 Scans"
+      htmlAllContain "#m2024-03 .tile-info" "20 Mar"
+      checkRoute ListFoldersR
+      htmlCount "tr[data-month=2024-03] td[data-text=2019-01-01 Scans]" 1
     it "shows the kind of the events" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages $
@@ -178,6 +187,13 @@ spec = parallel $ withApp $ do
       htmlCount ".folder-tile[data-name=2024-05-01 Party][data-kind=birthday]" 1
       htmlCount ".folder-tile[data-name=2024-05-01 Move][data-kind=noevent]" 1
       htmlCount ".folder-tile[data-name=2024-05-20 Cake][data-kind=worktrip]" 1
+      -- And the list says the same.
+      checkRoute ListFoldersR
+      htmlAnyContain ".summary" "3 events"
+      htmlCount "tr[data-name=2024-05-01 Trip][data-kind=getaway]" 1
+      htmlCount "tr[data-name=2024-05-01 Party][data-kind=birthday]" 1
+      htmlCount "tr[data-name=2024-05-01 Move][data-kind=noevent]" 1
+      htmlCount "tr[data-name=2024-05-20 Cake][data-kind=worktrip]" 1
     it "has what its filters need: a box for the name and a button per kind" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages $
@@ -245,6 +261,19 @@ spec = parallel $ withApp $ do
       htmlCount ".tools .dropdown-item[href*=/search/images/grid/0?year=2024]" 1
       htmlCount ".tools .dropdown-item[href$=/search/images/view?year=2024]" 1
       htmlCount ".tools .dropdown-item[href$=/search/images/list?year=2024]" 1
+    it "doesn't lead to pictures from a search that can't find any" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages
+        [ dated config "2024-05-01 Trip" (tshow d) 2024 5 d | d <- [1..4] ]
+      -- Searches by events find only the declared ones.
+      changeFolder "2024-05-01 Trip" $ \dir -> dir { pdEvent = declaredEvent GetawayEvent }
+      login
+      forM_ [BrowseFoldersR, ListFoldersR] $ \route -> do
+        checkRouteIsWithParams route [("event-kind", "getaway")] 200
+        htmlCount "tr[data-kind=getaway], .folder-tile[data-kind=getaway]" 1
+        htmlCount ".tools button[disabled]" 1
+        htmlAllContain ".tools button[disabled]" "Pictures"
+        htmlCount ".tools .dropdown-item" 0
     it "leaves its own parameter out of the search and of its links" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [ dated config "2024-03-02 Hike" "1" 2024 3 2 ]
@@ -279,14 +308,127 @@ spec = parallel $ withApp $ do
       htmlCount ".folder-tile[data-name=2024-03-02 Hike] .fa-triangle-exclamation[role=img][aria-label=1 untracked file]" 1
       htmlCount ".folder-tile[data-name=2024-03-03 Walk] .fa-triangle-exclamation" 0
       htmlCount ".folder-tile[data-name=2024-03-04 Stroll] .fa-triangle-exclamation" 1
-  it "shows the same summary and tabs in the list view" $ do
-    config <- ctxConfig . appContext <$> getTestYesod
-    injectImages [ dated config "2024-03-02 Hike" "1" 2024 3 2 ]
-    login
-    checkRoute ListFoldersR
-    htmlAnyContain ".summary" "1 folder"
-    htmlAllContain ".toolbar .nav-link.active" "List"
-    htmlCount ".toolbar .nav-link[href*=/search/folders/covers]" 1
+  describe "the list view of the folders" $ do
+    it "shows the same summary and tabs as the covers view" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ dated config "2024-03-02 Hike" "1" 2024 3 2 ]
+      login
+      checkRoute ListFoldersR
+      htmlAnyContain ".summary" "1 folder"
+      htmlAllContain ".toolbar .nav-link.active" "List"
+      htmlCount ".toolbar .nav-link[href*=/search/folders/covers]" 1
+      htmlCount ".toolbar input#folder-filter[type=search]" 1
+      htmlCount "#folder-filter-status[hidden] .filter-count" 1
+      htmlCount "#folder-filter-status .filter-more[hidden] .filter-all" 1
+    it "has a row per folder, with what the page's script goes by" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages $
+        [ dated config "2024-05-01 Trip" (tshow d) 2024 5 d | d <- [1..4] ] ++
+        [ dated config "2024-05-20" "1" 2024 5 20
+        , exifImage config "No date" "1" id ]
+      login
+      let coversize = tshow (cfgBrowsingSize config)
+      checkRouteIsWithParams ListFoldersR [("year", "2024")] 200
+      htmlCount "table#folderlist.sortable tbody tr" 2
+      -- An event: its name without the date, which has its own
+      -- column, with the days; and its kind.
+      let trip = "tr[data-kind=getaway][data-month=2024-05][data-pics=4]"
+      htmlCount trip 1
+      htmlCount (trip <> "[data-name=2024-05-01 Trip]") 1
+      htmlCount (trip <> ".minor") 0
+      htmlAllContain (trip <> " td[data-text=Trip] a") "Trip"
+      htmlCount (trip <> " td[data-text=Trip] a[href$=?year=2024]") 1
+      htmlAllContain (trip <> " td[data-text=2024-05-01]") "4 days"
+      htmlAllContain (trip <> " td[data-text=Getaway]") "Getaway"
+      htmlCount (trip <> " td[data-text=Getaway] .kind-icon") 1
+      -- Its picture, which is the cover of the other view.
+      htmlCount (trip <> " td a img[loading=lazy][src*=res=" <> coversize <> "]") 1
+      -- A day-to-day folder: a lesser row, without an icon.
+      let day = "tr.minor[data-kind=noevent][data-name=2024-05-20]"
+      htmlCount day 1
+      htmlAllContain (day <> " td[data-text=2024-05-20] a") "2024-05-20"
+      htmlCount (day <> " td[data-text=Day-to-day] .kind-icon") 0
+      htmlNoneContain (day <> " td") "days"
+      -- The details that narrow screens show under the name.
+      htmlAllContain (trip <> " .sub.d-sm-none") "2024-05-01"
+      htmlAllContain (trip <> " .sub.d-sm-none") "4 days"
+      htmlCount (trip <> " .sub.d-sm-none .kind-icon[role=img][aria-label=Getaway]") 1
+    it "has an empty month for a folder without a date" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ exifImage config "No date" "1" id ]
+      login
+      checkRoute ListFoldersR
+      htmlCount "tr[data-name=No date][data-month]" 1
+      bodyContains "data-month=\"\""
+    it "has no switch to the events when the folders are of one sort" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ dated config "2024-05-20" "1" 2024 5 20
+                   , dated config "2024-05-21" "1" 2024 5 21 ]
+      login
+      checkRoute ListFoldersR
+      htmlCount ".events-switch" 0
+      -- And when they are all events.
+      injectImages
+        [ dated config ("2023-06-0" <> tshow n <> " Trip") (tshow d) 2023 6 d
+        | n <- [1, 2 :: Int], d <- [1..4] ]
+      checkRouteIsWithParams ListFoldersR [("year", "2023")] 200
+      htmlCount "tbody tr" 2
+      htmlCount ".events-switch" 0
+    it "lists all the folders at first when they are few" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages $
+        [ dated config "2024-05-01 Trip" (tshow d) 2024 5 d | d <- [1..4] ] ++
+        [ dated config "2024-05-20" "1" 2024 5 20 ]
+      login
+      checkRoute ListFoldersR
+      htmlCount ".events-switch button" 2
+      htmlAllContain ".events-switch button.active[aria-pressed=true]" "All"
+      htmlAllContain ".events-switch button[aria-pressed=false]" "Events"
+      htmlCount ".events-switch button[data-show=all].active" 1
+    it "lists the events alone at first in a year of many folders" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages $
+        [ dated config ("2024-01-01 day " <> tshow i) "1" 2024 1 1
+        | i <- [1..foldMinFolders] ] ++
+        [ dated config "2024-01-10 Trip" (tshow d) 2024 1 (10 + d) | d <- [1..4] ]
+      login
+      checkRoute ListFoldersR
+      htmlAllContain ".events-switch button.active[aria-pressed=true]" "Events"
+      htmlCount ".events-switch button[data-show=events].active" 1
+      -- All the rows are there: the page's script shows the ones
+      -- asked for.
+      htmlCount "table#folderlist tbody tr" (foldMinFolders + 1)
+    it "can jump to the months of a year, and to the years of several" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ dated config "2024-03-02 Hike" "1" 2024 3 2
+                   , dated config "2024-04-02 Walk" "1" 2024 4 2
+                   , dated config "2023-04-02 Walk" "1" 2023 4 2 ]
+      login
+      checkRouteIsWithParams ListFoldersR [("year", "2024")] 200
+      htmlCount ".jump-menu a" 2
+      htmlAnyContain ".jump-menu a" "March"
+      bodyContains "href=\"#m2024-04\""
+      checkRoute ListFoldersR
+      htmlCount ".jump-menu a" 2
+      htmlAnyContain ".jump-menu a" "2023"
+      bodyContains "href=\"#y2024\""
+    it "has nowhere to jump to in a single group, and names the folders without a date" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ dated config "2024-03-02 Hike" "1" 2024 3 2
+                   , dated config "2024-03-09 Walk" "1" 2024 3 9 ]
+      login
+      forM_ [BrowseFoldersR, ListFoldersR] $ \route -> do
+        checkRoute route
+        htmlCount ".jump-toggle" 0
+        htmlCount ".jump-menu" 0
+      injectImages [ dated config "2024-03-02 Hike" "1" 2024 3 2
+                   , exifImage config "No date" "1" id ]
+      forM_ [BrowseFoldersR, ListFoldersR] $ \route -> do
+        checkRoute route
+        htmlCount ".jump-menu a" 2
+        htmlAnyContain ".jump-menu a" "2024"
+        htmlAnyContain ".jump-menu a" "No date"
+        bodyContains "href=\"#undated\""
   it "lists images" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages [exifImage config "list-a" "img1" id]

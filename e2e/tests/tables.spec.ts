@@ -75,7 +75,7 @@ test.describe('folder list', () => {
   test('all 20 rows, grouped by month of first picture', async ({ page }) => {
     const rows = await dataRows(page, F);
     expect(rows).toHaveLength(20);
-    expect(sortedBy(rows, 2, txt), 'sorted by first picture').toBe(true);
+    expect(sortedBy(rows, 2, txt), 'sorted by date').toBe(true);
     const g = await groups(page, F);
     expect(g[0]).toBe('Jan 2021 (2)');
     const total = g.reduce((s, x) => s + Number(/\((\d+)\)$/.exec(x)![1]), 0);
@@ -91,15 +91,8 @@ test.describe('folder list', () => {
       'none',
       'none',
       'none',
+      'none',
     ]);
-  });
-
-  test('tfoot totals row untouched', async ({ page }) => {
-    const t = await page.$$eval(`${F} tfoot tr`, (rs) =>
-      rs.map((r) => (r as HTMLElement).innerText.replace(/\s+/g, ' ').trim()),
-    );
-    expect(t).toHaveLength(1);
-    expect(t[0]).toMatch(/^Totals 120/);
   });
 
   test('clicking Name sorts by it, both ways, without groups', async ({
@@ -109,8 +102,10 @@ test.describe('folder list', () => {
     expect(await groups(page, F)).toEqual([]);
   });
 
-  test('clicking Images marks it sorted, without groups', async ({ page }) => {
-    // All folders have 6 images, so the order itself can't be checked.
+  test('clicking Pictures marks it sorted, without groups', async ({
+    page,
+  }) => {
+    // All folders have 6 pictures, so the order itself can't be checked.
     await header(page, F, 4).click();
     expect((await ariaSort(page, F))[3]).toBe('ascending');
     expect(await groups(page, F)).toEqual([]);
@@ -121,7 +116,7 @@ test.describe('folder list', () => {
   test('clicking Countries groups by country; shift-click adds a secondary sort', async ({
     page,
   }) => {
-    await header(page, F, 5).click();
+    await header(page, F, 6).click();
     expect(await groups(page, F)).toEqual([
       'Italy (4)',
       'Japan (4)',
@@ -131,36 +126,38 @@ test.describe('folder list', () => {
     ]);
     await header(page, F, 2).click({ modifiers: ['Shift'] });
     const a = await ariaSort(page, F);
-    expect(a[4]).toBe('ascending');
+    expect(a[5]).toBe('ascending');
     expect(a[1]).toBe('ascending');
     const italy = async () =>
       (await dataRows(page, F))
-        .filter((r) => r[4] === 'Italy')
+        .filter((r) => r[5] === 'Italy')
         .map((r) => r[1]);
     const asc = await italy();
     expect(asc).toHaveLength(4);
     expect(asc).toEqual([...asc].sort(txt));
     // A second shift-click reverses the secondary sort only.
     await header(page, F, 2).click({ modifiers: ['Shift'] });
-    expect((await ariaSort(page, F))[4]).toBe('ascending');
+    expect((await ariaSort(page, F))[5]).toBe('ascending');
     expect(await italy()).toEqual([...asc].reverse());
   });
 
   test('text filter (case-insensitive substring), with groups', async ({
     page,
   }) => {
-    await header(page, F, 5).click(); // group by country
-    expect(await filterCount(page, F, 6, 'KYO')).toBe(4);
+    await header(page, F, 6).click(); // group by country
+    expect(await filterCount(page, F, 7, 'KYO')).toBe(4);
     const rows = await dataRows(page, F);
-    expect(rows.every((r) => r[5] === 'Kyoto')).toBe(true);
+    expect(rows.every((r) => r[6] === 'Kyoto')).toBe(true);
     expect(await groups(page, F)).toEqual(['Japan (4)']);
-    expect(await filterCount(page, F, 6, '')).toBe(20);
+    expect(await filterCount(page, F, 7, '')).toBe(20);
   });
 
-  test('icon column has no filter', async ({ page }) => {
-    await expect(
-      page.locator(`${F} .filter-row td:nth-child(1) *`),
-    ).toHaveCount(0);
+  test('the cover, name and kind columns have no filter', async ({ page }) => {
+    for (const col of [1, 2, 5]) {
+      await expect(
+        page.locator(`${F} .filter-row td:nth-child(${col}) *`),
+      ).toHaveCount(0);
+    }
   });
 
   test('keyboard sorting via focus + Enter/Space', async ({ page }) => {
@@ -177,10 +174,12 @@ test.describe('folder list', () => {
     const ph = await page.$$eval(`${F} .filter-row input`, (is) =>
       is.map((i) => (i as HTMLInputElement).placeholder),
     );
-    expect(ph).toEqual(['', '', 'e.g. >10', '', '', '']);
+    expect(ph).toEqual(['', 'e.g. >10', '', '', '']);
   });
 
-  test('numeric operators on Images (all folders have 6)', async ({ page }) => {
+  test('numeric operators on Pictures (all folders have 6)', async ({
+    page,
+  }) => {
     for (const [value, count] of [
       ['>5', 20],
       ['>6', 0],
@@ -202,7 +201,7 @@ test.describe('folder list', () => {
   test('numeric operators: text columns treat ">" as text', async ({
     page,
   }) => {
-    expect(await filterCount(page, F, 5, '>5')).toBe(0);
+    expect(await filterCount(page, F, 6, '>5')).toBe(0);
   });
 });
 

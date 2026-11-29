@@ -41,7 +41,7 @@ export function filterWords(text: string): string[] {
     .filter((word) => word !== '');
 }
 
-/** Whether the filter leaves any folder out. */
+/** Whether anything is set in the filter, so that it can leave folders out. */
 export function isFiltering(filter: FolderFilter): boolean {
   return filter.words.length > 0 || filter.kinds.size > 0;
 }
@@ -60,20 +60,59 @@ export function matchesFolder(
 
 const count = (n: number) => n.toLocaleString('en-US');
 
-const counted = (n: number, one: string, many: string) =>
+/** A noun, for one thing and for several. */
+export type Noun = readonly [one: string, many: string];
+
+export const FOLDERS: Noun = ['folder', 'folders'];
+export const EVENTS: Noun = ['event', 'events'];
+const PICTURES: Noun = ['picture', 'pictures'];
+
+/** A number of things with their noun: "1 folder", "1,403 folders". */
+export const counted = (n: number, [one, many]: Noun) =>
   `${count(n)} ${n === 1 ? one : many}`;
 
-/** What a filter found, in words: the folders shown, of how many. */
+/**
+ * What a filter found, in words: the folders shown, of how many, with
+ * the number of their pictures. The noun says what the page calls the
+ * folders it filters.
+ */
 export function describeMatches(
   shown: number,
   total: number,
   pictures: number,
+  noun: Noun = FOLDERS,
 ): string {
   if (shown === 0) {
-    return `No match among ${counted(total, 'folder', 'folders')}`;
+    return `No match among ${counted(total, noun)}`;
   }
   return (
-    `${count(shown)} of ${counted(total, 'folder', 'folders')}` +
-    ` · ${counted(pictures, 'picture', 'pictures')}`
+    `${count(shown)} of ${counted(total, noun)}` +
+    ` · ${counted(pictures, PICTURES)}`
   );
+}
+
+/**
+ * The kind of the folders that are not events, as the pages give it in
+ * `data-kind`: the name that searches have for it (`showEventKind` in
+ * `src/AtomTypes.hs`).
+ */
+export const DAY_TO_DAY = 'noevent';
+
+/**
+ * The group of folders that an address's fragment names, as the pages
+ * of the folders name them (`groupId` in `src/Handler/List.hs`): a
+ * month ("#m2024-03"), a year ("#y2024") or the folders without a
+ * date ("#undated"). Gives the test telling
+ * whether a folder's month ("2024-03", or empty without a date) is of
+ * the group, or null for any other fragment.
+ */
+export function groupOfFragment(
+  fragment: string,
+): ((month: string) => boolean) | null {
+  if (fragment === '#undated') return (month) => month === '';
+  const m = /^#m(\d+-\d{2})$/.exec(fragment);
+  if (m) return (month) => month === m[1];
+  const y = /^#y(\d+)$/.exec(fragment);
+  if (y) return (month) => month.startsWith(`${y[1]}-`);
+  return null;
 }

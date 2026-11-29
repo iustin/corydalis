@@ -629,9 +629,97 @@ table.sortable tr.group-header .group-count {
 }
 
 .filter-status .btn {
-    padding-block: 0;
+    padding: 0 0.3rem;
     font-size: inherit;
     vertical-align: baseline;
+}
+
+.filter-status .filter-more[hidden] {
+    display: none;
+}
+
+.filter-status .filter-more::before {
+    content: "· ";
+}
+
+/* The table of a page's items, when shown as a list (see also the
+ * sortable tables above). */
+.dtable {
+    margin-top: 0.4rem;
+}
+
+.dtable thead th {
+    font-weight: 500;
+    color: var(--bs-secondary-color);
+    white-space: nowrap;
+}
+
+.dtable td {
+    vertical-align: middle;
+}
+
+/* The pictures standing for the items: all of one shape, cropped. */
+.dtable td img {
+    display: block;
+    width: 64px;
+    min-width: 64px;
+    height: 48px;
+    border-radius: 3px;
+    object-fit: cover;
+}
+
+.dtable th.number {
+    text-align: right;
+}
+
+/* The names keep their share of the width, whatever the rows shown. */
+.dtable th.name-column {
+    width: 30%;
+}
+
+/* The details under a name, and the lesser part of a cell. */
+.dtable .sub {
+    font-size: 0.92rem;
+    color: var(--bs-secondary-color);
+}
+
+.dtable .kind-icon {
+    margin-right: 0.15rem;
+    opacity: 0.75;
+}
+
+/* The items that matter less than the others (day-to-day folders). */
+.dtable tr.minor td,
+.dtable tr.minor a {
+    color: var(--bs-secondary-color);
+}
+
+.dtable.sortable tr.group-header th {
+    padding-top: 0.9rem;
+    background: var(--bs-body-bg);
+    font-size: 1.05rem;
+    font-weight: 600;
+    color: var(--bs-emphasis-color);
+}
+
+/* On narrow screens (phones), a row is the picture, the name with the
+ * details under it, and the number; the columns' filters are left to
+ * wider screens. */
+@media (max-width: 575.98px) {
+    .dtable .wide,
+    .dtable tr.filter-row {
+        display: none;
+    }
+
+    /* The name gets the room that the picture and the number leave. */
+    .dtable th:first-child,
+    .dtable th.number {
+        width: 1%;
+    }
+
+    .dtable th.name-column {
+        width: auto;
+    }
 }
 
 /* The header of a group of a page's items (a year of folders). It
@@ -877,6 +965,7 @@ table.sortable tr.group-header .group-count {
      * leave of it. */
     .toolbar .tools {
         flex: 1 0 100%;
+        min-width: 0;
     }
 
     .toolbar .name-filter {

@@ -12,9 +12,7 @@ $else
           #{kindPlural kind}
           <span .chip-count>#{sformat commas number}
 
-  <div #folder-filter-status .filter-status role="status" hidden>
-    <span .filter-count>
-    <button type="button" .btn .btn-sm .btn-link .filter-clear>Clear
+  ^{filterStatus}
 
   <div #folder-covers .folder-covers :multiYear:.multi-year>
     $forall YearGroup year monthGroups <- groups
