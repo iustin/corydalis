@@ -69,7 +69,7 @@ folderCover size browsing params atom folder = do
   let name = pdName folder
       bytes_fn = if browsing
         then imageBytesForFolder
-        else imageBytes
+        else imageBytesForList
       -- FIXME: this function is called in a loop, with the same atom, so
       -- this if block is called repeatedly. [performance]
       link_wrapper = if atomFindsFiles atom
@@ -102,6 +102,17 @@ imageBytes thumbsize img =
                       src="@?{imageBytesAtRes img thumbsize}"
                       width=#{thumbsize} height=#{thumbsize}
                       loading="lazy"
+                      >|]
+
+-- | The picture of an item of a list, which the style sheet crops to
+-- the shape of the list's pictures. So it has to be asked for at a
+-- size that keeps the picture's shape, such as the browsing size:
+-- the thumbnails are padded to a square.
+imageBytesForList :: Int -> Image -> Widget
+imageBytesForList size img =
+  toWidget [hamlet|<img
+                      src="@?{imageBytesAtRes img size}"
+                      loading="lazy" alt="Cover"
                       >|]
 
 imageBytesForFolder :: Int -> Image -> Widget

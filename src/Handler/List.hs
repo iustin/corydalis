@@ -261,6 +261,10 @@ groupSummary folders =
 
 -- | The id of a group of the folders list, a year or a month of one,
 -- to jump to it by. The folders without a date are a single group.
+--
+-- The list's script finds the rows of a group by the same names (see
+-- @groupOfFragment@ in @js/folders-logic.ts@, and the @data-month@ of
+-- the rows in 'getListFoldersR').
 groupId :: Maybe Integer -> Maybe Int -> Text
 groupId Nothing _ = "undated"
 groupId (Just year) Nothing = sformat ("y" % int) year
@@ -346,12 +350,13 @@ foldedTile FoldersPage{..} anchor folded = do
       <div .tile-info>#{countedPictures pictures}
   |]
 
-getBrowseFoldersR :: Handler Html
-getBrowseFoldersR = do
-  page@FoldersPage{..} <- foldersPage
-  let groups = groupFolders fiDay fiIsEvent fpFolders
-      multiYear = length groups > 1
-      -- Where the page can jump to: the years or, for a single one,
+-- | The tools of the folders list's bar: the box filtering by name,
+-- the switch between the events and all the folders if asked for (set
+-- to the events or not), the menu jumping to a group of the folders,
+-- and the menu of their pictures.
+foldersTools :: FoldersPage -> [YearGroup FolderInfo] -> Maybe Bool -> Widget
+foldersTools FoldersPage{..} groups eventsSwitch = do
+  let -- Where the page can jump to: the years or, for a single one,
       -- its months.
       jumps :: [(Text, Text)]
       jumps = case groups of
@@ -360,6 +365,27 @@ getBrowseFoldersR = do
           | MonthGroup month _ <- monthGroups ]
         _ -> [ (maybe "No date" tshow year, groupId year Nothing)
              | YearGroup year _ <- groups ]
+      pressed :: Bool -> Text
+      pressed active = if active then "true" else "false"
+  $(widgetFile "folderstools")
+
+-- | Where the page's script says what the filters found, with the
+-- ways back: hidden until a filter is set.
+filterStatus :: Widget
+filterStatus = [whamlet|
+  <div #folder-filter-status .filter-status role="status" hidden>
+    <span .filter-count>
+    <button type="button" .btn .btn-sm .btn-link .filter-clear>Clear
+    <span .filter-more hidden>
+      <span .filter-more-count>
+      <button type="button" .btn .btn-sm .btn-link .filter-all>Show all
+  |]
+
+getBrowseFoldersR :: Handler Html
+getBrowseFoldersR = do
+  page@FoldersPage{..} <- foldersPage
+  let groups = groupFolders fiDay fiIsEvent fpFolders
+      multiYear = length groups > 1
       -- The kinds that the page's folders have, each with the number
       -- of its folders: what the page can be filtered by.
       kinds :: [(EventKindOp, Int)]
@@ -367,7 +393,7 @@ getBrowseFoldersR = do
               | kind <- folderKinds
               , let number = length $ filter ((== kind) . fiKind) fpFolders
               , number > 0 ]
-      tools = $(widgetFile "folderstools")
+      tools = foldersTools page groups Nothing
   defaultLayout $ do
     setHtmlTitle "Folders"
     $(widgetFile "browsefolders")
@@ -375,21 +401,30 @@ getBrowseFoldersR = do
 getListFoldersR :: Handler Html
 getListFoldersR = do
   page@FoldersPage{..} <- foldersPage
-  let stats = fpStats
-      params = fpParams
-      atom = fpAtom
-      -- FIXME: this version changes output compared to before; movie
-      -- files and untracked were considered "processed". Review the
-      -- semantics here?
-      -- allStatPics s = sRaw s + sProcessed s + sStandalone s + sOrphaned s + sMovies s
-      allpics = allunproc + allprocessed + allstandalone + allorphaned
-      allunproc = sRaw stats
-      allprocessed = sProcessed stats + sMovies stats
-      allstandalone = sStandalone stats
-      allorphaned = sOrphaned stats
+  let groups = groupFolders fiDay fiIsEvent fpFolders
+      -- The list is of the events alone, at first, where the covers
+      -- view folds the other folders: these are too many to look for
+      -- the events among them. The switch is of use only with both.
+      folding = not $ all (all (null . mgFolded) . ygMonths) groups
+      eventsSwitch
+        | all fiIsEvent fpFolders || not (any fiIsEvent fpFolders) = Nothing
+        | otherwise = Just folding
+      tools = foldersTools page groups eventsSwitch
       firstpic = maybe "" (formatTime defaultTimeLocale "%Y-%m-%d") . fiDay
-      thumbsize = cfgThumbnailSize fpConfig
-      tools = picturesMenu params atom
+      -- The pictures of the rows are the covers of the other view,
+      -- cropped by the style sheet.
+      coversize = cfgBrowsingSize fpConfig
+      -- What the page's script filters and finds the rows by. The
+      -- kind is named as searches name it (the script knows the name
+      -- of the day-to-day folders, @DAY_TO_DAY@), and the month as
+      -- in the ids of the groups (see 'groupId').
+      rowAttrs :: FolderInfo -> [(Text, Text)]
+      rowAttrs f =
+        [ ("data-name", fiName f)
+        , ("data-kind", showEventKind (fiKind f))
+        , ("data-pics", tshow (fiPics f))
+        , ("data-month", maybe "" (pack . formatTime defaultTimeLocale "%Y-%m") (fiDay f))
+        ]
   defaultLayout $ do
     setHtmlTitle "Folders"
     $(widgetFile "listfolders")

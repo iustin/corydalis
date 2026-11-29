@@ -19,8 +19,11 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 
 import {
+  EVENTS,
+  counted,
   describeMatches,
   filterWords,
+  groupOfFragment,
   isFiltering,
   matchesFolder,
   normalise,
@@ -137,5 +140,73 @@ describe('describeMatches', () => {
   it('says so when nothing matches', () => {
     assert.equal(describeMatches(0, 403, 0), 'No match among 403 folders');
     assert.equal(describeMatches(0, 1, 0), 'No match among 1 folder');
+  });
+});
+
+describe('describeMatches for events', () => {
+  it('names what the page filters', () => {
+    assert.equal(
+      describeMatches(2, 29, 106, EVENTS),
+      '2 of 29 events · 106 pictures',
+    );
+    assert.equal(describeMatches(0, 1, 0, EVENTS), 'No match among 1 event');
+  });
+});
+
+describe('counted', () => {
+  it('gives the number with its noun', () => {
+    assert.equal(counted(1, EVENTS), '1 event');
+    assert.equal(counted(1200, EVENTS), '1,200 events');
+    assert.equal(counted(0, EVENTS), '0 events');
+  });
+});
+
+describe('groupOfFragment', () => {
+  it('finds the folders of a month', () => {
+    const group = groupOfFragment('#m2024-03');
+    assert.ok(group);
+    assert.equal(group('2024-03'), true);
+    assert.equal(group('2024-04'), false);
+    assert.equal(group('2023-03'), false);
+    assert.equal(group(''), false);
+  });
+
+  it('finds the folders of a year', () => {
+    const group = groupOfFragment('#y2024');
+    assert.ok(group);
+    assert.equal(group('2024-01'), true);
+    assert.equal(group('2024-12'), true);
+    assert.equal(group('2023-12'), false);
+    assert.equal(group('20240-01'), false);
+    assert.equal(group(''), false);
+  });
+
+  it('takes a year of any number of digits', () => {
+    const month = groupOfFragment('#m987-03');
+    assert.ok(month);
+    assert.equal(month('987-03'), true);
+    assert.equal(month('1987-03'), false);
+    const year = groupOfFragment('#y987');
+    assert.ok(year);
+    assert.equal(year('987-12'), true);
+    assert.equal(year('1987-12'), false);
+  });
+
+  it('finds the folders without a date', () => {
+    const group = groupOfFragment('#undated');
+    assert.ok(group);
+    assert.equal(group(''), true);
+    assert.equal(group('2024-01'), false);
+  });
+
+  it('gives nothing for other fragments', () => {
+    assert.equal(groupOfFragment(''), null);
+    assert.equal(groupOfFragment('#'), null);
+    assert.equal(groupOfFragment('#m2024'), null);
+    assert.equal(groupOfFragment('#m2024-3'), null);
+    assert.equal(groupOfFragment('#y'), null);
+    assert.equal(groupOfFragment('#y-24'), null);
+    assert.equal(groupOfFragment('#folderlist'), null);
+    assert.equal(groupOfFragment('m2024-03'), null);
   });
 });
