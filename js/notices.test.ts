@@ -20,7 +20,11 @@ import { describe, it, mock } from 'node:test';
 
 import { JSDOM } from 'jsdom';
 
-import { parseNotices, showPageNotices } from './notices.ts';
+import {
+  BROKEN_NOTICES_MESSAGE,
+  parseNotices,
+  showPageNotices,
+} from './notices.ts';
 import type { ToastKind } from './toast.ts';
 
 describe('parseNotices', () => {
@@ -29,35 +33,41 @@ describe('parseNotices', () => {
       parseNotices(
         '[{"kind":"warning","text":"a"},{"kind":"success","text":"b"}]',
       ),
-      [
-        { kind: 'warning', text: 'a' },
-        { kind: 'success', text: 'b' },
-      ],
+      {
+        notices: [
+          { kind: 'warning', text: 'a' },
+          { kind: 'success', text: 'b' },
+        ],
+        broken: false,
+      },
     );
   });
   it('returns nothing without notices', () => {
-    assert.deepEqual(parseNotices(null), []);
-    assert.deepEqual(parseNotices(''), []);
-    assert.deepEqual(parseNotices('[]'), []);
+    for (const json of [null, '', '[]']) {
+      assert.deepEqual(parseNotices(json), { notices: [], broken: false });
+    }
   });
   it('defaults to info for a missing or unknown kind', () => {
-    assert.deepEqual(parseNotices('[{"text":"a"},{"kind":"x","text":"b"}]'), [
-      { kind: 'info', text: 'a' },
-      { kind: 'info', text: 'b' },
-    ]);
+    assert.deepEqual(parseNotices('[{"text":"a"},{"kind":"x","text":"b"}]'), {
+      notices: [
+        { kind: 'info', text: 'a' },
+        { kind: 'info', text: 'b' },
+      ],
+      broken: false,
+    });
   });
   it('skips what is not a notice, keeping the others', (t) => {
     const error = t.mock.method(console, 'error', () => {});
     assert.deepEqual(
       parseNotices('[1, null, {"kind":"info"}, {"text":"ok"}, {"text":2}]'),
-      [{ kind: 'info', text: 'ok' }],
+      { notices: [{ kind: 'info', text: 'ok' }], broken: true },
     );
     assert.equal(error.mock.callCount(), 4);
   });
   for (const json of ['not json', '{"text":"a"}', '"a"']) {
     it(`returns nothing for invalid notices: ${json}`, (t) => {
       const error = t.mock.method(console, 'error', () => {});
-      assert.deepEqual(parseNotices(json), []);
+      assert.deepEqual(parseNotices(json), { notices: [], broken: true });
       assert.equal(error.mock.callCount(), 1);
     });
   }
@@ -82,6 +92,34 @@ describe('showPageNotices', () => {
       ['Skipped', 'warning'],
       ['<b>x</b>', 'danger'],
     ]);
+  });
+  it('tells that some notices are broken, after the others', (t) => {
+    t.mock.method(console, 'error', () => {});
+    const doc = pageWith(
+      `<div id="toast-container" data-notices='[{"text":"ok"},{"text":2}]'></div>`,
+    );
+    const shown: [string, ToastKind][] = [];
+    const count = showPageNotices(
+      (text, kind) => shown.push([text, kind]),
+      doc,
+    );
+    assert.equal(count, 1);
+    assert.deepEqual(shown, [
+      ['ok', 'info'],
+      [BROKEN_NOTICES_MESSAGE, 'warning'],
+    ]);
+  });
+  it('tells about notices that are not JSON', (t) => {
+    t.mock.method(console, 'error', () => {});
+    const notify = mock.fn();
+    const doc = pageWith(
+      `<div id="toast-container" data-notices="not json"></div>`,
+    );
+    assert.equal(showPageNotices(notify, doc), 0);
+    assert.deepEqual(
+      notify.mock.calls.map((c) => c.arguments),
+      [[BROKEN_NOTICES_MESSAGE, 'warning']],
+    );
   });
   it('shows nothing without notices', () => {
     const notify = mock.fn();
