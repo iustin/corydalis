@@ -1,8 +1,3 @@
-$maybe msg <- mmsg
-  <div .alert .alert-#{mmsgClass} .alert-dismissable .py-2>
-    <button type="button" .btn-close .py-0 .align-middle data-bs-dismiss="alert" aria-label="Close">
-    <span id="corydalis-app-message">
-      #{msg}
 $# A failed scan, which needs action, unlike a rescan in progress (see
 $# the rescan button). The error can show details of the server (e.g.
 $# paths), so only show it to logged in users.

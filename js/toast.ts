@@ -46,7 +46,7 @@ export type ToastFactory = (
 
 /**
  * Parses a notification kind (e.g. from a server reply), defaulting to
- * 'info' like the server does for unknown kinds.
+ * 'info' for unknown kinds.
  */
 export function parseToastKind(value: unknown): ToastKind {
   return TOAST_KINDS.find((kind) => kind === value) ?? 'info';

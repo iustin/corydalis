@@ -93,10 +93,9 @@ unFlagImage folder iname = runDB $ do
     Just (Entity fii _) -> delete fii >> return True
     Nothing             -> return False
 
--- | The JSON reply, with the message and its kind (one of the message
--- types, e.g. 'msgSuccess').
-flagJson :: Text -> Text -> Handler Value
-flagJson msg kind = return $ object ["text" .= msg, "kind" .= kind]
+-- | The JSON reply: the notice to show.
+flagJson :: Text -> NoticeKind -> Handler Value
+flagJson msg kind = returnJson $ Notice kind msg
 
 -- | Sets or removes an image's flag, replying with JSON only: the flag
 -- is changed by the page's script, as browsers can't send PUT or DELETE
@@ -110,7 +109,7 @@ flagHandler
 flagHandler action msggen folder iname = do
   r <- action folder iname
   let msg  = msggen r
-      kind = if r then msgSuccess else msgWarning
+      kind = if r then NoticeSuccess else NoticeWarning
   flagJson msg kind
 
 putImageFlagR :: ShortText -> ImageName -> Handler Value
