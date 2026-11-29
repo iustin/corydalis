@@ -139,6 +139,42 @@ spec = parallel $ do
       implicitEventFromDateRange name (range 1 4) `shouldBe`
         Just GetawayEvent { eventName = name, eventPeople = [], eventSource = EventImplicit implicitDateRangeDesc }
 
+  describe "implicitEventFromPicCount" $ do
+    let name = "folder" :: ShortText
+        kindOf = extractEventType . implicitEventFromPicCount name
+    it "does nothing for an empty folder" $ \_ ->
+      kindOf 0 `shouldBe` EKNoEvent
+    it "does nothing just below the minimum" $ \_ ->
+      kindOf (implicitEventMinPics - 1) `shouldBe` EKNoEvent
+    it "uses a generic event at the minimum" $ \_ ->
+      kindOf implicitEventMinPics `shouldBe` EKGeneric
+    it "uses a generic event above the minimum" $ \_ ->
+      kindOf (implicitEventMinPics * 10) `shouldBe` EKGeneric
+    it "marks the event as implicit, with the folder name and its own reason" $ \_ -> do
+      implicitEventFromPicCount name implicitEventMinPics `shouldBe`
+        Just GenericEvent { eventName = name, eventPeople = [], eventSource = EventImplicit implicitPicCountDesc }
+      implicitPicCountDesc `shouldNotBe` implicitDateRangeDesc
+
+  describe "implicitEvent" $ do
+    let day d = LocalTime (fromGregorian 2024 6 d) midnight
+        range a b = Just (day a, day b)
+        kindOf r = extractEventType . implicitEvent "folder" r
+        tooFew = implicitEventMinPics - 1
+        enough = implicitEventMinPics
+    it "does nothing for few pictures of a short span, or of no date" $ \_ -> do
+      kindOf (range 1 3) tooFew `shouldBe` EKNoEvent
+      kindOf Nothing tooFew `shouldBe` EKNoEvent
+    it "uses a generic event for many pictures of a short span, or of no date" $ \_ -> do
+      kindOf (range 1 1) enough `shouldBe` EKGeneric
+      kindOf (range 1 3) enough `shouldBe` EKGeneric
+      kindOf Nothing enough `shouldBe` EKGeneric
+    it "prefers the event of the dates to the one of the count" $ \_ -> do
+      kindOf (range 1 4) enough `shouldBe` EKGetaway
+      kindOf (range 1 8) enough `shouldBe` EKGrandVacation
+    it "keeps the event of the dates for few pictures" $ \_ -> do
+      kindOf (range 1 4) tooFew `shouldBe` EKGetaway
+      kindOf (range 1 8) 0 `shouldBe` EKGrandVacation
+
   withConfig $ do
     describe "splitPathExt and isKnownMediaInode" $ do
       it "recognises configured media extensions" $ \config -> do
@@ -243,6 +279,50 @@ spec = parallel $ do
             folder = finishFolder $ buildFolderFromInodes config "folder" "/p" True
                        [mkInode "a.nef", mkInode "b.nef"] cache Nothing
         extractEventType (pdEvent folder) `shouldBe` EKGetaway
+      it "infers a generic event from the number of pictures" $ \config -> do
+        let names n = [ "img" ++ show (1000 + i) ++ ".nef" | i <- [1 .. n] ]
+            -- All of the same day, so that only the count matters.
+            build n = finishFolder $ buildFolderFromInodes config "folder" "/p" True
+                        (map mkInode (names n))
+                        (Map.fromList [ (pack name, Right (datedExif 2024 6 1)) | name <- names n ])
+                        Nothing
+            below = build (implicitEventMinPics - 1)
+            at = build implicitEventMinPics
+        Map.size (pdImages at) `shouldBe` implicitEventMinPics
+        pdEvent below `shouldBe` Nothing
+        pdEvent at `shouldBe`
+          Just GenericEvent { eventName = "folder", eventPeople = []
+                            , eventSource = EventImplicit implicitPicCountDesc }
+      it "counts the pictures of all the directories of a folder, once each" $ \config -> do
+        let n = implicitEventMinPics
+            half = n `div` 2
+            names ext ks = [ "img" ++ show (1000 + i) ++ ext | i <- ks ]
+            dir path isSrc files = buildFolderFromInodes config "folder" path isSrc
+                                     (map mkInode files) Map.empty Nothing
+            merged dirs = finishFolder $
+                            foldl' (flip (addDirToRepo config)) Map.empty dirs Map.! "folder"
+            -- Neither directory reaches the minimum; together they do.
+            split = merged [ dir "/src/folder" True (names ".nef" [1 .. half])
+                           , dir "/out/folder" False (names ".jpg" [half + 1 .. n]) ]
+            -- Twice as many files as pictures: each raw with its JPEG.
+            paired = merged [ dir "/src/folder" True (names ".nef" [1 .. n - 1])
+                            , dir "/out/folder" False (names ".jpg" [1 .. n - 1]) ]
+        Map.size (pdImages split) `shouldBe` n
+        extractEventType (pdEvent split) `shouldBe` EKGeneric
+        Map.size (pdImages paired) `shouldBe` n - 1
+        pdEvent paired `shouldBe` Nothing
+      it "counts movies as pictures, but not untracked files" $ \config -> do
+        let nefs = [ "img" ++ show (1000 + i) ++ ".nef" | i <- [1 .. implicitEventMinPics - 1] ]
+            build extra = finishFolder $ buildFolderFromInodes config "folder" "/p" True
+                            (map mkInode (nefs ++ extra)) Map.empty Nothing
+        extractEventType (pdEvent (build ["clip.mov"])) `shouldBe` EKGeneric
+        pdEvent (build ["notes.other", "SHA1SUMS"]) `shouldBe` Nothing
+      it "keeps an explicit yaml event over the number of pictures" $ \config -> do
+        let ev = BirthdayEvent { eventName = "Birthday", eventPeople = [], eventSource = EventExplicit Nothing }
+            names = [ "img" ++ show (1000 + i) ++ ".nef" | i <- [1 .. implicitEventMinPics] ]
+            folder = finishFolder $ buildFolderFromInodes config "folder" "/p" True
+                       (map mkInode names) Map.empty (Just ev)
+        pdEvent folder `shouldBe` Just ev
       it "dates a folder by its earliest dated image" $ \config -> do
         let cache = Map.fromList [ ("a.nef", Right (datedExif 2024 6 5))
                                  , ("c.nef", Right (datedExif 2024 6 1))

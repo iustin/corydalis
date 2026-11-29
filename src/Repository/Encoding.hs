@@ -55,7 +55,7 @@ import           Repository
 -- | Encodes a repository and its configuration for the cache.
 encodeRepository :: (Config, Repository) -> ByteString
 encodeRepository (config, repo) =
-  let contents = (CacheRevision1, config, repo) :: CachedRepo
+  let contents = (CacheRevision2, config, repo) :: CachedRepo
       (len, pokeIt) = $(encodeWithVersionQ repoCacheVersion) contents
   in unsafeEncodeWith pokeIt len
 

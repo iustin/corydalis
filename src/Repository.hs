@@ -942,7 +942,17 @@ repoProblems =
 -- whose name stays the same. For a type that 'Exif' uses too (such as
 -- 'ShortText' and 'SymbolizedItem'), rename 'Exif.BExifRevision' as
 -- well, for the binary exif cache.
-data CacheRevision = CacheRevision1
+--
+-- Rename it as well when a value derived while building the folders
+-- and the repository is computed differently from the same files
+-- (such as the events inferred for folders), so that the values of an
+-- older cache aren't loaded: the folders' are computed again when
+-- loading it (see 'Repository.Build.restoreSharing'), but the
+-- repository's own ('repoStats' and 'repoExif') are loaded as they
+-- are, and wouldn't match them. (A change to how a file's exif is
+-- read needs a new 'Exif.BExifRevision' too, as a scan reads the
+-- binary exif cache first.)
+data CacheRevision = CacheRevision2
   deriving (Show, Eq, Generic, Data)
 
 instance Store CacheRevision
@@ -962,4 +972,4 @@ type CachedRepo = (CacheRevision, Config, Repository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "DVNveS6Q55Dm9FFo4QBv-MGh84g="
+repoCacheVersion = hashedVersionConfig "ZFCvbef_eXOiJ7oCKwhtVVVmsO4="

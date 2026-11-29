@@ -22,10 +22,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Handler.FolderSpec (spec) where
 
-import qualified Data.ByteString as BS
-import           Repository.Scan (launchScanFileSystem, waitForScan)
+import qualified Data.ByteString  as BS
+import           Repository.Build (implicitEventMinPics)
+import           Repository.Scan  (launchScanFileSystem, waitForScan)
 
-import           Handler.Utils   (getStoragePathRenderer)
+import           Handler.Utils    (getStoragePathRenderer)
 import           TestImport
 
 -- | Adds a folder with an image and the given @corydalis.yaml@.
@@ -60,6 +61,16 @@ spec = parallel $ withApp $ do
       get $ FolderR "2020-02-02-event"
       statusIs 200
       bodyContains "No people annotated for this event."
+    it "shows the event inferred from the number of pictures, and says how" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ exifImage config "many-pictures" ("pic-" <> tshow i) id
+                   | i <- [1 .. implicitEventMinPics] ]
+      login
+      get $ FolderR "many-pictures"
+      statusIs 200
+      bodyContains "Event:"
+      bodyContains "This event was inferred from the folder contents"
+      bodyContains . unpack $ deSymbolizeItem implicitPicCountDesc
   it "loads a folder page and checks it looks right" $ do
     login
     checkNotFound $ FolderR "foo"
