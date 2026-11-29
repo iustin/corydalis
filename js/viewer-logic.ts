@@ -19,6 +19,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // gestures), kept free of DOM access so that the unit tests can run them
 // directly. The DOM side is in js/viewer-app.ts.
 
+// With the extension, as the unit tests run this file directly in Node.
+import type { LiveUpdate } from './live-update.ts';
+
 // The Haskell types.
 
 export type Transform = [number, boolean, boolean];
@@ -57,6 +60,12 @@ export type ViewInfo = {
   next?: ImageInfo;
   nextfolder?: ImageInfo;
   last: ImageInfo;
+  /**
+   * The parts of the page showing the rescan's state, by the ids of
+   * their elements, for logged in users; only in the replies to the
+   * viewer's requests, not in the boot data.
+   */
+  rescan?: Record<string, LiveUpdate> | null;
 };
 
 /** A logging function, as console.log. */

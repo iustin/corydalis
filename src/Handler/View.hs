@@ -176,6 +176,14 @@ data ViewInfo = ViewInfo
   , viNext       :: Maybe ImageInfo
   , viNextFolder :: Maybe ImageInfo
   , viLast       :: ImageInfo
+  , viRescan     :: Maybe Value
+    -- ^ The parts of the page showing the rescan's state, by the ids
+    -- of their elements, so that the viewer, which doesn't reload the
+    -- page, shows a rescan that started after it was loaded (see
+    -- 'liveRescanStatus' and js/live-update.ts); sent whether or not a
+    -- rescan runs, as they are small (and the page only replaces them
+    -- when they differ), but only in the replies to the viewer's
+    -- requests, and for logged in users.
   }
 
 instance ToJSON ViewInfo where
@@ -194,6 +202,7 @@ instance ToJSON ViewInfo where
            , "next"         .= viNext
            , "nextfolder"   .= viNextFolder
            , "last"         .= viLast
+           , "rescan"       .= viRescan
            ]
 
 -- | Ensure that requested image is present in the (filtered) map. A
@@ -345,14 +354,20 @@ viewInfoForImage params (images, folders) folder iname = do
       (render ListFoldersR params)
       (imgName img) (render (ImageR folder (imgName img)) params)
       (mk nbFirst) (mk <$> nbPrevFolder) (mk <$> nbPrev) (mk img)
-      (mk <$> nbNext) (mk <$> nbNextFolder) (mk nbLast)
+      (mk <$> nbNext) (mk <$> nbNextFolder) (mk nbLast) Nothing
 
 -- | Get the image information for a given image.
 getImageInfoR :: ShortText -> ImageName -> Handler Value
 getImageInfoR folder iname = do
   (params, _, images) <- getAtomAndSearch
   vi <- viewInfoForImage params images folder iname
-  return $ toJSON vi
+  isAuth <- isJust <$> maybeAuthId
+  rescan <- if isAuth
+              then do
+                status <- liveRescanStatus >>= liveUpdate
+                return . Just $ object [ "rescan-status" .= status ]
+              else return Nothing
+  return $ toJSON vi { viRescan = rescan }
 
 -- | Get the image information for a random image.
 getRandomImageInfoR :: Handler Value

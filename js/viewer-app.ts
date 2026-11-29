@@ -24,6 +24,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import { bootData, bootJSON } from './boot.ts';
 import { flagErrorMessage, sendFlag } from './flag.ts';
 import { type RequestEnv, getJSON, requestFailureMessage } from './http.ts';
+import { type LiveUpdatesEnv, applyLiveUpdate } from './live-update.ts';
 import { LOAD_FAILURE_MESSAGE, playFailureMessage } from './media.ts';
 import {
   Cory,
@@ -72,6 +73,8 @@ export type ViewerDeps = {
   requestEnv?: RequestEnv;
   /** Goes to another page; defaults to setting the window's location. */
   navigate?: (url: string) => void;
+  /** For updating the rescan's parts; its requests default to requestEnv's. */
+  liveUpdatesEnv?: LiveUpdatesEnv;
 };
 
 /// Relocate the helpDiv element to the top level of the document.
@@ -565,6 +568,31 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
     requestOffscreenImage(cory.prev, cory.info.prev, 'prev');
     cory.next = new win.Image();
     requestOffscreenImage(cory.next, cory.info.next, 'next');
+    // Last, as the least important.
+    updateRescanParts(json);
+  }
+
+  /**
+   * Shows the parts of the page showing a rescan, sent with the image's
+   * info: the page isn't reloaded while viewing images, so this is how
+   * a rescan that started after it was loaded shows up (and is then
+   * followed, see live-update.ts).
+   */
+  function updateRescanParts(json: ViewInfo) {
+    for (const [id, update] of Object.entries(json.rescan ?? {})) {
+      const part = document.getElementById(id);
+      if (part === null) {
+        continue;
+      }
+      try {
+        applyLiveUpdate(part, update, {
+          request: requestEnv,
+          ...deps.liveUpdatesEnv,
+        });
+      } catch (err) {
+        console.error('Cannot show the rescan:', err);
+      }
+    }
   }
 
   /**

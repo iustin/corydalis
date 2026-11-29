@@ -29,7 +29,9 @@
   screens while the rescan runs), following the rescan without
   reloading the page; the status icon next to it follows too, so a
   rescan that fails shows its warning icon. A failed scan is still
-  shown at the top of the pages.
+  shown at the top of the pages. The image viewer, which isn't
+  reloaded while moving between images, also shows a rescan that
+  started after it was opened.
 
 - A dark theme: the theme button in the navigation bar switches
   between following the system's light or dark setting (the default),

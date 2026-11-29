@@ -33,6 +33,7 @@ import qualified Data.Aeson                     as Aeson (Key)
 import           Data.Aeson.Types               (parseMaybe)
 import qualified Data.ByteString                as BS
 import qualified Data.Text.Short                as TS
+import           Data.Time.LocalTime            (getZonedTime)
 import           Network.HTTP.Types.Header      (HeaderName)
 import           Network.Wai.Test               (simpleBody, simpleHeaders)
 import           System.Directory               (createDirectoryIfMissing,
@@ -279,6 +280,39 @@ spec = parallel $ do
         jsonShouldBe v ["last", "info"] "http://localhost:3000/image/info/nav-b/2?all=0"
         jsonShouldBe v ["prevfolder", "info"] "http://localhost:3000/image/info/nav-a/1?all=0"
         jsonShouldBe v ["nextfolder"] Null
+      it "carries the rescan button, for a rescan started after loading" $ do
+        addNavigationImages
+        login
+        get $ ImageInfoR "nav-b" "1"
+        statusIs 200
+        finished <- responseJson
+        -- The initial scan has finished, so the button is idle.
+        jsonShouldBe finished ["rescan", "rescan-status", "active"] (Bool False)
+        ctx <- appContext <$> getTestYesod
+        liftIO $ do
+          now <- getZonedTime
+          atomically . modifyTVar' (ctxRepo ctx) $ \repo ->
+            repo { repoStatus = RepoScanning (WorkStart now) }
+        get $ ImageInfoR "nav-b" "1"
+        statusIs 200
+        scanning <- responseJson
+        jsonShouldBe scanning ["rescan", "rescan-status", "active"] (Bool True)
+        case jsonAt ["rescan", "rescan-status", "html"] scanning of
+          Just (String html) -> liftIO $
+            html `shouldSatisfy` ("Scanning 10%" `isInfixOf`)
+          other -> liftIO $ expectationFailure $ "Unexpected button: " ++ show other
+      it "carries no rescan for anonymous visitors" $ do
+        -- On public sites, where they can view images: as for the rest
+        -- of the repository's status, they don't see it.
+        addNavigationImages
+        ctx <- appContext <$> getTestYesod
+        liftIO . atomically . modifyTVar' (ctxRepo ctx) $ \repo ->
+          repo { repoStatus = RepoStarting }
+        r <- runAnonymousHandler [] (getImageInfoR "nav-b" "1")
+        case r of
+          Right v -> liftIO $
+            jsonAt ["rescan"] v `shouldBe` Just Null
+          Left e -> liftIO $ expectationFailure $ "Unexpected stop: " ++ show e
       it "renders the image's exif information" $ do
         addNavigationImages
         login
