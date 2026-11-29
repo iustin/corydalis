@@ -267,6 +267,32 @@ spec = withConfig $ do
           \((nx, dx), (ny, dy)) -> (,) (nx, ny) <$> sameObject dx dy
         return $ map (fmap exactDate . snd) kept === map (Just . exactDate) dates
             .&&. counterexample "equal dates not shared" (all snd shared)
+    it "shares the time zone of different dates" $ \config -> do
+      -- A date for each file, all different, each with its own copy
+      -- of the same zone.
+      let dateOf i = ExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 2)
+                                                    (TimeOfDay (8 + i) 0 0))
+                                         (copyOf i (TimeZone 120 False "CEST")))
+          dir = folderWith config (\i -> def { exifCreateDate = Just (dateOf i) })
+          zones = [ zonedTimeZone (etTime d)
+                  | e <- Map.elems (filesExif dir), Just d <- [exifCreateDate e] ]
+      length zones `shouldBe` 4
+      case zones of
+        z0:rest -> forM_ rest (sameObject z0 >=> (`shouldBe` True))
+        []      -> expectationFailure "no zone found"
+      map (\(TimeZone m s n) -> (m, s, n)) zones `shouldBe` replicate 4 (120, False, "CEST")
+    it "shares the equal time zones of any dates" $ \config ->
+      forAll (vectorOf 4 genDate) $ \dates -> ioProperty $ do
+        let given = Map.fromList (zip [1..] dates)
+            exifOf i = def { exifCreateDate = copyOf i <$> Map.lookup i given }
+            exifs = filesExif (folderWith config exifOf)
+            zones = [ zonedTimeZone (etTime d)
+                    | e <- Map.elems exifs, Just d <- [exifCreateDate e] ]
+            exact (TimeZone minutes summerOnly name) = (minutes, summerOnly, name)
+        shared <- forM [ (x, y) | (x:ys) <- tails zones, y <- ys, exact x == exact y ] $
+          uncurry sameObject
+        return $ length zones === 4
+            .&&. counterexample "equal zones not shared" (and shared)
     it "keeps each text as it is, and shares the equal ones" $ \config ->
       forAll (vectorOf 4 genTextExif) $ \given -> ioProperty $ do
         let exifOf i = maybe def (copyOf i) (Map.lookup i (Map.fromList (zip [1..] given)))

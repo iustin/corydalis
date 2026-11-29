@@ -31,8 +31,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- have the same few values, these copies take much of the
 -- repository's memory (about half, on a generated library).
 -- 'shareFolder' replaces each value by the first equal one met in the
--- folder, so that each is kept once. The orientation (constants,
--- already shared) and the warnings (rare) are left as they are.
+-- folder, so that each is kept once. The dates of a folder mostly
+-- differ, but their time zones are shared too. The orientation
+-- (constants, already shared) and the warnings (rare) are left as they
+-- are.
 --
 -- Values are compared by their exact representation, never by a
 -- looser equality: e.g. 'ExifTime''s equality compares instants, so
@@ -68,11 +70,14 @@ data Tables = Tables
   , tFlashes :: !(Map (Maybe FlashSource, Maybe SymbolizedItem) FlashInfo)
   , tDates :: !(Map (LocalTime, TimeZone) (Maybe ExifTime))
     -- ^ Keyed by the local time and the time zone, not by the instant.
+  , tZones :: !(Map TimeZone TimeZone)
+    -- ^ The dates' time zones, keyed by all their fields (offset,
+    -- summer-only flag and name).
   }
 
 emptyTables :: Tables
 emptyTables = Tables Map.empty Map.empty Map.empty Map.empty Map.empty
-                     Map.empty Map.empty Map.empty
+                     Map.empty Map.empty Map.empty Map.empty
 
 type Share = State Tables
 
@@ -141,10 +146,15 @@ shareFlash f@(FlashInfo src mode) = keep tFlashes (\t ts -> ts { tFlashes = t })
 
 -- | Keyed by both fields of the 'ZonedTime', matched by position, so
 -- that a new field breaks the build instead of being left out of the
--- key.
+-- key. A new date takes the zone kept for an earlier equal zone, if
+-- any: the dates of a folder rarely repeat (each picture has its own),
+-- but their zones do.
 shareDate :: Maybe ExifTime -> Share (Maybe ExifTime)
-shareDate = keepJust tDates (\t ts -> ts { tDates = t })
-              (\(ExifTime (ZonedTime local zone)) -> (local, zone))
+shareDate Nothing = return Nothing
+shareDate (Just (ExifTime (ZonedTime local zone0))) = do
+  zone <- keep tZones (\z ts -> ts { tZones = z }) zone0 zone0
+  keep tDates (\t ts -> ts { tDates = t }) (local, zone)
+    (Just (ExifTime (ZonedTime local zone)))
 
 shareExif :: Exif -> Share Exif
 shareExif Exif{..} = do
