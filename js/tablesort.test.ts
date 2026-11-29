@@ -20,7 +20,13 @@ import { describe, it, type TestContext } from 'node:test';
 
 import { JSDOM } from 'jsdom';
 
-import { enhanceTable, setupSortableTables } from './tablesort.ts';
+import {
+  EXCLUDED_ATTRIBUTE,
+  REFRESH_EVENT,
+  RENDERED_EVENT,
+  enhanceTable,
+  setupSortableTables,
+} from './tablesort.ts';
 
 /** A table like the folder list: icon, name, date, count, text, status. */
 const FOLDERS = `
@@ -267,6 +273,57 @@ describe('enhanceTable', () => {
     select.value = 'raw';
     select.dispatchEvent(new select.ownerDocument.defaultView!.Event('change'));
     assert.deepEqual(firstColumn(table), ['a']);
+  });
+
+  it('leaves out the rows that another script excluded, on refresh', () => {
+    const table = enhanced();
+    const view = table.ownerDocument.defaultView!;
+    const rows = dataRows(table);
+    rows[1].setAttribute(EXCLUDED_ATTRIBUTE, '');
+    rows[2].setAttribute(EXCLUDED_ATTRIBUTE, '');
+    // Nothing changes until the table is told.
+    assert.deepEqual(names(table), ['f-a', 'f-b', 'f-d', 'f-c']);
+    table.dispatchEvent(new view.Event(REFRESH_EVENT));
+    assert.deepEqual(names(table), ['f-a', 'f-c']);
+    assert.deepEqual(groups(table), ['Jan 2021 (1)', 'Mar 2021 (1)']);
+    // The rows come back, in their place, once no longer excluded.
+    rows[1].removeAttribute(EXCLUDED_ATTRIBUTE);
+    table.dispatchEvent(new view.Event(REFRESH_EVENT));
+    assert.deepEqual(names(table), ['f-a', 'f-b', 'f-c']);
+    assert.deepEqual(groups(table), ['Jan 2021 (2)', 'Mar 2021 (1)']);
+  });
+
+  it('leaves out the rows excluded before it starts', () => {
+    const table = page(FOLDERS).querySelector('table') as HTMLTableElement;
+    table.tBodies[0].rows[1].setAttribute(EXCLUDED_ATTRIBUTE, '');
+    const excluded = table.tBodies[0].rows[1].cells[1].textContent?.trim();
+    enhanceTable(table);
+    assert.equal(names(table).length, 3);
+    assert.ok(!names(table).includes(excluded));
+  });
+
+  it('tells when it has made the body again', () => {
+    const table = enhanced();
+    const view = table.ownerDocument.defaultView!;
+    let rendered = 0;
+    table.addEventListener(RENDERED_EVENT, () => rendered++);
+    table.dispatchEvent(new view.Event(REFRESH_EVENT));
+    assert.equal(rendered, 1);
+    header(table, 3).click();
+    assert.equal(rendered, 2);
+  });
+
+  it('combines the excluded rows with the filters and the sort', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const table = enhanced();
+    const view = table.ownerDocument.defaultView!;
+    dataRows(table)[0].setAttribute(EXCLUDED_ATTRIBUTE, '');
+    table.dispatchEvent(new view.Event(REFRESH_EVENT));
+    typeFilter(t, table, 4, 'japan');
+    assert.deepEqual(names(table), ['f-b', 'f-c']);
+    header(table, 3).click();
+    header(table, 3).click();
+    assert.deepEqual(names(table), ['f-c', 'f-b']);
   });
 
   it('leaves the footer alone', () => {

@@ -21,6 +21,13 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *
  * Only the first <tbody> is sorted; <thead> gets a filter row, and
  * <tfoot> (e.g. totals) is left alone.
+ *
+ * Other scripts can filter the rows too, for what the columns' filters
+ * can't express: a row with the `data-excluded` attribute is left out,
+ * and a `tablesort:refresh` event on the table shows the rows again
+ * after such a change. The table sends a `tablesort:rendered` event
+ * each time it has shown its rows (after a sort or a filter too), for
+ * scripts that count them.
  */
 
 import {
@@ -39,6 +46,15 @@ import {
   type SortKey,
   type SortList,
 } from './tablesort-logic.ts';
+
+/** The attribute of the rows that another script filtered out. */
+export const EXCLUDED_ATTRIBUTE = 'data-excluded';
+
+/** The event, sent to a table, that shows its rows again. */
+export const REFRESH_EVENT = 'tablesort:refresh';
+
+/** The event that a table sends once it has shown its rows. */
+export const RENDERED_EVENT = 'tablesort:rendered';
 
 /** Delay before applying a text filter while the user is typing. */
 const FILTER_DELAY_MS = 150;
@@ -169,7 +185,11 @@ export function enhanceTable(table: HTMLTableElement): void {
   function render(): void {
     const shown = rows
       .map((row, i) => ({ row, i }))
-      .filter(({ row }) => matchesFilters(row.texts, row.keys, filters))
+      .filter(
+        ({ row }) =>
+          !row.tr.hasAttribute(EXCLUDED_ATTRIBUTE) &&
+          matchesFilters(row.texts, row.keys, filters),
+      )
       .sort((a, b) => compareRows(a.row.keys, b.row.keys, sortList));
 
     buttons.forEach((b, col) => {
@@ -210,8 +230,11 @@ export function enhanceTable(table: HTMLTableElement): void {
       }
     }
     body.replaceChildren(frag);
+    const view = doc.defaultView;
+    if (view !== null) table.dispatchEvent(new view.Event(RENDERED_EVENT));
   }
 
+  table.addEventListener(REFRESH_EVENT, render);
   render();
 }
 
