@@ -31,7 +31,7 @@ import           Utils.Yaml
 
 spec :: Spec
 spec = describe "loadYaml" $ do
-  it "loads an event, recording its source" $
+  it "loads an event" $
     withSystemTempDirectory "corydalis-yaml" $ \dir -> do
       let path = dir </> "corydalis.yaml"
       BS.writeFile path "name: Trip\npeople: [Alice]\n"
@@ -39,7 +39,6 @@ spec = describe "loadYaml" $ do
         { eventKind = GenericEvent
         , eventName = "Trip"
         , eventPeople = ["Alice"]
-        , eventSource = EventExplicit (Just path)
         }
   it "returns the error for an invalid file" $
     withSystemTempDirectory "corydalis-yaml" $ \dir -> do

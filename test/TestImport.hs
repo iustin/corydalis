@@ -608,7 +608,7 @@ compositeDirsWith cache config srcs outs =
   let mk isSrc i files =
         buildFolderFromInodes config "f"
           ((if isSrc then "/src" else "/out") <> show (i :: Int) <> "/f") isSrc
-          (map (\(n, size) -> (mkInode n) { inodeSize = size }) files) cache Nothing
+          (map (\(n, size) -> (mkInode n) { inodeSize = size }) files) cache Unreviewed
   in zipWith (mk True) [1..] srcs ++ zipWith (mk False) [1..] outs
 
 -- | The finished folder "f" (see 'compositeDirs').
@@ -658,7 +658,7 @@ createTestPicDir name =
          , pdTimestamp = Nothing
          , pdExif = def
          , pdStats = def
-         , pdEvent = Nothing
+         , pdEvent = Unreviewed
          }
 
 -- | Creates a folder with (empty) files in the first output directory,

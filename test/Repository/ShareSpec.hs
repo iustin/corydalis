@@ -206,7 +206,7 @@ spec = withConfig $ do
                   [mkInode "a.nef", mkInode "b.nef", mkInode "notes.txt"]
                   (Map.fromList [ ("a.nef", Right (copyOf 1 richExif))
                                 , ("b.nef", Right (copyOf 2 richExif)) ])
-                  Nothing
+                  Unreviewed
       show (shareFolder dir) `shouldBe` show dir
     it "can tell the same object (so the sharing checks can pass)" $ \_ ->
       fieldsShared True richExif richExif

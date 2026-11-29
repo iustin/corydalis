@@ -85,11 +85,11 @@ spec = parallel $ do
     it "counts folders by event kind" $ \_ -> do
       let noEvent = createTestPicDir "none"
           birthday = (createTestPicDir "bday")
-           { pdEvent = Just Event { eventKind = BirthdayEvent, eventName = "x", eventPeople = [], eventSource = EventExplicit Nothing } }
+           { pdEvent = Tagged "c.yaml" Event { eventKind = BirthdayEvent, eventName = "x", eventPeople = [] } }
           generic1 = (createTestPicDir "g1")
-           { pdEvent = Just Event { eventKind = GenericEvent, eventName = "a", eventPeople = [], eventSource = EventExplicit Nothing } }
+           { pdEvent = Tagged "c.yaml" Event { eventKind = GenericEvent, eventName = "a", eventPeople = [] } }
           generic2 = (createTestPicDir "g2")
-           { pdEvent = Just Event { eventKind = GenericEvent, eventName = "b", eventPeople = [], eventSource = EventExplicit Nothing } }
+           { pdEvent = Tagged "c.yaml" Event { eventKind = GenericEvent, eventName = "b", eventPeople = [] } }
           dirs = Map.fromList [(pdName d, d) | d <- [noEvent, birthday, generic1, generic2]]
       rsEventStats (computeRepoStats dirs) `shouldBe` Map.fromList
         [ (EKNoEvent, 1)
@@ -132,7 +132,7 @@ spec = parallel $ do
         evaluate (rnf dir) `shouldReturn` ()
         evaluate (rnf (dir { pdTimeSort = Set.singleton (Just (error "time"), "a") }))
           `shouldThrow` anyErrorCall
-        evaluate (rnf (dir { pdEvent = Just (error "event") }))
+        evaluate (rnf (dir { pdEvent = Tagged "c.yaml" (error "event") }))
           `shouldThrow` anyErrorCall
         evaluate (rnf (dir { pdStats = def { sDateRange = Just (error "range") } }))
           `shouldThrow` anyErrorCall

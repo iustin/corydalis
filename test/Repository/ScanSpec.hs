@@ -812,11 +812,10 @@ spec = parallel $ do
         touchFile (folder </> "a.nef")
         writeFile (folder </> "corydalis.yaml") ("name: Birthday\nkind: birthday\n" :: ByteString)
         pic <- loadFolder ctx "2024-02-02-party" folder True
-        pdEvent pic `shouldBe` Just Event
+        pdEvent pic `shouldBe` Tagged (TS.fromString (folder </> "corydalis.yaml")) Event
           { eventKind = BirthdayEvent
           , eventName = "Birthday"
           , eventPeople = []
-          , eventSource = EventExplicit (Just (folder </> "corydalis.yaml"))
           }
         Map.notMember "corydalis" (pdImages pic) `shouldBe` True
         map fileName (pdUntracked pic) `shouldBe` ["corydalis.yaml"]
@@ -826,7 +825,7 @@ spec = parallel $ do
               touchFile (folder </> "a.nef")
               setup ctx folder :: IO ()
               pic <- loadFolder ctx "2024-05-05-yaml" folder True
-              pdEvent pic `shouldBe` Nothing
+              pdEvent pic `shouldBe` Unreviewed
             elsewhere ctx = outputDir ctx </> "elsewhere.yaml"
             yaml = "name: Birthday\nkind: birthday\n" :: ByteString
         checkIgnored "ignores, and reports, a symbolic link" $ \ctx folder -> do

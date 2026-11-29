@@ -189,10 +189,12 @@ for these two rename `BExifRevision` (in `Exif`) as well (see below).
 
 Rename the constructor of `CacheRevision` as well when a value derived
 while building the folders and the repository is computed differently
-from the same files, e.g. when the rules that infer a folder's event
-change: loading a cache computes the folders' values again, but not
-the repository's own (`repoStats` and `repoExif`, e.g. the number of
-folders per kind of event), which would no longer match them. A
+from the same files, e.g. when a folder's statistics are counted
+differently: loading a cache computes the folders' values again, but
+not the repository's own (`repoStats` and `repoExif`, e.g. the
+folders counted per class), which would no longer match them. (The
+hints that a folder looks like an event are not stored at all, so
+their rules can change freely.) A
 change to how a file's exif is read needs a new `BExifRevision` too
 (see below), as a scan reads the binary exif cache first.
 

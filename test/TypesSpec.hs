@@ -218,14 +218,28 @@ spec = parallel $ do
           s2 = mkSymbolizedItem t2
       s1 `shouldBe` s2
   describe "tests Event NFData" $ do
-    it "forces event fields and sources" $ do
-      let ev = Event GenericEvent "trip" [] (EventExplicit Nothing)
+    it "forces event fields" $ do
+      let ev = Event GenericEvent "trip" []
       evaluate (rnf ev) `shouldReturn` ()
-      evaluate (Event GenericEvent (error "name") [] (EventExplicit Nothing))
+      evaluate (Event GenericEvent (error "name") [])
         `shouldThrow` anyErrorCall
       evaluate (rnf (ev { eventPeople = [error "person"] }))
         `shouldThrow` anyErrorCall
-      evaluate (EventImplicit (error "src"))
+    it "forces what a folder's file says" $ do
+      let ev = Event GenericEvent "trip" []
+      evaluate (rnf Unreviewed) `shouldReturn` ()
+      evaluate (rnf (Tagged "c.yaml" ev)) `shouldReturn` ()
+      evaluate (Tagged (error "path") ev)
         `shouldThrow` anyErrorCall
-      evaluate (rnf (EventExplicit (Just (error "path"))))
+      evaluate (rnf (Tagged "c.yaml" ev { eventPeople = [error "person"] }))
         `shouldThrow` anyErrorCall
+  describe "taggedEvent" $
+    it "returns the declared event only" $ do
+      let ev = Event BirthdayEvent "party" ["Ann"]
+      taggedEvent (Tagged "c.yaml" ev) `shouldBe` Just ev
+      taggedEvent Unreviewed `shouldBe` Nothing
+  describe "hintKind" $
+    it "suggests a kind for each hint" $ do
+      hintKind SeveralDays `shouldBe` GetawayEvent
+      hintKind AWeekOrMore `shouldBe` GrandVacationEvent
+      hintKind ManyPictures `shouldBe` GenericEvent
