@@ -52,6 +52,8 @@ sampleRepository config =
       declared = Map.adjust (\d -> d { pdEvent = Tagged "/src/test/corydalis.yaml"
                                                     (Event WorkTripEvent "Trip" ["Ann"]) })
                             "test" dirs
+                 -- And a day-to-day one.
+                 <> Map.singleton "day" ((createTestPicDir "day") { pdEvent = DayToDay "/src/day/corydalis.yaml" })
   in (config, startupRepository { repoDirs = declared, repoSerial = 5 })
 
 -- | Decodes a repository cache, keeping only whether it worked, and

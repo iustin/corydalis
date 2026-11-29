@@ -929,6 +929,11 @@ spec = parallel $ do
       folderSearchFunction (EventKind EKGeneric) manyPics `shouldBe` False
       folderSearchFunction (Event (OpEqual "many")) manyPics `shouldBe` False
       folderSearchFunction (Event OpMissing) manyPics `shouldBe` True
+    it "matches no event for a day-to-day folder" $ do
+      let day = (createTestPicDir "day") { pdEvent = DayToDay "c.yaml" }
+      folderSearchFunction (EventKind EKNoEvent) day `shouldBe` True
+      folderSearchFunction (EventKind EKGeneric) day `shouldBe` False
+      folderSearchFunction (Event OpMissing) day `shouldBe` True
 
   describe "getAtoms, maps and quick search" $ do
     it "builds stats for a populated repository" $ do

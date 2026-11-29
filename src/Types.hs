@@ -97,6 +97,8 @@ module Types ( Config(..)
              , Event(..)
              , EventCuration(..)
              , taggedEvent
+             , EventDecl(..)
+             , curationFromDecl
              , EventHint(..)
              , hintKind
              ) where
@@ -829,19 +831,40 @@ instance NFData Event where
 data EventCuration
   = Unreviewed                -- ^ The folder has no usable @corydalis.yaml@
                               -- (none, or one that was ignored).
+  | DayToDay !ShortText       -- ^ The full path of the file, which says
+                              -- the folder is no event.
   | Tagged !ShortText !Event  -- ^ The full path of the file, and the event it declares.
   deriving (Show, Eq, Generic, Data)
 
 instance Store EventCuration
 
 instance NFData EventCuration where
-  rnf Unreviewed      = ()
-  rnf (Tagged p ev)   = rnf p `seq` rnf ev
+  rnf Unreviewed    = ()
+  rnf (DayToDay p)  = rnf p
+  rnf (Tagged p ev) = rnf p `seq` rnf ev
 
 -- | The event a folder declares, if any.
 taggedEvent :: EventCuration -> Maybe Event
 taggedEvent (Tagged _ ev) = Just ev
+taggedEvent DayToDay {}   = Nothing
 taggedEvent Unreviewed    = Nothing
+
+-- | What a @corydalis.yaml@ declares: that the folder is no event, or
+-- an event, whose name may be left out.
+data EventDecl
+  = DeclDayToDay
+  | DeclEvent !EventKind !(Maybe ShortText) ![ShortText]
+  deriving (Show, Eq)
+
+-- | What a folder's @corydalis.yaml@ says, given the folder's name
+-- (the event's name if the file gives none) and the file's full path.
+curationFromDecl :: ShortText -> ShortText -> EventDecl -> EventCuration
+curationFromDecl _ path DeclDayToDay = DayToDay path
+curationFromDecl folder path (DeclEvent kind name people) =
+  Tagged path Event { eventKind = kind
+                    , eventName = fromMaybe folder name
+                    , eventPeople = people
+                    }
 
 -- | Why a folder looks like an event (see
 -- 'Repository.Build.folderHint'), which only matters if it declares
@@ -861,18 +884,27 @@ hintKind SeveralDays  = GetawayEvent
 hintKind AWeekOrMore  = GrandVacationEvent
 hintKind ManyPictures = GenericEvent
 
-instance HSY.FromYAML Event where
+-- | Reads a @corydalis.yaml@: a @kind@ (@generic@, the default,
+-- @birthday@, @getaway@, @grand vacation@, @work trip@, or
+-- @day-to-day@ for a folder that is no event; spaces, dashes,
+-- underscores and case don't matter), and for an event an optional
+-- @name@ (an empty one counts as none) and @people@ (empty ones are
+-- dropped); spaces around them are dropped. A day-to-day folder's
+-- name and people are ignored.
+instance HSY.FromYAML EventDecl where
   parseYAML = HSY.withMap "Event" $ \o -> do
-    name <- TS.fromText <$> o HSY..: "name"
+    nameRaw <- o HSY..:? "name"
     kindRaw <- o HSY..:? "kind" HSY..!= ("generic" :: Text)
-    people <- map TS.fromText <$> o HSY..:? "people" HSY..!= []
+    peopleRaw <- o HSY..:? "people" HSY..!= []
 
     let kindKey =
           Text.filter (\c -> c /= ' ' && c /= '-' && c /= '_') $
           Text.toLower $
           Text.strip kindRaw
-        event kind = pure Event { eventKind = kind, eventName = name
-                                , eventPeople = people }
+        nonEmpty = mfilter (not . Text.null) . Just . Text.strip
+        name = TS.fromText <$> (nonEmpty =<< nameRaw)
+        people = map TS.fromText (mapMaybe nonEmpty peopleRaw)
+        event kind = pure $ DeclEvent kind name people
 
     case kindKey of
       "generic"       -> event GenericEvent
@@ -880,4 +912,5 @@ instance HSY.FromYAML Event where
       "getaway"       -> event GetawayEvent
       "grandvacation" -> event GrandVacationEvent
       "worktrip"      -> event WorkTripEvent
+      "daytoday"      -> pure DeclDayToDay
       _               -> fail $ "Unknown event kind: " <> Text.unpack kindRaw

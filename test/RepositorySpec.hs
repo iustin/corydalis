@@ -90,9 +90,10 @@ spec = parallel $ do
            { pdEvent = Tagged "c.yaml" Event { eventKind = GenericEvent, eventName = "a", eventPeople = [] } }
           generic2 = (createTestPicDir "g2")
            { pdEvent = Tagged "c.yaml" Event { eventKind = GenericEvent, eventName = "b", eventPeople = [] } }
-          dirs = Map.fromList [(pdName d, d) | d <- [noEvent, birthday, generic1, generic2]]
+          dayToDay = (createTestPicDir "day") { pdEvent = DayToDay "c.yaml" }
+          dirs = Map.fromList [(pdName d, d) | d <- [noEvent, birthday, generic1, generic2, dayToDay]]
       rsEventStats (computeRepoStats dirs) `shouldBe` Map.fromList
-        [ (EKNoEvent, 1)
+        [ (EKNoEvent, 2)
         , (EKBirthday, 1)
         , (EKGeneric, 2)
         ]

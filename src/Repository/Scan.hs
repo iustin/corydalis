@@ -347,7 +347,7 @@ loadFolder ctx name path isSource = do
       let fpath = path </> fname
       loadYaml fpath >>=
         either (\e -> Unreviewed <$ warnYaml (pack e :: Text))
-               (return . Tagged (TS.fromString fpath))
+               (return . curationFromDecl (TS.fromString name) (TS.fromString fpath))
   logfn LevelDebug $ "loadFolder build " <> toLogStr path
   let totalitems = length contents
       noopexifs = max (totalitems - readexifs) 0
