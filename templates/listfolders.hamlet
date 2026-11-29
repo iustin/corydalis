@@ -1,26 +1,11 @@
-<h1>Listing folders
+$if null fpFolders
+  <h1>Folders
+  ^{noItemsFound fpSearch False}
+$else
+  ^{foldersHead FoldersList page tools}
 
-<div .row>
- <div .col-12>
-   $if null folders
-     ^{noItemsFound search_string False}
-   $else
-     <div .card>
-       <div .card-body>
-         The filter <i>#{search_string}</i> matches #{length folders} folders, using #
-            #{showBinary $ sRawSize stats} for raw files, #
-            #{showBinary $ sProcSize stats} for processed files, #
-            #{showBinary $ sStandaloneSize stats} for standalone files and #
-            #{showBinary $ sUntrackedSize stats} for untracked files. #
-         $if atomFindsFiles atom
-           Switch to the
-           <a href="@?{(SearchViewR, params)}">image view mode</a>,
-           or <a href="@?{(BrowseImagesR 0, params)}">image grid</a>,
-           or <a href="@?{(ListImagesR, params)}">image list</a>
-           for this filter.
-         $else
-           ; note: this filter cannot find images.
-
+  <div .row>
+   <div .col-12>
      <div .card>
        <table #folderlist .sortable .table .table-sm .vmiddle data-sortlist="[[2,0], [1, 0]]">
          <col style="width: #{thumbsize}px;">
@@ -34,16 +19,16 @@
              <th .sorter-text .group-text>Cities
              <th .sorter-text .group-text>People
          <tbody>
-           $forall (n, firstpic, images, countries, cities, people) <- npairs
+           $forall f <- fpFolders
              <tr>
                <td>
-                 ^{folderCover thumbsize False params atom n}
-               <td><a href=@{FolderR (pdName n)}>#{pdName n}</a>
-               <td .number>#{firstpic}
-               <td .number>#{images}
-               <td .number>#{intercalate ", " countries}
-               <td .number>#{intercalate ", " cities}
-               <td .number>#{intercalate ", " people}
+                 ^{folderCover thumbsize False params atom (fiFolder f)}
+               <td><a href=@{FolderR (pdName (fiFolder f))}>#{fiName f}</a>
+               <td .number>#{firstpic f}
+               <td .number>#{fiPics f}
+               <td .number>#{intercalate ", " (fiCountries f)}
+               <td .number>#{intercalate ", " (fiCities f)}
+               <td .number>#{intercalate ", " (fiPeople f)}
          <tfoot>
            <tr>
             <td colspan=3>Totals

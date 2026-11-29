@@ -1,0 +1,33 @@
+$if null fpFolders
+  <h1>Folders
+  ^{noItemsFound fpSearch False}
+$else
+  ^{foldersHead FoldersCovers page tools}
+
+  <div #folder-covers .folder-covers :multiYear:.multi-year>
+    $forall YearGroup year monthGroups <- groups
+      $with yearAll <- concatMap monthFolders monthGroups
+        <section .year-group id="#{groupId year Nothing}">
+          <div .group-head>
+            <span .group-name>
+              $maybe y <- year
+                #{y}
+              $nothing
+                No date
+            <span .group-meta>#{groupSummary yearAll}
+          $forall mg <- monthGroups
+            $with events <- length (filter fiIsEvent (monthFolders mg)), others <- length (filter (not . fiIsEvent) (monthFolders mg))
+              <div .month-row *{monthAttrs year (mgMonth mg)}>
+                <div .month-label>
+                  $maybe m <- mgMonth mg
+                    <div .group-name>#{monthName m}
+                  <div .group-meta>
+                    $if events > 0
+                      <span>#{countedEvents events}
+                    $if others > 0
+                      <span>#{sformat commas others} day-to-day
+                <div .cover-grid>
+                  $forall (f, folded) <- mgFolders mg
+                    ^{folderTile page folded f}
+                  $if not (null (mgFolded mg))
+                    ^{foldedTile page (groupId year (mgMonth mg)) (mgFolded mg)}

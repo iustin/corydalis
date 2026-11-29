@@ -11,6 +11,7 @@
 /reload ReloadR POST
 /folder/#ShortText FolderR GET
 /folder/#ShortText/images/+ImageName ImageR GET
+/search/folders/covers BrowseFoldersR GET
 /search/folders/list ListFoldersR GET
 /search/folders/by-year/#Text SearchFoldersByYearR GET
 /search/folders/no-year SearchFoldersNoYearR GET

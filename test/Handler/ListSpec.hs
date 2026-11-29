@@ -22,11 +22,45 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Handler.ListSpec (spec) where
 
-import           Exif      (Exif (..))
-import           TestImport
+import           Data.Default         (def)
+import qualified Data.Map.Strict      as Map
 
-import           Handler.List (getListItemsR)
+import           Exif                 (Exif (..))
+import           TestImport
+import qualified Types
+
+import           Handler.FolderGroups (foldMinFolders)
+import           Handler.List         (getListItemsR)
 import           Indexer
+import           Repository
+import           Repository.Build     (finishFolder)
+import           Utils.Timestamp      (Timestamp (..))
+
+-- | A picture taken on the given day.
+dated :: Config -> Text -> Text -> Integer -> Int -> Int -> Image
+dated config folder name y m d =
+  exifImage config folder name $ \e -> e { exifCreateDate = Just (exifDate y m d) }
+
+-- | Changes a folder of the repository, and finishes it again.
+changeFolder :: ShortText -> (PicDir -> PicDir) -> YesodExample App ()
+changeFolder name change = do
+  app <- getTestYesod
+  liftIO . atomically $ modifyTVar' (ctxRepo (appContext app)) $ \repo ->
+    let dirs = Map.adjust (finishFolder . change) name (repoDirs repo)
+    in repo { repoDirs = dirs
+            , repoStats = computeRepoStats dirs
+            , repoSerial = repoSerial repo + 1
+            }
+
+-- | A folder's declaration of an event of the given kind.
+declaredEvent :: EventKind -> EventCuration
+declaredEvent kind =
+  Tagged "/pictures/a folder/corydalis.yaml"
+    Types.Event { eventKind = kind, eventName = "An outing", eventPeople = [] }
+
+-- | A folder's declaration that it is no event.
+declaredDayToDay :: EventCuration
+declaredDayToDay = DayToDay "/pictures/a folder/corydalis.yaml"
 
 spec :: Spec
 spec = parallel $ withApp $ do
@@ -58,6 +92,161 @@ spec = parallel $ withApp $ do
     bodyContains "Ruritania"
     bodyContains "Strelsau"
     bodyContains "Rudolf"
+  describe "the covers view of the folders" $ do
+    it "says so when no folder is found" $ do
+      login
+      checkRoute BrowseFoldersR
+      bodyContains "Nothing found"
+      htmlCount ".folder-tile" 0
+    it "shows the folders by year and month, each with a cover" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages
+        [ dated config "2024-03-02 Hike" "1" 2024 3 2
+        , dated config "2024-03-02 Hike" "2" 2024 3 2
+        , dated config "2024-03-09" "1" 2024 3 9
+        , dated config "2023-12-24 Christmas" "1" 2023 12 24
+        , exifImage config "No date" "1" id
+        ]
+      login
+      checkRoute BrowseFoldersR
+      -- The summary and the tabs.
+      htmlAnyContain ".summary" "4 folders"
+      htmlAnyContain ".summary" "5 pictures"
+      htmlAnyContain ".summary" "2023 – 2024"
+      htmlAllContain ".toolbar .nav-link.active" "Covers"
+      htmlCount ".toolbar .nav-link" 2
+      -- The years, the oldest first, and the folders without a date.
+      htmlCount ".year-group" 3
+      htmlCount "#y2023" 1
+      htmlCount "#y2024" 1
+      htmlCount "#undated" 1
+      htmlAnyContain "#y2024 .group-head" "2 folders · 3 pictures"
+      -- The months, and their folders.
+      htmlCount ".month-row" 3
+      htmlAnyContain "#m2024-03 .month-label" "March"
+      htmlAnyContain "#m2024-03 .month-label" "2 day-to-day"
+      htmlCount "#m2024-03 .folder-tile" 2
+      htmlCount "#m2023-12 .folder-tile" 1
+      htmlCount ".folder-tile .cover img" 4
+      -- The names are shown without their date, unless only a date;
+      -- the filters go by the whole name.
+      htmlAnyContain "#m2024-03 .tile-name" "Hike"
+      htmlNoneContain "#m2024-03 .tile-name" "2024-03-02"
+      htmlAnyContain "#m2024-03 .tile-name" "2024-03-09"
+      htmlCount "#m2024-03 .folder-tile[data-name=2024-03-02 Hike][title=2024-03-02 Hike]" 1
+      -- The date, and the number of pictures (said in full to the
+      -- ones who can't see where it is); no days for a single one.
+      htmlAnyContain "#m2024-03 .tile-info" "2 Mar"
+      htmlAnyContain "#m2024-03 .tile-info .visually-hidden" "2 pictures"
+      htmlAnyContain "#m2024-03 .tile-info .visually-hidden" "1 picture"
+      htmlNoneContain ".tile-info" "days"
+      -- Nothing is folded in a short year.
+      htmlCount ".rest-tile" 0
+      htmlCount ".folder-tile.folded" 0
+    it "shows the kind of the events" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages $
+        -- A span of more than two days: a getaway.
+        [ dated config "2024-05-01 Trip" (tshow d) 2024 5 d | d <- [1..4] ] ++
+        [ dated config "2024-05-20" "1" 2024 5 20 ]
+      login
+      checkRoute BrowseFoldersR
+      htmlAnyContain ".summary" "1 event"
+      htmlAnyContain "#m2024-05 .month-label" "1 event"
+      htmlAnyContain "#m2024-05 .month-label" "1 day-to-day"
+      htmlCount ".folder-tile[data-kind=getaway]" 1
+      htmlCount ".folder-tile[data-kind=noevent]" 1
+      htmlCount ".folder-tile[data-kind=getaway] .kind-icon[role=img][aria-label=Getaway]" 1
+      htmlCount ".folder-tile[data-kind=noevent] .kind-icon" 0
+      htmlAnyContain ".folder-tile[data-kind=getaway] .tile-info" "4 days"
+    it "goes by what a folder declares before what it looks like" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let fourDays name = [ dated config name (tshow d) 2024 5 d | d <- [1..4] ]
+      injectImages $
+        fourDays "2024-05-01 Trip" ++ fourDays "2024-05-01 Party" ++
+        fourDays "2024-05-01 Move" ++ [ dated config "2024-05-20 Cake" "1" 2024 5 20 ]
+      -- An event of another kind than the folder looks like, a
+      -- folder that looks like an event and says it is none, and an
+      -- event that doesn't look like one.
+      changeFolder "2024-05-01 Party" $ \dir -> dir { pdEvent = declaredEvent BirthdayEvent }
+      changeFolder "2024-05-01 Move" $ \dir -> dir { pdEvent = declaredDayToDay }
+      changeFolder "2024-05-20 Cake" $ \dir -> dir { pdEvent = declaredEvent WorkTripEvent }
+      login
+      checkRoute BrowseFoldersR
+      htmlAnyContain ".summary" "3 events"
+      htmlCount ".folder-tile[data-name=2024-05-01 Trip][data-kind=getaway]" 1
+      htmlCount ".folder-tile[data-name=2024-05-01 Party][data-kind=birthday]" 1
+      htmlCount ".folder-tile[data-name=2024-05-01 Move][data-kind=noevent]" 1
+      htmlCount ".folder-tile[data-name=2024-05-20 Cake][data-kind=worktrip]" 1
+    it "folds the day-to-day folders of a year of many folders" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let numDays = foldMinFolders
+      injectImages $
+        [ dated config ("2024-01-01 day " <> tshow i) "1" 2024 1 1
+        | i <- [1..numDays] ] ++
+        [ dated config "2024-01-10 Trip" (tshow d) 2024 1 (10 + d) | d <- [1..4] ] ++
+        [ dated config "2024-02-01 alone" "1" 2024 2 1 ]
+      login
+      checkRoute BrowseFoldersR
+      -- January: the event, and one item for the others, which are
+      -- there too, hidden.
+      htmlCount "#m2024-01 .rest-tile" 1
+      htmlAnyContain "#m2024-01 .rest-tile" (unpack (tshow numDays) ++ " day-to-day")
+      htmlCount "#m2024-01 .folder-tile.folded[hidden]" numDays
+      htmlCount "#m2024-01 .folder-tile" (numDays + 2)
+      htmlCount "#m2024-01 .folder-tile[data-kind=getaway]" 1
+      -- The item leads to the month in the list view.
+      htmlCount "#m2024-01 a.rest-tile[href*=/search/folders/list]" 1
+      bodyContains "#m2024-01\""
+      -- February's only folder is shown as it is.
+      htmlCount "#m2024-02 .rest-tile" 0
+      htmlCount "#m2024-02 .folder-tile" 1
+      htmlCount "#m2024-02 .folder-tile.folded" 0
+    it "keeps the search in its links" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ dated config "2024-03-02 Hike" "1" 2024 3 2 ]
+      login
+      checkRouteIsWithParams BrowseFoldersR [("year", "2024")] 200
+      htmlAnyContain ".summary" "taken in the year 2024"
+      htmlCount ".toolbar .nav-link[href$=/search/folders/list?year=2024]" 1
+      htmlCount ".folder-tile[href$=?year=2024]" 1
+      htmlCount ".tools .dropdown-item" 3
+      htmlCount ".tools .dropdown-item[href*=/search/images/grid/0?year=2024]" 1
+      htmlCount ".tools .dropdown-item[href$=/search/images/view?year=2024]" 1
+      htmlCount ".tools .dropdown-item[href$=/search/images/list?year=2024]" 1
+    it "warns about untracked files, but not about the file saying what the folder is" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ dated config "2024-03-02 Hike" "1" 2024 3 2
+                   , dated config "2024-03-03 Walk" "1" 2024 3 3
+                   , dated config "2024-03-04 Stroll" "1" 2024 3 4 ]
+      let untracked name = File
+            { fileName = name, fileCTime = Timestamp 0, fileMTime = Timestamp 0
+            , fileSize = 10, fileParent = mkSym "", fileDirs = mkSym ""
+            , fileExif = def }
+      changeFolder "2024-03-02 Hike" $ \dir ->
+        dir { pdEvent = declaredEvent Types.GenericEvent
+            , pdUntracked = [untracked "corydalis.yaml", untracked "notes.txt"] }
+      changeFolder "2024-03-03 Walk" $ \dir ->
+        dir { pdEvent = declaredDayToDay, pdUntracked = [untracked "corydalis.yaml"] }
+      -- A file of that name in a folder that declares nothing (the
+      -- file couldn't be read) is like any other file.
+      changeFolder "2024-03-04 Stroll" $ \dir ->
+        dir { pdUntracked = [untracked "corydalis.yaml"] }
+      login
+      checkRoute BrowseFoldersR
+      htmlAnyContain ".summary .badge" "2 folders with untracked files"
+      htmlCount ".folder-tile .fa-triangle-exclamation" 2
+      htmlCount ".folder-tile[data-name=2024-03-02 Hike] .fa-triangle-exclamation[role=img][aria-label=1 untracked file]" 1
+      htmlCount ".folder-tile[data-name=2024-03-03 Walk] .fa-triangle-exclamation" 0
+      htmlCount ".folder-tile[data-name=2024-03-04 Stroll] .fa-triangle-exclamation" 1
+  it "shows the same summary and tabs in the list view" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    injectImages [ dated config "2024-03-02 Hike" "1" 2024 3 2 ]
+    login
+    checkRoute ListFoldersR
+    htmlAnyContain ".summary" "1 folder"
+    htmlAllContain ".toolbar .nav-link.active" "List"
+    htmlCount ".toolbar .nav-link[href*=/search/folders/covers]" 1
   it "lists images" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages [exifImage config "list-a" "img1" id]

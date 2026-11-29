@@ -1,0 +1,38 @@
+<div .page-head>
+  <h1>Folders
+
+<div .summary>
+  <span>
+    <span .fa-solid .fa-filter aria-hidden="true">
+    Filter: <i>#{search_string}</i>
+  <span>
+    <span .fa-regular .fa-folder aria-hidden="true">
+    #{countedFolders numFolders}
+  $if numEvents > 0
+    <span>
+      <span .fa-regular .fa-calendar-check aria-hidden="true">
+      #{countedEvents numEvents}
+  <span>
+    <span .fa-regular .fa-images aria-hidden="true">
+    #{countedPictures pictures}
+  $maybe ys <- yearSpan
+    <span>
+      <span .fa-regular .fa-calendar aria-hidden="true">
+      #{ys}
+  <span title="#{sizeDetails}">
+    <span .fa-solid .fa-database aria-hidden="true">
+    #{showBinary totalSize}
+  $if withUntracked > 0
+    <span .badge .text-bg-warning>
+      <span .fa-solid .fa-triangle-exclamation aria-hidden="true">
+      #{countedFolders withUntracked} with untracked files
+
+<div .toolbar>
+  <ul .nav>
+    $forall (v, route, icon, label) <- views
+      <li .nav-item>
+        <a .nav-link :v == view:.active :v == view:aria-current="page" href="@?{(route, params)}">
+          <span class="#{icon}" aria-hidden="true">
+          #{label}
+  <div .tools>
+    ^{tools}

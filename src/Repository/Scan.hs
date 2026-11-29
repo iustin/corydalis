@@ -32,6 +32,7 @@ module Repository.Scan
   ( waitForScan
   , launchScanFileSystem
   , scanAll
+  , folderYamlName
 #ifdef TEST
   , isOKDir
   , makeRel

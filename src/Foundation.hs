@@ -148,6 +148,7 @@ pageJSResources PageGrid  = js_imagegrid_js
 routeStyle :: Route App -> PageStyle
 routeStyle AboutR                 = PageBasic
 routeStyle AuthR{}                = PageBasic
+routeStyle BrowseFoldersR         = PageBasic
 routeStyle BrowseImagesR{}        = PageGrid
 routeStyle CameraInfoR{}          = PagePlot
 routeStyle CameraStatsR           = PagePlot
@@ -372,7 +373,8 @@ instance YesodBreadcrumbs App where
   breadcrumb (ImageInfoR _ image) = return ("Information for " <> TS.toText (unImageName image),
                                                   Nothing)
   breadcrumb RandomImageInfoR = return ("Random image", Nothing)
-  breadcrumb ListFoldersR = return ("Listing folders", Nothing)
+  breadcrumb BrowseFoldersR = return ("Folders", Nothing)
+  breadcrumb ListFoldersR = return ("Folders", Nothing)
   breadcrumb ListImagesR  = return ("Listing images", Nothing)
   breadcrumb (BrowseImagesR _)   = return ("Search images",     Nothing)
   breadcrumb QuickSearchR        = return ("Quick search",      Nothing)
