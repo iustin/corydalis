@@ -46,6 +46,19 @@ test('the rescan button starts a rescan without leaving the page', async ({
 }) => {
   // The rescan itself is faked: a real one would change the library
   // under the other tests.
+  //
+  // The page may load while the server's start-up scan still runs: the
+  // rescan button then follows it, and its next update would replace the
+  // faked rescan's button. So the scan is shown as done, and the test
+  // waits for the button to stop following it.
+  await page.route('**/status/rescan', (route) =>
+    route.fulfill({
+      json: {
+        html: '<button class="btn btn-light" type="submit" form="rescan-form">Rescan</button>',
+        active: false,
+      },
+    }),
+  );
   let sent: { method: string; token: string | null } | null = null;
   await page.route('**/reload', async (route) => {
     const req = route.request();
@@ -67,6 +80,10 @@ test('the rescan button starts a rescan without leaving the page', async ({
   const token = await page
     .locator('meta[name=csrf-token]')
     .getAttribute('content');
+  await expect(page.locator('#rescan-status')).toHaveAttribute(
+    'data-active',
+    'false',
+  );
   await page.locator('#rescan-status button[form=rescan-form]').click();
   await expect(
     page.locator('.toast-body', { hasText: 'Rescan triggered' }),
