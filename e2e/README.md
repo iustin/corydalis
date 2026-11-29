@@ -55,6 +55,9 @@ cases belong in a unit test.
     loading further pages (ahead of the scrolling, also in a tall
     window, up to the last page, and a page that fails to load), and
     keeping the place over a reload or coming back;
+  - `notices.spec.ts`: messages to the user, shown as toasts: the
+    filters a quick search skipped, the rescan button (with a faked
+    rescan), and a failed login;
   - `public-site.spec.ts`: what anonymous visitors can and can't see
     or do on a public-site build, and that a logged in user still sees
     everything;
