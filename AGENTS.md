@@ -84,6 +84,13 @@ when changing the external tools the application needs at runtime (e.g.
 ImageMagick, exiftool, ffmpeg), the settings related to serving (HTTPS, Unix
 socket, reverse proxies), or the security headers the application sends.
 
+Design decisions (why the code is the way it is, the alternatives and
+what was measured) are recorded in `docs/internal/`; see
+`docs/internal/index.md` for the format. Write one record per topic,
+not per change: a follow-up change on the same topic, even a small
+one, extends the existing record instead of adding a file. List a new
+record in `docs/internal/index.md` and in the `nav` of `mkdocs.yml`.
+
 The semi-user important change log is in `CHANGELOG.md` at the root of
 the repository. Usually this has a `vNext` section, if the code change you
 are generating is meaningful, update the appropriate section (see the file
