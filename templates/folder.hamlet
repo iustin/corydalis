@@ -25,7 +25,7 @@
     <div .card>
       <div .card-header>Event information
       <div .card-body>
-        ^{showFolderEvent showPath event}
+        ^{showFolderEvent showPath event hint}
 
   <div .col-12 .col-md-3 .mb-4>
     <div .card>

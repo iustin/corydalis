@@ -23,7 +23,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module Handler.FolderSpec (spec) where
 
 import qualified Data.ByteString  as BS
-import           Repository.Build (implicitEventMinPics)
+import           Exif             (Exif (..))
+import           Repository.Build (hintMinPics)
 import           Repository.Scan  (launchScanFileSystem, waitForScan)
 
 import           Handler.Utils    (getStoragePathRenderer)
@@ -31,8 +32,12 @@ import           TestImport
 
 -- | Adds a folder with an image and the given @corydalis.yaml@.
 addEventFolder :: ShortText -> ByteString -> YesodExample App FilePath
-addEventFolder name yaml = do
-  dir <- addScannedFolder name ["a.jpg"]
+addEventFolder name = addEventFolderWith name ["a.jpg"]
+
+-- | Adds a folder with the given files and @corydalis.yaml@.
+addEventFolderWith :: ShortText -> [FilePath] -> ByteString -> YesodExample App FilePath
+addEventFolderWith name files yaml = do
+  dir <- addScannedFolder name files
   ctx <- appContext <$> getTestYesod
   liftIO $ do
     BS.writeFile (dir </> "corydalis.yaml") yaml
@@ -46,7 +51,7 @@ spec = parallel $ withApp $ do
     forM_ [ ("generic" :: Text, "Event"), ("birthday", "Birthday"), ("getaway", "Getaway" :: Text)
           , ("grandvacation", "Grand vacation"), ("worktrip", "Work trip") ] $
       \(kind, label) -> it ("shows " <> unpack kind <> " events") $ do
-        _ <- addEventFolder "2020-02-02-event" $
+        dir <- addEventFolder "2020-02-02-event" $
                "name: The event\nkind: " <> encodeUtf8 kind <> "\npeople: [Ann]\n"
         login
         get $ FolderR "2020-02-02-event"
@@ -54,23 +59,52 @@ spec = parallel $ withApp $ do
         bodyContains (unpack label <> ":")
         bodyContains "The event"
         bodyContains "Ann"
-        bodyContains "This event was explicitly defined in"
+        bodyContains "This event is declared in"
+        bodyContains (dir </> "corydalis.yaml")
     it "shows events without people" $ do
       _ <- addEventFolder "2020-02-02-event" "name: Alone\nkind: generic\n"
       login
       get $ FolderR "2020-02-02-event"
       statusIs 200
       bodyContains "No people annotated for this event."
-    it "shows the event inferred from the number of pictures, and says how" $ do
+    it "says what an undeclared folder looks like, and why" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [ exifImage config "many-pictures" ("pic-" <> tshow i) id
-                   | i <- [1 .. implicitEventMinPics] ]
+                   | i <- [1 .. hintMinPics] ]
       login
       get $ FolderR "many-pictures"
       statusIs 200
-      bodyContains "Event:"
-      bodyContains "This event was inferred from the folder contents"
-      bodyContains . unpack $ deSymbolizeItem implicitPicCountDesc
+      bodyContains "No event is declared for this folder."
+      bodyContains "looks like an event"
+      bodyContains (show hintMinPics <> " pictures")
+    forM_ [ (5 :: Int, "looks like a getaway" :: String)
+          , (10, "looks like a grand vacation") ] $ \(lastDay, text) ->
+      it ("says when an undeclared folder " <> text) $ do
+        config <- ctxConfig . appContext <$> getTestYesod
+        let dated day = \e -> e { exifCreateDate = Just (exifDate 2020 6 day) }
+        injectImages [ exifImage config "dated" "first" (dated 1)
+                     , exifImage config "dated" "last" (dated lastDay) ]
+        login
+        get $ FolderR "dated"
+        statusIs 200
+        bodyContains "No event is declared for this folder."
+        bodyContains text
+    it "shows the declared event, not what the folder looks like" $ do
+      _ <- addEventFolderWith "2020-04-04-party"
+             [ "pic-" <> show i <> ".jpg" | i <- [1 .. hintMinPics] ]
+             "name: Party\nkind: birthday\n"
+      login
+      get $ FolderR "2020-04-04-party"
+      statusIs 200
+      bodyContains "Birthday:"
+      bodyNotContains "No event is declared"
+      bodyNotContains "looks like"
+    it "says that an ordinary folder is no event" $ do
+      _ <- addScannedFolder "2020-03-03-day" ["a.jpg"]
+      login
+      get $ FolderR "2020-03-03-day"
+      statusIs 200
+      bodyContains "This folder is not associated with an event."
   it "loads a folder page and checks it looks right" $ do
     login
     checkNotFound $ FolderR "foo"

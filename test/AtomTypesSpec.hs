@@ -212,17 +212,17 @@ spec = parallel $ do
 
   describe "extractEventType" $ do
     it "classifies events" $ do
-      extractEventType (Just Event { eventKind = GenericEvent, eventName = "x", eventPeople = [], eventSource = EventExplicit Nothing })
+      extractEventType (Tagged "c.yaml" Event { eventKind = GenericEvent, eventName = "x", eventPeople = [] })
         `shouldBe` EKGeneric
-      extractEventType (Just Event { eventKind = BirthdayEvent, eventName = "x", eventPeople = [], eventSource = EventExplicit Nothing })
+      extractEventType (Tagged "c.yaml" Event { eventKind = BirthdayEvent, eventName = "x", eventPeople = [] })
         `shouldBe` EKBirthday
-      extractEventType (Just Event { eventKind = GetawayEvent, eventName = "x", eventPeople = [], eventSource = EventExplicit Nothing })
+      extractEventType (Tagged "c.yaml" Event { eventKind = GetawayEvent, eventName = "x", eventPeople = [] })
         `shouldBe` EKGetaway
-      extractEventType (Just Event { eventKind = GrandVacationEvent, eventName = "x", eventPeople = [], eventSource = EventExplicit Nothing })
+      extractEventType (Tagged "c.yaml" Event { eventKind = GrandVacationEvent, eventName = "x", eventPeople = [] })
         `shouldBe` EKGrandVacation
-      extractEventType (Just Event { eventKind = WorkTripEvent, eventName = "x", eventPeople = [], eventSource = EventExplicit Nothing })
+      extractEventType (Tagged "c.yaml" Event { eventKind = WorkTripEvent, eventName = "x", eventPeople = [] })
         `shouldBe` EKWorkTrip
-      extractEventType Nothing `shouldBe` EKNoEvent
+      extractEventType Unreviewed `shouldBe` EKNoEvent
 
   describe "tests flash functionality" $ do
     describe "parseFlash" $ do

@@ -440,12 +440,10 @@ mkImage config name parent raw sidecar jpegs mmov movs untrk range mtype =
   in Image name parent raw sidecar jpegs mmov movs untrk role exif mtype status
 
 -- | A picture folder. The values derived from its images (the time
--- index, year, first date, group exif, stats, and the implicit event)
--- are computed once all its directories are merged, by
--- 'Repository.Build.finishFolder'; until then they are empty, and the
--- event is only the one from the folder's @corydalis.yaml@, if any.
--- The images' roles, and the statuses and exif that depend on them,
--- are also only final then.
+-- index, year, first date, group exif and stats) are computed once all
+-- its directories are merged, by 'Repository.Build.finishFolder';
+-- until then they are empty. The images' roles, and the statuses and
+-- exif that depend on them, are also only final then.
 data PicDir = PicDir
   { pdName      :: !ShortText
   , pdMainPath  :: !ShortText
@@ -459,7 +457,7 @@ data PicDir = PicDir
                                        -- first picture.
   , pdExif      :: !GroupExif
   , pdStats     :: !Stats
-  , pdEvent     :: !(Maybe Event)
+  , pdEvent     :: !EventCuration
   } deriving (Show, Generic, Data)
 
 instance Store PicDir
@@ -565,7 +563,8 @@ rescanningRepository repo = repo { repoStatus = RepoStarting }
 
 type FolderClassStats = Map FolderClass Int
 
--- | Counts of folders grouped by their event kind.
+-- | Counts of folders grouped by the kind of their declared event (or
+-- none).
 type EventKindStats = Map EventKindOp Int
 
 -- | Data type holding per-folder picture statistics.
@@ -945,7 +944,7 @@ repoProblems =
 --
 -- Rename it as well when a value derived while building the folders
 -- and the repository is computed differently from the same files
--- (such as the events inferred for folders), so that the values of an
+-- (such as the folders' statistics), so that the values of an
 -- older cache aren't loaded: the folders' are computed again when
 -- loading it (see 'Repository.Build.restoreSharing'), but the
 -- repository's own ('repoStats' and 'repoExif') are loaded as they
@@ -972,4 +971,4 @@ type CachedRepo = (CacheRevision, Config, Repository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "hi1XDm5t1A0Qbl-F2SdZK1D6Prs="
+repoCacheVersion = hashedVersionConfig "tK2l0tzOrOzGDakqCy4h5uPhEfQ="

@@ -340,16 +340,18 @@ loadFolder ctx name path isSource = do
   logfn LevelDebug $ "loadFolder yaml " <> toLogStr path
   let warnYaml reason = logfn LevelWarn $ "Folder " <> toLogStr path <>
         ": " <> toLogStr folderYamlName <> " ignored: " <> toLogStr reason
-  yamlEvent <- case folderYamlFile contents of
-    Nothing            -> return Nothing
-    Just (Left reason) -> Nothing <$ warnYaml reason
-    Just (Right fname) ->
-      loadYaml (path </> fname) >>=
-        either (\e -> Nothing <$ warnYaml (pack e :: Text)) (return . Just)
+  curation <- case folderYamlFile contents of
+    Nothing            -> return Unreviewed
+    Just (Left reason) -> Unreviewed <$ warnYaml reason
+    Just (Right fname) -> do
+      let fpath = path </> fname
+      loadYaml fpath >>=
+        either (\e -> Unreviewed <$ warnYaml (pack e :: Text))
+               (return . Tagged (TS.fromString fpath))
   logfn LevelDebug $ "loadFolder build " <> toLogStr path
   let totalitems = length contents
       noopexifs = max (totalitems - readexifs) 0
-      folder = buildFolderFromInodes config name path isSource contents lcache yamlEvent
+      folder = buildFolderFromInodes config name path isSource contents lcache curation
   logfn LevelDebug $ "loadFolder progress " <> toLogStr path
   atomically $ modifyTVar' scanProgress (incProgress [] noopexifs readexifs)
   logfn LevelDebug $ "loadFolder force " <> toLogStr path

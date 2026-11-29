@@ -41,6 +41,7 @@ import           AtomTypes
 import           Exif
 import           Indexer
 import           Repository
+import           Repository.Build    (folderHint, hintMinPics)
 import           TestImport          hiding (Event (Event))
 
 instance Arbitrary FolderClass where
@@ -89,7 +90,6 @@ explicitEvent name people =
   Types.Event { eventKind = Types.GenericEvent
               , eventName = name
               , eventPeople = people
-              , eventSource = EventExplicit Nothing
               }
 
 richExif :: Exif
@@ -136,11 +136,10 @@ noFlashImg = mkImg "noflash.jpg" "blank" $ def
 spainDir :: PicDir
 spainDir = (picDirWith "spain" [richImg])
   { pdYear = Just 2020
-  , pdEvent = Just Types.Event
+  , pdEvent = Tagged "c.yaml" Types.Event
       { eventKind = BirthdayEvent
       , eventName = "John"
       , eventPeople = ["John"]
-      , eventSource = EventExplicit Nothing
       }
   }
 
@@ -149,37 +148,34 @@ blankDir = picDirWith "blank" [blankImg, onePersonImg, noFlashImg]
 
 getawayDir :: PicDir
 getawayDir = (createTestPicDir "getaway")
-  { pdEvent = Just Types.Event
+  { pdEvent = Tagged "c.yaml" Types.Event
       { eventKind = GetawayEvent
       , eventName = "Paris"
       , eventPeople = ["Eve"]
-      , eventSource = EventExplicit Nothing
       }
   }
 
 grandDir :: PicDir
 grandDir = (createTestPicDir "grand")
-  { pdEvent = Just Types.Event
+  { pdEvent = Tagged "c.yaml" Types.Event
       { eventKind = GrandVacationEvent
       , eventName = "Japan"
       , eventPeople = ["Osamu"]
-      , eventSource = EventExplicit Nothing
       }
   }
 
 workDir :: PicDir
 workDir = (createTestPicDir "work")
-  { pdEvent = Just Types.Event
+  { pdEvent = Tagged "c.yaml" Types.Event
       { eventKind = WorkTripEvent
       , eventName = "Berlin"
       , eventPeople = ["Ada"]
-      , eventSource = EventExplicit Nothing
       }
   }
 
 genericDir :: PicDir
 genericDir = (createTestPicDir "generic")
-  { pdEvent = Just (explicitEvent "Meetup" ["Bob"])
+  { pdEvent = Tagged "c.yaml" (explicitEvent "Meetup" ["Bob"])
   }
 
 populatedRepo :: Repository
@@ -738,7 +734,7 @@ spec = parallel $ do
       atomDescContains (EventKind EKGetaway) "getaway event"
       atomDescContains (EventKind EKGrandVacation) "grand vacation event"
       atomDescContains (EventKind EKWorkTrip) "work trip event"
-      atomDescContains (EventKind EKNoEvent) "is not an event"
+      atomDescContains (EventKind EKNoEvent) "has no declared event"
 
     it "shows unknown media" $
       showMedia MediaUnknown `shouldBe` "unknown"
@@ -925,6 +921,14 @@ spec = parallel $ do
       folderSearchFunction (EventKind EKGrandVacation) grandDir `shouldBe` True
       folderSearchFunction (EventKind EKWorkTrip) workDir `shouldBe` True
       folderSearchFunction (EventKind EKNoEvent) (createTestPicDir "none") `shouldBe` True
+    it "matches declared events only, not what a folder looks like" $ do
+      let pic i = mkImg ("pic-" <> tshow i <> ".jpg") "many" def
+          manyPics = picDirWith "many" (map pic [1 .. hintMinPics])
+      folderHint manyPics `shouldBe` Just ManyPictures
+      folderSearchFunction (EventKind EKNoEvent) manyPics `shouldBe` True
+      folderSearchFunction (EventKind EKGeneric) manyPics `shouldBe` False
+      folderSearchFunction (Event (OpEqual "many")) manyPics `shouldBe` False
+      folderSearchFunction (Event OpMissing) manyPics `shouldBe` True
 
   describe "getAtoms, maps and quick search" $ do
     it "builds stats for a populated repository" $ do

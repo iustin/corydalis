@@ -93,11 +93,12 @@ module Types ( Config(..)
              , maybeDesymbolizeItem
              , maybeDesymbolizeItem'
              , lookupSymbolized
-             , EventSource(..)
              , EventKind(..)
              , Event(..)
-             , implicitDateRangeDesc
-             , implicitPicCountDesc
+             , EventCuration(..)
+             , taggedEvent
+             , EventHint(..)
+             , hintKind
              ) where
 
 import           Control.Applicative
@@ -795,23 +796,6 @@ maybeDesymbolizeItem' = fmap deSymbolizeItem'
 lookupSymbolized :: (ST.Textual str, MonadIO m) => str -> m (Maybe SymbolizedItem)
 lookupSymbolized s = Symbolize.lookup s <&> fmap SymbolizedItem
 
-data EventSource
-  = EventImplicit !SymbolizedItem
-  | EventExplicit !(Maybe FilePath)
-  deriving (Show, Eq, Generic, Data)
-
-implicitDateRangeDesc :: SymbolizedItem
-implicitDateRangeDesc = mkSymbolizedItem ("Auto-computed on date range" :: Text)
-
-implicitPicCountDesc :: SymbolizedItem
-implicitPicCountDesc = mkSymbolizedItem ("Auto-computed on the number of pictures" :: Text)
-
-instance Store EventSource
-
-instance NFData EventSource where
-  rnf (EventImplicit s) = rnf s
-  rnf (EventExplicit p) = rnf p
-
 -- | The kinds of folder events.
 data EventKind
   = GenericEvent
@@ -826,20 +810,56 @@ instance Store EventKind
 instance NFData EventKind where
   rnf = rwhnf
 
--- | A folder's event.
+-- | A folder's event, as declared in its @corydalis.yaml@.
 data Event = Event
   { eventKind   :: !EventKind
   , eventName   :: !ShortText
   , eventPeople :: ![ShortText]
-  , eventSource :: !EventSource
   } deriving (Show, Eq, Generic, Data)
 
 instance Store Event
 
 instance NFData Event where
   rnf ev = rnf (eventName ev) `seq`
-           rnf (eventPeople ev) `seq`
-           rnf (eventSource ev)
+           rnf (eventPeople ev)
+
+-- | What the user said about a folder's event, in its
+-- @corydalis.yaml@. Only this is stored: what the folder looks like
+-- is a hint ('EventHint'), computed when needed.
+data EventCuration
+  = Unreviewed                -- ^ The folder has no usable @corydalis.yaml@
+                              -- (none, or one that was ignored).
+  | Tagged !ShortText !Event  -- ^ The full path of the file, and the event it declares.
+  deriving (Show, Eq, Generic, Data)
+
+instance Store EventCuration
+
+instance NFData EventCuration where
+  rnf Unreviewed      = ()
+  rnf (Tagged p ev)   = rnf p `seq` rnf ev
+
+-- | The event a folder declares, if any.
+taggedEvent :: EventCuration -> Maybe Event
+taggedEvent (Tagged _ ev) = Just ev
+taggedEvent Unreviewed    = Nothing
+
+-- | Why a folder looks like an event (see
+-- 'Repository.Build.folderHint'), which only matters if it declares
+-- nothing.
+data EventHint
+  = SeveralDays   -- ^ Its pictures span more than two days.
+  | AWeekOrMore   -- ^ Its pictures span a week or more.
+  | ManyPictures  -- ^ It has many pictures (see 'Repository.Build.hintMinPics').
+  deriving (Show, Eq, Enum, Bounded, Generic, Data)
+
+instance NFData EventHint where
+  rnf = rwhnf
+
+-- | The kind of event a hint suggests.
+hintKind :: EventHint -> EventKind
+hintKind SeveralDays  = GetawayEvent
+hintKind AWeekOrMore  = GrandVacationEvent
+hintKind ManyPictures = GenericEvent
 
 instance HSY.FromYAML Event where
   parseYAML = HSY.withMap "Event" $ \o -> do
@@ -852,8 +872,7 @@ instance HSY.FromYAML Event where
           Text.toLower $
           Text.strip kindRaw
         event kind = pure Event { eventKind = kind, eventName = name
-                                , eventPeople = people
-                                , eventSource = EventExplicit Nothing }
+                                , eventPeople = people }
 
     case kindKey of
       "generic"       -> event GenericEvent

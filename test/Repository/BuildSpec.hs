@@ -29,7 +29,6 @@ import qualified Data.Set         as Set
 import qualified Data.Text.Short  as TS
 import           Data.Time (LocalTime (..), midnight)
 
-import           AtomTypes
 import           Exif
 import           Pics              (imageViewSource)
 import           Repository
@@ -116,66 +115,70 @@ spec = parallel $ do
       fileFullPath f `shouldBe` "/pics/2022/dir/subdir/file.jpg"
       fileRelPath f `shouldBe` "dir/subdir/file.jpg"
 
-  describe "implicitEventFromDateRange" $ do
+  describe "hintFromDateRange" $ do
     let day d = LocalTime (fromGregorian 2024 6 d) midnight
         range a b = Just (day a, day b)
-        name = "folder" :: ShortText
-        kindOf = extractEventType . implicitEventFromDateRange name
-    it "does nothing without a date range" $ \_ ->
-      kindOf Nothing `shouldBe` EKNoEvent
-    it "does nothing for a same-day span" $ \_ ->
-      kindOf (range 1 1) `shouldBe` EKNoEvent
-    it "does nothing for a two-day span" $ \_ ->
-      kindOf (range 1 3) `shouldBe` EKNoEvent
-    it "uses getaway for a three-day span" $ \_ ->
-      kindOf (range 1 4) `shouldBe` EKGetaway
-    it "uses getaway for a six-day span" $ \_ ->
-      kindOf (range 1 7) `shouldBe` EKGetaway
-    it "uses grand vacation for a seven-day span" $ \_ ->
-      kindOf (range 1 8) `shouldBe` EKGrandVacation
-    it "uses grand vacation for a longer span" $ \_ ->
-      kindOf (range 1 15) `shouldBe` EKGrandVacation
-    it "marks inferred events as implicit with the folder name" $ \_ ->
-      implicitEventFromDateRange name (range 1 4) `shouldBe`
-        Just Event { eventKind = GetawayEvent, eventName = name, eventPeople = [], eventSource = EventImplicit implicitDateRangeDesc }
+    it "gives nothing without a date range" $ \_ ->
+      hintFromDateRange Nothing `shouldBe` Nothing
+    it "gives nothing for a same-day span" $ \_ ->
+      hintFromDateRange (range 1 1) `shouldBe` Nothing
+    it "gives nothing for a two-day span" $ \_ ->
+      hintFromDateRange (range 1 3) `shouldBe` Nothing
+    it "gives several days for a three-day span" $ \_ ->
+      hintFromDateRange (range 1 4) `shouldBe` Just SeveralDays
+    it "gives several days for a six-day span" $ \_ ->
+      hintFromDateRange (range 1 7) `shouldBe` Just SeveralDays
+    it "gives a week or more for a seven-day span" $ \_ ->
+      hintFromDateRange (range 1 8) `shouldBe` Just AWeekOrMore
+    it "gives a week or more for a longer span" $ \_ ->
+      hintFromDateRange (range 1 15) `shouldBe` Just AWeekOrMore
 
-  describe "implicitEventFromPicCount" $ do
-    let name = "folder" :: ShortText
-        kindOf = extractEventType . implicitEventFromPicCount name
-    it "does nothing for an empty folder" $ \_ ->
-      kindOf 0 `shouldBe` EKNoEvent
-    it "does nothing just below the minimum" $ \_ ->
-      kindOf (implicitEventMinPics - 1) `shouldBe` EKNoEvent
-    it "uses a generic event at the minimum" $ \_ ->
-      kindOf implicitEventMinPics `shouldBe` EKGeneric
-    it "uses a generic event above the minimum" $ \_ ->
-      kindOf (implicitEventMinPics * 10) `shouldBe` EKGeneric
-    it "marks the event as implicit, with the folder name and its own reason" $ \_ -> do
-      implicitEventFromPicCount name implicitEventMinPics `shouldBe`
-        Just Event { eventKind = GenericEvent, eventName = name, eventPeople = [], eventSource = EventImplicit implicitPicCountDesc }
-      implicitPicCountDesc `shouldNotBe` implicitDateRangeDesc
+  describe "hintFromPicCount" $ do
+    it "gives nothing for an empty folder" $ \_ ->
+      hintFromPicCount 0 `shouldBe` Nothing
+    it "gives nothing just below the minimum" $ \_ ->
+      hintFromPicCount (hintMinPics - 1) `shouldBe` Nothing
+    it "gives many pictures at the minimum" $ \_ ->
+      hintFromPicCount hintMinPics `shouldBe` Just ManyPictures
+    it "gives many pictures above the minimum" $ \_ ->
+      hintFromPicCount (hintMinPics * 10) `shouldBe` Just ManyPictures
 
-  describe "implicitEvent" $ do
+  describe "eventHint" $ do
     let day d = LocalTime (fromGregorian 2024 6 d) midnight
         range a b = Just (day a, day b)
-        kindOf r = extractEventType . implicitEvent "folder" r
-        tooFew = implicitEventMinPics - 1
-        enough = implicitEventMinPics
-    it "does nothing for few pictures of a short span, or of no date" $ \_ -> do
-      kindOf (range 1 3) tooFew `shouldBe` EKNoEvent
-      kindOf Nothing tooFew `shouldBe` EKNoEvent
-    it "uses a generic event for many pictures of a short span, or of no date" $ \_ -> do
-      kindOf (range 1 1) enough `shouldBe` EKGeneric
-      kindOf (range 1 3) enough `shouldBe` EKGeneric
-      kindOf Nothing enough `shouldBe` EKGeneric
-    it "prefers the event of the dates to the one of the count" $ \_ -> do
-      kindOf (range 1 4) enough `shouldBe` EKGetaway
-      kindOf (range 1 8) enough `shouldBe` EKGrandVacation
-    it "keeps the event of the dates for few pictures" $ \_ -> do
-      kindOf (range 1 4) tooFew `shouldBe` EKGetaway
-      kindOf (range 1 8) 0 `shouldBe` EKGrandVacation
+        tooFew = hintMinPics - 1
+        enough = hintMinPics
+    it "gives nothing for few pictures of a short span, or of no date" $ \_ -> do
+      eventHint (range 1 3) tooFew `shouldBe` Nothing
+      eventHint Nothing tooFew `shouldBe` Nothing
+    it "gives many pictures for those of a short span, or of no date" $ \_ -> do
+      eventHint (range 1 1) enough `shouldBe` Just ManyPictures
+      eventHint (range 1 3) enough `shouldBe` Just ManyPictures
+      eventHint Nothing enough `shouldBe` Just ManyPictures
+    it "prefers the hint of the dates to the one of the count" $ \_ -> do
+      eventHint (range 1 4) enough `shouldBe` Just SeveralDays
+      eventHint (range 1 8) enough `shouldBe` Just AWeekOrMore
+    it "keeps the hint of the dates for few pictures" $ \_ -> do
+      eventHint (range 1 4) tooFew `shouldBe` Just SeveralDays
+      eventHint (range 1 8) 0 `shouldBe` Just AWeekOrMore
 
   withConfig $ do
+    describe "folderHighlighted" $ do
+      let pic config i = mkImage config (ImageName (TS.fromText ("img" <> tshow i))) "many" Nothing Nothing
+                           [simpleFile ("img" <> tshow i <> ".jpg")] Nothing [] [] Nothing MediaImage def
+          manyPics config = picDirWith "many" (map (pic config) [1 .. hintMinPics])
+          fewPics = createTestPicDir "few"
+          ev = Event { eventKind = BirthdayEvent, eventName = "party", eventPeople = [] }
+      it "highlights a folder declaring an event" $ \config -> do
+        folderHighlighted fewPics { pdEvent = Tagged "c.yaml" ev } `shouldBe` True
+        folderHighlighted (manyPics config) { pdEvent = Tagged "c.yaml" ev } `shouldBe` True
+      it "highlights an undeclared folder that looks like an event" $ \config -> do
+        folderHint (manyPics config) `shouldBe` Just ManyPictures
+        folderHighlighted (manyPics config) `shouldBe` True
+      it "doesn't highlight an undeclared folder that doesn't look like one" $ \_ -> do
+        folderHint fewPics `shouldBe` Nothing
+        folderHighlighted fewPics `shouldBe` False
+
     describe "splitPathExt and isKnownMediaInode" $ do
       it "recognises configured media extensions" $ \config -> do
         isKnownMediaInode config (mkInode "a.nef") `shouldBe` True
@@ -264,41 +267,40 @@ spec = parallel $ do
     describe "buildFolderFromInodes" $ do
       it "assembles a folder from raw inodes" $ \config -> do
         let folder = buildFolderFromInodes config "2024-01-01" "/pics/2024-01-01" True
-                       [mkInode "a.nef"] Map.empty Nothing
+                       [mkInode "a.nef"] Map.empty Unreviewed
         pdName folder `shouldBe` "2024-01-01"
         imgStatus (pdImages folder Map.! "a") `shouldBe` ImageUnprocessed
-        pdEvent folder `shouldBe` Nothing
+        pdEvent folder `shouldBe` Unreviewed
       it "keeps an explicit yaml event" $ \config -> do
-        let ev = Event { eventKind = BirthdayEvent, eventName = "Birthday", eventPeople = [], eventSource = EventExplicit Nothing }
-            folder = buildFolderFromInodes config "folder" "/p" True [mkInode "a.nef"] Map.empty (Just ev)
-        pdEvent folder `shouldBe` Just ev
-      it "infers an implicit event from a multi-day date range" $ \config -> do
+        let ev = Event { eventKind = BirthdayEvent, eventName = "Birthday", eventPeople = [] }
+            folder = buildFolderFromInodes config "folder" "/p" True [mkInode "a.nef"] Map.empty (Tagged "c.yaml" ev)
+        pdEvent folder `shouldBe` Tagged "c.yaml" ev
+      it "hints at a getaway for a multi-day date range" $ \config -> do
         let e1 = datedExif 2024 6 1
             e2 = datedExif 2024 6 5
             cache = Map.fromList [("a.nef", Right e1), ("b.nef", Right e2)]
             folder = finishFolder $ buildFolderFromInodes config "folder" "/p" True
-                       [mkInode "a.nef", mkInode "b.nef"] cache Nothing
-        extractEventType (pdEvent folder) `shouldBe` EKGetaway
-      it "infers a generic event from the number of pictures" $ \config -> do
+                       [mkInode "a.nef", mkInode "b.nef"] cache Unreviewed
+        folderHint folder `shouldBe` Just SeveralDays
+      it "hints at an event for many pictures, without storing it" $ \config -> do
         let names n = [ "img" ++ show (1000 + i) ++ ".nef" | i <- [1 .. n] ]
             -- All of the same day, so that only the count matters.
             build n = finishFolder $ buildFolderFromInodes config "folder" "/p" True
                         (map mkInode (names n))
                         (Map.fromList [ (pack name, Right (datedExif 2024 6 1)) | name <- names n ])
-                        Nothing
-            below = build (implicitEventMinPics - 1)
-            at = build implicitEventMinPics
-        Map.size (pdImages at) `shouldBe` implicitEventMinPics
-        pdEvent below `shouldBe` Nothing
-        pdEvent at `shouldBe`
-          Just Event { eventKind = GenericEvent, eventName = "folder", eventPeople = []
-                            , eventSource = EventImplicit implicitPicCountDesc }
+                        Unreviewed
+            below = build (hintMinPics - 1)
+            at = build hintMinPics
+        Map.size (pdImages at) `shouldBe` hintMinPics
+        folderHint below `shouldBe` Nothing
+        folderHint at `shouldBe` Just ManyPictures
+        pdEvent at `shouldBe` Unreviewed
       it "counts the pictures of all the directories of a folder, once each" $ \config -> do
-        let n = implicitEventMinPics
+        let n = hintMinPics
             half = n `div` 2
             names ext ks = [ "img" ++ show (1000 + i) ++ ext | i <- ks ]
             dir path isSrc files = buildFolderFromInodes config "folder" path isSrc
-                                     (map mkInode files) Map.empty Nothing
+                                     (map mkInode files) Map.empty Unreviewed
             merged dirs = finishFolder $
                             foldl' (flip (addDirToRepo config)) Map.empty dirs Map.! "folder"
             -- Neither directory reaches the minimum; together they do.
@@ -308,21 +310,21 @@ spec = parallel $ do
             paired = merged [ dir "/src/folder" True (names ".nef" [1 .. n - 1])
                             , dir "/out/folder" False (names ".jpg" [1 .. n - 1]) ]
         Map.size (pdImages split) `shouldBe` n
-        extractEventType (pdEvent split) `shouldBe` EKGeneric
+        folderHint split `shouldBe` Just ManyPictures
         Map.size (pdImages paired) `shouldBe` n - 1
-        pdEvent paired `shouldBe` Nothing
+        folderHint paired `shouldBe` Nothing
       it "counts movies as pictures, but not untracked files" $ \config -> do
-        let nefs = [ "img" ++ show (1000 + i) ++ ".nef" | i <- [1 .. implicitEventMinPics - 1] ]
+        let nefs = [ "img" ++ show (1000 + i) ++ ".nef" | i <- [1 .. hintMinPics - 1] ]
             build extra = finishFolder $ buildFolderFromInodes config "folder" "/p" True
-                            (map mkInode (nefs ++ extra)) Map.empty Nothing
-        extractEventType (pdEvent (build ["clip.mov"])) `shouldBe` EKGeneric
-        pdEvent (build ["notes.other", "SHA1SUMS"]) `shouldBe` Nothing
+                            (map mkInode (nefs ++ extra)) Map.empty Unreviewed
+        folderHint (build ["clip.mov"]) `shouldBe` Just ManyPictures
+        folderHint (build ["notes.other", "SHA1SUMS"]) `shouldBe` Nothing
       it "keeps an explicit yaml event over the number of pictures" $ \config -> do
-        let ev = Event { eventKind = BirthdayEvent, eventName = "Birthday", eventPeople = [], eventSource = EventExplicit Nothing }
-            names = [ "img" ++ show (1000 + i) ++ ".nef" | i <- [1 .. implicitEventMinPics] ]
+        let ev = Event { eventKind = BirthdayEvent, eventName = "Birthday", eventPeople = [] }
+            names = [ "img" ++ show (1000 + i) ++ ".nef" | i <- [1 .. hintMinPics] ]
             folder = finishFolder $ buildFolderFromInodes config "folder" "/p" True
-                       (map mkInode names) Map.empty (Just ev)
-        pdEvent folder `shouldBe` Just ev
+                       (map mkInode names) Map.empty (Tagged "c.yaml" ev)
+        pdEvent folder `shouldBe` Tagged "c.yaml" ev
       it "dates a folder by its earliest dated image" $ \config -> do
         let cache = Map.fromList [ ("a.nef", Right (datedExif 2024 6 5))
                                  , ("c.nef", Right (datedExif 2024 6 1))
@@ -331,37 +333,37 @@ spec = parallel $ do
             -- With undated images before, between and after.
             names = ["0.nef", "a.nef", "b.nef", "c.nef", "d.nef", "e.nef", "f.nef"]
             folder = finishFolder $ buildFolderFromInodes config "folder" "/p" True
-                       (map mkInode names) cache Nothing
+                       (map mkInode names) cache Unreviewed
         Map.size (pdImages folder) `shouldBe` length names
         pdTimestamp folder `shouldBe` Just (LocalTime (fromGregorian 2024 6 1) midnight)
         pdYear folder `shouldBe` Just 2024
       it "dates a folder over all its directories, once merged" $ \config -> do
         let src = buildFolderFromInodes config "folder" "/src/folder" True [mkInode "a.nef"]
-                    (Map.fromList [("a.nef", Right (datedExif 2023 6 20))]) Nothing
+                    (Map.fromList [("a.nef", Right (datedExif 2023 6 20))]) Unreviewed
             out = buildFolderFromInodes config "folder" "/out/folder" False [mkInode "b.jpg"]
-                    (Map.fromList [("b.jpg", Right (datedExif 2023 6 1))]) Nothing
+                    (Map.fromList [("b.jpg", Right (datedExif 2023 6 1))]) Unreviewed
             folder = finishFolder $ foldl' (flip (addDirToRepo config)) Map.empty [src, out] Map.! "folder"
         pdTimestamp folder `shouldBe` Just (LocalTime (fromGregorian 2023 6 1) midnight)
         pdYear folder `shouldBe` Just 2023
-        -- The event spans both directories' dates.
-        extractEventType (pdEvent folder) `shouldBe` EKGrandVacation
+        -- The hint spans both directories' dates.
+        folderHint folder `shouldBe` Just AWeekOrMore
       it "keeps an explicit yaml event over the dates of a finished folder" $ \config -> do
-        let ev = Event { eventKind = BirthdayEvent, eventName = "Birthday", eventPeople = [], eventSource = EventExplicit Nothing }
+        let ev = Event { eventKind = BirthdayEvent, eventName = "Birthday", eventPeople = [] }
             cache = Map.fromList [("a.nef", Right (datedExif 2024 6 1)), ("b.nef", Right (datedExif 2024 6 20))]
             folder = finishFolder $ buildFolderFromInodes config "folder" "/p" True
-                       [mkInode "a.nef", mkInode "b.nef"] cache (Just ev)
-        pdEvent folder `shouldBe` Just ev
-      it "computes the implicit event again when finishing a folder again" $ \config -> do
+                       [mkInode "a.nef", mkInode "b.nef"] cache (Tagged "c.yaml" ev)
+        pdEvent folder `shouldBe` Tagged "c.yaml" ev
+      it "computes the hint from the folder's current pictures" $ \config -> do
         let cache = Map.fromList [("a.nef", Right (datedExif 2024 6 1)), ("b.nef", Right (datedExif 2024 6 4))]
             folder = finishFolder $ buildFolderFromInodes config "folder" "/p" True
-                       [mkInode "a.nef", mkInode "b.nef"] cache Nothing
+                       [mkInode "a.nef", mkInode "b.nef"] cache Unreviewed
             later = mkImage config "c" "folder" Nothing Nothing [simpleFile "c.jpg"] Nothing [] [] Nothing MediaImage def
             dated = later { imgExif = datedExif 2024 6 20 }
             again = finishFolder folder { pdImages = Map.insert "c" dated (pdImages folder) }
-        extractEventType (pdEvent folder) `shouldBe` EKGetaway
-        extractEventType (pdEvent again) `shouldBe` EKGrandVacation
+        folderHint folder `shouldBe` Just SeveralDays
+        folderHint again `shouldBe` Just AWeekOrMore
         let undated = finishFolder $ buildFolderFromInodes config "folder" "/p" True
-                        [mkInode "a.nef"] Map.empty Nothing
+                        [mkInode "a.nef"] Map.empty Unreviewed
         pdTimestamp undated `shouldBe` Nothing
       it "keeps unknown and extensionless files out of the image map" $ \config -> do
         let eImg = datedExif 2024 6 1
@@ -377,7 +379,7 @@ spec = parallel $ do
                        , mkInode "notes.other"
                        , mkInode "SHA1SUMS"
                        , mkInode "corydalis.yaml"
-                       ] cache Nothing
+                       ] cache Unreviewed
         Map.keys (pdImages folder) `shouldBe` ["a"]
         map fileName (pdUntracked folder) `shouldMatchList`
           ["notes.other", "SHA1SUMS", "corydalis.yaml"]
@@ -390,7 +392,7 @@ spec = parallel $ do
         Map.notMember "corydalis" (pdImages folder) `shouldBe` True
       it "does not attach unknown same-basename files to images" $ \config -> do
         let folder = buildFolderFromInodes config "folder" "/p" True
-                       [mkInode "a.nef", mkInode "a.txt"] Map.empty Nothing
+                       [mkInode "a.nef", mkInode "a.txt"] Map.empty Unreviewed
         imgUntracked (pdImages folder Map.! "a") `shouldBe` []
         map fileName (pdUntracked folder) `shouldBe` ["a.txt"]
 
@@ -430,9 +432,9 @@ spec = parallel $ do
       it "keeps the directory with more masters as main, before finishing" $ \config -> do
         -- Directories as a scan builds them, with no stats yet.
         let raws = buildFolderFromInodes config "trip" "/raw/trip" True
-                     [mkInode "a.nef"] Map.empty Nothing
+                     [mkInode "a.nef"] Map.empty Unreviewed
             jpegs = buildFolderFromInodes config "trip" "/jpg/trip" False
-                      [mkInode "b.jpg", mkInode "c.jpg"] Map.empty Nothing
+                      [mkInode "b.jpg", mkInode "c.jpg"] Map.empty Unreviewed
         pdMainPath (mergeFolders config raws jpegs) `shouldBe` "/raw/trip"
         pdMainPath (mergeFolders config jpegs raws) `shouldBe` "/raw/trip"
       it "keeps the path with more raw files as main" $ \config -> do
@@ -572,10 +574,9 @@ spec = parallel $ do
       it "leaves a finished folder unchanged when restoring its sharing" $ \config -> do
         let dir = compositeFolder config [nefs ++ [("d_01-03.tif", 100)]]
                     [[("d_01-03.jpg", 50)], [("d_02.jpg", 5)]]
-            explicit = Just Event { eventKind = BirthdayEvent, eventName = "f"
-                                          , eventPeople = []
-                                          , eventSource = EventExplicit (Just "corydalis.yaml")
-                                          }
+            explicit = Tagged "/src1/f/corydalis.yaml"
+                         Event { eventKind = BirthdayEvent, eventName = "f"
+                               , eventPeople = [] }
         restoresAsIs dir
         restoresAsIs dir { pdEvent = explicit }
       it "leaves a folder with merged exif unchanged when restoring its sharing" $ \config -> do
@@ -661,36 +662,26 @@ spec = parallel $ do
 
   withContext $ do
     describe "addDirToRepo event merge" $ do
-      let implicitEv = Just Event
-            { eventKind = GrandVacationEvent
+      let tagged path kind = Tagged path Event
+            { eventKind = kind
             , eventName = "trip"
             , eventPeople = []
-            , eventSource = EventImplicit implicitDateRangeDesc
             }
-          explicitEv = Just Event
-            { eventKind = BirthdayEvent
-            , eventName = "trip"
-            , eventPeople = []
-            , eventSource = EventExplicit (Just "corydalis.yaml")
-            }
+          birthday = tagged "/src/trip/corydalis.yaml" BirthdayEvent
+          getaway = tagged "/out/trip/corydalis.yaml" GetawayEvent
           picDirnoEvent = createTestPicDir "trip"
-          picDirImplicitEvent = picDirnoEvent { pdEvent = implicitEv }
-          picDirExplicitEvent = picDirnoEvent { pdEvent = explicitEv }
+          withEvent ev = picDirnoEvent { pdEvent = ev }
       it "keeps an event when merging a new folder into one without" $ \ctx -> do
-        let mergedImpl = addDirToRepo (ctxConfig ctx) picDirImplicitEvent (Map.singleton "trip" picDirnoEvent)
-            mergedExpl = addDirToRepo (ctxConfig ctx) picDirExplicitEvent (Map.singleton "trip" picDirnoEvent)
-        pdEvent (mergedImpl Map.! "trip") `shouldBe` implicitEv
-        pdEvent (mergedExpl Map.! "trip") `shouldBe` explicitEv
+        let merged = addDirToRepo (ctxConfig ctx) (withEvent birthday) (Map.singleton "trip" picDirnoEvent)
+        pdEvent (merged Map.! "trip") `shouldBe` birthday
       it "keeps an event when merging a folder without one into one with" $ \ctx -> do
-        let mergedImpl = addDirToRepo (ctxConfig ctx) picDirnoEvent (Map.singleton "trip" picDirImplicitEvent)
-            mergedExpl = addDirToRepo (ctxConfig ctx) picDirnoEvent (Map.singleton "trip" picDirExplicitEvent)
-        pdEvent (mergedImpl Map.! "trip") `shouldBe` implicitEv
-        pdEvent (mergedExpl Map.! "trip") `shouldBe` explicitEv
-      it "prefers an explicit event over an implicit one" $ \ctx -> do
-        let mergedNew = addDirToRepo (ctxConfig ctx) picDirExplicitEvent (Map.singleton "trip" picDirImplicitEvent)
-            mergedOld = addDirToRepo (ctxConfig ctx) picDirImplicitEvent (Map.singleton "trip" picDirExplicitEvent)
-        pdEvent (mergedNew Map.! "trip") `shouldBe` explicitEv
-        pdEvent (mergedOld Map.! "trip") `shouldBe` explicitEv
+        let merged = addDirToRepo (ctxConfig ctx) picDirnoEvent (Map.singleton "trip" (withEvent birthday))
+        pdEvent (merged Map.! "trip") `shouldBe` birthday
+      it "keeps the event of the directory merged in, if both have one" $ \ctx -> do
+        let mergedNew = addDirToRepo (ctxConfig ctx) (withEvent birthday) (Map.singleton "trip" (withEvent getaway))
+            mergedOld = addDirToRepo (ctxConfig ctx) (withEvent getaway) (Map.singleton "trip" (withEvent birthday))
+        pdEvent (mergedNew Map.! "trip") `shouldBe` birthday
+        pdEvent (mergedOld Map.! "trip") `shouldBe` getaway
 
 -- | Checks that restoring the sharing in a finished folder (as when it
 -- is read from the repository cache) gives the same folder.

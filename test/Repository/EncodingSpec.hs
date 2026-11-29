@@ -48,7 +48,11 @@ sampleRepository config =
                , image "d_01-02" [("d_01-02.jpg", minBound, maxBound)]
                    (Just (ImageRange "d_" 1 2 2))
                ]
-  in (config, startupRepository { repoDirs = dirs, repoSerial = 5 })
+      -- With a declared event, to check that it is encoded too.
+      declared = Map.adjust (\d -> d { pdEvent = Tagged "/src/test/corydalis.yaml"
+                                                    (Event WorkTripEvent "Trip" ["Ann"]) })
+                            "test" dirs
+  in (config, startupRepository { repoDirs = declared, repoSerial = 5 })
 
 -- | Decodes a repository cache, keeping only whether it worked, and
 -- what was decoded, shown (as 'Repository' has no 'Eq' instance).

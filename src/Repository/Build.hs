@@ -32,6 +32,12 @@ module Repository.Build
   , buildFolderFromInodes
   , finishFolder
   , restoreSharing
+  , folderHint
+  , folderHighlighted
+  , eventHint
+  , hintFromDateRange
+  , hintFromPicCount
+  , hintMinPics
 #ifdef TEST
   , linkComposites
   , linkedStatus
@@ -42,10 +48,6 @@ module Repository.Build
   , mergeFolders
   , splitPathExt
   , mkFileFromInode
-  , implicitEvent
-  , implicitEventFromDateRange
-  , implicitEventFromPicCount
-  , implicitEventMinPics
   , loadImage
 #endif
   ) where
@@ -177,8 +179,11 @@ mergeFolders c x y =
     , pdSecPaths = pdSecPaths x ++ pdMainPath otherMainPath:pdSecPaths y
     , pdImages = newimages
     , pdUntracked = newuntracked
+    -- The file of the directory merged in wins, if it has one.
     -- FIXME: record error if we have duplicate event information
-    , pdEvent = pickEvent (pdEvent x) (pdEvent y)
+    , pdEvent = case pdEvent x of
+                  Unreviewed -> pdEvent y
+                  curated    -> curated
     }
   where
     -- The main path is that of the directory with more pictures with
@@ -191,15 +196,6 @@ mergeFolders c x y =
                             (0 :: Int) . pdImages
     newimages = Map.unionWith (mergePictures c) (pdImages x) (pdImages y)
     newuntracked = pdUntracked x ++ pdUntracked y
-    pickEvent a b = explicitEvent a <|> explicitEvent b <|> a <|> b
-
--- | Keeps only an explicit event (one from a @corydalis.yaml@).
-explicitEvent :: Maybe Event -> Maybe Event
-explicitEvent mev@(Just ev) =
-  case eventSource ev of
-    EventExplicit {} -> mev
-    EventImplicit {} -> Nothing
-explicitEvent Nothing = Nothing
 
 addDirToRepo :: Config -> PicDir -> RepoDirs -> RepoDirs
 addDirToRepo config dir =
@@ -242,41 +238,53 @@ mkFileFromInode parent ii exif =
         , fileExif   = exif
         }
 
--- | The event inferred for a folder that doesn't declare one, from the
--- dates its pictures span and from how many they are. The dates come
--- first, as they say more about the kind of event; so the count only
--- matters for pictures of a short span, or without dates: that many
--- were most likely taken on an occasion (an outing, a party), unlike
--- the few of an ordinary day.
-implicitEvent :: ShortText -> Maybe DateRange -> Int -> Maybe Event
-implicitEvent name range npics =
-  implicitEventFromDateRange name range <|>
-  implicitEventFromPicCount name npics
+-- | Whether a folder looks like an event, whatever it declares (which
+-- 'folderHighlighted' takes into account): see 'eventHint'. It is computed when needed, from the values
+-- the folder keeps anyway, and never stored, so the rules can change
+-- without changing the repository cache. It needs a finished folder
+-- (see 'finishFolder'): until then, its date range is empty.
+folderHint :: PicDir -> Maybe EventHint
+folderHint dir = eventHint (sDateRange (pdStats dir)) (Map.size (pdImages dir))
 
--- | The event inferred from the dates a folder's pictures span: a
--- getaway if the last one's date is more than two days after the
--- first one's (e.g. the 1st to the 4th), a grand vacation if at least
--- seven days after.
-implicitEventFromDateRange :: ShortText -> Maybe DateRange -> Maybe Event
-implicitEventFromDateRange name range = do
+-- | Whether a folder is highlighted as an event: if it declares one,
+-- or if it declares nothing and looks like one ('folderHint').
+folderHighlighted :: PicDir -> Bool
+folderHighlighted dir =
+  case pdEvent dir of
+    Tagged {}  -> True
+    Unreviewed -> isJust (folderHint dir)
+
+-- | Whether a folder looks like an event, from the dates its pictures
+-- span and from how many they are. The dates come first, as they say
+-- more about the kind of event; so the count only matters for
+-- pictures of a short span, or without dates: that many were most
+-- likely taken on an occasion (an outing, a party), unlike the few of
+-- an ordinary day.
+eventHint :: Maybe DateRange -> Int -> Maybe EventHint
+eventHint range npics = hintFromDateRange range <|> hintFromPicCount npics
+
+-- | The hint from the dates a folder's pictures span: several days if
+-- the last one's date is more than two days after the first one's
+-- (e.g. the 1st to the 4th), a week or more if at least seven days
+-- after.
+hintFromDateRange :: Maybe DateRange -> Maybe EventHint
+hintFromDateRange range = do
   (start, end) <- range
   let days = diffDays (localDay end) (localDay start)
   guard $ days > 2
-  pure $ if days >= 7
-    then Event { eventKind = GrandVacationEvent, eventName = name, eventPeople = [], eventSource = EventImplicit implicitDateRangeDesc }
-    else Event { eventKind = GetawayEvent, eventName = name, eventPeople = [], eventSource = EventImplicit implicitDateRangeDesc }
+  pure $ if days >= 7 then AWeekOrMore else SeveralDays
 
--- | The least number of pictures for which a folder gets an inferred
--- event from their number alone (see 'implicitEventFromPicCount').
-implicitEventMinPics :: Int
-implicitEventMinPics = 52
+-- | The least number of pictures from which a folder looks like an
+-- event by their number alone (see 'hintFromPicCount').
+hintMinPics :: Int
+hintMinPics = 52
 
--- | The event inferred from the number of pictures of a folder: a
--- generic one, from 'implicitEventMinPics' pictures.
-implicitEventFromPicCount :: ShortText -> Int -> Maybe Event
-implicitEventFromPicCount name npics = do
-  guard $ npics >= implicitEventMinPics
-  pure Event { eventKind = GenericEvent, eventName = name, eventPeople = [], eventSource = EventImplicit implicitPicCountDesc }
+-- | The hint from the number of pictures of a folder: from
+-- 'hintMinPics' pictures.
+hintFromPicCount :: Int -> Maybe EventHint
+hintFromPicCount npics = do
+  guard $ npics >= hintMinPics
+  pure ManyPictures
 
 -- | Classifies a scanned inode into an image.
 loadImage :: Config
@@ -343,9 +351,9 @@ buildFolderFromInodes :: Config
                       -> Bool                -- ^ Whether the folder is under a source directory.
                       -> [InodeInfo]         -- ^ Inodes belonging to the folder.
                       -> Map Text EExif      -- ^ Exif cache keyed by inode full name.
-                      -> Maybe Event         -- ^ Event loaded from @corydalis.yaml@, if any.
+                      -> EventCuration       -- ^ What the folder's @corydalis.yaml@ says, if any.
                       -> PicDir
-buildFolderFromInodes config name path isSource contents lcache yamlEvent =
+buildFolderFromInodes config name path isSource contents lcache curation =
   let tname = TS.fromString name
       dirpath = TS.fromString path
       parent = mkSymbolizedItem dirpath
@@ -366,7 +374,7 @@ buildFolderFromInodes config name path isSource contents lcache yamlEvent =
             , pdTimestamp = Nothing
             , pdExif = def
             , pdStats = zeroStats
-            , pdEvent = yamlEvent }
+            , pdEvent = curation }
 
 -- | Links the composite images of a folder to their components, by
 -- name: a composite image (an image with a range) lists the images of
@@ -505,8 +513,4 @@ finishFolder unshared =
          , pdTimestamp = timestamp
          , pdExif = buildGroupExif images
          , pdStats = stats
-         -- An implicit event is computed again, so that finishing a
-         -- folder twice gives the same result.
-         , pdEvent = explicitEvent (pdEvent dir) <|>
-                     implicitEvent (pdName dir) (sDateRange stats) (Map.size images)
          }

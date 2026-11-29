@@ -100,7 +100,7 @@ import           Repository
 import           Repository.State
 
 import           Types                       hiding (Event (..))
-import           Types                       (Event, eventKind, eventName,
+import           Types                       (eventKind, eventName,
                                               eventPeople)
 import           Utils.Parsing               (parseDecimal, parseReal)
 
@@ -317,14 +317,17 @@ data Atom = Country  StrOp
           | FlashSrc FlashOp
           | FlashMode StrOp
           | Megapixels (NumOp Double)
-          | Event StrOp       -- ^ Matches the event description
-          | GenericEvent StrOp  -- ^ Matches description or people
-          | Birthday StrOp    -- ^ Matches people having the birthday
-          | Getaway StrOp     -- ^ Matches the event description
-          | GrandVacation StrOp     -- ^ Matches the event description
-          | Vacation StrOp     -- ^ Matches the event description
-          | WorkTrip StrOp    -- ^ Matches the event description
-          | EventKind EventKindOp
+          | Event StrOp       -- ^ Matches the name of the declared event
+          -- | The next ones match the name or the people of a declared
+          -- event of their kind (both getaways and grand vacations, for
+          -- 'Vacation').
+          | GenericEvent StrOp
+          | Birthday StrOp
+          | Getaway StrOp
+          | GrandVacation StrOp
+          | Vacation StrOp
+          | WorkTrip StrOp
+          | EventKind EventKindOp  -- ^ Matches the kind of the declared event
           -- Meta atoms below
           | And Atom Atom
           | Or  Atom Atom
@@ -828,7 +831,7 @@ atomDescription (EventKind EKBirthday)        = "is a birthday event"
 atomDescription (EventKind EKGetaway)         = "is a getaway event"
 atomDescription (EventKind EKGrandVacation)   = "is a grand vacation event"
 atomDescription (EventKind EKWorkTrip)        = "is a work trip event"
-atomDescription (EventKind EKNoEvent)         = "is not an event"
+atomDescription (EventKind EKNoEvent)         = "has no declared event"
 
 atomDescription (And (Month m) (Day (MonthDay d))) = formatDayOfTheMonth d m
 atomDescription (And (Day (MonthDay d)) (Month m)) = formatDayOfTheMonth d m
@@ -915,10 +918,10 @@ desymbolizeStats = Map.mapKeys (fmap deSymbolizeItem')
 
 -- | Whether a folder's event is of the given kind, and its name or one
 -- of its people matches.
-matchEvent :: EventKind -> StrOp -> Maybe Event -> Bool
+matchEvent :: EventKind -> StrOp -> EventCuration -> Bool
 matchEvent kind e = maybe False (\ev ->
   eventKind ev == kind &&
-  (evalStr' e (eventName ev) || any (evalStr' e) (eventPeople ev)))
+  (evalStr' e (eventName ev) || any (evalStr' e) (eventPeople ev))) . taggedEvent
 
 -- TODO: implement better symbolized searches.
 folderSearchFunction :: Atom -> PicDir -> Bool
@@ -1023,7 +1026,7 @@ folderSearchFunction (FlashMode m) =
 folderSearchFunction (Megapixels m) =
   numStatsSearch m . gExifMegapixels . pdExif
 
-folderSearchFunction (Event e) =  evalStr e . fmap eventName . pdEvent
+folderSearchFunction (Event e) =  evalStr e . fmap eventName . taggedEvent . pdEvent
 folderSearchFunction (Indexer.GenericEvent e) = matchEvent Types.GenericEvent e . pdEvent
 folderSearchFunction (Birthday e) = matchEvent BirthdayEvent e . pdEvent
 folderSearchFunction (Getaway e) = matchEvent GetawayEvent e . pdEvent

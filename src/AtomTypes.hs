@@ -330,6 +330,7 @@ eventKindOp GetawayEvent       = EKGetaway
 eventKindOp GrandVacationEvent = EKGrandVacation
 eventKindOp WorkTripEvent      = EKWorkTrip
 
-extractEventType :: Maybe Event -> EventKindOp
-extractEventType (Just ev) = eventKindOp (eventKind ev)
-extractEventType Nothing   = EKNoEvent
+-- | The search operand matching the event a folder declares, or
+-- 'EKNoEvent' if it declares none.
+extractEventType :: EventCuration -> EventKindOp
+extractEventType = maybe EKNoEvent (eventKindOp . eventKind) . taggedEvent
