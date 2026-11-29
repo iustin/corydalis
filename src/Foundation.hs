@@ -88,7 +88,8 @@ import           Repository
 import           Repository.Scan
 import           Repository.State
 import           Utils.Logging        (sanitizeLogStr)
-import           Utils.Notices        (Notice (..), noticeKindName,
+import           Utils.Notices        (Notice (..), NoticeKind (..),
+                                       addNotice, noticeKindName,
                                        noticesJson, pageNotices)
 import           Utils.Session        (requestNewCsrfToken,
                                        rotatingCsrfSessions)
@@ -470,7 +471,6 @@ instance YesodAuth App where
       case muser of
         Just user -> setSession loginGenerationKey . tshow $ userGeneration user
         Nothing   -> return ()
-      addMessageI "success" NowLoggedIn
 
     onLogout = do
       requestNewCsrfToken
@@ -557,7 +557,8 @@ isLoginCurrent maxAge now stored =
 -- | Checks that the login, if any, is not older than the configured
 -- maximum age, independently of how active the session was.
 --
--- Logs out (and tells the user) otherwise, returning false.
+-- Logs out (and tells the user, see 'addNotice') otherwise, returning
+-- false.
 checkLoginAge :: Handler Bool
 checkLoginAge = do
   loggedIn <- isJust <$> lookupSession credsKey
@@ -567,12 +568,17 @@ checkLoginAge = do
       maxAge <- appSessionMaxAge . appSettings <$> getYesod
       now <- liftIO getCurrentTime
       current <- isLoginCurrent maxAge now <$> lookupSession loginTimeKey
-      unless current $ do
+      -- A request asking for JSON (e.g. the viewer's for the next
+      -- image) doesn't show notices: it only treats the login as
+      -- expired, and the next page logs out and tells.
+      json <- acceptsJson
+      unless (current || json) $ do
         deleteSession credsKey
         deleteSession loginTimeKey
         deleteSession loginGenerationKey
-        setMessage "Your login has expired, please log in again."
-        setSession msgTypeKey msgWarning
+        -- Only shown if this request's page is shown, and not e.g.
+        -- redirected to the login page, which tells as much anyway.
+        addNotice NoticeWarning "Your login has expired, please log in again."
       return current
 
 -- | Whether an URL points within the application root.
