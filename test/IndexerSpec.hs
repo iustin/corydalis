@@ -24,7 +24,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module IndexerSpec (spec) where
 
 import           Data.Default
-import           Data.Either         (isRight)
+import           Data.Either         (isLeft, isRight)
 import qualified Data.Map            as Map
 import qualified Data.Set            as Set
 import qualified Data.Text           as Text
@@ -338,6 +338,19 @@ spec = parallel $ do
       case parseAtomParams tooManyParams of
         Left err -> err `shouldSatisfy` ("Too many search parameters" `Text.isInfixOf`)
         Right _ -> expectationFailure "Should have returned an error for too many params"
+
+  describe "parseAtomListParams" $ do
+    it "parses a list of atoms, in order" $ do
+      let atoms = [ Country (OpEqual "Spain")
+                  , Not (City (OpFuzzy (makeFuzzy "x")))
+                  , Month February
+                  ]
+      parseAtomListParams (concatMap atomToParams atoms) `shouldBe` Right atoms
+    it "parses no params as no atoms" $
+      parseAtomListParams [] `shouldBe` Right []
+    it "returns an error for invalid or too many params" $ do
+      parseAtomListParams [("year", "x")] `shouldSatisfy` isLeft
+      parseAtomListParams (replicate 51 ("country", "Spain")) `shouldSatisfy` isLeft
 
   describe "picDay, picMonth and picSeason" $ do
     let testDate = LocalTime

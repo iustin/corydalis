@@ -44,6 +44,7 @@ module Indexer ( Symbol(..)
                , imageSearchFunction
                , getAtoms
                , parseAtomParams
+               , parseAtomListParams
                , buildImageMap
                , atomIsAboutFiles
                , imagesShownForAtom
@@ -1608,9 +1609,16 @@ showShutterSpeed v
 
 parseAtomParams :: [(Text, Text)] -> Either Text Atom
 parseAtomParams params =
+  -- In the stack's order (last atom first), as always.
+  allAtom . reverse <$> parseAtomListParams params
+
+-- | Parses the parameters of a list of atoms, as given by concatenating
+-- their 'atomToParams'; 'parseAtomParams' combines them into one.
+parseAtomListParams :: [(Text, Text)] -> Either Text [Atom]
+parseAtomListParams params =
   if length params > 50
   then Left "Too many search parameters. Maximum allowed is 50."
-  else allAtom <$> foldM rpnParser [] params
+  else reverse <$> foldM rpnParser [] params
 
 formatNo :: Text -> (Text, Text)
 formatNo s = ("no-" <> s, "")

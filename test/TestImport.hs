@@ -66,6 +66,7 @@ import           Yesod.Core.Unsafe              (fakeHandlerGetLogger)
 import           Yesod.Default.Config2          (loadYamlSettings,
                                                  makeYesodLogger, useEnv)
 import           Yesod.Test                     as X
+import           Utils.Notices                  (Notice, noticesJson)
 import           Utils.Timestamp                (Timestamp (..))
 
 import qualified Control.Exception              as E
@@ -455,6 +456,16 @@ pageCsrfToken = do
     [token] -> return token
     found   -> liftIO $ E.throwIO $ userError $
                  "Expected one csrf-token meta tag, got: " ++ show found
+
+-- | Checks the notices of the last page (see "Utils.Notices"), as its
+-- script gets them.
+checkPageNotices :: HasCallStack => [Notice] -> YesodExample App ()
+checkPageNotices expected = do
+  containers <- htmlQuery "#toast-container"
+  case concatMap (attribute "data-notices" . fromDocument . parseLBS) containers of
+    [notices] -> liftIO $ notices `shouldBe` noticesJson expected
+    found     -> liftIO $ E.throwIO $ userError $
+                   "Expected one toast container, got: " ++ show found
 
 -- | Sends the CSRF token as a header, as the frontend code does.
 addCsrfHeader :: Text -> RequestBuilder App ()

@@ -72,11 +72,15 @@ instance ToJSON Notice where
 -- | The request's notices, newest first.
 newtype PageNotices = PageNotices [Notice]
 
--- | Adds a notice for the page rendered by this request.
+-- | Adds a notice for the page rendered by this request; adding the
+-- same notice again (e.g. as the code adding it runs twice) does
+-- nothing.
 addNotice :: MonadHandler m => NoticeKind -> Text -> m ()
 addNotice kind msg = do
   PageNotices notices <- fromMaybe (PageNotices []) <$> cacheGet
-  cacheSet . PageNotices $ Notice kind msg:notices
+  let notice = Notice kind msg
+  unless (notice `elem` notices) .
+    cacheSet . PageNotices $ notice:notices
 
 -- | The request's notices, in the order they were added.
 pageNotices :: MonadHandler m => m [Notice]
