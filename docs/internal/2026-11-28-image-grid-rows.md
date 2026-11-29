@@ -268,6 +268,11 @@ in the page to get the numbers: 23 ms for 2,500 pictures, 30 ms for
   matters, a document can start at a later page, with a link to the
   earlier ones. An address with a page past the end gets all the
   pictures of the search.
+- The script doesn't follow redirects when asking for a page: the
+  only one is to the login page, once the session has ended, and that
+  page, having no pictures and no link to a next page, would be taken
+  for the last one. The grid shows that loading failed instead, and
+  asks for nothing more until it is loaded again.
 - Without scripts, the link to the next page gives a document with
   all the pictures so far, from the top, not the next page alone.
 - The frontend has two libraries less, and the image grid script

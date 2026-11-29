@@ -233,9 +233,15 @@ export function setupImageGrid(libs: GridLibs, doc: Document = document): void {
   const infScroll = libs.infiniteScroll(gridElement, {
     path: pagePathTemplate(settings.pathUrl),
     append: '.grid-item',
-    // The server sends a browser all the pages up to the one asked for;
-    // this says that only that page is wanted.
-    fetchOptions: { headers: { 'X-Requested-With': 'XMLHttpRequest' } },
+    fetchOptions: {
+      // The server sends a browser all the pages up to the one asked
+      // for; this says that only that page is wanted.
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      // A page is only answered with a redirect to the login page (the
+      // session has ended), which has no images: followed, it would
+      // count as the last page, and the grid would say "no more images".
+      redirect: 'error',
+    },
     // The script keeps the address itself (see above).
     history: false,
     checkLastPage: NEXT_PAGE,
@@ -282,9 +288,11 @@ export function setupImageGrid(libs: GridLibs, doc: Document = document): void {
   view?.addEventListener('scroll', loadAhead, { passive: true });
 
   // Failed page loads are reported via this event (the library catches
-  // the errors itself, so the loading promises never reject).
-  infScroll.on('error', (error, path) => {
-    console.error('Failed to load more images from', path, error);
+  // the errors itself, so the loading promises never reject). There is
+  // a response only if the server answered, with an error.
+  infScroll.on('error', (error, path, response?: Response) => {
+    const status = response ? `(status ${response.status})` : '';
+    console.error('Failed to load more images from', path, status, error);
   });
   infScroll.on('append', (response, path, items) => {
     count = count + items.length;
