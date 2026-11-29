@@ -32,6 +32,7 @@
 /status StatusR GET
 /status/errors StatusErrorsR GET
 /status/live StatusLiveR GET
+/status/rescan StatusRescanR GET
 /list/#Symbol ListItemsR GET
 /search/quick QuickSearchR GET
 /about AboutR GET

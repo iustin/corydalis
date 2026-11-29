@@ -22,7 +22,11 @@ import Masonry from 'masonry-layout';
 import InfiniteScroll from 'infinite-scroll';
 import imagesLoaded from 'imagesloaded';
 import { setupImageGrid } from './grid';
+import { setupLiveUpdates } from './live-update';
 import { whenReady } from './ready';
+
+// Without notifications, as this page doesn't load Bootstrap.
+setupLiveUpdates();
 
 whenReady(() =>
   setupImageGrid({

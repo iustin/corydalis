@@ -49,24 +49,20 @@ $doctype 5
                 <span .fa-solid .fa-magnifying-glass>
 
         <div .navbar-nav>
-            <form action=@{ReloadR} method=post .form-inline>
+            $# Submitted by the rescan button, which lives in #rescan-status
+            $# so that it can be updated in place without its token.
+            <form #rescan-form action=@{ReloadR} method=post .d-none>
                 $maybe tok <- mtok
                   <input type=hidden name=#{defaultCsrfParamName} value=#{tok}>
                 <!-- This unused input is needed to avoid Chrome's SPDY protocol error. Sigh… -->
                 <input type="hidden" name="unused" value="unused">
-                <button .btn .btn-light type="submit" title="Rescan directories and image information" .d-none .d-sm-inline>
-                  <span .fa-solid .fa-arrows-rotate>
-                  <span .d-none .d-xl-inline>
-                    Rescan
-            <a .nav-item .nav-link href=@{StatusR}>
-                $# As for the repository status in the page, don't show the
-                $# state (e.g. a failed scan) to anonymous visitors.
-                $if is_auth
-                  <span class="#{repoStatusIcon repoState}">
-                $else
-                  <span .fa-solid .fa-server>
-                <span .d-none .d-xl-inline>
-                  Status
+            $# The rescan button and the status link, updated in place
+            $# while a rescan is in progress, see js/live-update.ts.
+            $if is_auth
+              <span #rescan-status data-live-url=@{StatusRescanR} data-active=#{rescanActive}>
+                ^{rescanStatus (Just repoState) rescan}
+            $else
+              ^{rescanStatus Nothing Nothing}
             <a .nav-item .nav-link href=@{CurateR}>
                 <span .fa-solid .fa-list-check>
                 <span .d-none .d-xl-inline>

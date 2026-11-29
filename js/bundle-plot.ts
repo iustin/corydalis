@@ -20,6 +20,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import * as Plotly from 'plotly.js-cartesian-dist';
 import 'bootstrap';
 import { pageTheming, showPageCharts } from './charts';
+import { setupLiveUpdates } from './live-update';
+import { notify } from './notify';
 import { whenReady } from './ready';
 import { setupSortableTables } from './tablesort';
 
@@ -28,3 +30,4 @@ whenReady(() => {
 });
 
 setupSortableTables();
+setupLiveUpdates(document, { notify });

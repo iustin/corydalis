@@ -21,8 +21,12 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import screenfull from 'screenfull';
 import 'bootstrap';
 import { Modal } from 'bootstrap';
+import { setupLiveUpdates } from './live-update';
+import { notify } from './notify';
 import { whenReady } from './ready';
 import { startViewer } from './viewer-app';
+
+setupLiveUpdates(document, { notify });
 
 whenReady(function () {
   startViewer(window, {

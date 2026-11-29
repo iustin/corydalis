@@ -1,0 +1,23 @@
+$# The rescan button (submitting the navigation bar's #rescan-form), then
+$# the status link; `status` is Nothing for anonymous visitors.
+$maybe r <- rescan
+  $# Also shown on small screens, unlike the idle button, as the only
+  $# sign of the rescan there.
+  <button .btn .btn-light type="submit" form="rescan-form" title="#{rpPhase r}: the rescan is #{rpPercent r}% done. Click to start it over.">
+    <span .fa-solid .fa-arrows-rotate .fa-spin>
+    <span .d-none .d-xl-inline>
+      #{rpPhase r} #{rpPercent r}%
+$nothing
+  <button .btn .btn-light type="submit" form="rescan-form" title="Rescan directories and image information" .d-none .d-sm-inline>
+    <span .fa-solid .fa-arrows-rotate>
+    <span .d-none .d-xl-inline>
+      Rescan
+<a .nav-item .nav-link href=@{StatusR}>
+  $# As for the repository status in the page, don't show the state
+  $# (e.g. a failed scan) to anonymous visitors.
+  $maybe st <- status
+    <span class="#{repoStatusIcon st}">
+  $nothing
+    <span .fa-solid .fa-server>
+  <span .d-none .d-xl-inline>
+    Status
