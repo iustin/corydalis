@@ -185,13 +185,14 @@ The search atoms are:
 - flash-source: internal (or int), external (or ext), none, any (or
   yes), or unknown
 - flash-mode (string): this is mostly descriptive
-- event (string): the name of the folder's event, of any kind (see
-  [Folder events](#folder-events))
+- event (string): the name of the folder's declared event, of any
+  kind (see [Folder events](#folder-events))
 - generic-event, birthday, getaway, grand-vacation, work-trip
-  (string): the name or the people of a folder's event of that kind;
-  vacation matches both getaways and grand vacations
-- event-kind (set): the kind of the folder's event, i.e. generic,
-  birthday, getaway, grandvacation, worktrip, or noevent
+  (string): the name or the people of a folder's declared event of
+  that kind; vacation matches both getaways and grand vacations
+- event-kind (set): the kind of the folder's declared event, i.e.
+  generic, birthday, getaway, grandvacation, worktrip, or noevent (no
+  event declared, including day-to-day folders)
 
 The event atoms only match folders, not images, for now: searching
 images by them finds nothing.
@@ -432,23 +433,36 @@ in it (in any of the trees having that folder), for example:
     kind: birthday
     people: [Grandma, Alice]
 
-The `name` is required; the `kind` is one of `generic` (the default),
-`birthday`, `getaway`, `grand vacation` or `work trip` (spaces, dashes,
-underscores and case don't matter); and `people` is optional. The file
-must be a regular file (not a symbolic link) of at most 64 KiB; one
-that can't be read or parsed is ignored, with a warning in the logs.
+The `kind` is one of `generic` (the default), `birthday`, `getaway`,
+`grand vacation` or `work trip` (spaces, dashes, underscores and case
+don't matter); the `name` and the `people` are optional, the name
+being the folder's if left out (or empty). The `kind` can also be
+`day-to-day`, for a folder that is not an event (the name and people
+are then ignored):
 
-Folders without such a file can get an inferred event, named after
-the folder:
+    kind: day-to-day
 
-- if their pictures span more than two days, a getaway, or a grand
-  vacation from a week;
-- otherwise, if they have at least 52 pictures (movies included), a
-  generic event.
+The file must be a regular file (not a symbolic link) of at most 64
+KiB; one that can't be read or parsed is ignored, with a warning in
+the logs. If a folder has such a file in more than one tree, one of
+them is used.
 
-Events are shown on the folder page, summarised on the home page, and
-folders can be searched by them (see the event atoms in the [full
-search API](#full-search-api)).
+Only what these files declare is a folder's event. For a folder
+without such a file (or with one that was ignored), Corydalis shows
+whether it looks like an event, and why:
+
+- if its pictures span more than two days, it looks like a getaway, or
+  like a grand vacation from a week;
+- otherwise, if it has at least 52 pictures (movies included), it
+  looks like a generic event.
+
+These are only hints, to find the folders worth declaring: a
+`corydalis.yaml` (an event, or day-to-day) always wins.
+
+Events are shown on the folder page (with the file that declares
+them; for a folder without one, the hint), summarised on the home page, and folders can be
+searched by them (see the event atoms in the [full search
+API](#full-search-api)); hints are not searched.
 
 ## File-system organisation
 

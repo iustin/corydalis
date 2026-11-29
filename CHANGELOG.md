@@ -89,14 +89,21 @@
   is open, scrolling further says that loading more images failed,
   instead of "no more images".
 
-- A folder with at least 52 pictures (movies included), and no event
-  of its own (declared in its `corydalis.yaml`, or inferred from its
-  pictures spanning more than two days), now gets an inferred generic
-  event, named after the folder: that many pictures of a short span
-  were most likely taken on an occasion. So searches by event and the
-  home page's event kinds now find these folders too. A repository
-  cache written by an earlier version is not used, so the first start
-  after the upgrade scans again.
+- Folder events are now only what folders declare in their
+  `corydalis.yaml`: folders without one no longer get an inferred
+  event. The rules that inferred one (pictures spanning more than two
+  days, or a week; and, new, at least 52 pictures, movies included)
+  now only give a hint, shown on the folder page ("it looks like a
+  getaway, as its pictures span more than two days") and meant for
+  highlighting the folders worth declaring; searches by event, and
+  the home page's event kinds, only see declared events. A
+  `corydalis.yaml` can now say `kind: day-to-day`, for a folder that
+  looks like an event but isn't, and the event's `name` is optional
+  (the folder's name by default). The folder page shows the hint of a
+  folder without such a file, and the file of a day-to-day folder. A
+  repository cache written by an earlier
+  version is not used, so the first start after the upgrade scans
+  again.
 
 - The static files (scripts, style sheets, fonts) are now embedded in
   the `corydalis` binary, so the `static` directory no longer needs to
@@ -318,8 +325,8 @@
 - `PicDir`'s `pdShadows` is gone: an image's `imgRole` holds its
   links, to its components or to the composite images covering it,
   set by `finishFolder`, which also computes all of a folder's derived
-  values (time index, year, first date, statistics, group exif,
-  implicit event) once its directories are merged, instead of per
+  values (time index, year, first date, statistics, group exif)
+  once its directories are merged, instead of per
   directory and again at each merge. As the statistics are empty
   until then, `mergeFolders` picks the main path by counting the
   images with a master.
