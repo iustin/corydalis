@@ -812,8 +812,9 @@ spec = parallel $ do
         touchFile (folder </> "a.nef")
         writeFile (folder </> "corydalis.yaml") ("name: Birthday\nkind: birthday\n" :: ByteString)
         pic <- loadFolder ctx "2024-02-02-party" folder True
-        pdEvent pic `shouldBe` Just BirthdayEvent
-          { eventName = "Birthday"
+        pdEvent pic `shouldBe` Just Event
+          { eventKind = BirthdayEvent
+          , eventName = "Birthday"
           , eventPeople = []
           , eventSource = EventExplicit (Just (folder </> "corydalis.yaml"))
           }

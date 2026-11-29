@@ -43,18 +43,18 @@ import qualified Data.Map.Strict as Map
 import qualified Data.Set        as Set
 import qualified Data.Text.Short as TS
 
-eventKindInfo :: Event -> (Text, Symbol)
-eventKindInfo GenericEvent{}       = ("Event", TEvent)
-eventKindInfo BirthdayEvent{}      = ("Birthday", TBirthday)
-eventKindInfo GetawayEvent{}       = ("Getaway", TGetaway)
-eventKindInfo GrandVacationEvent{} = ("Grand vacation", TGrandVacation)
-eventKindInfo WorkTripEvent{}      = ("Work trip", TWorkTrip)
+eventKindInfo :: EventKind -> (Text, Symbol)
+eventKindInfo GenericEvent       = ("Event", TEvent)
+eventKindInfo BirthdayEvent      = ("Birthday", TBirthday)
+eventKindInfo GetawayEvent       = ("Getaway", TGetaway)
+eventKindInfo GrandVacationEvent = ("Grand vacation", TGrandVacation)
+eventKindInfo WorkTripEvent      = ("Work trip", TWorkTrip)
 
 showFolderEvent :: (FilePath -> Text) -> Maybe Event -> Widget
 showFolderEvent _ Nothing =
   [whamlet|This folder is not associated with an event.|]
 showFolderEvent showPath (Just ev) = do
-  let (kindLabel, kindSymbol) = eventKindInfo ev
+  let (kindLabel, kindSymbol) = eventKindInfo (eventKind ev)
       kindIcon = atomIcon kindSymbol
       eventNameText = TS.toText (eventName ev)
       people = eventPeople ev

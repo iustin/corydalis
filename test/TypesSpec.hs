@@ -219,9 +219,9 @@ spec = parallel $ do
       s1 `shouldBe` s2
   describe "tests Event NFData" $ do
     it "forces event fields and sources" $ do
-      let ev = GenericEvent "trip" [] (EventExplicit Nothing)
+      let ev = Event GenericEvent "trip" [] (EventExplicit Nothing)
       evaluate (rnf ev) `shouldReturn` ()
-      evaluate (GenericEvent (error "name") [] (EventExplicit Nothing))
+      evaluate (Event GenericEvent (error "name") [] (EventExplicit Nothing))
         `shouldThrow` anyErrorCall
       evaluate (rnf (ev { eventPeople = [error "person"] }))
         `shouldThrow` anyErrorCall

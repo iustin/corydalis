@@ -263,8 +263,8 @@ implicitEventFromDateRange name range = do
   let days = diffDays (localDay end) (localDay start)
   guard $ days > 2
   pure $ if days >= 7
-    then GrandVacationEvent { eventName = name, eventPeople = [], eventSource = EventImplicit implicitDateRangeDesc }
-    else GetawayEvent { eventName = name, eventPeople = [], eventSource = EventImplicit implicitDateRangeDesc }
+    then Event { eventKind = GrandVacationEvent, eventName = name, eventPeople = [], eventSource = EventImplicit implicitDateRangeDesc }
+    else Event { eventKind = GetawayEvent, eventName = name, eventPeople = [], eventSource = EventImplicit implicitDateRangeDesc }
 
 -- | The least number of pictures for which a folder gets an inferred
 -- event from their number alone (see 'implicitEventFromPicCount').
@@ -276,7 +276,7 @@ implicitEventMinPics = 52
 implicitEventFromPicCount :: ShortText -> Int -> Maybe Event
 implicitEventFromPicCount name npics = do
   guard $ npics >= implicitEventMinPics
-  pure GenericEvent { eventName = name, eventPeople = [], eventSource = EventImplicit implicitPicCountDesc }
+  pure Event { eventKind = GenericEvent, eventName = name, eventPeople = [], eventSource = EventImplicit implicitPicCountDesc }
 
 -- | Classifies a scanned inode into an image.
 loadImage :: Config
