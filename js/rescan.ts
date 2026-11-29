@@ -127,7 +127,9 @@ export function setupRescanForms(
     form.addEventListener('submit', (event) => {
       event.preventDefault();
       startRescan(form.action, doc, env).catch((err: unknown) => {
-        // E.g. a failing notification: at least say so.
+        // startRescan tells the user about its failures itself, so
+        // this only gets those of telling (env.notify throwing): another
+        // notification would most likely fail too, so this logs.
         console.error('Starting a rescan failed:', err);
       });
     });
