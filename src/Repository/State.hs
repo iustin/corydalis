@@ -42,6 +42,7 @@ module Repository.State
   , getProgress
   , getRenderProgress
   , getCleanProgress
+  , PhaseProgresses(..)
   , readProgresses
   , overallPercent
   ) where
@@ -272,29 +273,52 @@ getRenderProgress = readTVarIO . ctxRenderProgress
 getCleanProgress :: Ctx -> IO Progress
 getCleanProgress = readTVarIO . ctxCleanProgress
 
--- | Reads the progress of the three phases of a rescan: the scan of
--- the files, the rendering of the previews, and the cleaning of the
--- cache.
-readProgresses :: Ctx -> STM (Progress, Progress, Progress)
-readProgresses ctx = do
-  scan <- readTVar $ ctxScanProgress ctx
-  render <- readTVar $ ctxRenderProgress ctx
-  clean <- readTVar $ ctxCleanProgress ctx
-  return (scan, render, clean)
+-- | The progress of the phases of a rescan, see 'readProgresses'.
+data PhaseProgresses = PhaseProgresses
+  { phScan   :: !Progress
+    -- ^ The scan of the files.
+  , phCheck  :: !Progress
+    -- ^ The rendering's first pass, checking which previews are
+    -- stale; the images checked.
+  , phRender :: !Progress
+    -- ^ The rendering's second pass, building the stale previews;
+    -- unset ('pgWorkProgress' is Nothing) until the check is done.
+  , phClean  :: !Progress
+    -- ^ The cleaning of the cache.
+  }
+
+-- | Reads the progress of the phases of a rescan, together.
+readProgresses :: Ctx -> STM PhaseProgresses
+readProgresses ctx =
+  PhaseProgresses
+    <$> readTVar (ctxScanProgress ctx)
+    <*> readTVar (ctxRenderCheckProgress ctx)
+    <*> readTVar (ctxRenderProgress ctx)
+    <*> readTVar (ctxCleanProgress ctx)
 
 -- | How far a rescan is overall, in percent, from the progress of its
 -- phases (see 'readProgresses'), each phase taking a fixed share.
-overallPercent :: RepoStatus -> (Progress, Progress, Progress) -> Int
-overallPercent RepoEmpty        _         = 0
-overallPercent RepoStarting     _         = 5
-overallPercent RepoScanning {}  (s, _, _) =
-  percentBetween pgProgress s scanStart renderStart
-overallPercent RepoRendering {} (_, r, _) =
-  percentBetween pgWorkProgress r renderStart cleanStart
-overallPercent RepoCleaning {}  (_, _, c) =
-  percentBetween pgProgress c cleanStart 100
-overallPercent RepoFinished {}  _         = 100
-overallPercent RepoError {}     _         = 100
+--
+-- The rendering's share is split between its two passes, most of it
+-- going to the builds: building previews takes far longer than checking
+-- them, so as soon as a fair part of them is stale, the builds are most
+-- of the rescan. The check still gets a small share, so that with the
+-- previews up to date (the usual case), when it is nearly all of the
+-- rendering, the percent still moves.
+overallPercent :: RepoStatus -> PhaseProgresses -> Int
+overallPercent RepoEmpty        _  = 0
+overallPercent RepoStarting     _  = 5
+overallPercent RepoScanning {}  ps =
+  percentBetween pgProgress (phScan ps) scanStart renderStart
+overallPercent RepoRendering {} ps
+  | isJust (pgWorkProgress $ phRender ps) =
+      percentBetween pgWorkProgress (phRender ps) buildStart cleanStart
+  | otherwise =
+      percentBetween pgProgress (phCheck ps) renderStart buildStart
+overallPercent RepoCleaning {}  ps =
+  percentBetween pgProgress (phClean ps) cleanStart 100
+overallPercent RepoFinished {}  _  = 100
+overallPercent RepoError {}     _  = 100
 
 -- | The overall percent of a phase's progress, from where the phase
 -- starts to where the next one starts.
@@ -304,8 +328,11 @@ percentBetween prog p low high
       truncate (fromIntegral (high - low) * perc) + low
   | otherwise = low
 
--- | Where the phases of a rescan start, in percent of the whole.
-scanStart, renderStart, cleanStart :: Int
+-- | Where the phases of a rescan start, in percent of the whole; the
+-- rendering's check starts at 'renderStart', and its builds at
+-- 'buildStart'.
+scanStart, renderStart, buildStart, cleanStart :: Int
 scanStart = 10
 renderStart = 50
+buildStart = 55
 cleanStart = 90
