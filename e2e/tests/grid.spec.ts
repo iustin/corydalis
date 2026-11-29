@@ -440,6 +440,7 @@ test.describe('in a tall window', () => {
     // A folder of the sample library: six pictures.
     await page.goto(`${GRID_URL}?folder=${encodeURIComponent(FOLDER)}`);
     await expect(items(page)).toHaveCount(6);
+    await expect(page.locator('#howmany')).toHaveText('6');
     // The grid ends inside the window, but there is nothing more to
     // load, as the page says.
     expect(

@@ -16,7 +16,7 @@
        <div .card>
          <div .card-body>
            The filter <i>#{search_string}</i> matches #{length elems'} images.
-           Currently viewing <span id="howmany">#{pageSize}</span> images starting at index #{currentStart}. #
+           Currently viewing <span id="howmany">#{length elems}</span> images starting at index #{currentStart}. #
            $if page > 0
              Go back to the <a href="@?{(BrowseImagesR 0, params)}">first page</a>. #
            Switch to the <a href="@?{(SearchViewR, params)}">image view mode</a> or
