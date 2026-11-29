@@ -449,6 +449,18 @@ instance YesodAuth App where
       liftHandler setSameOriginUltDestReferer
       defaultLoginHandler
 
+    -- Login errors (e.g. a wrong password) show the login page again,
+    -- as the reply, with the error as a notice; by default, they
+    -- redirect to it, with the error kept in the session until shown.
+    -- The destination is ignored, as all errors go to the login page
+    -- (that of the password login, and those of 'setCredsRedirect').
+    onErrorHtml _ msg = liftHandler $ do
+      addNotice NoticeDanger msg
+      defaultLayout $ do
+        setTitleI LoginTitle
+        app <- getYesod
+        mapM_ (`apLogin` AuthR) (authPlugins app)
+
     -- Records the login time, to limit the age of the session (see
     -- 'checkLoginAge'), and the user's session generation (see
     -- 'getAuthEntity'), and replaces the CSRF token, which could have
