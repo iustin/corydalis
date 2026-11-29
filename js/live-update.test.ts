@@ -429,6 +429,50 @@ describe('dropUpdatesUnderWay', () => {
     h.part().setAttribute('data-active', 'true');
     assert.equal(startLiveUpdates(h.part(), h.env), true);
   });
+  it('drops a failure under way, without telling', async (t: TestContext) => {
+    const error = t.mock.method(console, 'error', () => {});
+    const slow = later();
+    const h = harness(PART('true'), [slow.reply]);
+    startLiveUpdates(h.part(), h.env);
+    await h.step();
+    applyLiveUpdate(h.part(), { html: 'rescan', active: true }, h.env);
+    dropUpdatesUnderWay(h.part());
+    slow.resolve(json({}, 500));
+    await settle();
+    assert.equal(error.mock.callCount(), 0);
+    assert.equal(h.part().innerHTML, 'rescan');
+    // Asked again after the usual wait, not after a failure's.
+    assert.deepEqual(h.delays, [UPDATE_INTERVAL, UPDATE_INTERVAL]);
+  });
+  // E.g. logged in again in another tab, then a rescan started here,
+  // while an update asked for with the old session was under way.
+  it('drops an expired session under way, without telling', async () => {
+    const slow = later();
+    const h = harness(PART('true'), [slow.reply]);
+    startLiveUpdates(h.part(), h.env);
+    await h.step();
+    applyLiveUpdate(h.part(), { html: 'rescan', active: true }, h.env);
+    dropUpdatesUnderWay(h.part());
+    slow.resolve(json({}, 401));
+    await settle();
+    assert.deepEqual(h.notes, []);
+    assert.equal(h.part().innerHTML, 'rescan');
+    assert.equal(h.scheduled(), 1);
+  });
+  it('stops after a failure under way if the part no longer changes', async () => {
+    const slow = later();
+    const h = harness(PART('true'), [slow.reply]);
+    startLiveUpdates(h.part(), h.env);
+    await h.step();
+    applyLiveUpdate(h.part(), { html: 'done', active: false }, h.env);
+    dropUpdatesUnderWay(h.part());
+    slow.resolve(json({}, 401));
+    await settle();
+    assert.deepEqual(h.notes, []);
+    assert.equal(h.scheduled(), 0);
+    h.part().setAttribute('data-active', 'true');
+    assert.equal(startLiveUpdates(h.part(), h.env), true);
+  });
   it('only drops the reply under way', async () => {
     const h = harness(PART('true'), [json({ html: 'later', active: false })]);
     startLiveUpdates(h.part(), h.env);

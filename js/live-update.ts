@@ -252,6 +252,17 @@ export function startLiveUpdates(
           }
         },
         (err: unknown) => {
+          // Overtaken while under way, as for a reply: the failure (e.g.
+          // a session that expired before logging in again) may be out
+          // of date too, so it's neither told nor retried later.
+          if (overtaken.get(part) !== asked) {
+            if (active()) {
+              schedule(update, UPDATE_INTERVAL);
+            } else {
+              updating.delete(part);
+            }
+            return;
+          }
           if (err instanceof RequestError && isSessionExpired(err.status)) {
             // Asking again won't help: the part stays as it was.
             updating.delete(part);
