@@ -248,13 +248,32 @@ loginAgeSpec = describe "login age" $ do
     it "logs out an expired login" $ do
       userEntity <- createUser "foo"
       authenticateAs userEntity
-      checkRouteIs HomeR 303
-      followRedirectOK
-      bodyContains "Your login has expired"
-      -- The message is shown once, and the logout is permanent.
+      -- Redirected to the login page, which is enough of a notice.
       checkRouteIs HomeR 303
       followRedirectOK
       bodyNotContains "Your login has expired"
+      -- And the logout is permanent.
+      checkRouteIs HomeR 303
+  withAppSettings (\settings -> settings { appSessionMaxAge = 0 }) $
+    it "tells about an expired login on the page showing it" $ do
+      userEntity <- createUser "foo"
+      authenticateAs userEntity
+      -- The login page doesn't need a login.
+      checkRoute $ AuthR LoginR
+      bodyContains "Your login has expired"
+      -- Once.
+      checkRoute $ AuthR LoginR
+      bodyNotContains "Your login has expired"
+  withAppSettings (\settings -> settings { appSessionMaxAge = 0 }) $
+    it "tells about an expired login found by a JSON request on the next page" $ do
+      userEntity <- createUser "foo"
+      authenticateAs userEntity
+      request $ do
+        setUrl StatusRescanR
+        addRequestHeader ("Accept", "application/json")
+      statusIs 401
+      checkRoute $ AuthR LoginR
+      bodyContains "Your login has expired"
 
 sessionGenerationSpec :: Spec
 sessionGenerationSpec = describe "session generation" $ do
