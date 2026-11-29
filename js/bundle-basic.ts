@@ -19,9 +19,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import 'bootstrap';
 import { setupFlagActions } from './flag-actions';
 import { setupLiveUpdates } from './live-update';
+import { showPageNotices } from './notices';
 import { notify } from './notify';
 import { setupSortableTables } from './tablesort';
 
+showPageNotices(notify);
 setupFlagActions(notify);
 setupSortableTables();
 setupLiveUpdates(document, { notify });

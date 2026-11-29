@@ -21,6 +21,7 @@ import * as Plotly from 'plotly.js-cartesian-dist';
 import 'bootstrap';
 import { pageTheming, showPageCharts } from './charts';
 import { setupLiveUpdates } from './live-update';
+import { showPageNotices } from './notices';
 import { notify } from './notify';
 import { whenReady } from './ready';
 import { setupSortableTables } from './tablesort';
@@ -29,5 +30,6 @@ whenReady(() => {
   void showPageCharts(Plotly.newPlot, document, {}, pageTheming());
 });
 
+showPageNotices(notify);
 setupSortableTables();
 setupLiveUpdates(document, { notify });

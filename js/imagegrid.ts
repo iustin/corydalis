@@ -21,10 +21,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import InfiniteScroll from 'infinite-scroll';
 import { setupImageGrid } from './grid';
 import { setupLiveUpdates } from './live-update';
+import { showPageNotices } from './notices';
+import { notify } from './notify-toast';
 import { whenReady } from './ready';
 
-// Without notifications, as this page doesn't load Bootstrap.
-setupLiveUpdates();
+// Only Bootstrap's toasts, for the notifications (see js/notify-toast.ts):
+// the page doesn't use the rest of Bootstrap.
+showPageNotices(notify);
+setupLiveUpdates(document, { notify });
 
 whenReady(() =>
   setupImageGrid({

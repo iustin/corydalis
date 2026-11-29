@@ -175,6 +175,7 @@ library:
     - Types
     - Users
     - Utils.Logging
+    - Utils.Notices
     - Utils.Parsing
     - Utils.Permissions
     - Utils.Session

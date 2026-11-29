@@ -69,8 +69,8 @@ export type LiveUpdatesEnv = {
   /** The current time, in milliseconds; defaults to performance.now. */
   now?: () => number;
   /**
-   * Shows a notification, see notify.ts; without it (on pages without
-   * Bootstrap), notifications go to the console.
+   * Shows a notification, see notify.ts; without it (e.g. in the
+   * tests), notifications go to the console.
    */
   notify?: (text: string, kind: ToastKind) => void;
 };
