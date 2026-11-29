@@ -1,0 +1,141 @@
+/* Copyright (C) 2013 Iustin Pop
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+*/
+
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+
+import {
+  describeMatches,
+  filterWords,
+  isFiltering,
+  matchesFolder,
+  normalise,
+} from './folders-logic.ts';
+
+const filter = (text: string, ...kinds: string[]) => ({
+  words: filterWords(text),
+  kinds: new Set(kinds),
+});
+
+describe('normalise', () => {
+  it('drops the case of the letters', () => {
+    assert.equal(normalise('Zürich HB'), 'zurich hb');
+  });
+
+  it('drops the accents, composed or not', () => {
+    assert.equal(normalise('Crème brûlée'), 'creme brulee');
+    assert.equal(normalise('Crème'), 'creme');
+    assert.equal(normalise('București'), 'bucuresti');
+  });
+
+  it('keeps digits, punctuation and other scripts', () => {
+    assert.equal(normalise('2024-03-09 Ski_trip'), '2024-03-09 ski_trip');
+    assert.equal(normalise('東京'), '東京');
+  });
+});
+
+describe('filterWords', () => {
+  it('splits the text at spaces, normalising the words', () => {
+    assert.deepEqual(filterWords('  Zürich   2024 '), ['zurich', '2024']);
+  });
+
+  it('gives no words for an empty or blank text', () => {
+    assert.deepEqual(filterWords(''), []);
+    assert.deepEqual(filterWords(' \t '), []);
+  });
+});
+
+describe('isFiltering', () => {
+  it('is false without words and kinds', () => {
+    assert.equal(isFiltering(filter('')), false);
+    assert.equal(isFiltering(filter('  ')), false);
+  });
+
+  it('is true with a word or a kind', () => {
+    assert.equal(isFiltering(filter('a')), true);
+    assert.equal(isFiltering(filter('', 'getaway')), true);
+  });
+});
+
+describe('matchesFolder', () => {
+  const name = normalise('2024-03-09 Zürich ski trip');
+
+  it('matches any folder when nothing is set', () => {
+    assert.equal(matchesFolder(filter(''), name, 'noevent'), true);
+  });
+
+  it('finds a word anywhere in the name', () => {
+    assert.equal(matchesFolder(filter('ski'), name, 'noevent'), true);
+    assert.equal(matchesFolder(filter('03-09'), name, 'noevent'), true);
+    assert.equal(matchesFolder(filter('rich'), name, 'noevent'), true);
+    assert.equal(matchesFolder(filter('hike'), name, 'noevent'), false);
+  });
+
+  it('ignores the case and the accents on both sides', () => {
+    assert.equal(matchesFolder(filter('ZURICH'), name, 'noevent'), true);
+    assert.equal(matchesFolder(filter('zürich'), name, 'noevent'), true);
+    assert.equal(
+      matchesFolder(filter('zürich'), normalise('Zurich'), 'noevent'),
+      true,
+    );
+  });
+
+  it('needs all the words, in any order', () => {
+    assert.equal(matchesFolder(filter('trip 2024'), name, 'noevent'), true);
+    assert.equal(matchesFolder(filter('trip 2023'), name, 'noevent'), false);
+  });
+
+  it('matches a folder of any of the kinds', () => {
+    const kinds = filter('', 'getaway', 'birthday');
+    assert.equal(matchesFolder(kinds, name, 'getaway'), true);
+    assert.equal(matchesFolder(kinds, name, 'birthday'), true);
+    assert.equal(matchesFolder(kinds, name, 'noevent'), false);
+  });
+
+  it('needs both the kind and the words', () => {
+    assert.equal(
+      matchesFolder(filter('ski', 'getaway'), name, 'getaway'),
+      true,
+    );
+    assert.equal(
+      matchesFolder(filter('ski', 'getaway'), name, 'noevent'),
+      false,
+    );
+    assert.equal(
+      matchesFolder(filter('hike', 'getaway'), name, 'getaway'),
+      false,
+    );
+  });
+});
+
+describe('describeMatches', () => {
+  it('counts the folders shown, of all, and their pictures', () => {
+    assert.equal(
+      describeMatches(12, 1403, 2345),
+      '12 of 1,403 folders · 2,345 pictures',
+    );
+  });
+
+  it('uses the singular for one', () => {
+    assert.equal(describeMatches(1, 1, 1), '1 of 1 folder · 1 picture');
+  });
+
+  it('says so when nothing matches', () => {
+    assert.equal(describeMatches(0, 403, 0), 'No match among 403 folders');
+    assert.equal(describeMatches(0, 1, 0), 'No match among 1 folder');
+  });
+});

@@ -319,6 +319,14 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
           <span .fa-solid .fa-triangle-exclamation .text-warning role="img" title="#{untrackedFiles}" aria-label="#{untrackedFiles}">
   |]
 
+-- | The box for filtering the page's folders by name, which the
+-- page's script does (see @js/folders.ts@).
+nameFilter :: Widget
+nameFilter = [whamlet|
+  <input #folder-filter .form-control .form-control-sm .name-filter type="search"
+         placeholder="Filter folders" aria-label="Filter folders by name">
+  |]
+
 -- | The item standing for the folded folders of a month: a few of
 -- their covers, and how many they are. It leads to them in the list
 -- view, which is then not remembered as the view to show next time
@@ -352,6 +360,13 @@ getBrowseFoldersR = do
           | MonthGroup month _ <- monthGroups ]
         _ -> [ (maybe "No date" tshow year, groupId year Nothing)
              | YearGroup year _ <- groups ]
+      -- The kinds that the page's folders have, each with the number
+      -- of its folders: what the page can be filtered by.
+      kinds :: [(EventKindOp, Int)]
+      kinds = [ (kind, number)
+              | kind <- folderKinds
+              , let number = length $ filter ((== kind) . fiKind) fpFolders
+              , number > 0 ]
       tools = $(widgetFile "folderstools")
   defaultLayout $ do
     setHtmlTitle "Folders"

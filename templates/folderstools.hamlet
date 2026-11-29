@@ -1,6 +1,7 @@
+^{nameFilter}
 $if length jumps > 1
   <div .btn-group>
-    <button type="button" .btn .btn-sm .btn-light .dropdown-toggle
+    <button type="button" .btn .btn-sm .btn-light .dropdown-toggle .jump-toggle
             data-bs-toggle="dropdown" aria-expanded="false">
       Jump to
     <ul .dropdown-menu .dropdown-menu-end .jump-menu>

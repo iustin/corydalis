@@ -178,6 +178,34 @@ spec = parallel $ withApp $ do
       htmlCount ".folder-tile[data-name=2024-05-01 Party][data-kind=birthday]" 1
       htmlCount ".folder-tile[data-name=2024-05-01 Move][data-kind=noevent]" 1
       htmlCount ".folder-tile[data-name=2024-05-20 Cake][data-kind=worktrip]" 1
+    it "has what its filters need: a box for the name and a button per kind" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages $
+        [ dated config "2024-05-01 Trip" (tshow d) 2024 5 d | d <- [1..4] ] ++
+        [ dated config "2024-05-20" "1" 2024 5 20
+        , dated config "2024-05-21" "1" 2024 5 21 ]
+      login
+      checkRoute BrowseFoldersR
+      htmlCount ".toolbar input#folder-filter[type=search]" 1
+      -- The kinds that the folders have, each with the number of its
+      -- folders.
+      htmlCount ".kind-chips button[aria-pressed=false]" 2
+      htmlAnyContain ".kind-chips button[data-kind=getaway]" "Getaways"
+      htmlAnyContain ".kind-chips button[data-kind=getaway] .chip-count" "1"
+      htmlAnyContain ".kind-chips button[data-kind=noevent]" "Day-to-day"
+      htmlAnyContain ".kind-chips button[data-kind=noevent] .chip-count" "2"
+      -- What the filters go by, and where they say what they found.
+      htmlCount ".folder-tile[data-name=2024-05-20][data-kind=noevent][data-pics=1]" 1
+      htmlCount "#folder-filter-status[hidden] .filter-count" 1
+      htmlCount "#folder-filter-status .filter-clear" 1
+    it "has no buttons for the kinds when the folders are of one kind" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ dated config "2024-05-20" "1" 2024 5 20
+                   , dated config "2024-05-21" "1" 2024 5 21 ]
+      login
+      checkRoute BrowseFoldersR
+      htmlCount ".kind-chips" 0
+      htmlCount "input#folder-filter" 1
     it "folds the day-to-day folders of a year of many folders" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       let numDays = foldMinFolders
