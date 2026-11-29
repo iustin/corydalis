@@ -24,6 +24,9 @@ module Handler.BrowseSpec (spec) where
 
 import           TestImport
 
+import qualified Data.Text        as Text
+import           Network.Wai.Test (simpleHeaders)
+
 import           Indexer
 
 spec :: Spec
@@ -58,14 +61,63 @@ spec = parallel $ withApp $ do
       htmlAnyContain ".page-load-status .infinite-scroll-last" "No more images"
       htmlAnyContain ".page-load-status .infinite-scroll-error"
         "Failed to load more images"
-    it "shows no images for a page past the end, even a huge one" $ do
-      ctx <- appContext <$> getTestYesod
-      injectImages [simpleRawImage (ctxConfig ctx)]
+    it "sends a browser all the pages up to the requested one" $ do
+      (pageSize, total) <- injectPageAndABit
       login
-      -- Its index (page times page size) doesn't fit in an Int.
-      checkRoute $ BrowseImagesR maxBound
-      bodyContains "data-initial-count=\"0\""
+      checkRoute $ BrowseImagesR 0
+      htmlCount ".grid > .grid-item" pageSize
+      htmlCount ".pagination-next" 1
+      bodyContains $ "data-page-size=\"" <> show pageSize <> "\""
+      -- The script's request for a page has the same address.
+      variesByScript
+      checkRoute $ BrowseImagesR 1
+      htmlCount ".grid > .grid-item" total
+      bodyContains "data-page-index=\"1\""
+      bodyContains "data-first-page=\"0\""
+      bodyContains $ "data-initial-count=\"" <> show total <> "\""
+      bodyContains $ "<span id=\"howmany\">" <> show total <> "</span>"
       htmlCount ".pagination-next" 0
+    it "sends the script only the requested page" $ do
+      (pageSize, total) <- injectPageAndABit
+      login
+      scriptPage 0
+      htmlCount ".grid > .grid-item" pageSize
+      htmlCount ".pagination-next" 1
+      bodyContains $ imageNamed pageSize
+      bodyNotContains $ imageNamed (pageSize + 1)
+      variesByScript
+      scriptPage 1
+      bodyContains "data-first-page=\"1\""
+      htmlCount ".grid > .grid-item" (total - pageSize)
+      htmlCount ".pagination-next" 0
+      bodyNotContains $ imageNamed pageSize
+      bodyContains $ imageNamed (pageSize + 1)
+      scriptPage 2
+      htmlCount ".grid-item" 0
+    it "takes other requests with the script's header as a browser's" $ do
+      (_, total) <- injectPageAndABit
+      login
+      -- As from a browser embedded in an application, which sends the
+      -- name of the application with every request.
+      request $ do
+        setMethod "GET"
+        setUrl $ BrowseImagesR 1
+        addRequestHeader ("X-Requested-With", "com.example.app")
+      statusIs 200
+      htmlCount ".grid > .grid-item" total
+    it "sends all the images for a page past the end, even a huge one" $ do
+      (_, total) <- injectPageAndABit
+      login
+      -- The index of the huge one (page times page size) doesn't fit in
+      -- an Int.
+      forM_ [2, maxBound] $ \page -> do
+        checkRoute $ BrowseImagesR page
+        htmlCount ".grid > .grid-item" total
+        htmlCount ".pagination-next" 0
+        -- And none to the script, as the page itself has none.
+        scriptPage page
+        htmlCount ".grid-item" 0
+        htmlCount ".pagination-next" 0
     it "checks empty search on page 3" $ do
       login
       checkRoute $ BrowseImagesR 3
@@ -79,3 +131,37 @@ spec = parallel $ withApp $ do
         login
         checkRouteIsWithParams (BrowseImagesR 0) (atomToParams (FClass fclass)) 200
         bodyContains "not able to match files"
+
+-- | Adds a page of images and a few more to the repository, returning
+-- the size of a page and the number of images.
+injectPageAndABit :: YesodExample App (Int, Int)
+injectPageAndABit = do
+  config <- ctxConfig . appContext <$> getTestYesod
+  let pageSize = cfgPageSize config
+      total = pageSize + 4
+  injectImages [ exifImage config "browse" (pack $ imageNamed i) id
+               | i <- [1..total] ]
+  return (pageSize, total)
+
+-- | The name of the n-th image of 'injectPageAndABit', in the order of
+-- the grid.
+imageNamed :: Int -> String
+imageNamed n = "pic-" <> replicate (3 - length digits) '0' <> digits
+  where digits = show n
+
+-- | Checks that the response says that it depends on the header the
+-- script sends (among the others it depends on).
+variesByScript :: YesodExample App ()
+variesByScript = withResponse $ \response -> liftIO $
+  [ Text.strip v | (name, values) <- simpleHeaders response, name == "Vary"
+                 , v <- Text.splitOn "," (decodeUtf8 values) ]
+    `shouldSatisfy` elem "X-Requested-With"
+
+-- | Requests a page of the image grid as its script does.
+scriptPage :: Int -> YesodExample App ()
+scriptPage page = do
+  request $ do
+    setMethod "GET"
+    setUrl $ BrowseImagesR page
+    addRequestHeader ("X-Requested-With", "XMLHttpRequest")
+  statusIs 200

@@ -478,23 +478,78 @@ test.describe('in a tall window', () => {
     const names = (await layout(page)).rows.flat().map((item) => item.name);
     expect(new Set(names).size).toBe(names.length);
   });
+});
 
-  test('stops at the last page', async ({ page }) => {
-    const further = furtherPages(page);
-    // The page before the last, of the 120 pictures of the sample
-    // library: it doesn't fill the window, and neither do both.
-    const last = Math.ceil(120 / PAGE_SIZE) - 1;
-    await page.goto(GRID_URL.replace(/0$/, `${last - 1}`));
-    await expect(items(page)).toHaveCount(120 - (last - 1) * PAGE_SIZE);
-    // The last page says that it is the last, so nothing is asked for
-    // after it, and the page says so.
-    await expect(
-      page.locator('.page-load-status .infinite-scroll-last'),
-    ).toBeVisible();
-    await page.waitForLoadState('networkidle');
-    expect(further).toEqual([last]);
-    expect(
-      await page.$eval('.grid', (grid) => grid.clientHeight < innerHeight),
-    ).toBe(true);
+test('stops at the last page', async ({ page }) => {
+  const further = furtherPages(page);
+  // The page before the last, of the 120 pictures of the sample
+  // library: the document has all the pages up to it.
+  const last = Math.ceil(120 / PAGE_SIZE) - 1;
+  await page.goto(GRID_URL.replace(/0$/, `${last - 1}`));
+  await expect(items(page)).toHaveCount(last * PAGE_SIZE);
+  await page.waitForLoadState('networkidle');
+  expect(further).toEqual([]);
+  // Near the end, the last page is added. It says that it is the last,
+  // so nothing is asked for after it, and the page says so.
+  await page.mouse.wheel(0, 100_000);
+  await expect(items(page)).toHaveCount(120);
+  await expect(
+    page.locator('.page-load-status .infinite-scroll-last'),
+  ).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(further).toEqual([last]);
+});
+
+/** Where the page is: its address, and what is at the top of the window. */
+const place = (page: Page) =>
+  page.evaluate(() => {
+    const first = [...document.querySelectorAll('.grid-item')].find(
+      (item) => item.getBoundingClientRect().bottom > 0,
+    )!;
+    return {
+      address: location.href,
+      scrollY: Math.round(scrollY),
+      picture: first.querySelector('img')!.alt,
+      top: Math.round(first.getBoundingClientRect().top),
+    };
   });
+
+test('a reload, or coming back, shows the same place', async ({ page }) => {
+  await page.goto(GRID_URL);
+  // To the start of the fourth page, which gets loaded on the way.
+  const fourth = items(page).nth(3 * PAGE_SIZE);
+  await expect(async () => {
+    await page.mouse.wheel(0, 1000);
+    await expect(fourth).toBeAttached({ timeout: 300 });
+  }).toPass();
+  await fourth.scrollIntoViewIfNeeded();
+  await expect(page).toHaveURL(/\/search\/images\/grid\/3\b/);
+  await page.waitForLoadState('networkidle');
+  const before = await place(page);
+  expect(before.scrollY).toBeGreaterThan(page.viewportSize()!.height);
+  // Leaving the page and coming back: the document has all the pages
+  // up to the one in the address (not that page alone, which is what
+  // the script got from the same address), so the browser can go back
+  // to where it was.
+  await page.goto('/about');
+  await page.goBack();
+  await expect.poll(() => place(page)).toEqual(before);
+  // The same for a reload; the script then asks for the pages after.
+  const further = furtherPages(page);
+  await page.reload();
+  await expect.poll(() => place(page)).toEqual(before);
+  await page.waitForLoadState('networkidle');
+  expect(further[0]).toBe(4);
+  expect(await place(page)).toEqual(before);
+  // The address follows the pages added to such a document,
+  await items(page)
+    .nth(4 * PAGE_SIZE)
+    .scrollIntoViewIfNeeded();
+  await expect(page).toHaveURL(/\/search\/images\/grid\/4\b/);
+  // and the ones above, which are there.
+  await page.evaluate(() => scrollTo(0, 0));
+  await expect(page).toHaveURL(/\/search\/images\/grid\/0\b/);
+  expect((await place(page)).picture).toBe(
+    await items(page).first().locator('img').getAttribute('alt'),
+  );
 });

@@ -65,6 +65,11 @@
   scrolling. Before, a page was asked for 400 pixels before the end,
   so that fast scrolling stopped there until it arrived, and nothing
   more was loaded when the first page left nothing to scroll.
+  Reloading the grid after scrolling, or coming back to it (e.g. from
+  a picture), now shows it as it was, at the same place: the address
+  still follows the scrolling, and the server answers it with all the
+  pictures up to that page. Before, the grid started at that page,
+  with no way to scroll up.
 
 - The static files (scripts, style sheets, fonts) are now embedded in
   the `corydalis` binary, so the `static` directory no longer needs to

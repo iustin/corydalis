@@ -25,9 +25,14 @@ import {
   type GridLibs,
   fixAspectRatio,
   gridSettings,
+  pageInView,
   pagePathTemplate,
+  pageStarts,
   setupImageGrid,
 } from './grid.ts';
+
+/** The address of the test pages. */
+const PAGE_URL = 'http://localhost/browse/3?q=x';
 
 /**
  * A page with a boot element with the given attributes, the body, and
@@ -42,7 +47,11 @@ function page(
   const next = last ? '' : '<a class="pagination-next"></a>';
   const virtualConsole = new VirtualConsole();
   virtualConsole.on('jsdomError', (error) => pageErrors.push(error));
-  return new JSDOM(`${boot}${body}${next}`, { virtualConsole }).window.document;
+  const dom = new JSDOM(`${boot}${body}${next}`, {
+    url: PAGE_URL,
+    virtualConsole,
+  });
+  return dom.window.document;
 }
 
 /**
@@ -118,6 +127,44 @@ function setGridBottom(doc: Document, bottom: number) {
   grid.getBoundingClientRect = () => ({ bottom }) as DOMRect;
 }
 
+/** A grid with the given number of items. */
+function gridWithItems(count: number) {
+  return `<div class="grid">${'<a class="grid-item"></a>'.repeat(count)}</div>`;
+}
+
+/** Puts the top of an element at the given distance from the window's. */
+function setTop(element: Element, top: number) {
+  element.getBoundingClientRect = () => ({ top }) as DOMRect;
+}
+
+/**
+ * Replaces the timers of the page's window: the functions set are kept
+ * until `run` calls them, and their delays recorded.
+ */
+function fakeTimers(doc: Document) {
+  const view = doc.defaultView!;
+  const pending = new Map<number, () => void>();
+  const delays: number[] = [];
+  let last = 0;
+  view.setTimeout = ((fn: () => void, delay: number) => {
+    pending.set(++last, fn);
+    delays.push(delay);
+    return last;
+  }) as typeof view.setTimeout;
+  view.clearTimeout = ((id: number) => {
+    pending.delete(id);
+  }) as typeof view.clearTimeout;
+  return {
+    pending,
+    delays,
+    run: () => {
+      const fns = [...pending.values()];
+      pending.clear();
+      fns.forEach((fn) => fn());
+    },
+  };
+}
+
 /** The image of the page's (only) grid item, and the item's aspect ratio. */
 function itemOf(doc: Document) {
   const item = doc.querySelector('.grid-item') as HTMLElement;
@@ -136,13 +183,16 @@ describe('gridSettings', () => {
       gridSettings(
         boot(
           'data-path-url="/browse/0?q=x" data-page-index="2" ' +
-            'data-initial-count="30" data-debug="true"',
+            'data-first-page="1" data-initial-count="30" ' +
+            'data-page-size="16" data-debug="true"',
         ),
       ),
       {
         pathUrl: '/browse/0?q=x',
         pageIndex: 2,
+        firstPage: 1,
         initialCount: 30,
+        pageSize: 16,
         debug: true,
       },
     );
@@ -152,7 +202,9 @@ describe('gridSettings', () => {
     assert.deepEqual(gridSettings(boot('')), {
       pathUrl: '',
       pageIndex: 0,
+      firstPage: 0,
       initialCount: 0,
+      pageSize: 0,
       debug: false,
     });
   });
@@ -165,6 +217,74 @@ describe('pagePathTemplate', () => {
   it('keeps URLs without one', () => {
     assert.equal(pagePathTemplate('/browse/1?q=x'), '/browse/1?q=x');
     assert.equal(pagePathTemplate(''), '');
+  });
+});
+
+describe('pageStarts', () => {
+  const settings = {
+    pathUrl: '/browse/0?q=x',
+    pageIndex: 2,
+    firstPage: 0,
+    initialCount: 5,
+    pageSize: 2,
+    debug: false,
+  };
+  const grid = (count: number) =>
+    page(null, gridWithItems(count)).querySelector('.grid') as Element;
+
+  it('finds the first item of each page, with its address', () => {
+    const element = grid(5);
+    const items = element.querySelectorAll('.grid-item');
+    assert.deepEqual(pageStarts(element, settings), [
+      { item: items[0], path: '/browse/0?q=x' },
+      { item: items[2], path: '/browse/1?q=x' },
+      { item: items[4], path: '/browse/2?q=x' },
+    ]);
+  });
+
+  it('counts the pages from the first one of the document', () => {
+    const element = grid(3);
+    const items = element.querySelectorAll('.grid-item');
+    assert.deepEqual(pageStarts(element, { ...settings, firstPage: 7 }), [
+      { item: items[0], path: '/browse/7?q=x' },
+      { item: items[2], path: '/browse/8?q=x' },
+    ]);
+  });
+
+  it('takes the grid as one page without a page size', () => {
+    const element = grid(5);
+    assert.deepEqual(pageStarts(element, { ...settings, pageSize: 0 }), [
+      { item: element.querySelector('.grid-item'), path: '/browse/2?q=x' },
+    ]);
+  });
+
+  it('finds nothing in an empty grid', () => {
+    assert.deepEqual(pageStarts(grid(0), settings), []);
+    assert.deepEqual(pageStarts(grid(0), { ...settings, pageSize: 0 }), []);
+  });
+});
+
+describe('pageInView', () => {
+  const starts = (...tops: number[]) => {
+    const doc = page(null, gridWithItems(tops.length));
+    return [...doc.querySelectorAll('.grid-item')].map((item, i) => {
+      setTop(item, tops[i]);
+      return { item, path: `/browse/${i}` };
+    });
+  };
+
+  it('finds the last page that starts above the bottom of the window', () => {
+    // Also if it starts above the window.
+    assert.equal(pageInView(starts(-900, -100, 2000), 768), '/browse/1');
+    assert.equal(pageInView(starts(0, 767, 2000), 768), '/browse/1');
+    // The page right below the window isn't in it.
+    assert.equal(pageInView(starts(0, 768, 2000), 768), '/browse/0');
+    assert.equal(pageInView(starts(-5000, -3000, -900), 768), '/browse/2');
+  });
+
+  it('finds nothing if no page has reached the window', () => {
+    assert.equal(pageInView(starts(800, 2000), 768), undefined);
+    assert.equal(pageInView([], 768), undefined);
   });
 });
 
@@ -351,13 +471,140 @@ describe('setupImageGrid', () => {
     // Infinite Scroll gets no layout library to notify.
     assert.equal(options.outlayer, undefined);
     assert.equal(options.debug, false);
-    assert.equal(options.history, 'replace');
+    // The script keeps the address itself.
+    assert.equal(options.history, false);
+    // Only the page asked for, not the ones before it too.
+    assert.deepEqual(options.fetchOptions, {
+      headers: { 'X-Requested-With': 'XMLHttpRequest' },
+    });
     assert.equal(options.checkLastPage, '.pagination-next');
     // The script asks for the pages itself.
     assert.equal(options.loadOnScroll, false);
     assert.equal(options.hideNav, '.pagination');
     assert.equal(options.status, '.page-load-status');
     assert.equal(scroll.pageIndex, 3);
+  });
+
+  describe('the address', () => {
+    // Pages of two items; the address of the test pages is page 3's.
+    const PAGED =
+      'data-path-url="/browse/0?q=x" data-page-index="3" ' +
+      'data-initial-count="8" data-page-size="2"';
+    /**
+     * Sets up the grid, with a page for each of the given tops, starting
+     * there.
+     */
+    const setup = (tops: number[], last = false, boot = PAGED) => {
+      const doc = page(boot, gridWithItems(2 * tops.length), last);
+      const items = doc.querySelectorAll('.grid-item');
+      tops.forEach((top, i) => setTop(items[2 * i], top));
+      const view = doc.defaultView!;
+      const timers = fakeTimers(doc);
+      const libs = fakeLibs();
+      // A state to keep, as another script could have set.
+      view.history.replaceState({ kept: true }, '');
+      setupImageGrid(libs.libs, doc);
+      const replaced: unknown[][] = [];
+      const replaceState = view.history.replaceState.bind(view.history);
+      view.history.replaceState = (...args) => {
+        replaced.push(args);
+        replaceState(...args);
+      };
+      return {
+        doc,
+        items,
+        timers,
+        replaced,
+        calls: libs.calls,
+        address: () => view.location.href,
+        scroll: () => view.dispatchEvent(new view.Event('scroll')),
+      };
+    };
+
+    it('follows the last page in view, once the scrolling pauses', () => {
+      const { items, timers, replaced, address, scroll } = setup([
+        -900, 300, 900, 1500,
+      ]);
+      // Not on its own, nor while scrolling: only after a while without.
+      assert.equal(address(), PAGE_URL);
+      scroll();
+      scroll();
+      assert.equal(address(), PAGE_URL);
+      assert.equal(timers.pending.size, 1);
+      assert.equal(timers.delays.length, 2);
+      assert.ok(timers.delays.every((delay) => delay >= 100));
+      timers.run();
+      assert.equal(address(), 'http://localhost/browse/1?q=x');
+      // Replacing the entry of the history, with its state.
+      assert.deepEqual(replaced, [[{ kept: true }, '', '/browse/1?q=x']]);
+      // Further down.
+      setTop(items[4], 700);
+      scroll();
+      timers.run();
+      assert.equal(address(), 'http://localhost/browse/2?q=x');
+      // And back up.
+      setTop(items[2], 800);
+      setTop(items[4], 1400);
+      scroll();
+      timers.run();
+      assert.equal(address(), 'http://localhost/browse/0?q=x');
+      assert.equal(replaced.length, 3);
+    });
+
+    it('is left alone while the page in view is the same', () => {
+      const { timers, replaced, address, scroll } = setup([
+        -3000, -2000, -900, 300,
+      ]);
+      scroll();
+      timers.run();
+      assert.equal(address(), PAGE_URL);
+      assert.deepEqual(replaced, []);
+    });
+
+    it('is left alone if no page has reached the window', () => {
+      const { timers, replaced, scroll } = setup([900, 1500]);
+      scroll();
+      timers.run();
+      assert.deepEqual(replaced, []);
+    });
+
+    it('follows the pages added later', (t) => {
+      t.mock.method(console, 'log', () => {});
+      const { doc, timers, calls, address, scroll } = setup([
+        -3000, -2000, -900, -300,
+      ]);
+      const append = calls.handlers.append as (
+        response: unknown,
+        path: string,
+        items: Element[],
+      ) => void;
+      const added = doc.createElement('a');
+      setTop(added, 500);
+      append(null, '/browse/4?q=x', [added, doc.createElement('a')]);
+      // A page without items changes nothing.
+      append(null, '/browse/5?q=x', []);
+      scroll();
+      timers.run();
+      assert.equal(address(), 'http://localhost/browse/4?q=x');
+    });
+
+    it('stays within the site, whatever the origin of the paths', () => {
+      // As with a configured address of the site other than the one in
+      // use: another origin can't be set (the browser refuses).
+      const boot = PAGED.replace('/browse/0', 'http://other.example/browse/0');
+      const { timers, address, scroll } = setup([-900, 300], false, boot);
+      scroll();
+      timers.run();
+      assert.equal(address(), 'http://localhost/browse/1?q=x');
+    });
+
+    it('is followed on the last page too', () => {
+      const { timers, calls, address, scroll } = setup([-900, 300], true);
+      assert.deepEqual(calls.scroll, []);
+      scroll();
+      timers.run();
+      assert.equal(address(), 'http://localhost/browse/1?q=x');
+    });
   });
 
   it('counts the loaded images', (t) => {
