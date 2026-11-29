@@ -209,13 +209,19 @@ after the file times change.
 | Zones shared (the change made) | 39.54 MiB | 39.69 MiB |
 
 The compact date type's repository cache was 48.4 MB, against 49.9 MB.
-Loading the cache took 1.16 to 1.29 s with each, within the noise. The
-saving of sharing the zones, 0.77 MiB, is 32 bytes per date: a
-`TimeZone` constructor. Its usual empty name is a static closure, and
-so is its offset after a garbage collection when it is from -16 to 255
-minutes, as on the test library; a date with another offset (e.g. in
-the Americas, or from UTC+05:00 east) saves 16 bytes more, for the
-boxed offset.
+Loading the cache took 1.16 to 1.29 s with each, within the noise.
+
+Sharing the zones saves 0.77 MiB, which is 32 bytes per date. A
+`TimeZone` has three lazy fields: its offset in minutes (an `Int`), a
+summer-only flag (a `Bool`) and a name (a `String`, usually empty). An
+unshared zone always costs its own constructor, 32 bytes. Its flag and
+its empty name cost nothing more, as they point to constants that the
+whole program shares. Its offset is a boxed `Int` of 16 bytes, but the
+garbage collector replaces a boxed `Int` from -16 to 255 by a shared
+constant too, so the usual European offsets (0, 60 and 120 minutes, as
+on the test library) are free as well. Any other offset keeps its box,
+so for a picture taken e.g. in New York (-300) or India (+330),
+sharing saves 48 bytes per date instead of 32.
 
 ### Consequences
 
