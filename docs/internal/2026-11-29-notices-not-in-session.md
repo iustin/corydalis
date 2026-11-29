@@ -134,7 +134,8 @@ base commit db4e342.
   after logging in. The page layout deletes the message keys of older
   sessions, until the next release.
 - Messages disappear after a few seconds, instead of staying at the
-  top of the page; errors (`danger`) stay until closed.
+  top of the page: 3 s, but 6 s for warnings, which can be long (e.g.
+  five skipped filters); errors (`danger`) stay until closed.
 - Without scripts, a page's notices are shown as alerts, but the
   rescan forms' redirect has none.
 - A message for a page that redirects must be told to the next page by

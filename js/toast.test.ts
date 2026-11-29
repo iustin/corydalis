@@ -23,6 +23,7 @@ import { JSDOM } from 'jsdom';
 import {
   TOAST_DELAY,
   TOAST_STYLES,
+  WARNING_TOAST_DELAY,
   type ToastKind,
   parseToastKind,
   TOAST_CONTAINER_ID,
@@ -48,7 +49,7 @@ describe('parseToastKind', () => {
 });
 
 describe('toastOptions', () => {
-  for (const kind of ['success', 'info', 'warning'] as const) {
+  for (const kind of ['success', 'info'] as const) {
     it(`hides ${kind} notifications after a delay`, () => {
       assert.deepEqual(toastOptions(kind), {
         autohide: true,
@@ -56,6 +57,13 @@ describe('toastOptions', () => {
       });
     });
   }
+  it('hides warnings after a longer delay', () => {
+    assert.deepEqual(toastOptions('warning'), {
+      autohide: true,
+      delay: WARNING_TOAST_DELAY,
+    });
+    assert.ok(WARNING_TOAST_DELAY > TOAST_DELAY);
+  });
   it('keeps errors until closed', () => {
     assert.deepEqual(toastOptions('danger'), { autohide: false });
   });

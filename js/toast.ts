@@ -35,6 +35,12 @@ const TOAST_KINDS: readonly ToastKind[] = [
 /** How long notifications stay visible, in milliseconds. */
 export const TOAST_DELAY = 3000;
 
+/**
+ * How long warnings stay visible, in milliseconds: longer, as they can
+ * take a while to read (e.g. the filters a quick search skipped).
+ */
+export const WARNING_TOAST_DELAY = 6000;
+
 /** The id of the toast container in the page layout. */
 export const TOAST_CONTAINER_ID = 'toast-container';
 
@@ -54,12 +60,18 @@ export function parseToastKind(value: unknown): ToastKind {
 
 /**
  * Returns the Bootstrap options for a notification. Errors stay until
- * closed, so that they're not missed.
+ * closed, so that they're not missed; warnings stay longer than the
+ * others.
  */
 export function toastOptions(kind: ToastKind): Partial<Toast.Options> {
-  return kind === 'danger'
-    ? { autohide: false }
-    : { autohide: true, delay: TOAST_DELAY };
+  switch (kind) {
+    case 'danger':
+      return { autohide: false };
+    case 'warning':
+      return { autohide: true, delay: WARNING_TOAST_DELAY };
+    default:
+      return { autohide: true, delay: TOAST_DELAY };
+  }
 }
 
 /** How a kind of notification looks. */
