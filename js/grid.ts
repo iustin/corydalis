@@ -122,8 +122,9 @@ export function pageInView(
 }
 
 /**
- * How long the scrolling has to pause before the address is updated, in
- * milliseconds: browsers limit how often a page changes its address.
+ * How long after the scrolling starts the address is updated, and how
+ * long at least between two updates while it goes on, in milliseconds:
+ * browsers limit how often a page changes its address.
  */
 const ADDRESS_DELAY = 150;
 
@@ -205,22 +206,41 @@ export function setupImageGrid(libs: GridLibs, doc: Document = document): void {
   // the window before leaving the page, to where that page would be.)
   const view = doc.defaultView;
   const starts = pageStarts(gridElement, settings);
-  let addressTimer: number | undefined;
-  view?.addEventListener(
-    'scroll',
-    () => {
-      view.clearTimeout(addressTimer);
-      addressTimer = view.setTimeout(() => {
-        const path = pageInView(starts, view.innerHeight);
-        if (path === undefined) return;
-        const { pathname, search } = new URL(path, view.location.href);
-        const address = pathname + search;
-        if (address === view.location.pathname + view.location.search) return;
-        view.history.replaceState(view.history.state, '', address);
-      }, ADDRESS_DELAY);
-    },
-    { passive: true },
-  );
+  if (view) {
+    let addressTimer: number | undefined;
+    const updateAddress = () => {
+      addressTimer = undefined;
+      const path = pageInView(starts, view.innerHeight);
+      if (path === undefined) return;
+      const { pathname, search } = new URL(path, view.location.href);
+      const address = pathname + search;
+      if (address === view.location.pathname + view.location.search) return;
+      view.history.replaceState(view.history.state, '', address);
+    };
+    // A while after the scrolling starts, and then at most that often
+    // while it goes on (so also when it never pauses, as when dragging
+    // the scroll bar): a timer that is waiting sees where the scrolling
+    // got to, and the scrolling after it starts another.
+    view.addEventListener(
+      'scroll',
+      () => {
+        addressTimer ??= view.setTimeout(updateAddress, ADDRESS_DELAY);
+      },
+      { passive: true },
+    );
+    // A click can leave the page (a picture, or any other link) before
+    // that timer: e.g. a tap while the scrolling still slows down. The
+    // address is then set right away, for coming back to this place.
+    doc.addEventListener(
+      'click',
+      () => {
+        if (addressTimer === undefined) return;
+        view.clearTimeout(addressTimer);
+        updateAddress();
+      },
+      true,
+    );
+  }
 
   // The page shown is the last one: nothing more to load. The library
   // can't tell: it looks for the link to the next page (checkLastPage)

@@ -522,18 +522,19 @@ describe('setupImageGrid', () => {
       };
     };
 
-    it('follows the last page in view, once the scrolling pauses', () => {
+    it('follows the last page in view, a while after the scrolling', () => {
       const { items, timers, replaced, address, scroll } = setup([
         -900, 300, 900, 1500,
       ]);
-      // Not on its own, nor while scrolling: only after a while without.
+      // Not on its own, nor right away: a while after the scrolling
+      // starts, however much there is in between.
       assert.equal(address(), PAGE_URL);
       scroll();
       scroll();
       assert.equal(address(), PAGE_URL);
       assert.equal(timers.pending.size, 1);
-      assert.equal(timers.delays.length, 2);
-      assert.ok(timers.delays.every((delay) => delay >= 100));
+      assert.equal(timers.delays.length, 1);
+      assert.ok(timers.delays[0] >= 100);
       timers.run();
       assert.equal(address(), 'http://localhost/browse/1?q=x');
       // Replacing the entry of the history, with its state.
@@ -550,6 +551,54 @@ describe('setupImageGrid', () => {
       timers.run();
       assert.equal(address(), 'http://localhost/browse/0?q=x');
       assert.equal(replaced.length, 3);
+    });
+
+    it('follows scrolling that never pauses', () => {
+      const { items, timers, address, scroll } = setup([-900, 300, 900, 1500]);
+      // As when dragging the scroll bar: each wait is from the first
+      // scrolling after the one before, and sees where the page is then.
+      scroll();
+      setTop(items[4], 700);
+      scroll();
+      timers.run();
+      assert.equal(address(), 'http://localhost/browse/2?q=x');
+      assert.equal(timers.pending.size, 0);
+      setTop(items[6], 600);
+      scroll();
+      scroll();
+      assert.equal(timers.pending.size, 1);
+      timers.run();
+      assert.equal(address(), 'http://localhost/browse/3?q=x');
+      assert.equal(timers.delays.length, 2);
+    });
+
+    it('is set right away by a click during the wait', () => {
+      const { doc, items, timers, replaced, address, scroll } = setup([
+        -900, 300, 900, 1500,
+      ]);
+      const click = (element: Element) =>
+        element.dispatchEvent(
+          new doc.defaultView!.Event('click', { bubbles: true }),
+        );
+      // Without scrolling before, a click changes nothing.
+      click(items[0]);
+      assert.deepEqual(replaced, []);
+      // A picture clicked right after scrolling: the page may be left
+      // before the wait is over.
+      scroll();
+      click(items[0]);
+      assert.equal(address(), 'http://localhost/browse/1?q=x');
+      assert.equal(timers.pending.size, 0);
+      // Any other link too, also one that stops the click from going on.
+      setTop(items[4], 700);
+      scroll();
+      const link = doc.body.appendChild(doc.createElement('a'));
+      link.addEventListener('click', (event) => event.stopPropagation());
+      click(link);
+      assert.equal(address(), 'http://localhost/browse/2?q=x');
+      // Once only: the wait is over.
+      timers.run();
+      assert.equal(replaced.length, 2);
     });
 
     it('is left alone while the page in view is the same', () => {

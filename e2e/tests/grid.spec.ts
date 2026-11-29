@@ -584,3 +584,45 @@ test('a reload, or coming back, shows the same place', async ({ page }) => {
     await items(page).first().locator('img').getAttribute('alt'),
   );
 });
+
+test('a picture opened right after scrolling keeps the place', async ({
+  page,
+}) => {
+  await page.goto(GRID_URL);
+  // The fourth page gets loaded, then back to the top.
+  const fourth = items(page).nth(3 * PAGE_SIZE);
+  await expect(async () => {
+    await page.mouse.wheel(0, 1000);
+    await expect(fourth).toBeAttached({ timeout: 300 });
+  }).toPass();
+  await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
+  await expect(page).toHaveURL(/\/search\/images\/grid\/0\b/);
+  await page.waitForLoadState('networkidle');
+  // To the fourth page, and a click on its first picture within the
+  // same frame as the scrolling is seen: before the address follows on
+  // its own.
+  const before = await fourth.evaluate(async (item) => {
+    // At once (the page's scrolling is smooth otherwise); the script
+    // is told with the next frame.
+    item.scrollIntoView({ behavior: 'instant' });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const place = {
+      scrollY: Math.round(scrollY),
+      top: Math.round(item.getBoundingClientRect().top),
+    };
+    (item as HTMLElement).click();
+    return place;
+  });
+  expect(before.scrollY).toBeGreaterThan(page.viewportSize()!.height);
+  await expect(page).not.toHaveURL(/\/search\/images\/grid\//);
+  await page.goBack();
+  await expect(page).toHaveURL(/\/search\/images\/grid\/3\b/);
+  await expect
+    .poll(() =>
+      fourth.evaluate((item) => ({
+        scrollY: Math.round(scrollY),
+        top: Math.round(item.getBoundingClientRect().top),
+      })),
+    )
+    .toEqual(before);
+});
