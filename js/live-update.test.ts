@@ -24,11 +24,15 @@ import { SESSION_EXPIRED_MESSAGE } from './http.ts';
 import {
   type LiveUpdatesEnv,
   MAX_RETRY_INTERVAL,
+  MAX_UPDATE_INTERVAL,
+  MIN_UPDATE_INTERVAL,
   UPDATE_INTERVAL,
   applyLiveUpdate,
   retryInterval,
   setupLiveUpdates,
+  smoothLatency,
   startLiveUpdates,
+  updateInterval,
 } from './live-update.ts';
 import type { ToastKind } from './toast.ts';
 
@@ -60,15 +64,24 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
  * Fakes for the updates of a page: `answers` gives the replies to the
  * requests in order (an Error is a failed request), and `step` runs the
  * updates scheduled so far, waiting for their replies to be handled.
+ * Each request takes the next of `latencies` (in milliseconds) on the
+ * fake clock, by default one for which the updates keep their first
+ * interval.
  */
-function harness(html: string, answers: (Response | Error)[]) {
+function harness(
+  html: string,
+  answers: (Response | Error)[],
+  latencies: number[] = [],
+) {
   const doc = page(html);
+  let clock = 0;
   const sent: string[] = [];
   const delays: number[] = [];
   const notes: [string, ToastKind][] = [];
   let scheduled: (() => void)[] = [];
   const fetch = (url: string) => {
     sent.push(url);
+    clock += latencies.shift() ?? UPDATE_INTERVAL / 10;
     const answer = answers.shift() ?? new Error('no more answers');
     return answer instanceof Error
       ? Promise.reject(answer)
@@ -84,6 +97,7 @@ function harness(html: string, answers: (Response | Error)[]) {
       delays.push(ms);
     },
     notify: (text, kind) => notes.push([text, kind]),
+    now: () => clock,
   };
   const step = async () => {
     const fns = scheduled;
@@ -111,6 +125,25 @@ describe('retryInterval', () => {
   });
   it('is capped', () => {
     assert.equal(retryInterval(100), MAX_RETRY_INTERVAL);
+  });
+});
+
+describe('updateInterval', () => {
+  it('is ten times the latency', () => {
+    assert.equal(updateInterval(150), 1500);
+  });
+  it('is bounded', () => {
+    assert.equal(updateInterval(5), MIN_UPDATE_INTERVAL);
+    assert.equal(updateInterval(5000), MAX_UPDATE_INTERVAL);
+  });
+});
+
+describe('smoothLatency', () => {
+  it('starts with the first latency', () => {
+    assert.equal(smoothLatency(undefined, 300), 300);
+  });
+  it('averages with the previous one', () => {
+    assert.equal(smoothLatency(100, 300), 200);
   });
 });
 
@@ -161,6 +194,30 @@ describe('startLiveUpdates', () => {
     assert.equal(h.scheduled(), 0);
     assert.deepEqual(h.sent, ['/status/live', '/status/live']);
     assert.deepEqual(h.delays, [UPDATE_INTERVAL, UPDATE_INTERVAL]);
+  });
+  it("follows the server's latency", async () => {
+    const h = harness(
+      PART('true'),
+      [
+        json({ html: '1', active: true }),
+        json({ html: '2', active: true }),
+        json({ html: '3', active: true }),
+      ],
+      [20, 2000, 200],
+    );
+    startLiveUpdates(h.part(), h.env);
+    await h.step();
+    await h.step();
+    await h.step();
+    assert.deepEqual(h.delays, [
+      UPDATE_INTERVAL,
+      // A fast server: asked as often as allowed.
+      MIN_UPDATE_INTERVAL,
+      // A slow reply: (20 + 2000) / 2 = 1010 ms, so as rarely as allowed.
+      MAX_UPDATE_INTERVAL,
+      // Faster again: (1010 + 200) / 2 = 605 ms.
+      6050,
+    ]);
   });
   it('updates a part only once at a time', () => {
     const h = harness(PART('true'), []);

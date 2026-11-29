@@ -19,8 +19,9 @@
   instead of being ignored.
 
 - A status page opened during a rescan follows it: its progress bars
-  and counts are refreshed every two seconds, without reloading the
-  page, until the rescan has ended.
+  and counts are refreshed every few seconds (more often when the
+  server answers fast, less often when it is slow or busy), without
+  reloading the page, until the rescan has ended.
 
 - A rescan in progress is shown by the navigation bar's rescan button,
   instead of a banner at the top of the pages: the button spins, and
