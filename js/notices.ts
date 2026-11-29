@@ -49,51 +49,67 @@ export function parseNotice(item: unknown): Notice | null {
   return { text: item.text, kind: parseToastKind(kind) };
 }
 
+/** Told when some of the page's notices can't be shown. */
+export const BROKEN_NOTICES_MESSAGE =
+  'A message from the server could not be shown.';
+
+/** The page's notices, and whether some of them were broken. */
+export type PageNotices = { notices: Notice[]; broken: boolean };
+
 /**
  * Parses the page's notices from their JSON. Anything that isn't a
- * notice is skipped (and logged): a broken notice shouldn't keep the
- * others, or the page's scripts, from working.
+ * notice is skipped (and logged, telling that some were broken): a
+ * broken notice shouldn't keep the others, or the page's scripts, from
+ * working.
  */
-export function parseNotices(json: string | null): Notice[] {
+export function parseNotices(json: string | null): PageNotices {
   if (json === null || json === '') {
-    return [];
+    return { notices: [], broken: false };
   }
   let value: unknown;
   try {
     value = JSON.parse(json);
   } catch (err) {
     console.error('Invalid page notices:', err);
-    return [];
+    return { notices: [], broken: true };
   }
   if (!Array.isArray(value)) {
     console.error('Invalid page notices:', value);
-    return [];
+    return { notices: [], broken: true };
   }
   const notices: Notice[] = [];
+  let broken = false;
   for (const item of value as unknown[]) {
     const notice = parseNotice(item);
     if (notice === null) {
       console.error('Invalid page notice:', item);
+      broken = true;
     } else {
       notices.push(notice);
     }
   }
-  return notices;
+  return { notices, broken };
 }
 
 /**
- * Shows the page's notices.
+ * Shows the page's notices; if some are broken (a server bug), also
+ * tells that a message is missing, the details being in the console.
  *
- * @returns how many were shown
+ * @returns how many notices were shown
  */
 export function showPageNotices(
   notify: Notify,
   doc: Pick<Document, 'getElementById'> = document,
 ): number {
   const container = doc.getElementById(TOAST_CONTAINER_ID);
-  const notices = parseNotices(container?.getAttribute('data-notices') ?? null);
+  const { notices, broken } = parseNotices(
+    container?.getAttribute('data-notices') ?? null,
+  );
   for (const notice of notices) {
     notify(notice.text, notice.kind);
+  }
+  if (broken) {
+    notify(BROKEN_NOTICES_MESSAGE, 'warning');
   }
   return notices.length;
 }
