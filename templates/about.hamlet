@@ -37,7 +37,7 @@
   the Haskell side, too many to list, but special mentions: yesod,
   aeson, wai, warp, persistent, and so on. On the frontend (JS/CSS)
   side: bootstrap, plotly,
-  font-awesome, imagesloaded, masonry. Run-time dependencies:
+  font-awesome, infinite-scroll. Run-time dependencies:
   exiftool, ImageMagick and ffmpeg. Thanks to all the upstream authors
   for enabling this project!
 

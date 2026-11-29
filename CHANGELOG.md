@@ -39,6 +39,33 @@
   and always using the light or the dark theme; the choice is kept by
   the browser. The charts follow the theme too.
 
+- The image grid of the browse mode (`/search/images/grid`) shows the
+  pictures in rows that fill the width of the page, in the order of
+  the search, each picture whole. Before, it used one to three columns
+  of equal width, in which a picture whose preview was narrower than
+  the column (a picture in portrait format on a wide screen, as the
+  previews are limited on their longest side) had white space next to
+  it, and the pictures were placed in the shortest column, so not in
+  order. The rows aim at a height of a fifth of the window's width (at
+  most 360 pixels, so in windows wider than 1800 pixels), and are
+  stretched from there to fill the width: most laptop and desktop
+  windows show three pictures in landscape format per row, and very
+  wide ones four or more (and more of the ones in portrait format).
+  On a phone (a window narrower than 576 pixels), the pictures are
+  below each other, each as wide as the screen, as before, but at
+  most four fifths of its height. A picture narrower than 1:5 or
+  wider than 12:1 is cropped to that. The pictures no longer touch,
+  nor have a frame around them: they are as far from each other as
+  from the sides of the page, and their corners are slightly rounded.
+  The grid also asks for a larger preview (from the ones in
+  `autoimgsizes`) when a picture is shown wider than the browsing
+  size, e.g. a panorama on a high-density screen; the rows are laid
+  out before the pictures load, from the dimensions in the metadata;
+  and further pages are loaded two window heights ahead of the
+  scrolling. Before, a page was asked for 400 pixels before the end,
+  so that fast scrolling stopped there until it arrived, and nothing
+  more was loaded when the first page left nothing to scroll.
+
 - The static files (scripts, style sheets, fonts) are now embedded in
   the `corydalis` binary, so the `static` directory no longer needs to
   be installed with it, and the files always match it; the scripts and
@@ -278,7 +305,7 @@
   for symbolic links, which esbuild doesn't write.
 - The image viewer, the chart pages and the image grid are split into
   modules that the unit tests can load, with the browser-only libraries
-  (Bootstrap, Plotly, screenfull, Masonry, Infinite Scroll) passed in by
+  (Bootstrap, Plotly, screenfull, Infinite Scroll) passed in by
   small entry points; they are now tested, raising the TypeScript test
   coverage from about 30% to 96% (the rest being mostly the entry
   points).
@@ -307,6 +334,8 @@
 
 ### Dependencies
 
+- The frontend no longer uses the `masonry-layout` and `imagesloaded`
+  libraries: the image grid is laid out by the style sheet.
 - vector-hashtables needs the fix for
   [#43](https://github.com/klapaucius/vector-hashtables/issues/43)
   (`alter` losing keys), not yet released; `stack.yaml` pins it from

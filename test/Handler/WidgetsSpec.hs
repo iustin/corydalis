@@ -28,6 +28,7 @@ import           Yesod.Core
 import           Data.Default                  (def)
 import qualified Data.Map.Strict               as Map
 import qualified Data.Set                      as Set
+import qualified Data.Text                     as Text
 import           Data.Time                     (LocalTime (..), midnight)
 
 import           Exif
@@ -157,18 +158,95 @@ spec = parallel $ withApp $ do
       named <- renderWidget $ folderCover 100 True [] (FileName (OpEqual "d_02")) dir'
       named `shouldContainAll` ["/f/d_02?"]
       named `shouldContainNone` ["/f/a?", "/f/d_01-03"]
-  describe "imageSrcSet" $
-    it "lists the sizes from the given minimum" $ do
+  describe "image grid" $ do
+    let render :: Route App -> [(Text, Text)] -> Text
+        render r ps = tshow r <> tshow ps
+        sized w h e = e { exifWidth = Just w, exifHeight = Just h }
+        -- A check that doesn't use the application.
+        pureCheck :: IO () -> YesodExample App ()
+        pureCheck = liftIO
+    -- These pin the row height and stretch constants.
+    it "gives the target row height as a CSS length" $ pureCheck $ do
+      gridRowHeight `shouldBe` "min(20vw, 360px)"
+      gridStyle `shouldBe` "--grid-row-height: min(20vw, 360px)"
+    it "gives the shown width of a picture, following the row height" $ pureCheck $ do
+      gridSizes 1.5 `shouldBe` "(max-width: 575.98px) 100vw, (min-width: 1800px) 675px, 37.5vw"
+      gridSizes 0.5 `shouldBe` "(max-width: 575.98px) 100vw, (min-width: 1800px) 225px, 12.5vw"
+    it "gives the viewport width for a picture wider than the grid" $ pureCheck $ do
+      gridSizes 3.9 `shouldBe` "(max-width: 575.98px) 100vw, (min-width: 1800px) 1755px, 97.5vw"
+      gridSizes 4 `shouldBe` "100vw"
+      gridSizes 8 `shouldBe` "100vw"
+    it "gives the width of the item for a picture beyond the limits" $ pureCheck $ do
+      -- E.g. a screenshot of a whole page, shown in an item five times
+      -- as tall as wide.
+      gridSizes 0.2 `shouldBe` "(max-width: 575.98px) 100vw, (min-width: 1800px) 90px, 5.0vw"
+      gridSizes 0.05 `shouldBe` gridSizes 0.2
+    it "offers the previews from the browsing size up, with their widths" $ do
       config <- ctxConfig . appContext <$> getTestYesod
-      let render :: Route App -> [(Text, Text)] -> Text
-          render r ps = tshow r <> tshow ps
-          sizes = Set.toList (cfgAutoImageSizes config)
-          srcset = imageSrcSet config render "f" "a" 0
       liftIO $ do
-        srcset `shouldSatisfy` isInfixOf (render (ImageBytesR "f" "a") [])
-        forM_ sizes $ \size -> srcset `shouldSatisfy` isInfixOf (tshow size <> "w")
-        imageSrcSet config render "f" "a" (maybe 0 (+ 1) (lastMay sizes))
-          `shouldBe` render (ImageBytesR "f" "a") []
+        -- The test settings: thumbnails of 64, browsing at 1024, and
+        -- previews of 1920 and 2560 too.
+        gridPreviewWidths config (3000, 2000)
+          `shouldBe` [(1024, 1024), (1920, 1920), (2560, 2560)]
+        -- A size bounds the longest side.
+        gridPreviewWidths config (2000, 3000)
+          `shouldBe` [(1024, 683), (1920, 1280), (2560, 1707)]
+        -- Previews are never larger than the picture.
+        gridPreviewWidths config (2000, 1000)
+          `shouldBe` [(1024, 1024), (1920, 1920), (2560, 2000)]
+        gridPreviewWidths config (800, 600) `shouldBe` [(1024, 800)]
+        gridPreviewWidths config (1, 5000) `shouldBe` [(1024, 1)]
+    it "gives no attributes to a picture of unknown dimensions" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      liftIO $ gridItemAttrs config render (simpleRawImage config) `shouldBe` ([], [])
+    it "gives the aspect ratio and the previews of a picture" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let img = exifImage config "f" "a" (sized 3000 2000)
+          preview :: Int -> Text
+          preview res = render (ImageBytesR "f" "a") [("res", tshow res)] <> " " <> tshow res <> "w"
+      liftIO $ gridItemAttrs config render img `shouldBe`
+        ( [("style", "--ar: 1.5000")]
+        , [ ("srcset", intercalate ", " $ map preview [1024, 1920, 2560])
+          , ("sizes", gridSizes 1.5) ] )
+    it "gives only the aspect ratio to a picture with a single preview" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let img = exifImage config "f" "a" (sized 400 800)
+      liftIO $ gridItemAttrs config render img `shouldBe` ([("style", "--ar: 0.5000")], [])
+    it "uses the size the picture is shown at, for a picture on its side" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let img = exifImage config "f" "a" $ \e ->
+                  (sized 3000 2000 e) { exifOrientation = OrientationRightTop }
+          (itemAttrs, imageAttrs) = gridItemAttrs config render img
+      liftIO $ do
+        itemAttrs `shouldBe` [("style", "--ar: 0.6667")]
+        lookup "srcset" imageAttrs `shouldSatisfy` maybe False (isInfixOf " 683w")
+    it "renders the items in order, linked to the viewer" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let known = exifImage config "f" "a" (sized 3000 2000)
+          unknown' = exifImage config "f" "b" id
+      html <- renderWidget $ imageGrid config 1024 [("q", "x")] [known, unknown']
+      html `shouldContainAll`
+        [ "class=\"grid\"", "style=\"" <> gridStyle <> "\""
+        , "/view/f/a?q=x\""
+        , "--ar: 1.5000"
+        , "/image/bytes/f/a?res=1024\""
+        , "/image/bytes/f/a?res=2560 2560w"
+        , "sizes=\"" <> gridSizes 1.5 <> "\""
+        , "loading=\"lazy\"", "alt=\"a\""
+        , "/view/f/b?q=x\"", "alt=\"b\"" ]
+      -- One of each for the picture of known dimensions only.
+      liftIO $ forM_ ["--ar:", "srcset=", "sizes="] $ \t ->
+        length (splitSeq t html) `shouldBe` 2
+      let (upToB, fromB) = Text.breakOn "/view/f/b" html
+      upToB `shouldContainAll` ["/view/f/a"]
+      fromB `shouldContainNone` ["/view/f/a"]
+      -- Each on its element: the aspect ratio on the item, the previews
+      -- on its image.
+      let (item, image) = Text.breakOn "<img" upToB
+      item `shouldContainAll` ["--ar:"]
+      item `shouldContainNone` ["srcset=", "sizes="]
+      image `shouldContainAll` ["srcset=", "sizes=", "loading=\"lazy\""]
+      image `shouldContainNone` ["--ar:"]
   describe "imageFlagActions" $
     forM_ [True, False] $ \flag -> do
       let render = runHandler $ do

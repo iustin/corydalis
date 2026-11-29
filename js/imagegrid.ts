@@ -16,11 +16,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 // The image grid's entry point: sets up the grid (js/grid.ts) with its
-// libraries, once the page is ready.
+// library, once the page is ready.
 
-import Masonry from 'masonry-layout';
 import InfiniteScroll from 'infinite-scroll';
-import imagesLoaded from 'imagesloaded';
 import { setupImageGrid } from './grid';
 import { setupLiveUpdates } from './live-update';
 import { whenReady } from './ready';
@@ -30,14 +28,6 @@ setupLiveUpdates();
 
 whenReady(() =>
   setupImageGrid({
-    masonry: (element, options) => new Masonry(element, options),
-    imagesLoaded: (element) => imagesLoaded(element),
-    infiniteScroll: (element, options) => {
-      // make imagesLoaded available for InfiniteScroll
-      // TODO: update the upstream type definitions, when I have time.
-      // eslint-disable-next-line @typescript-eslint/no-explicit-any
-      (InfiniteScroll as any).imagesLoaded = imagesLoaded;
-      return new InfiniteScroll(element, options);
-    },
+    infiniteScroll: (element, options) => new InfiniteScroll(element, options),
   }),
 );

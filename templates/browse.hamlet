@@ -25,8 +25,7 @@
            <a href="@?{(ListFoldersR, params)}">folders list</a> view
            for this filter.
 
-       <div .card>
-         ^{imageGrid config imagesize params elems}
+       ^{imageGrid config imagesize params elems}
 
        <div .page-load-status .mt-3>
          <div .infinite-scroll-request .alert .alert-info .py-2>

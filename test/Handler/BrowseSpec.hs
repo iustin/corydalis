@@ -50,6 +50,7 @@ spec = parallel $ withApp $ do
       login
       checkRoute $ BrowseImagesR 0
       bodyContains "data-initial-count=\"1\""
+      htmlCount ".grid > a.grid-item > img.grid-item-image" 1
       htmlCount ".page-load-status" 1
       htmlAnyContain ".page-load-status .infinite-scroll-request" "Loading"
       htmlAnyContain ".page-load-status .infinite-scroll-last" "No more images"

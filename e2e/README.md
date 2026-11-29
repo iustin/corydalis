@@ -50,6 +50,10 @@ cases belong in a unit test.
     library, and on its own in the public one;
   - `theme.spec.ts`: the colour theme button, the system's setting,
     and the charts following the theme;
+  - `grid.spec.ts`: the image grid of the browse mode: full rows, in
+    order, the column on phones, the space around the pictures, and
+    loading further pages (ahead of the scrolling, also in a tall
+    window, up to the last page);
   - `public-site.spec.ts`: what anonymous visitors can and can't see
     or do on a public-site build, and that a logged in user still sees
     everything;
