@@ -70,9 +70,13 @@ instance FromJSON LiveStatus where
 
 -- | Gets the live status, as the status page does to update itself.
 getLiveStatus :: YesodExample App LiveStatus
-getLiveStatus = do
+getLiveStatus = getLive StatusLiveR
+
+-- | Gets a part of the pages updated in place.
+getLive :: Route App -> YesodExample App LiveStatus
+getLive route = do
   request $ do
-    setUrl StatusLiveR
+    setUrl route
     addRequestHeader ("Accept", "application/json")
   statusIs 200
   requireJSONResponse
@@ -82,6 +86,7 @@ spec = do
   remainingTimeSpec
   pageSpec
   liveSpec
+  rescanSpec
 
 remainingTimeSpec :: Spec
 remainingTimeSpec = describe "remainingTime" $ do
@@ -310,3 +315,77 @@ liveSpec = parallel $ withApp $ describe "the live status" $ do
     liftIO $ do
       lsActive live `shouldBe` False
       lsHtml live `shouldSatisfy` isInfixOf "disk on fire"
+
+rescanSpec :: Spec
+rescanSpec = parallel $ withApp $ describe "the rescan button" $ do
+  it "spins, and changes, during a rescan" $ do
+    setRepoStatus $ \now -> RepoScanning (WorkStart now)
+    login
+    checkRoute HomeR
+    htmlCount "#rescan-status[data-active=true] button[form=rescan-form] .fa-spin" 1
+    htmlCount "#rescan-status a .fa-hourglass-half" 1
+    -- The form keeps its token, outside of the updated part.
+    htmlCount "form#rescan-form input[name=_token]" 1
+    bodyContains "data-live-url=\"http://localhost:3000/status/rescan\""
+  it "is idle once the rescan is done" $ do
+    login
+    checkRoute HomeR
+    htmlCount "#rescan-status[data-active=false] button" 1
+    htmlCount "#rescan-status .fa-spin" 0
+    htmlAnyContain "#rescan-status button" "Rescan"
+  it "is idle, and not updated, for anonymous visitors" $ do
+    setRepoStatus $ \now -> RepoScanning (WorkStart now)
+    -- The login page, as the only page anonymous visitors can see.
+    get $ AuthR LoginR
+    statusIs 200
+    htmlCount "#rescan-status" 0
+    htmlCount "form#rescan-form[action$=reload]" 1
+    htmlCount "button[form=rescan-form] .fa-arrows-rotate" 1
+    htmlCount "a .fa-server" 1
+    htmlCount ".fa-spin" 0
+  it "follows the rescan" $ do
+    login
+    ctx <- appContext <$> getTestYesod
+    setRepoStatus $ const RepoStarting
+    starting <- getLive StatusRescanR
+    liftIO $ do
+      lsActive starting `shouldBe` True
+      lsHtml starting `shouldSatisfy` isInfixOf "Preparing 5%"
+    setRepoStatus $ \now -> RepoScanning (WorkStart now)
+    liftIO . atomically . writeTVar (ctxScanProgress ctx) $
+      def { pgGoal = 4, pgDone = 1 }
+    scanning <- getLive StatusRescanR
+    liftIO $ do
+      lsActive scanning `shouldBe` True
+      -- A quarter of the scan, which goes from 10% to 50% overall.
+      lsHtml scanning `shouldSatisfy` isInfixOf "Scanning 20%"
+      lsHtml scanning `shouldSatisfy` isInfixOf "fa-spin"
+      lsHtml scanning `shouldSatisfy` (not . isInfixOf "rescan-status")
+    setRepoStatus $ \now -> RepoRendering (done now) (WorkStart now)
+    rendering <- getLive StatusRescanR
+    liftIO $ lsHtml rendering `shouldSatisfy` isInfixOf "Rendering "
+    setRepoStatus $ \now -> RepoCleaning (done now) (done now) (WorkStart now)
+    cleaning <- getLive StatusRescanR
+    liftIO $ lsHtml cleaning `shouldSatisfy` isInfixOf "Cleaning "
+    setRepoStatus $ \now -> RepoFinished (done now) (done now) (done now)
+    finished <- getLive StatusRescanR
+    liftIO $ do
+      lsActive finished `shouldBe` False
+      lsHtml finished `shouldSatisfy` (not . isInfixOf "fa-spin")
+      lsHtml finished `shouldSatisfy` isInfixOf "fa-check-double"
+  it "reports an anonymous request as unauthenticated" $ do
+    request $ do
+      setUrl StatusRescanR
+      addRequestHeader ("Accept", "application/json")
+    statusIs 401
+  it "leaves a failed scan to the alert on all pages" $ do
+    setRepoStatus . const $ RepoError "disk on fire"
+    login
+    checkRoute HomeR
+    htmlAnyContain ".alert-danger" "disk on fire"
+    htmlCount "#rescan-status[data-active=false]" 1
+    failed <- getLive StatusRescanR
+    liftIO $ do
+      lsActive failed `shouldBe` False
+      -- The status icon tells it from a finished rescan.
+      lsHtml failed `shouldSatisfy` isInfixOf "fa-triangle-exclamation"

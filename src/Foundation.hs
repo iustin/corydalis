@@ -40,6 +40,7 @@ module Foundation
   , unsafeHandler
   , getConfig
   , getPics
+  , liveRescanStatus
   , getContext
   , getLastViewMode
   , clientSessionKeyFile
@@ -204,6 +205,7 @@ routeStyle StaticR{}              = PageBasic
 routeStyle StatusR                = PageBasic
 routeStyle StatusErrorsR          = PageBasic
 routeStyle StatusLiveR            = PageBasic
+routeStyle StatusRescanR          = PageBasic
 routeStyle ViewR{}                = PageView
 routeStyle SearchViewR            = PageBasic
 
@@ -263,15 +265,12 @@ instance Yesod App where
                                               then mmsgKind'
                                               else msgInfo
         is_auth <- isJust <$> maybeAuthId
-        ctx <- getContext
-        progress <- liftIO $ getProgress ctx
-        let scanProgress = pgTotal progress
-            scanGoal = pgGoal progress
         repo <- getPics
         let repoState = repoStatus repo
-            scanPercent = case repoState of
-                            RepoScanning {} -> truncate . (100 *) <$> pgProgress progress
-                            _ -> Nothing::Maybe Int
+        -- As for the repository status, only logged in users see a
+        -- rescan in progress.
+        rescan <- if is_auth then rescanProgress repo else return Nothing
+        let rescanActive = if isJust rescan then "true" else "false"::Text
 
         -- Get the breadcrumbs, as defined in the YesodBreadcrumbs instance.
         (title, parents) <- breadcrumbs
@@ -379,6 +378,7 @@ instance YesodBreadcrumbs App where
   breadcrumb StatusR        = return ("Status"       , Nothing)
   breadcrumb StatusErrorsR  = return ("Errors"       , Just StatusR)
   breadcrumb StatusLiveR    = return ("Live"         , Just StatusR)
+  breadcrumb StatusRescanR  = return ("Rescan"       , Just StatusR)
   breadcrumb (FolderR name) = do
     pics <- getPics
     let r = maybe SearchFoldersNoYearR (SearchFoldersByYearR . sformat int) $
@@ -667,6 +667,7 @@ alwaysRequiresAuthentication SettingsR          = True
 alwaysRequiresAuthentication StatusR            = True
 alwaysRequiresAuthentication StatusErrorsR      = True
 alwaysRequiresAuthentication StatusLiveR        = True
+alwaysRequiresAuthentication StatusRescanR      = True
 alwaysRequiresAuthentication _                  = False
 
 -- | Whether the user can see where the pictures are stored on the
@@ -698,6 +699,45 @@ getPics :: Handler Repository
 getPics = do
   ctx <- appContext <$> getYesod
   liftIO $ scanAll ctx
+
+-- | A rescan in progress: its current phase, and how far it is overall.
+data RescanProgress = RescanProgress
+  { rpPhase   :: !Text  -- ^ E.g. "Scanning".
+  , rpPercent :: !Int
+  }
+
+-- | The progress of the repository's rescan, if one is in progress.
+rescanProgress :: Repository -> Handler (Maybe RescanProgress)
+rescanProgress repo = do
+  ctx <- getContext
+  progresses <- liftIO . atomically $ readProgresses ctx
+  let st = repoStatus repo
+      phase = case st of
+                RepoEmpty        -> Just "Preparing"
+                RepoStarting     -> Just "Preparing"
+                RepoScanning {}  -> Just "Scanning"
+                RepoRendering {} -> Just "Rendering"
+                RepoCleaning {}  -> Just "Cleaning"
+                RepoFinished {}  -> Nothing
+                RepoError {}     -> Nothing
+  return $ (`RescanProgress` overallPercent st progresses) <$> phase
+
+-- | The navigation bar's rescan button and status link, given the
+-- repository's status (Nothing for anonymous visitors, who don't see
+-- it) and the rescan in progress, if any: the button then spins, and
+-- says how far the rescan is.
+rescanStatus :: Maybe RepoStatus -> Maybe RescanProgress -> HtmlUrl (Route App)
+rescanStatus status rescan = $(hamletFile "templates/rescan-status.hamlet")
+
+-- | The rescan button and status link for a logged in user, and
+-- whether they still change, i.e. while a rescan is in progress; for
+-- updating them in place (see js/live-update.ts). Once the rescan is
+-- done, the status icon tells a finished rescan from a failed one.
+liveRescanStatus :: Handler (Widget, Bool)
+liveRescanStatus = do
+  repo <- getPics
+  rescan <- rescanProgress repo
+  return (toWidget $ rescanStatus (Just $ repoStatus repo) rescan, isJust rescan)
 
 repoStatusIcon :: RepoStatus -> Text
 repoStatusIcon RepoEmpty        = "fa-solid fa-question"

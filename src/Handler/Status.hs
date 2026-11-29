@@ -30,6 +30,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module Handler.Status
   ( getStatusR
   , getStatusLiveR
+  , getStatusRescanR
   , getStatusErrorsR
   , ProgressKind(..)
   , remainingTime
@@ -419,6 +420,11 @@ getStatusR = do
 -- and whether it still changes, i.e. whether to ask again.
 getStatusLiveR :: Handler Value
 getStatusLiveR = statusContents >>= liveUpdate >>= returnJson
+
+-- | The navigation bar's rescan button and status link, for updating
+-- them in place while a rescan is in progress (see 'liveRescanStatus').
+getStatusRescanR :: Handler Value
+getStatusRescanR = liveRescanStatus >>= liveUpdate >>= returnJson
 
 getStatusErrorsR :: Handler Html
 getStatusErrorsR = do

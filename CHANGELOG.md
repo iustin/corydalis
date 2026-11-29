@@ -22,6 +22,15 @@
   and counts are refreshed every two seconds, without reloading the
   page, until the rescan has ended.
 
+- A rescan in progress is shown by the navigation bar's rescan button,
+  instead of a banner at the top of the pages: the button spins, and
+  says which phase the rescan is in and how far it is overall (on wide
+  screens, and in its tooltip otherwise; it is also shown on small
+  screens while the rescan runs), following the rescan without
+  reloading the page; the status icon next to it follows too, so a
+  rescan that fails shows its warning icon. A failed scan is still
+  shown at the top of the pages.
+
 - A dark theme: the theme button in the navigation bar switches
   between following the system's light or dark setting (the default),
   and always using the light or the dark theme; the choice is kept by

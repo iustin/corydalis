@@ -396,3 +396,9 @@ table.sortable tr.group-header .group-count {
     color: var(--bs-secondary-color);
     font-weight: normal;
 }
+
+/* The navigation bar's rescan button and status link, updated together
+   in place (see js/live-update.ts): laid out as if not wrapped. */
+#rescan-status {
+    display: contents;
+}

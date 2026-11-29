@@ -132,7 +132,7 @@ setScanError = do
 -- | Read-only pages which require authentication even on public sites.
 privatePages :: [Route App]
 privatePages = [ FlaggedImagesR, FlaggedImagesListR, SettingsR
-               , StatusR, StatusErrorsR, StatusLiveR ]
+               , StatusR, StatusErrorsR, StatusLiveR, StatusRescanR ]
 
 -- | Logs in with the password login form.
 passwordLogin :: Text -> Text -> YesodExample App ()
@@ -174,6 +174,7 @@ breadcrumbSpec = withApp $ describe "breadcrumbs" $
         , (FlaggedImagesListR, ("Flagged images list", Just FlaggedImagesR))
         , (StatusErrorsR, ("Errors", Just StatusR))
         , (StatusLiveR, ("Live", Just StatusR))
+        , (StatusRescanR, ("Rescan", Just StatusR))
         , (FolderR "missing", ("missing", Just SearchFoldersNoYearR))
         ] $ \(route, expected) ->
     it ("has a breadcrumb for " ++ show route) $ do
