@@ -152,6 +152,15 @@ test.describe('folder list', () => {
     expect(await filterCount(page, F, 7, '')).toBe(20);
   });
 
+  test('clicking Kind groups by kind', async ({ page }) => {
+    await header(page, F, 5).click();
+    expect(await groups(page, F)).toEqual([
+      'Birthday (1)',
+      'Day-to-day (18)',
+      'Getaway (1)',
+    ]);
+  });
+
   test('the cover, name and kind columns have no filter', async ({ page }) => {
     for (const col of [1, 2, 5]) {
       await expect(
