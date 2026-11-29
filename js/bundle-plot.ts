@@ -24,6 +24,7 @@ import { setupLiveUpdates } from './live-update';
 import { showPageNotices } from './notices';
 import { notify } from './notify';
 import { whenReady } from './ready';
+import { setupRescanForms } from './rescan';
 import { setupSortableTables } from './tablesort';
 
 whenReady(() => {
@@ -31,5 +32,6 @@ whenReady(() => {
 });
 
 showPageNotices(notify);
+setupRescanForms({ notify });
 setupSortableTables();
 setupLiveUpdates(document, { notify });

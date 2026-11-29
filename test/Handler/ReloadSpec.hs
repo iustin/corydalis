@@ -31,11 +31,40 @@ spec = parallel $ withApp $ do
   it "loads the reload page and checks GET doesn't work" $ do
     login
     checkRouteIs ReloadR 405
-  it "loads the reload page and checks redirect message" $ do
+  it "starts a rescan from a form, redirecting without a message" $ do
     login
     performWithToken "POST" ReloadR
     followRedirectOK
-    htmlAllContain "span#corydalis-app-message" "Rescan triggered"
+    bodyNotContains "Rescan triggered"
+  it "starts a rescan from the page's script, with a JSON reply" $ do
+    login
+    checkRoute HomeR
+    token <- pageCsrfToken
+    request $ do
+      setMethod "POST"
+      setUrl ReloadR
+      addRequestHeader ("Accept", "application/json")
+      addCsrfHeader token
+    statusIs 200
+    bodyContains "\"notice\":{\"kind\":\"success\",\"text\":\"Rescan triggered\"}"
+    -- The rescan button and status link; whether the rescan is still
+    -- going depends on how fast it is.
+    bodyContains "\"rescan-status\":{\"active\":"
+    bodyContains "form=\\\"rescan-form\\\""
+  it "reports an anonymous JSON request as unauthenticated" $ do
+    -- The page's script then says that the session has expired.
+    get $ AuthR LoginR
+    token <- pageCsrfToken
+    request $ do
+      setMethod "POST"
+      setUrl ReloadR
+      addRequestHeader ("Accept", "application/json")
+      addCsrfHeader token
+    statusIs 401
+  it "marks the rescan forms for the page's script" $ do
+    login
+    checkRoute CurateR
+    htmlCount "form[action$=/reload][data-rescan]" 2
   describe "returns to the referring page" $ do
     let reloadFrom referer = do
           login
@@ -75,7 +104,6 @@ spec = parallel $ withApp $ do
       addPostParam "unused" "unused"
       addToken_ "form[action$=/reload] "
     followRedirectOK
-    htmlAllContain "span#corydalis-app-message" "Rescan triggered"
   it "includes the token in the form on the curate page" $ do
     login
     checkRoute CurateR

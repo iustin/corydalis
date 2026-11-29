@@ -23,7 +23,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import { CSRF_HEADER, csrfTokenFromPage, needsCsrfToken } from './csrf.ts';
 
 /** The HTTP methods the frontend uses. */
-export type Method = 'GET' | 'PUT' | 'DELETE';
+export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 
 /**
  * A failed request.

@@ -25,9 +25,11 @@ import { setupLiveUpdates } from './live-update';
 import { showPageNotices } from './notices';
 import { notify } from './notify';
 import { whenReady } from './ready';
+import { setupRescanForms } from './rescan';
 import { startViewer } from './viewer-app';
 
 showPageNotices(notify);
+setupRescanForms({ notify });
 setupLiveUpdates(document, { notify });
 
 whenReady(function () {
