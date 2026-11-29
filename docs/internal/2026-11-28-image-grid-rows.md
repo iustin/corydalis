@@ -33,6 +33,13 @@ It had three problems:
 The previews were also always the browsing size, however large the
 picture was shown.
 
+And there was no way back up: the address followed the scrolling
+(`/search/images/grid/12` at the thirteenth page), but the server
+answered an address with that page alone, and the library only adds
+pages after the one it started with. So reloading the grid, or coming
+back to it from a picture, showed it from that page on, with a link to
+the first page as the only way to the pictures above.
+
 ## Decision
 
 The grid is rows of pictures of equal height, in order, each picture
@@ -91,6 +98,28 @@ rows), laid out by the style sheet alone:
   from the end (400 by default, less than a window), and its
   `prefill` option, for a first page that leaves nothing to scroll,
   doesn't show the loading message while at it;
+- the server answers a browser with all the pages up to the one in the
+  address, so a reload, or coming back, has what was there, and the
+  browser puts it where it was: the rows have their place without the
+  pictures, which are only loaded near the window. The script still
+  gets one page per request, to add to the ones it has; it says so
+  with a request header (`X-Requested-With: XMLHttpRequest`; only that
+  value counts, as some browsers embedded in applications send the
+  header with every request). The two answers share an address, so
+  the answer names the header in `Vary`, as a precaution: the pages
+  are already sent as not to be reused without asking, and Chromium
+  asked the server again when going back to the grid, also without
+  it. The document says which page it starts with, so that the script
+  doesn't have to assume the first;
+- the script keeps the address itself, at the last page that has
+  reached the window (replacing the entry in the history, once the
+  scrolling pauses), in both directions. The library's own history
+  option takes the document it started with as one page, and expects
+  the server to answer with a page alone: on leaving the page it
+  scrolls the window to where that page would be, from an `unload`
+  handler (which newer Chrome versions refuse, with an error in the
+  console, and which keeps a page out of the browsers' back/forward
+  cache);
 - Masonry and imagesLoaded are gone.
 
 ## Alternatives
@@ -144,6 +173,21 @@ layout, not a choice. Larger space in the card (8 or 12 pixels,
 between and around the pictures) is even, but narrows the pictures on
 a phone by twice that, and is a frame within the page's margin.
 
+**Earlier pages loaded on scrolling up.** What an endless list usually
+does, and it keeps the documents small. Rejected: the library doesn't
+do it, so it is our own loader for the other direction (some 150 to
+200 lines with the messages and the errors); the rows run across the
+pages, so pictures added above regroup every row below, including the
+ones being looked at, unless each page ends its row (a visible seam);
+and a reload still starts at the top of the page in the address, not
+where the window was. It can be added if the long documents ever cost
+too much.
+
+**The address staying at the first page.** A one-line change (the
+library's history option off): a reload starts from the first
+picture. Rejected as it loses the place, in a search of hundreds of
+pictures.
+
 **CSS grid, or CSS multi-column layout.** A grid with fixed tracks
 crops or leaves space, as pictures don't fit a track size; columns
 filled top to bottom (multi-column) keep no reading order across the
@@ -190,6 +234,20 @@ window heights ahead. Giving the pictures a low priority
 (`fetchpriority`) changed nothing: the page still waits for one of six
 slow answers. HTTP/2 has no such limit.
 
+Reloading at a later page, with the sample library of the end-to-end
+tests (120 pictures, pages of 16, 1280 × 900): scrolled to the sixth
+page, the reloaded document had its six pages (96 pictures), the same
+scroll offset to the pixel and the same picture at the top of the
+window; the same after leaving the page and coming back.
+
+The cost of a long document, on the library of mixed formats (213
+pictures, two preview sizes besides the browsing one): 634 bytes of
+HTML per picture, about 40 as sent (gzip; the generated names compress
+better than real ones will), and 27 ms on the server for the 213, in a
+build without optimisation. Laying out the grid, with its items copied
+in the page to get the numbers: 23 ms for 2,500 pictures, 30 ms for
+4,000, 62 ms for 10,000.
+
 ## Consequences
 
 - The rows aren't equally tall: a row is between the target height and
@@ -204,8 +262,16 @@ slow answers. HTTP/2 has no such limit.
   picture did before.
 - The grid needs browsers with `aspect-ratio` and the flex `gap`
   (all current ones, since 2021).
+- A document grows with the page in its address: about 1.6 MB of HTML
+  (before compression) at picture 2,500, and 32 MB at picture 50,000,
+  which only a search of most of a large library reaches. If that
+  matters, a document can start at a later page, with a link to the
+  earlier ones. An address with a page past the end gets all the
+  pictures of the search.
+- Without scripts, the link to the next page gives a document with
+  all the pictures so far, from the top, not the next page alone.
 - The frontend has two libraries less, and the image grid script
-  shrinks from 49 to 22 KB (15 to 7 KB compressed); the other pages
+  shrinks from 49 to 22 KB (15 to 8 KB compressed); the other pages
   carried `data-masonry` attributes that did nothing (Masonry was only
   loaded on the grid page), now removed.
 - Pictures are requested lazily (`loading="lazy"`), and may be asked in
