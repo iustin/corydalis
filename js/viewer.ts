@@ -32,5 +32,6 @@ whenReady(function () {
   startViewer(window, {
     helpModal: (element) => new Modal(element, { backdrop: true }),
     fullScreen: screenfull,
+    liveUpdatesEnv: { notify },
   });
 });

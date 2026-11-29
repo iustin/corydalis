@@ -33,6 +33,7 @@ import {
   MOVIE_MESSAGE,
   type ViewInfo,
 } from './viewer-logic.ts';
+import { type LiveUpdatesEnv } from './live-update.ts';
 import { LOAD_FAILURE_MESSAGE } from './media.ts';
 
 const BASE = 'https://cory.example';
@@ -178,6 +179,8 @@ type SetupOptions = {
   play?: () => Promise<void>;
   /** Whether to use the viewer's default navigation. */
   defaultNavigate?: boolean;
+  /** For updating the rescan's parts. */
+  liveUpdatesEnv?: LiveUpdatesEnv;
 };
 
 /** The windows created by setup, closed after each test. */
@@ -347,6 +350,7 @@ function setup(options: SetupOptions = {}) {
     navigate: options.defaultNavigate
       ? undefined
       : (url) => navigations.push(url),
+    liveUpdatesEnv: options.liveUpdatesEnv,
   });
 
   const byId = (id: string) => doc.getElementById(id) as HTMLElement;
@@ -685,6 +689,86 @@ describe('image navigation', () => {
     assert.equal(v.cory!.info.image, 'image-n');
     assert.equal(v.byId('navtext3').textContent, 'image-n');
     v.imageFor(`${BASE}/bytes/n2?`);
+  });
+
+  it('shows the rescan parts sent with the image info', async () => {
+    const rescan = {
+      'rescan-status': { html: 'Scanning 20%', active: false },
+      elsewhere: { html: 'other part', active: false },
+    };
+    const v = loaded({
+      html:
+        PAGE +
+        '<span id="rescan-status" data-live-url="/b" data-active="false"></span>' +
+        '<div id="elsewhere" data-live-url="/p" data-active="false"></div>',
+      routes: { [`${BASE}/info/n`]: json({ ...nextInfo, rescan }) },
+    });
+    v.load(v.imageFor(`${BASE}/bytes/n?`));
+    v.key('ArrowRight');
+    await settle();
+    assert.equal(v.byId('rescan-status').innerHTML, 'Scanning 20%');
+    assert.equal(v.byId('elsewhere').innerHTML, 'other part');
+  });
+
+  it('follows a rescan part that still changes', async () => {
+    const scheduled: (() => void)[] = [];
+    const v = loaded({
+      html:
+        PAGE +
+        `<div id="rescan-status" data-live-url="${BASE}/rescan" data-active="false"></div>`,
+      routes: {
+        [`${BASE}/info/n`]: json({
+          ...nextInfo,
+          rescan: { 'rescan-status': { html: 'Scanning', active: true } },
+        }),
+        [`${BASE}/rescan`]: json({ html: 'Rendering', active: false }),
+      },
+      liveUpdatesEnv: { schedule: (fn) => scheduled.push(fn) },
+    });
+    v.load(v.imageFor(`${BASE}/bytes/n?`));
+    v.key('ArrowRight');
+    await settle();
+    assert.equal(v.byId('rescan-status').innerHTML, 'Scanning');
+    assert.equal(scheduled.length, 1);
+    // Shown, as jsdom's documents are hidden by default.
+    Object.defineProperty(v.doc, 'hidden', { value: false });
+    // The part is asked for with the viewer's request options.
+    scheduled[0]!();
+    await settle();
+    assert.deepEqual(v.requests[v.requests.length - 1], {
+      method: 'GET',
+      url: `${BASE}/rescan`,
+    });
+    assert.equal(v.byId('rescan-status').innerHTML, 'Rendering');
+  });
+
+  it('ignores rescan parts without their place in the page', async () => {
+    // E.g. as anonymous visitors see none.
+    const rescan = { 'rescan-status': { html: 'Scanning', active: false } };
+    const v = loaded({
+      routes: { [`${BASE}/info/n`]: json({ ...nextInfo, rescan }) },
+    });
+    v.load(v.imageFor(`${BASE}/bytes/n?`));
+    v.key('ArrowRight');
+    await settle();
+    assert.equal(v.cory!.info.image, 'image-n');
+    assert.doesNotMatch(v.doc.body.innerHTML, /Scanning/);
+  });
+
+  it('keeps going after a broken rescan part', async (t: TestContext) => {
+    const errors = t.mock.method(console, 'error', () => {});
+    const rescan = { 'rescan-status': { active: false } };
+    const v = loaded({
+      html:
+        PAGE +
+        '<div id="rescan-status" data-live-url="/p" data-active="false"></div>',
+      routes: { [`${BASE}/info/n`]: json({ ...nextInfo, rescan }) },
+    });
+    v.load(v.imageFor(`${BASE}/bytes/n?`));
+    v.key('ArrowRight');
+    await settle();
+    assert.equal(v.cory!.info.image, 'image-n');
+    assert.equal(errors.mock.callCount(), 1);
   });
 
   it('waits for a next image still loading', () => {
