@@ -35,8 +35,9 @@ spec = describe "loadYaml" $ do
     withSystemTempDirectory "corydalis-yaml" $ \dir -> do
       let path = dir </> "corydalis.yaml"
       BS.writeFile path "name: Trip\npeople: [Alice]\n"
-      loadYaml path `shouldReturn` Right GenericEvent
-        { eventName = "Trip"
+      loadYaml path `shouldReturn` Right Event
+        { eventKind = GenericEvent
+        , eventName = "Trip"
         , eventPeople = ["Alice"]
         , eventSource = EventExplicit (Just path)
         }

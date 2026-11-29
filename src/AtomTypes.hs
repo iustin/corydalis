@@ -51,6 +51,7 @@ module AtomTypes ( SeasonOp(..)
                  , parseDay
                  , parseEventKind
                  , formatFlashSource
+                 , eventKindOp
                  , extractEventType
                  ) where
 
@@ -321,10 +322,14 @@ formatFlashSource FlashExternal = "shot with an external flash"
 formatFlashSource FlashAny      = "shot with an active flash (any type)"
 formatFlashSource FlashUnknown  = "does not have flash information"
 
+-- | The search operand matching an event kind.
+eventKindOp :: EventKind -> EventKindOp
+eventKindOp GenericEvent       = EKGeneric
+eventKindOp BirthdayEvent      = EKBirthday
+eventKindOp GetawayEvent       = EKGetaway
+eventKindOp GrandVacationEvent = EKGrandVacation
+eventKindOp WorkTripEvent      = EKWorkTrip
+
 extractEventType :: Maybe Event -> EventKindOp
-extractEventType (Just GenericEvent {})       = EKGeneric
-extractEventType (Just BirthdayEvent {})      = EKBirthday
-extractEventType (Just GetawayEvent {})       = EKGetaway
-extractEventType (Just GrandVacationEvent {}) = EKGrandVacation
-extractEventType (Just WorkTripEvent {})      = EKWorkTrip
-extractEventType Nothing                      = EKNoEvent
+extractEventType (Just ev) = eventKindOp (eventKind ev)
+extractEventType Nothing   = EKNoEvent

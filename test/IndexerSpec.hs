@@ -41,7 +41,7 @@ import           AtomTypes
 import           Exif
 import           Indexer
 import           Repository
-import           TestImport
+import           TestImport          hiding (Event (Event))
 
 instance Arbitrary FolderClass where
   arbitrary = chooseEnum (minBound, maxBound)
@@ -86,10 +86,11 @@ testRepo dirs = mkRepository $ Map.fromList [(pdName d, d) | d <- dirs]
 
 explicitEvent :: ShortText -> [ShortText] -> Types.Event
 explicitEvent name people =
-  Types.GenericEvent { eventName = name
-                     , eventPeople = people
-                     , eventSource = EventExplicit Nothing
-                     }
+  Types.Event { eventKind = Types.GenericEvent
+              , eventName = name
+              , eventPeople = people
+              , eventSource = EventExplicit Nothing
+              }
 
 richExif :: Exif
 richExif = withDate 2020 7 15 $ def
@@ -135,8 +136,9 @@ noFlashImg = mkImg "noflash.jpg" "blank" $ def
 spainDir :: PicDir
 spainDir = (picDirWith "spain" [richImg])
   { pdYear = Just 2020
-  , pdEvent = Just BirthdayEvent
-      { eventName = "John"
+  , pdEvent = Just Types.Event
+      { eventKind = BirthdayEvent
+      , eventName = "John"
       , eventPeople = ["John"]
       , eventSource = EventExplicit Nothing
       }
@@ -147,8 +149,9 @@ blankDir = picDirWith "blank" [blankImg, onePersonImg, noFlashImg]
 
 getawayDir :: PicDir
 getawayDir = (createTestPicDir "getaway")
-  { pdEvent = Just GetawayEvent
-      { eventName = "Paris"
+  { pdEvent = Just Types.Event
+      { eventKind = GetawayEvent
+      , eventName = "Paris"
       , eventPeople = ["Eve"]
       , eventSource = EventExplicit Nothing
       }
@@ -156,8 +159,9 @@ getawayDir = (createTestPicDir "getaway")
 
 grandDir :: PicDir
 grandDir = (createTestPicDir "grand")
-  { pdEvent = Just GrandVacationEvent
-      { eventName = "Japan"
+  { pdEvent = Just Types.Event
+      { eventKind = GrandVacationEvent
+      , eventName = "Japan"
       , eventPeople = ["Osamu"]
       , eventSource = EventExplicit Nothing
       }
@@ -165,8 +169,9 @@ grandDir = (createTestPicDir "grand")
 
 workDir :: PicDir
 workDir = (createTestPicDir "work")
-  { pdEvent = Just WorkTripEvent
-      { eventName = "Berlin"
+  { pdEvent = Just Types.Event
+      { eventKind = WorkTripEvent
+      , eventName = "Berlin"
       , eventPeople = ["Ada"]
       , eventSource = EventExplicit Nothing
       }

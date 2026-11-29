@@ -94,6 +94,7 @@ module Types ( Config(..)
              , maybeDesymbolizeItem'
              , lookupSymbolized
              , EventSource(..)
+             , EventKind(..)
              , Event(..)
              , implicitDateRangeDesc
              , implicitPicCountDesc
@@ -811,13 +812,27 @@ instance NFData EventSource where
   rnf (EventImplicit s) = rnf s
   rnf (EventExplicit p) = rnf p
 
-data Event
-  = GenericEvent { eventName :: !ShortText, eventPeople :: ![ShortText], eventSource :: !EventSource }
-  | BirthdayEvent { eventName :: !ShortText, eventPeople :: ![ShortText], eventSource :: !EventSource }
-  | GetawayEvent { eventName :: !ShortText, eventPeople :: ![ShortText], eventSource :: !EventSource }
-  | GrandVacationEvent { eventName :: !ShortText, eventPeople :: ![ShortText], eventSource :: !EventSource }
-  | WorkTripEvent { eventName :: !ShortText, eventPeople :: ![ShortText], eventSource :: !EventSource }
-  deriving (Show, Eq, Generic, Data)
+-- | The kinds of folder events.
+data EventKind
+  = GenericEvent
+  | BirthdayEvent
+  | GetawayEvent
+  | GrandVacationEvent
+  | WorkTripEvent
+  deriving (Show, Eq, Ord, Enum, Bounded, Generic, Data)
+
+instance Store EventKind
+
+instance NFData EventKind where
+  rnf = rwhnf
+
+-- | A folder's event.
+data Event = Event
+  { eventKind   :: !EventKind
+  , eventName   :: !ShortText
+  , eventPeople :: ![ShortText]
+  , eventSource :: !EventSource
+  } deriving (Show, Eq, Generic, Data)
 
 instance Store Event
 
@@ -832,15 +847,18 @@ instance HSY.FromYAML Event where
     kindRaw <- o HSY..:? "kind" HSY..!= ("generic" :: Text)
     people <- map TS.fromText <$> o HSY..:? "people" HSY..!= []
 
-    let kind =
+    let kindKey =
           Text.filter (\c -> c /= ' ' && c /= '-' && c /= '_') $
           Text.toLower $
           Text.strip kindRaw
+        event kind = pure Event { eventKind = kind, eventName = name
+                                , eventPeople = people
+                                , eventSource = EventExplicit Nothing }
 
-    case kind of
-      "generic"       -> pure $ GenericEvent { eventName = name, eventPeople = people, eventSource = EventExplicit Nothing }
-      "birthday"      -> pure $ BirthdayEvent { eventName = name, eventPeople = people, eventSource = EventExplicit Nothing }
-      "getaway"       -> pure $ GetawayEvent { eventName = name, eventPeople = people, eventSource = EventExplicit Nothing }
-      "grandvacation" -> pure $ GrandVacationEvent { eventName = name, eventPeople = people, eventSource = EventExplicit Nothing }
-      "worktrip"      -> pure $ WorkTripEvent { eventName = name, eventPeople = people, eventSource = EventExplicit Nothing }
+    case kindKey of
+      "generic"       -> event GenericEvent
+      "birthday"      -> event BirthdayEvent
+      "getaway"       -> event GetawayEvent
+      "grandvacation" -> event GrandVacationEvent
+      "worktrip"      -> event WorkTripEvent
       _               -> fail $ "Unknown event kind: " <> Text.unpack kindRaw

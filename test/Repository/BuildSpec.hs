@@ -137,7 +137,7 @@ spec = parallel $ do
       kindOf (range 1 15) `shouldBe` EKGrandVacation
     it "marks inferred events as implicit with the folder name" $ \_ ->
       implicitEventFromDateRange name (range 1 4) `shouldBe`
-        Just GetawayEvent { eventName = name, eventPeople = [], eventSource = EventImplicit implicitDateRangeDesc }
+        Just Event { eventKind = GetawayEvent, eventName = name, eventPeople = [], eventSource = EventImplicit implicitDateRangeDesc }
 
   describe "implicitEventFromPicCount" $ do
     let name = "folder" :: ShortText
@@ -152,7 +152,7 @@ spec = parallel $ do
       kindOf (implicitEventMinPics * 10) `shouldBe` EKGeneric
     it "marks the event as implicit, with the folder name and its own reason" $ \_ -> do
       implicitEventFromPicCount name implicitEventMinPics `shouldBe`
-        Just GenericEvent { eventName = name, eventPeople = [], eventSource = EventImplicit implicitPicCountDesc }
+        Just Event { eventKind = GenericEvent, eventName = name, eventPeople = [], eventSource = EventImplicit implicitPicCountDesc }
       implicitPicCountDesc `shouldNotBe` implicitDateRangeDesc
 
   describe "implicitEvent" $ do
@@ -269,7 +269,7 @@ spec = parallel $ do
         imgStatus (pdImages folder Map.! "a") `shouldBe` ImageUnprocessed
         pdEvent folder `shouldBe` Nothing
       it "keeps an explicit yaml event" $ \config -> do
-        let ev = BirthdayEvent { eventName = "Birthday", eventPeople = [], eventSource = EventExplicit Nothing }
+        let ev = Event { eventKind = BirthdayEvent, eventName = "Birthday", eventPeople = [], eventSource = EventExplicit Nothing }
             folder = buildFolderFromInodes config "folder" "/p" True [mkInode "a.nef"] Map.empty (Just ev)
         pdEvent folder `shouldBe` Just ev
       it "infers an implicit event from a multi-day date range" $ \config -> do
@@ -291,7 +291,7 @@ spec = parallel $ do
         Map.size (pdImages at) `shouldBe` implicitEventMinPics
         pdEvent below `shouldBe` Nothing
         pdEvent at `shouldBe`
-          Just GenericEvent { eventName = "folder", eventPeople = []
+          Just Event { eventKind = GenericEvent, eventName = "folder", eventPeople = []
                             , eventSource = EventImplicit implicitPicCountDesc }
       it "counts the pictures of all the directories of a folder, once each" $ \config -> do
         let n = implicitEventMinPics
@@ -318,7 +318,7 @@ spec = parallel $ do
         extractEventType (pdEvent (build ["clip.mov"])) `shouldBe` EKGeneric
         pdEvent (build ["notes.other", "SHA1SUMS"]) `shouldBe` Nothing
       it "keeps an explicit yaml event over the number of pictures" $ \config -> do
-        let ev = BirthdayEvent { eventName = "Birthday", eventPeople = [], eventSource = EventExplicit Nothing }
+        let ev = Event { eventKind = BirthdayEvent, eventName = "Birthday", eventPeople = [], eventSource = EventExplicit Nothing }
             names = [ "img" ++ show (1000 + i) ++ ".nef" | i <- [1 .. implicitEventMinPics] ]
             folder = finishFolder $ buildFolderFromInodes config "folder" "/p" True
                        (map mkInode names) Map.empty (Just ev)
@@ -346,7 +346,7 @@ spec = parallel $ do
         -- The event spans both directories' dates.
         extractEventType (pdEvent folder) `shouldBe` EKGrandVacation
       it "keeps an explicit yaml event over the dates of a finished folder" $ \config -> do
-        let ev = BirthdayEvent { eventName = "Birthday", eventPeople = [], eventSource = EventExplicit Nothing }
+        let ev = Event { eventKind = BirthdayEvent, eventName = "Birthday", eventPeople = [], eventSource = EventExplicit Nothing }
             cache = Map.fromList [("a.nef", Right (datedExif 2024 6 1)), ("b.nef", Right (datedExif 2024 6 20))]
             folder = finishFolder $ buildFolderFromInodes config "folder" "/p" True
                        [mkInode "a.nef", mkInode "b.nef"] cache (Just ev)
@@ -572,7 +572,7 @@ spec = parallel $ do
       it "leaves a finished folder unchanged when restoring its sharing" $ \config -> do
         let dir = compositeFolder config [nefs ++ [("d_01-03.tif", 100)]]
                     [[("d_01-03.jpg", 50)], [("d_02.jpg", 5)]]
-            explicit = Just BirthdayEvent { eventName = "f"
+            explicit = Just Event { eventKind = BirthdayEvent, eventName = "f"
                                           , eventPeople = []
                                           , eventSource = EventExplicit (Just "corydalis.yaml")
                                           }
@@ -661,13 +661,15 @@ spec = parallel $ do
 
   withContext $ do
     describe "addDirToRepo event merge" $ do
-      let implicitEv = Just GrandVacationEvent
-            { eventName = "trip"
+      let implicitEv = Just Event
+            { eventKind = GrandVacationEvent
+            , eventName = "trip"
             , eventPeople = []
             , eventSource = EventImplicit implicitDateRangeDesc
             }
-          explicitEv = Just BirthdayEvent
-            { eventName = "trip"
+          explicitEv = Just Event
+            { eventKind = BirthdayEvent
+            , eventName = "trip"
             , eventPeople = []
             , eventSource = EventExplicit (Just "corydalis.yaml")
             }

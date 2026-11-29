@@ -19,8 +19,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 {-# LANGUAGE CPP                #-}
 {-# LANGUAGE GADTs              #-}
-{-# LANGUAGE LambdaCase         #-}
-{-# LANGUAGE NamedFieldPuns     #-}
 {-# LANGUAGE OverloadedStrings  #-}
 {-# LANGUAGE StandaloneDeriving #-}
 {-# LANGUAGE TupleSections      #-}
@@ -101,7 +99,9 @@ import           Exif
 import           Repository
 import           Repository.State
 
-import           Types
+import           Types                       hiding (Event (..))
+import           Types                       (Event, eventKind, eventName,
+                                              eventPeople)
 import           Utils.Parsing               (parseDecimal, parseReal)
 
 data Symbol = TCountry
@@ -913,19 +913,12 @@ flashSearch FlashNone     _                           = False
 desymbolizeStats :: NameStats SymbolizedItem -> NameStats ShortText
 desymbolizeStats = Map.mapKeys (fmap deSymbolizeItem')
 
-matchGetAway :: StrOp -> Event -> Bool
-matchGetAway e ev =
-  case ev of
-    GetawayEvent { eventName, eventPeople } ->
-      evalStr' e eventName || any (evalStr' e) eventPeople
-    _ -> False
-
-matchGrandVacation :: StrOp -> Event -> Bool
-matchGrandVacation e ev =
-  case ev of
-    GrandVacationEvent { eventName, eventPeople } ->
-      evalStr' e eventName || any (evalStr' e) eventPeople
-    _ -> False
+-- | Whether a folder's event is of the given kind, and its name or one
+-- of its people matches.
+matchEvent :: EventKind -> StrOp -> Maybe Event -> Bool
+matchEvent kind e = maybe False (\ev ->
+  eventKind ev == kind &&
+  (evalStr' e (eventName ev) || any (evalStr' e) (eventPeople ev)))
 
 -- TODO: implement better symbolized searches.
 folderSearchFunction :: Atom -> PicDir -> Bool
@@ -1031,26 +1024,13 @@ folderSearchFunction (Megapixels m) =
   numStatsSearch m . gExifMegapixels . pdExif
 
 folderSearchFunction (Event e) =  evalStr e . fmap eventName . pdEvent
-folderSearchFunction (Indexer.GenericEvent e) = maybe False (\case
-  Types.GenericEvent { eventName, eventPeople } ->
-    evalStr' e eventName || any (evalStr' e) eventPeople
-  _ -> False
-  ) . pdEvent
-folderSearchFunction (Birthday e) = maybe False (\case
-  BirthdayEvent { eventName, eventPeople } ->
-    evalStr' e eventName || any (evalStr' e) eventPeople
-  _ -> False
-  ) . pdEvent
-folderSearchFunction (Getaway e) = maybe False (matchGetAway e) . pdEvent
-folderSearchFunction (GrandVacation e) = maybe False (matchGrandVacation e) . pdEvent
-folderSearchFunction (Vacation e) = maybe False (\ev ->
-  matchGetAway e ev || matchGrandVacation e ev
-  ) . pdEvent
-folderSearchFunction (WorkTrip e) = maybe False (\case
-  WorkTripEvent { eventName, eventPeople } ->
-    evalStr' e eventName || any (evalStr' e) eventPeople
-  _ -> False
-  ) . pdEvent
+folderSearchFunction (Indexer.GenericEvent e) = matchEvent Types.GenericEvent e . pdEvent
+folderSearchFunction (Birthday e) = matchEvent BirthdayEvent e . pdEvent
+folderSearchFunction (Getaway e) = matchEvent GetawayEvent e . pdEvent
+folderSearchFunction (GrandVacation e) = matchEvent GrandVacationEvent e . pdEvent
+folderSearchFunction (Vacation e) = \dir ->
+  matchEvent GetawayEvent e (pdEvent dir) || matchEvent GrandVacationEvent e (pdEvent dir)
+folderSearchFunction (WorkTrip e) = matchEvent WorkTripEvent e . pdEvent
 folderSearchFunction (EventKind e) = (== e) . extractEventType . pdEvent
 
 -- Generic ops below
