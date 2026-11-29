@@ -18,6 +18,10 @@
   second level whose names don't match are now searched for folders,
   instead of being ignored.
 
+- A status page opened during a rescan follows it: its progress bars
+  and counts are refreshed every two seconds, without reloading the
+  page, until the rescan has ended.
+
 - A dark theme: the theme button in the navigation bar switches
   between following the system's light or dark setting (the default),
   and always using the light or the dark theme; the choice is kept by
