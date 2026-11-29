@@ -46,7 +46,7 @@ export type LiveUpdate = {
  * How long to wait before the first update, in milliseconds; the later
  * ones follow how fast the server answers, see updateInterval.
  */
-export const UPDATE_INTERVAL = 2000;
+export const UPDATE_INTERVAL = 1000;
 
 /** The shortest wait between updates, in milliseconds. */
 export const MIN_UPDATE_INTERVAL = 500;

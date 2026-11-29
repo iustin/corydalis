@@ -50,7 +50,7 @@ while a rescan is in progress:
 Details that follow from the above:
 
 - The wait between requests follows how fast the server answers (an
-  idea of Iustin Pop's): 2 seconds before the first one, then 10 times
+  idea of Iustin Pop's): 1 second before the first one, then 10 times
   the server's latency, as measured by the page (from sending a request
   to getting its reply, so including the server's work to render the
   part), between 0.5 and 10 seconds. Each new latency is averaged with
