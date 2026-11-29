@@ -500,6 +500,37 @@ test('stops at the last page', async ({ page }) => {
   expect(further).toEqual([last]);
 });
 
+test('a page that fails to load is not taken for the last one', async ({
+  page,
+  context,
+  consoleErrors,
+}) => {
+  const further = furtherPages(page);
+  await page.goto(GRID_URL);
+  const count = await expectLoadedAhead(page, further);
+  // The session ends (as when it expires): the server answers the
+  // request for the next page with a redirect to the login page, which
+  // has no pictures, as the last page has none after it.
+  await context.clearCookies();
+  // The browser's error for the request, and the script's.
+  consoleErrors.allow(/Failed to load resource/);
+  consoleErrors.allow(/Failed to load more images/);
+  await page.mouse.wheel(0, 100_000);
+  await expect(
+    page.locator('.page-load-status .infinite-scroll-error'),
+  ).toBeVisible();
+  await expect(
+    page.locator('.page-load-status .infinite-scroll-last'),
+  ).toBeHidden();
+  await expect(items(page)).toHaveCount(count);
+  // Nothing more is asked for, until the page is loaded again.
+  const asked = further.length;
+  await page.mouse.wheel(0, -500);
+  await page.mouse.wheel(0, 500);
+  await page.waitForLoadState('networkidle');
+  expect(further.length).toBe(asked);
+});
+
 /** Where the page is: its address, and what is at the top of the window. */
 const place = (page: Page) =>
   page.evaluate(() => {

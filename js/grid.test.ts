@@ -476,6 +476,7 @@ describe('setupImageGrid', () => {
     // Only the page asked for, not the ones before it too.
     assert.deepEqual(options.fetchOptions, {
       headers: { 'X-Requested-With': 'XMLHttpRequest' },
+      redirect: 'error',
     });
     assert.equal(options.checkLastPage, '.pagination-next');
     // The script asks for the pages itself.
@@ -644,10 +645,21 @@ describe('setupImageGrid', () => {
     const errors = t.mock.method(console, 'error', () => {}).mock;
     const { libs, calls } = fakeLibs();
     setupImageGrid(libs, page(BOOT));
-    const error = calls.handlers.error as (err: string, path: string) => void;
+    const error = calls.handlers.error as (
+      err: string,
+      path: string,
+      response?: { status: number },
+    ) => void;
+    // Without an answer (e.g. no network, or a redirect),
     error('boom', '/browse/1');
     assert.equal(errors.callCount(), 1);
     assert.ok((errors.calls[0].arguments as unknown[]).includes('/browse/1'));
+    // and with an error from the server.
+    error('boom', '/browse/2', { status: 503 });
+    assert.equal(errors.callCount(), 2);
+    assert.ok(
+      (errors.calls[1].arguments as unknown[]).includes('(status 503)'),
+    );
   });
 });
 

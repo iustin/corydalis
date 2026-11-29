@@ -53,8 +53,8 @@ cases belong in a unit test.
   - `grid.spec.ts`: the image grid of the browse mode: full rows, in
     order, the column on phones, the space around the pictures, and
     loading further pages (ahead of the scrolling, also in a tall
-    window, up to the last page), and keeping the place over a reload
-    or coming back;
+    window, up to the last page, and a page that fails to load), and
+    keeping the place over a reload or coming back;
   - `public-site.spec.ts`: what anonymous visitors can and can't see
     or do on a public-site build, and that a logged in user still sees
     everything;

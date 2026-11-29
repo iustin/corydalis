@@ -69,7 +69,9 @@
   a picture), now shows it as it was, at the same place: the address
   still follows the scrolling, and the server answers it with all the
   pictures up to that page. Before, the grid started at that page,
-  with no way to scroll up.
+  with no way to scroll up. And when the session ends while the grid
+  is open, scrolling further says that loading more images failed,
+  instead of "no more images".
 
 - The static files (scripts, style sheets, fonts) are now embedded in
   the `corydalis` binary, so the `static` directory no longer needs to
