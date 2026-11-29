@@ -35,7 +35,6 @@ flagRequest method kind route = do
   request $ do
     setMethod method
     setUrl route
-    addRequestHeader (hReferer, "http://localhost:3000/")
     addRequestHeader (hAccept, kind)
     addCsrfHeader token
 
@@ -43,19 +42,6 @@ deleteWithType :: ByteString -> YesodExample App ()
 deleteWithType kind = do
   loginAndCheckFlagged
   flagRequest "DELETE" kind $ ImageFlagR "a" "b"
-
--- | Flags an image from the HTML form, with the given referring page.
-flagFrom :: ByteString -> YesodExample App ()
-flagFrom referer = do
-  _ <- addScannedFolder "2020-01-01-trip" ["a.jpg"]
-  loginAndCheckFlagged
-  token <- pageCsrfToken
-  request $ do
-    setMethod "PUT"
-    setUrl $ ImageFlagR "2020-01-01-trip" "a"
-    addRequestHeader (hReferer, referer)
-    addRequestHeader (hAccept, "text/html")
-    addCsrfHeader token
 
 -- | Sends what a browser would for a form trying to override the method:
 -- a POST with the method in the first field (as methodOverridePost
@@ -79,15 +65,6 @@ loginAndCheckFlagged = do
 
 spec :: Spec
 spec = parallel $ withApp $ do
-  describe "returns after flagging to the referring page" $ do
-    it "if it is on this site" $ do
-      flagFrom "http://localhost:3000/curate/flagged-images"
-      responseLocation >>= liftIO .
-        (`shouldBe` Just "http://localhost:3000/curate/flagged-images")
-    it "but not if it is on another site" $ do
-      flagFrom "https://evil.example/curate/flagged-images"
-      responseLocation >>= liftIO .
-        (`shouldBe` Just "http://localhost:3000/folder/2020-01-01-trip/images/a")
   it "loads the flagged image page and checks it looks right"
     loginAndCheckFlagged
   it "shows flags of removed users" $ do
@@ -107,14 +84,12 @@ spec = parallel $ withApp $ do
     statusIs 404
   describe "flagging an existing image" $ do
     let route = ImageFlagR "2020-01-01-trip" "a"
-    it "flags it, with an HTML reply" $ do
+    it "replies with JSON, even to a request asking for HTML" $ do
       _ <- addScannedFolder "2020-01-01-trip" ["a.jpg"]
       loginAndCheckFlagged
       flagRequest "PUT" "text/html" route
-      followRedirectOK
-      bodyContains "Image flagged"
-      checkRoute FlaggedImagesR
-      bodyContains "1 flagged images"
+      statusIs 200
+      bodyContains "\"text\":\"Image flagged\""
     it "flags it and removes the flag, with JSON replies" $ do
       _ <- addScannedFolder "2020-01-01-trip" ["a.jpg"]
       loginAndCheckFlagged
@@ -136,16 +111,11 @@ spec = parallel $ withApp $ do
       bodyContains "\"kind\":\"success\""
       checkRoute FlaggedImagesR
       bodyContains "0 flagged images"
-  describe "checks that de-flagging a non-existing image does not error out" $ do
-    it "checks html" $ do
-      deleteWithType "text/html"
-      followRedirectOK
-      bodyContains "Image was not flagged!"
-    it "checks json" $ do
-      deleteWithType "application/json"
-      statusIs 200
-      bodyContains "Image was not flagged!"
-      bodyContains "\"kind\":\"warning\""
+  it "checks that de-flagging a non-existing image does not error out" $ do
+    deleteWithType "application/json"
+    statusIs 200
+    bodyContains "Image was not flagged!"
+    bodyContains "\"kind\":\"warning\""
   describe "checks CSRF protection" $ do
     forM_ ["PUT", "DELETE"] $ \method -> do
       it ("rejects a " ++ show method ++ " without a token") $ do

@@ -37,8 +37,7 @@ export type FlagReply = { text: string; kind?: string };
  * Sends a request to flag (or un-flag) an image, using the image's flag URL,
  * and returns the server's reply.
  *
- * The request asks for JSON, so that the server replies with a message
- * instead of redirecting to the image page.
+ * The server replies with JSON: the message to show, and its kind.
  *
  * @throws RequestError if the request fails, see requestJSON
  */
