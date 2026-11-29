@@ -30,6 +30,7 @@ import {
   type LiveUpdate,
   type LiveUpdatesEnv,
   applyLiveUpdate,
+  dropUpdatesUnderWay,
   startLiveUpdates,
 } from './live-update.ts';
 import { type Notify, parseNotice } from './notices.ts';
@@ -96,6 +97,8 @@ export async function startRescan(
   if (part !== null && status !== undefined) {
     try {
       applyLiveUpdate(part, status, liveEnv);
+      // A reply to an update under way may be from before the rescan.
+      dropUpdatesUnderWay(part);
     } catch (err) {
       // The rescan started anyway; the button shows it at the next page.
       console.error('Invalid rescan status:', err);
@@ -104,9 +107,11 @@ export async function startRescan(
   // The page's other live parts (e.g. the status page's progress) were
   // rendered before the rescan, which they now follow too, until their
   // server says the rescan has ended (possibly at the first update).
-  // Those already following a rescan go on as they were.
+  // Those already being updated go on, without the reply to an update
+  // under way, which may be from before the rescan.
   for (const other of doc.querySelectorAll('[data-live-url]')) {
     if (other.id !== RESCAN_STATUS_ID) {
+      dropUpdatesUnderWay(other);
       other.setAttribute('data-active', 'true');
       startLiveUpdates(other, liveEnv);
     }
