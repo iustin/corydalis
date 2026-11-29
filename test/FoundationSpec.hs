@@ -44,6 +44,7 @@ import           Repository.Scan       (waitForScan)
 import           TestImport
 import           Users                 (addOrUpdateUser, deleteUser,
                                         logoutUser)
+import           Utils.Notices         (Notice (..), NoticeKind (..))
 
 -- | Returns a cookie set by the last response.
 responseCookie :: ByteString -> YesodExample App (Maybe SetCookie)
@@ -148,10 +149,13 @@ passwordLogin name passwd = do
 -- | Checks that the last password login failed.
 checkLoginFailed :: YesodExample App ()
 checkLoginFailed = do
-  statusIs 303
-  responseLocation >>= liftIO . (`shouldSatisfy` maybe False ("/auth/login" `isSuffixOf`))
-  followRedirectOK
-  bodyContains "Invalid username/password combination"
+  -- The login page again, with the error as a notice.
+  statusIs 200
+  htmlCount "form[action$=/hashdb/login]" 1
+  checkPageNotices
+    [Notice NoticeDanger "Invalid username/password combination"]
+  -- Also shown without scripts.
+  htmlAllContain "noscript .alert-danger" "Invalid username/password combination"
   checkRouteIs HomeR 303
 
 spec :: Spec
@@ -402,6 +406,25 @@ passwordLoginSpec = describe "password login" $ do
       _ <- createUser "nopassword"
       passwordLogin "nopassword" ""
       checkLoginFailed
+    it "logs in from the page of a failed login, to the page before it" $ do
+      createUserWithPassword
+      getWithReferer (AuthR LoginR) "http://localhost:3000/curate"
+      request $ do
+        setMethod "POST"
+        setUrl $ AuthR $ PluginR "hashdb" ["login"]
+        addPostParam "username" "user"
+        addPostParam "password" "wrong"
+        addToken_ "form[action$=/hashdb/login] "
+      statusIs 200
+      -- With the form of that page.
+      request $ do
+        setMethod "POST"
+        setUrl $ AuthR $ PluginR "hashdb" ["login"]
+        addPostParam "username" "user"
+        addPostParam "password" "secret"
+        addToken_ "form[action$=/hashdb/login] "
+      statusIs 303
+      responseLocation >>= liftIO . (`shouldBe` Just "http://localhost:3000/curate")
     it "refuses a deleted user" $ do
       createUserWithPassword
       runDB $ updateWhere [UserName ==. "user"] [UserDeleted =. True]
@@ -463,7 +486,8 @@ appSpec = parallel $ withApp $ do
         addPostParam "password" "bar"
         addToken_ "form[action$=/hashdb/login] "
       -- The credentials are wrong, but they got as far as being checked.
-      statusIs 303
+      statusIs 200
+      bodyContains "Invalid username/password combination"
     it "rejects a password login without a token" $ do
       get $ AuthR LoginR
       request $ do
