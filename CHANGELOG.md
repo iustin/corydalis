@@ -83,6 +83,9 @@
   times shown are the same, except that a file dated after 2262 shows
   as April 2262. The first start after upgrading scans the library
   again, as the repository cache format changes.
+- The pictures' dates of a folder now share their time zones, which
+  saves 32 to 48 bytes per picture: on the same generated library, the
+  live heap goes from 40.3 MiB to 39.5 MiB. The caches don't change.
 
 - The repository cache now has a format version, which changes with
   the shape of the data it holds, and a cache of another version is
