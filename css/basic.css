@@ -155,10 +155,114 @@ body {
 
 }
 
-/* For masonry layouts, restrict image size to be bound by the
- * enclosing container */
+/* The image grid of the browse page: the pictures in rows of equal
+ * height, in order, each as wide as its aspect ratio asks for ("justified
+ * rows"), laid out here; the script (js/grid.ts) only corrects wrong
+ * aspect ratios and loads further pages.
+ *
+ * Each item is as wide as its aspect ratio (--ar, set by the server on
+ * the item) times the target row height (--grid-row-height, set by the
+ * server on the grid, see gridRowHeight in src/Handler/Widgets.hs), and
+ * grows in proportion to its aspect ratio; so the items of a row grow
+ * to fill it while staying equally tall. A row is thus at least as tall
+ * as the target, and taller the more it had to be stretched (except for
+ * a picture wider than the grid, which shrinks).
+ *
+ * On narrow screens (phones) there are no rows: the pictures are one
+ * below the other, each as wide as the grid (see the media query
+ * below). */
+.grid {
+    display: flex;
+    flex-wrap: wrap;
+    /* Only matters for rows that reach the limit on stretching, below. */
+    justify-content: center;
+    /* The pictures are as far from each other as from the sides of the
+     * page (a column's padding, half of Bootstrap's gutter), and the grid
+     * as far from what is above and below it: it has no frame of its own,
+     * and space of another size between the pictures would look like a
+     * mistake next to the page's. */
+    --grid-gap: calc(var(--bs-gutter-x, 1.5rem) * 0.5);
+    gap: var(--grid-gap);
+    margin-block: var(--grid-gap);
+}
+
+/* Takes up the free space of the last row, whose pictures would otherwise
+ * be stretched to fill it, however few they are. */
+.grid::after {
+    content: "";
+    flex-grow: 1000000;
+}
+
+.grid-item {
+    /* For pictures of unknown dimensions; js/grid.ts sets the real aspect
+     * ratio once the picture loads. */
+    --ar: 1.5;
+    /* The aspect ratio of the item: the picture's, within limits, as a
+     * very tall picture (e.g. a screenshot of a whole page) would be a
+     * sliver a few pixels wide, and a very wide one a line. Such a
+     * picture is cropped to the item. */
+    --item-ar: clamp(0.2, var(--ar), 12);
+    --row-height: var(--grid-row-height, 240px);
+    /* Times ten, so that the factors of a row always add up to at least
+     * one, even for a single narrow picture: below that, the items would
+     * only take that fraction of the free space. */
+    flex-grow: calc(var(--item-ar) * 10);
+    flex-shrink: 1;
+    flex-basis: calc(var(--item-ar) * var(--row-height));
+    /* The limit on stretching, as the tallest a row can be: twice the
+     * target or, if that is more (in windows about as tall as wide, or
+     * taller, e.g. on a tablet held upright), half the height of the
+     * window. Without it, a picture alone in its
+     * row (e.g. a portrait before a panorama that needs a row of its own)
+     * would fill the row, at many times the target height. A row at the
+     * limit is centred, with free space on both sides. */
+    --row-limit: max(2 * var(--row-height), 50vh);
+    max-width: calc(var(--item-ar) * var(--row-limit));
+    aspect-ratio: var(--item-ar);
+    /* Lets pictures wider than the grid (panoramas in a narrow window)
+     * shrink. */
+    min-width: 0;
+    overflow: hidden;
+    /* Slightly rounded corners, as everything else on the page has; less
+     * than a card's, as a picture isn't one. */
+    border-radius: 4px;
+}
+
+/* On narrow screens (phones), rows of several pictures show too little
+ * of each: the pictures are one below the other, each as wide as the
+ * grid, unless that makes it taller than the limit below. A column, not
+ * rows of one picture, as a row would leave the last picture
+ * unstretched. This is below Bootstrap's "sm" breakpoint; the same
+ * width as gridNarrowPx in src/Handler/Widgets.hs, which tells the
+ * browser how wide the pictures are shown. */
+@media (max-width: 575.98px) {
+    .grid {
+        flex-direction: column;
+        /* For the pictures at the limit below. */
+        align-items: center;
+    }
+
+    .grid::after {
+        display: none;
+    }
+
+    .grid-item {
+        flex: none;
+        width: 100%;
+        /* A tall picture takes at most four fifths of the screen's
+         * height, and is narrower than the grid then. */
+        max-width: calc(var(--item-ar) * 80vh);
+    }
+}
+
 .grid-item-image {
-    max-width: 100%;
+    display: block;
+    width: 100%;
+    height: 100%;
+    /* The item has the picture's aspect ratio, so this only crops by a
+     * rounding error, except for a picture beyond the limits above, or
+     * one whose aspect ratio js/grid.ts hasn't corrected yet. */
+    object-fit: cover;
 }
 
 /* Infinite scroll status messages below the image grid. They start out

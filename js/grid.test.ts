@@ -16,59 +16,115 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 import assert from 'node:assert/strict';
-import { describe, it } from 'node:test';
+import { afterEach, describe, it } from 'node:test';
 
-import { JSDOM } from 'jsdom';
+import { JSDOM, VirtualConsole } from 'jsdom';
 import type InfiniteScroll from 'infinite-scroll';
-import type Masonry from 'masonry-layout';
 
 import {
   type GridLibs,
+  fixAspectRatio,
   gridSettings,
   pagePathTemplate,
   setupImageGrid,
 } from './grid.ts';
 
-/** A page with a boot element with the given attributes, and the body. */
-function page(bootAttrs: string | null, body = '<div class="grid"></div>') {
+/**
+ * A page with a boot element with the given attributes, the body, and
+ * the link to the next page, unless it is the last one.
+ */
+function page(
+  bootAttrs: string | null,
+  body = '<div class="grid"></div>',
+  last = false,
+) {
   const boot = bootAttrs === null ? '' : `<div id="boot" ${bootAttrs}></div>`;
-  return new JSDOM(`${boot}${body}`).window.document;
+  const next = last ? '' : '<a class="pagination-next"></a>';
+  const virtualConsole = new VirtualConsole();
+  virtualConsole.on('jsdomError', (error) => pageErrors.push(error));
+  return new JSDOM(`${boot}${body}${next}`, { virtualConsole }).window.document;
 }
+
+/**
+ * The errors of the pages' scripts: an exception in an event listener
+ * doesn't reach the test that dispatched the event.
+ */
+const pageErrors: Error[] = [];
+afterEach(() => {
+  assert.deepEqual(pageErrors.splice(0), []);
+});
 
 type Handler = (...args: never[]) => void;
 
 /** Fake libraries, recording their use. */
 function fakeLibs() {
   const calls = {
-    masonry: [] as { element: Element; options: Masonry.Options }[],
-    layouts: 0,
-    progress: [] as (() => void)[],
     scroll: [] as { element: Element; options: InfiniteScroll.Options }[],
     handlers: {} as Record<string, Handler>,
+    /**
+     * The pages asked for: for each, the index of the page before it,
+     * and the events handled by then.
+     */
+    loads: [] as { after: number; handled: string[] }[],
   };
-  const scroll = { pageIndex: 1 } as Pick<InfiniteScroll, 'on' | 'pageIndex'>;
+  const scroll = { pageIndex: 1 } as ReturnType<GridLibs['infiniteScroll']>;
   scroll.on = ((event: string, handler: Handler) => {
     calls.handlers[event] = handler;
   }) as typeof scroll.on;
-  const masonry = {
-    layout: () => {
-      calls.layouts++;
-    },
-  } as unknown as Masonry;
+  scroll.loadNextPage = (() => {
+    calls.loads.push({
+      after: scroll.pageIndex,
+      handled: Object.keys(calls.handlers).sort(),
+    });
+    return Promise.resolve();
+  }) as unknown as typeof scroll.loadNextPage;
   const libs: GridLibs = {
-    masonry: (element, options) => {
-      calls.masonry.push({ element, options });
-      return masonry;
-    },
-    imagesLoaded: () => ({
-      on: (_event, listener) => calls.progress.push(listener),
-    }),
     infiniteScroll: (element, options) => {
       calls.scroll.push({ element, options });
       return scroll;
     },
   };
-  return { libs, calls, scroll, masonry };
+  return { libs, calls, scroll };
+}
+
+/** A grid with one item, declaring the given aspect ratio (if any). */
+function gridWithItem(ar: string | null) {
+  const style = ar === null ? '' : ` style="--ar: ${ar}"`;
+  return `<div class="grid"><a class="grid-item"${style}><img></a></div>`;
+}
+
+/** Makes the image look loaded, with the given size. */
+function setNaturalSize(img: HTMLImageElement, width: number, height: number) {
+  const define = (name: string, value: number | boolean) =>
+    Object.defineProperty(img, name, { value, configurable: true });
+  define('naturalWidth', width);
+  define('naturalHeight', height);
+  define('complete', true);
+}
+
+/** Makes the image look as if still loading. */
+function setLoading(img: HTMLImageElement) {
+  Object.defineProperty(img, 'complete', { value: false, configurable: true });
+}
+
+/**
+ * Puts the end of the page's grid at the given distance from the top of
+ * the window (the test window is 768 high, so the grid is kept loaded
+ * down to 3 * 768 = 2304; without this, the grid ends at 0, as nothing
+ * is laid out).
+ */
+function setGridBottom(doc: Document, bottom: number) {
+  const grid = doc.querySelector('.grid') as Element;
+  grid.getBoundingClientRect = () => ({ bottom }) as DOMRect;
+}
+
+/** The image of the page's (only) grid item, and the item's aspect ratio. */
+function itemOf(doc: Document) {
+  const item = doc.querySelector('.grid-item') as HTMLElement;
+  return {
+    img: doc.querySelector('.grid-item img') as HTMLImageElement,
+    ar: () => item.style.getPropertyValue('--ar'),
+  };
 }
 
 describe('gridSettings', () => {
@@ -121,38 +177,184 @@ describe('setupImageGrid', () => {
     for (const doc of [page(null), page(BOOT, '')]) {
       const { libs, calls } = fakeLibs();
       setupImageGrid(libs, doc);
-      assert.deepEqual(calls.masonry, []);
       assert.deepEqual(calls.scroll, []);
     }
   });
 
-  it('lays out the grid, again as images load', () => {
-    const doc = page(BOOT);
-    const { libs, calls } = fakeLibs();
-    setupImageGrid(libs, doc);
-    const grid = doc.querySelector('.grid');
-    assert.equal(calls.masonry.length, 1);
-    assert.equal(calls.masonry[0].element, grid);
-    assert.equal(calls.masonry[0].options.itemSelector, '.grid-item');
-    assert.equal(calls.progress.length, 1);
-    calls.progress[0]();
-    calls.progress[0]();
-    assert.equal(calls.layouts, 2);
+  it('corrects the aspect ratio of the pictures already loaded', () => {
+    const doc = page(BOOT, gridWithItem('1.5000'));
+    const { img, ar } = itemOf(doc);
+    setNaturalSize(img, 200, 300);
+    setupImageGrid(fakeLibs().libs, doc);
+    assert.equal(ar(), '0.6667');
   });
 
-  it('loads further pages', () => {
+  it('leaves the pictures still loading alone', () => {
+    const doc = page(BOOT, gridWithItem('1.5000'));
+    const { img, ar } = itemOf(doc);
+    // Its size can be known before it has loaded: left to its load event.
+    setNaturalSize(img, 200, 300);
+    setLoading(img);
+    setupImageGrid(fakeLibs().libs, doc);
+    assert.equal(ar(), '1.5000');
+  });
+
+  it('corrects the aspect ratio of the pictures as they load', () => {
+    const doc = page(BOOT, gridWithItem(null));
+    const { img, ar } = itemOf(doc);
+    setLoading(img);
+    setupImageGrid(fakeLibs().libs, doc);
+    assert.equal(ar(), '');
+    setNaturalSize(img, 400, 100);
+    const Event = doc.defaultView!.Event;
+    img.dispatchEvent(new Event('load'));
+    assert.equal(ar(), '4.0000');
+  });
+
+  it('corrects the pictures of further pages', () => {
     const doc = page(BOOT);
-    const { libs, calls, scroll, masonry } = fakeLibs();
+    setupImageGrid(fakeLibs().libs, doc);
+    const grid = doc.querySelector('.grid') as Element;
+    grid.innerHTML = '<a class="grid-item"><img></a>';
+    const { img, ar } = itemOf(doc);
+    setNaturalSize(img, 100, 100);
+    img.dispatchEvent(new doc.defaultView!.Event('load'));
+    assert.equal(ar(), '1.0000');
+  });
+
+  it('ignores load events of other elements', () => {
+    const doc = page(
+      BOOT,
+      '<div class="grid"><a class="grid-item"><span></span></a></div>',
+    );
+    setupImageGrid(fakeLibs().libs, doc);
+    const span = doc.querySelector('span') as HTMLElement;
+    // Even one that looks like a loaded picture.
+    setNaturalSize(span as unknown as HTMLImageElement, 200, 300);
+    span.dispatchEvent(new doc.defaultView!.Event('load'));
+    const item = doc.querySelector('.grid-item') as HTMLElement;
+    assert.equal(item.style.getPropertyValue('--ar'), '');
+  });
+
+  it('loads a page right away if little of the grid is below the window', () => {
+    const doc = page(BOOT);
+    setGridBottom(doc, 2303);
+    const { libs, calls } = fakeLibs();
+    setupImageGrid(libs, doc);
+    // The page after the one shown, once the handlers are in place: the
+    // one counting the pictures, and the library's own, which show the
+    // loading message, are set up by then.
+    assert.deepEqual(calls.loads, [{ after: 3, handled: ['append', 'error'] }]);
+  });
+
+  it('loads nothing right away if two window heights are below the window', () => {
+    const doc = page(BOOT);
+    setGridBottom(doc, 2304);
+    const { libs, calls } = fakeLibs();
+    setupImageGrid(libs, doc);
+    assert.deepEqual(calls.loads, []);
+  });
+
+  it('loads another page when the scrolling comes near the end', () => {
+    const doc = page(BOOT);
+    setGridBottom(doc, 5000);
+    const { libs, calls } = fakeLibs();
+    setupImageGrid(libs, doc);
+    const scroll = () =>
+      doc.defaultView!.dispatchEvent(new doc.defaultView!.Event('scroll'));
+    scroll();
+    assert.equal(calls.loads.length, 0);
+    setGridBottom(doc, 2000);
+    scroll();
+    assert.equal(calls.loads.length, 1);
+  });
+
+  it('loads another page if the loaded pictures make the grid shorter', () => {
+    const doc = page(BOOT, gridWithItem('1.5000'));
+    setGridBottom(doc, 5000);
+    const { libs, calls } = fakeLibs();
+    setupImageGrid(libs, doc);
+    const { img } = itemOf(doc);
+    const load = () => img.dispatchEvent(new doc.defaultView!.Event('load'));
+    setNaturalSize(img, 200, 300);
+    // Long enough, also after the correction: nothing to do.
+    load();
+    assert.equal(calls.loads.length, 0);
+    // The correction made the grid too short.
+    setGridBottom(doc, 2000);
+    load();
+    assert.equal(calls.loads.length, 1);
+  });
+
+  it('loads another page if the window grows', () => {
+    const doc = page(BOOT);
+    setGridBottom(doc, 2400);
+    const { libs, calls } = fakeLibs();
+    setupImageGrid(libs, doc);
+    const view = doc.defaultView!;
+    const resize = () => view.dispatchEvent(new view.Event('resize'));
+    resize();
+    assert.equal(calls.loads.length, 0);
+    Object.defineProperty(view, 'innerHeight', { value: 900 });
+    resize();
+    assert.equal(calls.loads.length, 1);
+  });
+
+  it('loads another page if an added page is not enough', (t) => {
+    t.mock.method(console, 'log', () => {});
+    const doc = page(BOOT);
+    setGridBottom(doc, 5000);
+    const { libs, calls } = fakeLibs();
+    setupImageGrid(libs, doc);
+    const append = calls.handlers.append as (
+      response: unknown,
+      path: string,
+      items: { length: number },
+    ) => void;
+    // E.g. after the window grew by more than a page.
+    setGridBottom(doc, 2000);
+    append(null, '/browse/4', { length: 5 });
+    assert.equal(calls.loads.length, 1);
+    setGridBottom(doc, 5000);
+    append(null, '/browse/5', { length: 5 });
+    assert.equal(calls.loads.length, 1);
+  });
+
+  it('sets up no loading of pages on the last page', () => {
+    // A grid that ends in the window.
+    const doc = page(BOOT, gridWithItem(null), true);
+    const { libs, calls } = fakeLibs();
+    setupImageGrid(libs, doc);
+    // The library would ask for the next page to find out there is none.
+    assert.deepEqual(calls.scroll, []);
+    // The pictures are still corrected as they load, and resizing or
+    // scrolling the window loads nothing (no error either, see
+    // pageErrors).
+    const { img, ar } = itemOf(doc);
+    setNaturalSize(img, 400, 100);
+    const Event = doc.defaultView!.Event;
+    img.dispatchEvent(new Event('load'));
+    assert.equal(ar(), '4.0000');
+    doc.defaultView!.dispatchEvent(new Event('resize'));
+    doc.defaultView!.dispatchEvent(new Event('scroll'));
+  });
+
+  it('sets up the loading of further pages', () => {
+    const doc = page(BOOT);
+    const { libs, calls, scroll } = fakeLibs();
     setupImageGrid(libs, doc);
     assert.equal(calls.scroll.length, 1);
     const { element, options } = calls.scroll[0];
     assert.equal(element, doc.querySelector('.grid'));
     assert.equal(options.path, '/browse/{{#}}?q=x');
     assert.equal(options.append, '.grid-item');
-    assert.equal(options.outlayer, masonry);
+    // Infinite Scroll gets no layout library to notify.
+    assert.equal(options.outlayer, undefined);
     assert.equal(options.debug, false);
     assert.equal(options.history, 'replace');
     assert.equal(options.checkLastPage, '.pagination-next');
+    // The script asks for the pages itself.
+    assert.equal(options.loadOnScroll, false);
     assert.equal(options.hideNav, '.pagination');
     assert.equal(options.status, '.page-load-status');
     assert.equal(scroll.pageIndex, 3);
@@ -199,5 +401,48 @@ describe('setupImageGrid', () => {
     error('boom', '/browse/1');
     assert.equal(errors.callCount(), 1);
     assert.ok((errors.calls[0].arguments as unknown[]).includes('/browse/1'));
+  });
+});
+
+describe('fixAspectRatio', () => {
+  /** The aspect ratio of an item declaring `ar`, once its image loaded. */
+  function fixed(ar: string | null, width: number, height: number) {
+    const doc = page(null, gridWithItem(ar));
+    const item = itemOf(doc);
+    setNaturalSize(item.img, width, height);
+    fixAspectRatio(item.img);
+    return item.ar();
+  }
+
+  it('sets an undeclared aspect ratio', () => {
+    assert.equal(fixed(null, 300, 200), '1.5000');
+  });
+  it('replaces a wrong aspect ratio', () => {
+    assert.equal(fixed('1.5000', 200, 300), '0.6667');
+    assert.equal(fixed('nonsense', 200, 300), '0.6667');
+  });
+  it('keeps a declared aspect ratio that is close enough', () => {
+    // 3000×2000 scaled to 1024 pixels wide is 683 pixels tall.
+    assert.equal(fixed('1.5000', 1024, 683), '1.5000');
+    assert.equal(fixed('1.5000', 1024, 690), '1.5000');
+    // The tolerance is relative: a panorama can be further off.
+    assert.equal(fixed('4.0000', 4000, 1010), '4.0000');
+  });
+  it('replaces an aspect ratio of another common format', () => {
+    // E.g. a 4:3 preview embedded in a 3:2 raw file.
+    assert.equal(fixed('1.5000', 1024, 768), '1.3333');
+    assert.equal(fixed('1.3333', 1024, 683), '1.4993');
+  });
+  it('ignores images that failed to load', () => {
+    assert.equal(fixed('1.5000', 0, 0), '1.5000');
+    assert.equal(fixed('1.5000', 300, 0), '1.5000');
+    assert.equal(fixed('1.5000', 0, 300), '1.5000');
+  });
+  it('ignores images outside of a grid item', () => {
+    const doc = page(null, '<img>');
+    const img = doc.querySelector('img') as HTMLImageElement;
+    setNaturalSize(img, 300, 200);
+    fixAspectRatio(img);
+    assert.equal(img.getAttribute('style'), null);
   });
 });

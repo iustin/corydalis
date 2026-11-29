@@ -102,20 +102,9 @@ imageBytes thumbsize img =
 imageBytesForFolder :: Int -> Image -> Widget
 imageBytesForFolder size img =
   toWidget [hamlet|<img
-                      .grid-item-image
+                      .img-fluid
                        src="@?{imageBytesAtRes img size}"
                        >|]
-
--- | Generates srcset for an image based on all auto-built versions.
-imageSrcSet :: Config -> (Route App -> [(Text, Text)] -> Text) -> ShortText -> ImageName -> Int -> Text
-imageSrcSet config renderer folder image minsize =
-  let allSizes = sortOn Down . filter (>= minsize) . Set.toList . cfgAutoImageSizes $ config
-      sizes = map (\size -> sformat (stext % " " % int % "w")
-                            (renderer (ImageBytesR folder image) (makeResParam size))
-                            size
-                  ) allSizes
-      sizes' = renderer (ImageBytesR folder image) []:sizes
-  in Text.intercalate ", " $ reverse sizes'
 
 generatePrevNext :: (Ord k) => k -> Set k -> (k -> Route App) -> Widget
 generatePrevNext k m r = do
@@ -137,18 +126,146 @@ imageList thumbsize params showParent hideStatus images = do
       sortColumnsEnc = encodeToLazyText sortColumns
   $(widgetFile "imagelist")
 
+-- | The upper bound of the target row height of the image grid, in
+-- pixels (see 'gridRowHeight').
+gridRowMaxPx :: Int
+gridRowMaxPx = 360
+
+-- | The target row height of the image grid below its upper bound, as
+-- a percentage of the viewport width (see 'gridRowHeight').
+gridRowVw :: Int
+gridRowVw = 20
+
+-- | The viewport width, in pixels, below which the image grid has no
+-- rows, but the pictures one below the other, each as wide as the
+-- grid: phones, where rows of several small pictures show too little
+-- of each. The style sheet (@css\/basic.css@), which does this, has
+-- the same breakpoint in its media query (as @max-width: 575.98px@,
+-- which is how Bootstrap writes "below 576").
+gridNarrowPx :: Int
+gridNarrowPx = 576
+
+-- | The target height of the rows of the image grid, as a CSS length:
+-- a share of the viewport width, up to a bound, so that most laptop
+-- and desktop windows show about three landscape pictures per row,
+-- and very wide ones four or more. The style sheet lays out the rows
+-- from it; it is set here, on the grid, as 'gridSizes' needs the same
+-- numbers.
+gridRowHeight :: Text
+gridRowHeight =
+  sformat ("min(" % int % "vw, " % int % "px)") gridRowVw gridRowMaxPx
+
+-- | The @style@ attribute of the image grid: the target row height,
+-- from which the style sheet lays out the rows.
+gridStyle :: Text
+gridStyle = sformat ("--grid-row-height: " % stext) gridRowHeight
+
+-- | The lower limit on the aspect ratio (width over height) of an
+-- item of the image grid: the style sheet (@css\/basic.css@) has the
+-- same number, and crops a taller picture to its item. (It has an
+-- upper limit too, which nothing here depends on.)
+gridMinAspect :: Double
+gridMinAspect = 0.2
+
+-- | How much larger than at the target row height the pictures of the
+-- grid are typically shown, as the rows are stretched to fill the
+-- width. Only used for choosing the preview to load ('gridSizes').
+gridRowStretch :: Double
+gridRowStretch = 1.25
+
+-- | The @sizes@ attribute of a picture of the image grid with the
+-- given aspect ratio (width over height): an estimate of the width it
+-- is shown at, for the browser to choose the preview to load from the
+-- @srcset@. It follows the layout: in narrow viewports, the viewport
+-- width (one picture below the other, see 'gridNarrowPx'). Otherwise,
+-- a share of the viewport width, like the row height
+-- ('gridRowHeight'), and a width in pixels from the viewport width at
+-- which the row height reaches its bound. A panorama, which would be
+-- wider than the grid by that, gets the viewport width, as a picture
+-- is never shown wider than the grid. A picture taller than the lower
+-- limit on the aspect ratio ('gridMinAspect') is shown in an item at
+-- the limit, so wider than its own aspect ratio says.
+gridSizes :: Double -> Text
+gridSizes ar
+  | vw >= 100 = "100vw"
+  | otherwise =
+      sformat ("(max-width: " % int % ".98px) 100vw, (min-width: " % int %
+               "px) " % int % "px, " % fixed 1 % "vw")
+        (gridNarrowPx - 1)
+        (gridRowMaxPx * 100 `div` gridRowVw)
+        (ceiling (itemAr * fromIntegral gridRowMaxPx * gridRowStretch) :: Int)
+        vw
+  where
+    itemAr = max gridMinAspect ar
+    vw = itemAr * fromIntegral gridRowVw * gridRowStretch
+
+-- | The previews to offer for a picture of the image grid with the
+-- given display dimensions (see 'displaySizeForImage'): the
+-- automatically built sizes from the browsing size up, each with the
+-- width of its preview (a size bounds the longest side, and previews
+-- are never larger than the picture).
+-- Sizes that give the same preview as a smaller one are left out.
+gridPreviewWidths :: Config -> (Int, Int) -> [(Int, Int)]
+gridPreviewWidths config (width, height) =
+  map swap . Map.toAscList . Map.fromListWith min $
+    [ (previewWidth size, size)
+    | size <- Set.toList (cfgAutoImageSizes config)
+    , size >= cfgBrowsingSize config
+    ]
+  where
+    longest = max width height
+    previewWidth :: Int -> Int
+    previewWidth size
+      | longest <= size = width
+      | otherwise = max 1 . round $
+          (fromIntegral width * fromIntegral size / fromIntegral longest :: Double)
+
+-- | The attributes of a picture of the image grid that depend on its
+-- dimensions: for its item, the aspect ratio (as the @--ar@ custom
+-- property, from which the style sheet sizes it), and for the image,
+-- the previews to choose from (@srcset@ and @sizes@), if there are
+-- several. None for a picture of unknown dimensions, which the style
+-- sheet gives a default aspect ratio, corrected once the picture loads
+-- (see @js\/grid.ts@).
+gridItemAttrs :: Config
+              -> (Route App -> [(Text, Text)] -> Text)
+              -> Image
+              -> ([(Text, Text)], [(Text, Text)])
+gridItemAttrs config renderer img =
+  case displaySizeForImage img of
+    Nothing -> ([], [])
+    Just size@(width, height) ->
+      let ar = fromIntegral width / fromIntegral height :: Double
+          candidate (res, w) =
+            sformat (stext % " " % int % "w")
+              (uncurry renderer (imageBytesAtRes img res)) w
+          previews = gridPreviewWidths config size
+          imageAttrs
+            | length previews > 1 =
+                [ ("srcset", Text.intercalate ", " $ map candidate previews)
+                , ("sizes", gridSizes ar)
+                ]
+            | otherwise = []
+      in ([("style", sformat ("--ar: " % fixed 4) ar)], imageAttrs)
+
+-- | The image grid of the browse page: the pictures in rows of equal
+-- height, in order, each as wide as its aspect ratio asks for (see
+-- the @.grid@ rules in @css\/basic.css@).
 imageGrid :: Config -> Int -> UrlParams -> [Image] -> Widget
-imageGrid _config imagesize params images =
+imageGrid config imagesize params images = do
+  renderer <- getUrlRenderParams
+  let items = [ (img, gridItemAttrs config renderer img) | img <- images ]
   [whamlet|
-     <div .grid>
-       <div .grid-sizer .col-12 .col-lg-6 .col-xl-4 .p-0>
-       $forall img@Image{imgParent=p} <- images
-         <div .grid-item .col-12 .col-lg-6 .col-xl-4 .p-0>
-           <a href=@?{(ViewR p (imgName img), params)}>
-            <img
-              .grid-item-image
-              src="@?{imageBytesAtRes img imagesize}"
-              >
+     <div .grid style="#{gridStyle}">
+       $forall (img@Image{imgParent=p}, (itemAttrs, imageAttrs)) <- items
+         <a .grid-item href=@?{(ViewR p (imgName img), params)} *{itemAttrs}>
+           <img
+             .grid-item-image
+             src="@?{imageBytesAtRes img imagesize}"
+             *{imageAttrs}
+             loading="lazy"
+             alt="#{imgName img}"
+             >
       |]
 
 showExif :: Exif -> Widget
