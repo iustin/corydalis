@@ -49,19 +49,24 @@ showFile f = do
   showPath <- handlerToWidget getStoragePathRenderer
   $(widgetFile "showfile")
 
-folderCover :: Int -> Bool -> UrlParams -> Atom -> PicDir -> Widget
-folderCover size browsing params atom folder = do
-  let name = pdName folder
-      all_images = Map.elems (pdImages folder)
-      -- The cover candidates: the images browsing shows for the
-      -- search (a matching hidden component gives its composite
-      -- images instead, unless the search is about the files), then
-      -- every image that isn't a hidden component, so that only such
-      -- a search can make one the cover.
+-- | The image standing for a folder in the results of a search: the
+-- first of the images browsing shows for the search (a matching
+-- hidden component gives its composite images instead, unless the
+-- search is about the files), then of the images that aren't hidden
+-- components, so that only such a search can make one the cover;
+-- among these, a viewable image is preferred. None for a folder
+-- without images.
+folderCoverImage :: Atom -> PicDir -> Maybe Image
+folderCoverImage atom folder =
+  let all_images = Map.elems (pdImages folder)
       matching = concatMap (imagesShownForAtom atom folder) $
                    imageSearchFunction atom `filter` all_images
       images = matching ++ filter (not . isHiddenComponent) all_images
-      images' = filter (not . null . allViewableImageFiles) images ++ images
+  in listToMaybe $ filter (not . null . allViewableImageFiles) images ++ images
+
+folderCover :: Int -> Bool -> UrlParams -> Atom -> PicDir -> Widget
+folderCover size browsing params atom folder = do
+  let name = pdName folder
       bytes_fn = if browsing
         then imageBytesForFolder
         else imageBytes
@@ -70,8 +75,8 @@ folderCover size browsing params atom folder = do
       link_wrapper = if atomFindsFiles atom
         then imageLinkWrapper
         else folderLinkWrapper
-  case images' of
-    []    -> if browsing
+  case folderCoverImage atom folder of
+    Nothing  -> if browsing
              then toWidget [hamlet|<div .card .mx-1 .my-1>
                                     <div .card-header>
                                       #{name}
@@ -79,7 +84,7 @@ folderCover size browsing params atom folder = do
                                       Folder '#{name}' contains no viewable images
                                       |]
              else toWidget [hamlet|<span .disabled>N/A|]
-    img:_ -> link_wrapper img params $ bytes_fn size img
+    Just img -> link_wrapper img params $ bytes_fn size img
 
 -- | Wraps a widget in a link to an image.
 imageLinkWrapper :: Image -> [(Text, Text)] -> Widget -> Widget

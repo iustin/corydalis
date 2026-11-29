@@ -506,3 +506,271 @@ table.sortable tr.group-header .group-count {
 #rescan-status {
     display: contents;
 }
+
+/* The top of the folders list: the title, a line summing up what the
+ * page shows, and a bar with the tabs of the page's views on the left
+ * and its tools on the right. */
+.page-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+    margin-top: 0.75rem;
+}
+
+.page-head h1 {
+    font-size: 1.75rem;
+    margin: 0;
+}
+
+.summary {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    column-gap: 1.25rem;
+    row-gap: 0.2rem;
+    margin-block: 0.4rem;
+    color: var(--bs-secondary-color);
+}
+
+.summary [class*="fa-"] {
+    margin-right: 0.15rem;
+    opacity: 0.8;
+}
+
+.summary .badge {
+    font-size: inherit;
+    font-weight: 500;
+}
+
+.toolbar {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: end;
+    gap: 0.5rem;
+    margin-top: 0.6rem;
+    border-bottom: 1px solid var(--bs-border-color);
+}
+
+.toolbar .nav-link {
+    padding: 0.45rem 0.8rem;
+    color: var(--bs-secondary-color);
+    /* The line under the tab of the current view, over the bar's own. */
+    border-bottom: 2px solid transparent;
+    margin-bottom: -1px;
+}
+
+.toolbar .nav-link.active {
+    color: var(--bs-emphasis-color);
+    border-bottom-color: var(--bs-emphasis-color);
+    font-weight: 500;
+}
+
+.toolbar .tools {
+    display: flex;
+    gap: 0.4rem;
+    margin-left: auto;
+    padding-bottom: 0.35rem;
+}
+
+/* The header of a group of a page's items (a year of folders). It
+ * stays at the top of the window while its group is scrolled. */
+.group-head {
+    position: sticky;
+    top: 0;
+    z-index: 5;
+    display: flex;
+    align-items: baseline;
+    gap: 0.6rem;
+    padding: 0.6rem 0 0.3rem;
+    background: var(--bs-body-bg);
+}
+
+.group-name {
+    font-size: 1.15rem;
+    font-weight: 600;
+    color: var(--bs-emphasis-color);
+}
+
+.group-meta {
+    color: var(--bs-secondary-color);
+}
+
+/* The covers view of the folders list: year by year, a row per month,
+ * with the month at the side and the covers of its folders in rows of
+ * equal height, as the pictures of the image grid (see .grid above),
+ * each with the folder's name and details below it. */
+.folder-covers {
+    --grid-gap: calc(var(--bs-gutter-x, 1.5rem) * 0.5);
+    /* The target height of the covers; lower than a picture's in the
+     * image grid, as a cover only stands for its folder. */
+    --cover-row-height: min(10vw, 150px);
+}
+
+.month-row {
+    display: grid;
+    grid-template-columns: 8rem 1fr;
+    column-gap: var(--grid-gap);
+    border-top: 1px solid var(--bs-border-color-translucent);
+    /* For jumping to a month: clear of the year's header, which stays
+     * at the top of the window. */
+    scroll-margin-top: 2.6rem;
+}
+
+.month-label {
+    padding-top: 0.7rem;
+}
+
+.month-label .group-meta {
+    font-size: 0.92rem;
+    line-height: 1.35;
+}
+
+.month-label .group-meta span {
+    display: block;
+}
+
+.cover-grid {
+    display: flex;
+    flex-wrap: wrap;
+    gap: var(--grid-gap);
+    margin-block: var(--grid-gap) 0.5rem;
+    min-width: 0;
+}
+
+/* Takes up the free space of the last row (see .grid::after). */
+.cover-grid::after {
+    content: "";
+    flex-grow: 1000000;
+}
+
+.folder-tile {
+    /* For a cover of unknown dimensions. */
+    --ar: 1.5;
+    /* A cover's aspect ratio is its picture's, within narrower limits
+     * than in the image grid: the name below it needs some width (so
+     * none is taller than wide), and a panorama would take a row of
+     * its own. The picture is cropped to it. */
+    --item-ar: clamp(1, var(--ar), 1.8);
+    flex-grow: calc(var(--item-ar) * 10);
+    flex-shrink: 1;
+    flex-basis: calc(var(--item-ar) * var(--cover-row-height));
+    /* The limit on stretching (see .grid-item). */
+    max-width: calc(var(--item-ar) * 2 * var(--cover-row-height));
+    min-width: 0;
+    color: inherit;
+    text-decoration: none;
+}
+
+.folder-tile .cover {
+    aspect-ratio: var(--item-ar);
+    overflow: hidden;
+    border-radius: 4px;
+    background: var(--bs-tertiary-bg);
+}
+
+.folder-tile .cover img {
+    display: block;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+}
+
+/* A folder without a picture to show. */
+.folder-tile .no-cover {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    height: 100%;
+    font-size: 2rem;
+    color: var(--bs-secondary-color);
+}
+
+/* The item standing for the folded folders of a month: four of their
+ * covers. */
+.folder-tile.rest-tile {
+    --ar: 1.6;
+}
+
+.folder-tile .mosaic {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: 1fr 1fr;
+    gap: 2px;
+}
+
+.folder-tile .mosaic img {
+    min-height: 0;
+}
+
+/* A name takes up to two lines, the details one. */
+.tile-name {
+    display: -webkit-box;
+    -webkit-box-orient: vertical;
+    -webkit-line-clamp: 2;
+    line-clamp: 2;
+    overflow: hidden;
+    overflow-wrap: anywhere;
+    margin-top: 0.3rem;
+    line-height: 1.25;
+    font-weight: 500;
+    color: var(--bs-emphasis-color);
+}
+
+.tile-info {
+    overflow: hidden;
+    white-space: nowrap;
+    text-overflow: ellipsis;
+}
+
+.folder-tile:hover .tile-name {
+    text-decoration: underline;
+}
+
+.tile-info {
+    font-size: 0.92rem;
+    color: var(--bs-secondary-color);
+}
+
+.tile-info .kind-icon {
+    margin-right: 0.15rem;
+    opacity: 0.75;
+}
+
+/* The year of a folder's date: not shown, as the folder's group shows
+ * it. */
+.tile-year {
+    display: none;
+}
+
+/* On narrow screens (phones), the month is above its covers, which are
+ * two per row, all of the same shape. */
+@media (max-width: 575.98px) {
+    .month-row {
+        grid-template-columns: 1fr;
+    }
+
+    .month-label {
+        display: flex;
+        align-items: baseline;
+        gap: 0.6rem;
+        padding-top: 0.5rem;
+    }
+
+    .month-label .group-meta span {
+        display: inline;
+    }
+
+    .month-label .group-meta span + span::before {
+        content: "· ";
+    }
+
+    .cover-grid {
+        margin-top: 0.4rem;
+    }
+
+    .folder-tile {
+        --item-ar: 1.5;
+        flex: 0 0 calc(50% - var(--grid-gap) / 2);
+        max-width: none;
+    }
+}

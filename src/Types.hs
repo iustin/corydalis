@@ -83,6 +83,7 @@ module Types ( Config(..)
              , defaultToolSlots
              , newToolLimits
              , ViewMode(..)
+             , FoldersView(..)
              , formatViewMode
              , parseViewMode
              , SymbolizedItem(..)
@@ -730,6 +731,12 @@ parseViewMode "images-grid"  = Just ViewImagesGrid
 parseViewMode "images-list"  = Just ViewImagesList
 parseViewMode "folders-list" = Just ViewFoldersList
 parseViewMode _              = Nothing
+
+-- | The views of the folders list: the folders as covers, grouped by
+-- year and month, or as a table.
+data FoldersView = FoldersCovers
+                 | FoldersList
+  deriving (Eq, Show, Enum, Bounded)
 
 newtype SymbolizedItem = SymbolizedItem { siSymbol :: Symbol }
   deriving (Show, Eq, Ord, Generic)

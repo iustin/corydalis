@@ -43,7 +43,7 @@ checkRedirAndHeader :: YesodExample App ()
 checkRedirAndHeader = do
   checkRedirect
   statusIs 200
-  htmlAllContain "h1" "Listing folders"
+  htmlAllContain "h1" "Folders"
 
 spec :: Spec
 spec = do
