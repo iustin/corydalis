@@ -45,7 +45,14 @@ while a rescan is in progress:
 - The overall percent has one definition, `overallPercent` in
   `Repository.State`, used by the status page and the button: the
   phases share 0-100% (preparing 5%, scanning 10-50%, rendering
-  50-90%, cleaning 90-100%).
+  50-90%, cleaning 90-100%). The rendering has two passes, which share
+  its part: the check of which previews are stale (50-55%), then the
+  building of those (55-90%), which takes far longer as soon as a fair
+  part of the previews is stale (with none rendered yet, days for a
+  large library). At first only the builds counted, so
+  with the previews up to date (the usual case, where the check is
+  most of the rendering) the percent stayed at 50% for the whole
+  rendering; this was fixed right after the first version.
 
 Details that follow from the above:
 

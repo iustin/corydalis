@@ -46,24 +46,42 @@ started = WorkStart (ZonedTime (LocalTime (fromGregorian 2024 3 5) midnight) utc
 overallPercentSpec :: Spec
 overallPercentSpec = describe "overallPercent" $ do
   let half = def { pgGoal = 4, pgDone = 2 }
+      full = def { pgGoal = 4, pgDone = 4 }
       -- Half the work done, but all of it investigated.
       halfWork = def { pgGoal = 4, pgNoop = 2, pgDone = 2 }
+      phases = PhaseProgresses def def def def
+      halves = PhaseProgresses half half half half
+      rendering = RepoRendering done started
   it "is fixed before and after a rescan" $ do
-    overallPercent RepoEmpty (half, half, half) `shouldBe` 0
-    overallPercent RepoStarting (half, half, half) `shouldBe` 5
-    overallPercent (RepoFinished done done done) (def, def, def) `shouldBe` 100
-    overallPercent (RepoError "x") (def, def, def) `shouldBe` 100
+    overallPercent RepoEmpty halves `shouldBe` 0
+    overallPercent RepoStarting halves `shouldBe` 5
+    overallPercent (RepoFinished done done done) phases `shouldBe` 100
+    overallPercent (RepoError "x") phases `shouldBe` 100
   it "gives each phase its share" $ do
     -- From 10% to 50%.
-    overallPercent (RepoScanning started) (def { pgGoal = 4 }, def, def)
+    overallPercent (RepoScanning started) phases { phScan = def { pgGoal = 4 } }
       `shouldBe` 10
-    overallPercent (RepoScanning started) (half, def, def) `shouldBe` 30
-    -- From 50% to 90%, counting only the actual work.
-    overallPercent (RepoRendering done started) (def, halfWork, def)
-      `shouldBe` 70
+    overallPercent (RepoScanning started) phases { phScan = half }
+      `shouldBe` 30
     -- From 90% to 100%.
-    overallPercent (RepoCleaning done done started) (def, def, half)
+    overallPercent (RepoCleaning done done started) phases { phClean = half }
       `shouldBe` 95
+  it "splits the rendering between its check and its builds" $ do
+    -- The check, from 50% to 55%, before the builds' goal is set.
+    overallPercent rendering phases { phCheck = def { pgGoal = 1 } }
+      `shouldBe` 50
+    overallPercent rendering phases { phCheck = full { pgDone = 3 } }
+      `shouldBe` 53
+    -- The builds, from 55% to 90%, counting only the actual work.
+    overallPercent rendering phases { phCheck = full
+                                    , phRender = def { pgGoal = 4 } }
+      `shouldBe` 55
+    overallPercent rendering phases { phCheck = full, phRender = halfWork }
+      `shouldBe` 72
+    -- Nothing to build: all done.
+    overallPercent rendering phases { phCheck = full
+                                    , phRender = def { pgNoop = 4 } }
+      `shouldBe` 90
 
 spec :: Spec
 spec = parallel $ do

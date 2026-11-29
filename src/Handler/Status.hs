@@ -369,8 +369,7 @@ percentsBar kind counter =
       |]
   where (pE, pN, pD, pR) = percentsDone kind counter
 
-overallState :: RepoStatus -> (Progress, Progress, Progress)
-             -> (Int, Text, Text, Bool)
+overallState :: RepoStatus -> PhaseProgresses -> (Int, Text, Text, Bool)
 overallState st ps = case st of
   RepoEmpty        -> (perc, "empty", "bg-warning", False)
   RepoStarting     -> (perc, "preparing scan", "bg-warning", False)
@@ -432,7 +431,10 @@ getStatusErrorsR = do
   (finished, repoState, sp, rp, cp) <- liftIO $ atomically $ do
     repo <- readTVar (ctxRepo ctx)
     let repoState = repoStatus repo
-    (instScan, instRend, instClean) <- readProgresses ctx
+    PhaseProgresses { phScan = instScan
+                    , phRender = instRend
+                    , phClean = instClean
+                    } <- readProgresses ctx
     return $ case repoStatus repo of
       RepoFinished { rsScanResults = finScan
                    , rsRenderResults = finRend

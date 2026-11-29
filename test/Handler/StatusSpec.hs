@@ -362,8 +362,13 @@ rescanSpec = parallel $ withApp $ describe "the rescan button" $ do
       lsHtml scanning `shouldSatisfy` isInfixOf "fa-spin"
       lsHtml scanning `shouldSatisfy` (not . isInfixOf "rescan-status")
     setRepoStatus $ \now -> RepoRendering (done now) (WorkStart now)
+    liftIO . atomically $ do
+      writeTVar (ctxRenderCheckProgress ctx) def { pgGoal = 10, pgDone = 6 }
+      writeTVar (ctxRenderProgress ctx) def
     rendering <- getLive StatusRescanR
-    liftIO $ lsHtml rendering `shouldSatisfy` isInfixOf "Rendering "
+    -- The check of the previews, 60% of the rendering's first part:
+    -- from 50% to 55%.
+    liftIO $ lsHtml rendering `shouldSatisfy` isInfixOf "Rendering 53%"
     setRepoStatus $ \now -> RepoCleaning (done now) (done now) (WorkStart now)
     cleaning <- getLive StatusRescanR
     liftIO $ lsHtml cleaning `shouldSatisfy` isInfixOf "Cleaning "
