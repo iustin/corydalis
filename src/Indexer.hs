@@ -1607,18 +1607,23 @@ showShutterSpeed v
   | v >= 1 = sformat (shortest % "s") v
   | otherwise = sformat ("1/" % fixed 0 % "s") (1/v)
 
+-- | Parses search parameters into one atom, combining the atoms in
+-- their stack's order (see 'parseAtomStack').
 parseAtomParams :: [(Text, Text)] -> Either Text Atom
-parseAtomParams params =
-  -- In the stack's order (last atom first), as always.
-  allAtom . reverse <$> parseAtomListParams params
+parseAtomParams = fmap allAtom . parseAtomStack
 
 -- | Parses the parameters of a list of atoms, as given by concatenating
 -- their 'atomToParams'; 'parseAtomParams' combines them into one.
 parseAtomListParams :: [(Text, Text)] -> Either Text [Atom]
-parseAtomListParams params =
+parseAtomListParams = fmap reverse . parseAtomStack
+
+-- | Parses search parameters into the stack of their atoms (the last
+-- one first).
+parseAtomStack :: [(Text, Text)] -> Either Text [Atom]
+parseAtomStack params =
   if length params > 50
   then Left "Too many search parameters. Maximum allowed is 50."
-  else reverse <$> foldM rpnParser [] params
+  else foldM rpnParser [] params
 
 formatNo :: Text -> (Text, Text)
 formatNo s = ("no-" <> s, "")
