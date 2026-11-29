@@ -39,29 +39,23 @@ import           Import
 import           Indexer
 import           Repository (imgName, imgParent)
 
--- | Dispatch for folders. It always goes to the List handler, until we
--- have a better one.
-handlerFolders :: Route App
-handlerFolders = ListFoldersR
-
 -- | Dispatch for images.
 handlerImages :: Route App
 handlerImages = BrowseImagesR 0
 
--- | Computes the best handler, given a potential view mode and
--- presence of files in the results.
+-- | Computes the best handler, given a potential view mode, the route
+-- showing folders (see 'getFoldersRoute') and the presence of files
+-- in the results.
 getBestHandler :: Maybe ViewMode  -- ^ View mode, if already selected
+               -> Route App       -- ^ Where folders are shown
                -> Bool            -- ^ Whether images (True) or folders are desired
                -> Route App       -- ^ Best handler
-getBestHandler Nothing True                 = handlerImages
-getBestHandler Nothing False                = handlerFolders
-getBestHandler (Just ViewSingleImage) False = handlerFolders
-getBestHandler (Just ViewSingleImage) True  = SearchViewR
-getBestHandler (Just ViewFoldersList) _     = handlerFolders
-getBestHandler (Just ViewImagesList) False  = handlerFolders
-getBestHandler (Just ViewImagesGrid) False  = handlerFolders
-getBestHandler (Just ViewImagesList) True   = ListImagesR
-getBestHandler (Just ViewImagesGrid) True   = handlerImages
+getBestHandler _ folders False                = folders
+getBestHandler Nothing _ True                 = handlerImages
+getBestHandler (Just ViewSingleImage) _ True  = SearchViewR
+getBestHandler (Just ViewFoldersList) folders True = folders
+getBestHandler (Just ViewImagesList) _ True   = ListImagesR
+getBestHandler (Just ViewImagesGrid) _ True   = handlerImages
 
 getSearchViewR :: Handler Html
 getSearchViewR = do
@@ -98,24 +92,26 @@ getQuickSearchR = do
       $(widgetFile "quicksearchfail")
     Just atom' -> do
       viewMode <- getLastViewMode
-      let handler = getBestHandler viewMode (atomFindsFiles atom')
+      folders <- getFoldersRoute
+      let handler = getBestHandler viewMode folders (atomFindsFiles atom')
       -- The page tells about the skipped filters, see 'getAtomParams'.
       redirect (handler, atomToParams atom' ++ skippedParams skipped)
 
 getSearchFoldersByYearR :: Text -> Handler Html
 getSearchFoldersByYearR year = do
-  -- Folders go to list directly, not browse.
-  redirect (ListFoldersR, [(symbolName TYear, year)])
+  folders <- getFoldersRoute
+  redirect (folders, [(symbolName TYear, year)])
 
 getSearchFoldersNoYearR :: Handler Html
 getSearchFoldersNoYearR = do
-  -- Folders go to list directly, not browse.
-  redirect (ListFoldersR, [(negSymbolName TYear, "")])
+  folders <- getFoldersRoute
+  redirect (folders, [(negSymbolName TYear, "")])
 
 getSearchR :: Handler Html
 getSearchR = do
   (_, _, params, atom, _, _) <- searchContext
   viewMode <- getLastViewMode
+  folders <- getFoldersRoute
   let findsImages = atomFindsFiles atom
-      handler = getBestHandler viewMode findsImages
+      handler = getBestHandler viewMode folders findsImages
   redirect (handler, params)

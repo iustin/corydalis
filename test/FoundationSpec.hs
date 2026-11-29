@@ -115,6 +115,14 @@ checkViewCookie expected = request $ do
         parseViewMode . decodeUtf8 . setCookieValue $ cookieB
   liftIO $ actual `shouldBe` expected
 
+checkFoldersViewCookie :: Maybe FoldersView -> YesodExample App ()
+checkFoldersViewCookie expected = request $ do
+  cookies <- getRequestCookies
+  let actual = do
+        cookie <- M.lookup (encodeUtf8 foldersViewCookieName) cookies
+        parseFoldersView . decodeUtf8 . setCookieValue $ cookie
+  liftIO $ actual `shouldBe` expected
+
 -- | A scan error showing server details, as e.g. an IO exception would.
 scanError :: Text
 scanError = "/srv/secret-photos/2023: openFile: permission denied"
@@ -440,6 +448,30 @@ appSpec = parallel $ withApp $ do
       login
       checkRoute route
       checkViewCookie $ Just symbol
+  describe "checks the views of the folders set their own cookie" $
+    forM_ [minBound .. maxBound] $ \view ->
+      it ("validates view " ++ show view) $ do
+        login
+        checkRoute $ foldersViewRoute view
+        checkFoldersViewCookie $ Just view
+        -- The last image view is another matter.
+        checkViewCookie Nothing
+  it "checks that a view of the folders asked not to be remembered isn't" $ do
+    login
+    checkRouteIsWithParams ListFoldersR [(keepViewParam, "1")] 200
+    checkFoldersViewCookie Nothing
+    checkRoute BrowseFoldersR
+    checkFoldersViewCookie $ Just FoldersCovers
+    checkRouteIsWithParams ListFoldersR [(keepViewParam, "1")] 200
+    checkFoldersViewCookie Nothing
+    -- So the covers are still the view to show.
+    get $ SearchFoldersByYearR "1900"
+    assertHeader "Location" "http://localhost:3000/search/folders/covers?year=1900"
+  it "checks that the image views don't set the view of the folders" $ do
+    login
+    forM_ handlerView $ \(route, _) -> do
+      checkRoute route
+      checkFoldersViewCookie Nothing
   it "checks that a normal handler doesn't reset the view mode" $ do
     login
     forM_ [CurateR, LensStatsR] $ \route -> do

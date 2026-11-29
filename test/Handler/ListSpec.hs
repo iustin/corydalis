@@ -195,9 +195,12 @@ spec = parallel $ withApp $ do
       htmlCount "#m2024-01 .folder-tile.folded[hidden]" numDays
       htmlCount "#m2024-01 .folder-tile" (numDays + 2)
       htmlCount "#m2024-01 .folder-tile[data-kind=getaway]" 1
-      -- The item leads to the month in the list view.
+      -- The item leads to the month in the list view, which is not
+      -- to become the view shown next time.
       htmlCount "#m2024-01 a.rest-tile[href*=/search/folders/list]" 1
-      bodyContains "#m2024-01\""
+      bodyContains "keep-view=1#m2024-01\""
+      htmlCount ".toolbar a[href*=keep-view]" 0
+      htmlCount ".folder-tile[href*=keep-view]" 1
       -- February's only folder is shown as it is.
       htmlCount "#m2024-02 .rest-tile" 0
       htmlCount "#m2024-02 .folder-tile" 1
@@ -214,6 +217,15 @@ spec = parallel $ withApp $ do
       htmlCount ".tools .dropdown-item[href*=/search/images/grid/0?year=2024]" 1
       htmlCount ".tools .dropdown-item[href$=/search/images/view?year=2024]" 1
       htmlCount ".tools .dropdown-item[href$=/search/images/list?year=2024]" 1
+    it "leaves its own parameter out of the search and of its links" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ dated config "2024-03-02 Hike" "1" 2024 3 2 ]
+      login
+      checkRouteIsWithParams ListFoldersR [("year", "2024"), ("keep-view", "1")] 200
+      htmlAnyContain ".summary" "taken in the year 2024"
+      htmlCount "tbody tr" 1
+      htmlCount "a[href*=keep-view]" 0
+      htmlCount ".toolbar .nav-link[href$=/search/folders/covers?year=2024]" 1
     it "warns about untracked files, but not about the file saying what the folder is" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [ dated config "2024-03-02 Hike" "1" 2024 3 2

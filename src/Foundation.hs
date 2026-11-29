@@ -40,6 +40,11 @@ module Foundation
   , liveRescanStatus
   , getContext
   , getLastViewMode
+  , foldersView
+  , foldersViewRoute
+  , getLastFoldersView
+  , getFoldersRoute
+  , keepViewParam
   , clientSessionKeyFile
   , isWithinRoot
   , setSameOriginUltDestReferer
@@ -192,6 +197,37 @@ viewMode SearchViewR {}   = Just ViewSingleImage
 viewMode ViewR {}         = Just ViewSingleImage
 viewMode _                = Nothing
 
+-- | The view of the folders list that a route shows, if any.
+foldersView :: Route App -> Maybe FoldersView
+foldersView BrowseFoldersR = Just FoldersCovers
+foldersView ListFoldersR   = Just FoldersList
+foldersView _              = Nothing
+
+-- | The route of a view of the folders list.
+foldersViewRoute :: FoldersView -> Route App
+foldersViewRoute FoldersCovers = BrowseFoldersR
+foldersViewRoute FoldersList   = ListFoldersR
+
+-- | The view of the folders list this browser showed last: the covers,
+-- if none yet.
+getLastFoldersView :: Handler FoldersView
+getLastFoldersView = do
+  cookie <- lookupCookie foldersViewCookieName
+  return . fromMaybe FoldersCovers $ cookie >>= parseFoldersView
+
+-- | The parameter of a link to a view of the folders list that says
+-- not to remember the view as the one shown last: for the links that
+-- lead to a view because of what it has, such as the item of a
+-- month's folded folders, which are in the list. It is not part of a
+-- search (see @getAtomParams@ in "Handler.Utils").
+keepViewParam :: Text
+keepViewParam = "keep-view"
+
+-- | Where links to the folders found by a search lead: the view of
+-- the folders list this browser showed last.
+getFoldersRoute :: Handler (Route App)
+getFoldersRoute = foldersViewRoute <$> getLastFoldersView
+
 getLastViewMode :: Handler (Maybe ViewMode)
 getLastViewMode = do
   cookie <- lookupCookie viewCookieName
@@ -252,6 +288,9 @@ instance Yesod App where
         secureCookies <- appSecureSessions . appSettings <$> getYesod
         route <- getCurrentRoute
         forM_ (route >>= viewMode) (setViewMode secureCookies)
+        keepView <- isJust <$> lookupGetParam keepViewParam
+        unless keepView $
+          forM_ (route >>= foldersView) (setCookie . foldersViewCookie secureCookies)
 
         pc <- widgetToPageContent $ do
           -- Ship the CSS bundle and the page-specific JS bundle.

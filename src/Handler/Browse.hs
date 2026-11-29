@@ -59,6 +59,7 @@ getBrowseImagesR page = do
   when (page < 0) $
     invalidArgs ["Negative page index"]
   (ctx, config, params, atom, search_string, _) <- searchContext
+  foldersR <- getFoldersRoute
   onlyPage <- (== Just onlyPageValue) <$> lookupHeader onlyPageHeader
   -- The two answers have the same address, so a cache must not give
   -- one for the other (e.g. the script's page when going back in the

@@ -58,6 +58,7 @@ getListItemsR atom = do
   requireSymbolsAccess [atom]
   let description = atomTypeDescriptions atom
   pics <- getPics
+  foldersR <- getFoldersRoute
   let items = getAtoms atom pics
   defaultLayout $ do
     setHtmlTitle $ "listing " <> description
@@ -320,13 +321,15 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
 
 -- | The item standing for the folded folders of a month: a few of
 -- their covers, and how many they are. It leads to them in the list
--- view.
+-- view, which is then not remembered as the view to show next time
+-- (see 'keepViewParam'): the list is where these folders are, not the
+-- view that was chosen.
 foldedTile :: FoldersPage -> Text -> [FolderInfo] -> Widget
 foldedTile FoldersPage{..} anchor folded = do
   let covers = take 4 $ mapMaybe fiCover folded
       pictures = sum $ map fiPics folded
   [whamlet|
-    <a .folder-tile .rest-tile href="@?{(ListFoldersR, fpParams)}##{anchor}"
+    <a .folder-tile .rest-tile href="@?{(ListFoldersR, fpParams ++ [(keepViewParam, "1")])}##{anchor}"
        title="Show these folders in the list">
       <div .cover .mosaic>
         $forall img <- covers
@@ -380,6 +383,7 @@ getListImagesR :: Handler Html
 getListImagesR = do
   (ctx, config, params, atom, search_string, _) <- searchContext
   images <- Map.elems . fst <$> liftIO (searchImages ctx atom)
+  foldersR <- getFoldersRoute
   let thumbsize = cfgThumbnailSize config
   defaultLayout $ do
     setHtmlTitle "Listing images"
