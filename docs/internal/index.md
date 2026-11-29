@@ -49,6 +49,7 @@ each with these sections.
 - 2026-11-27: [Coverage only for the code under test: hpc off per test module](2026-11-27-test-coverage-per-module.md)
 - 2026-11-28: [A format version for the binary exif cache](2026-11-28-bexif-format-version.md)
 - 2026-11-28: [Smaller time fields](2026-11-28-file-timestamps.md)
+- 2026-11-29: [Following a rescan without reloading pages](2026-11-29-live-rescan-status.md)
 
 The records dated before 2026-11-28 were written on that day, after
 the fact, from the pull requests, commit messages and investigation
