@@ -31,6 +31,7 @@
 /stats/camera/#ShortText CameraInfoR GET
 /status StatusR GET
 /status/errors StatusErrorsR GET
+/status/live StatusLiveR GET
 /list/#Symbol ListItemsR GET
 /search/quick QuickSearchR GET
 /about AboutR GET

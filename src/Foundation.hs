@@ -203,6 +203,7 @@ routeStyle SettingsR              = PageBasic
 routeStyle StaticR{}              = PageBasic
 routeStyle StatusR                = PageBasic
 routeStyle StatusErrorsR          = PageBasic
+routeStyle StatusLiveR            = PageBasic
 routeStyle ViewR{}                = PageView
 routeStyle SearchViewR            = PageBasic
 
@@ -377,6 +378,7 @@ instance YesodBreadcrumbs App where
   breadcrumb ReloadR        = return ("Reload cache" , Nothing)
   breadcrumb StatusR        = return ("Status"       , Nothing)
   breadcrumb StatusErrorsR  = return ("Errors"       , Just StatusR)
+  breadcrumb StatusLiveR    = return ("Live"         , Just StatusR)
   breadcrumb (FolderR name) = do
     pics <- getPics
     let r = maybe SearchFoldersNoYearR (SearchFoldersByYearR . sformat int) $
@@ -664,6 +666,7 @@ alwaysRequiresAuthentication FlaggedImagesListR = True
 alwaysRequiresAuthentication SettingsR          = True
 alwaysRequiresAuthentication StatusR            = True
 alwaysRequiresAuthentication StatusErrorsR      = True
+alwaysRequiresAuthentication StatusLiveR        = True
 alwaysRequiresAuthentication _                  = False
 
 -- | Whether the user can see where the pictures are stored on the

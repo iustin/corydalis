@@ -24,6 +24,7 @@ module Handler.StatusSpec (spec) where
 
 import           TestImport
 
+import           Data.Aeson          (FromJSON (..), withObject, (.:))
 import           Data.Default        (def)
 import           Data.Time.LocalTime (LocalTime (..), TimeOfDay (..),
                                       ZonedTime (..), getZonedTime, utc)
@@ -57,10 +58,30 @@ checkStatusPage texts finished = do
   forM_ texts $ bodyContains . unpack
   htmlCount ".card.border-success" finished
 
+-- | The reply of the live status route.
+data LiveStatus = LiveStatus
+  { lsHtml   :: Text
+  , lsActive :: Bool
+  }
+
+instance FromJSON LiveStatus where
+  parseJSON = withObject "LiveStatus" $ \o ->
+    LiveStatus <$> o .: "html" <*> o .: "active"
+
+-- | Gets the live status, as the status page does to update itself.
+getLiveStatus :: YesodExample App LiveStatus
+getLiveStatus = do
+  request $ do
+    setUrl StatusLiveR
+    addRequestHeader ("Accept", "application/json")
+  statusIs 200
+  requireJSONResponse
+
 spec :: Spec
 spec = do
   remainingTimeSpec
   pageSpec
+  liveSpec
 
 remainingTimeSpec :: Spec
 remainingTimeSpec = describe "remainingTime" $ do
@@ -228,3 +249,64 @@ errorsSpec = describe "error details" $ do
   it "has no errors without a scan" $ do
     setRepoStatus . const $ RepoError "disk on fire"
     checkErrorsPage [ "There are 0 errors." ]
+
+liveSpec :: Spec
+liveSpec = parallel $ withApp $ describe "the live status" $ do
+  it "marks the status page as changing while scanning" $ do
+    setRepoStatus $ \now -> RepoScanning (WorkStart now)
+    login
+    checkRoute StatusR
+    htmlCount "#status-live[data-active=true]" 1
+    bodyContains "data-live-url=\"http://localhost:3000/status/live\""
+    -- The cards are in the part updated in place, the title isn't.
+    htmlCount "#status-live .card" 5
+    htmlCount "#status-live h1" 0
+  it "marks a finished status page as no longer changing" $ do
+    login
+    checkRoute StatusR
+    htmlCount "#status-live[data-active=false]" 1
+  it "gives the page's changing part while scanning" $ do
+    setRepoStatus $ \now -> RepoScanning (WorkStart now)
+    ctx <- appContext <$> getTestYesod
+    liftIO . atomically . writeTVar (ctxScanProgress ctx) $
+      def { pgGoal = 4, pgDone = 1 }
+    login
+    live <- getLiveStatus
+    liftIO $ do
+      lsActive live `shouldBe` True
+      lsHtml live `shouldSatisfy` isInfixOf "scanning filesystem"
+      lsHtml live `shouldSatisfy` isInfixOf "Scanning progress: 1/4 files:"
+      -- Only the part, without the page around it.
+      lsHtml live `shouldSatisfy` (not . isInfixOf "<html")
+      lsHtml live `shouldSatisfy` (not . isInfixOf "<h1")
+      lsHtml live `shouldSatisfy` (not . isInfixOf "status-live")
+  it "changes in every phase of a scan" $ do
+    login
+    -- Not the empty repository: the handlers load the cache (or start
+    -- a scan) as soon as they see it.
+    forM_ [ const RepoStarting
+          , \now -> RepoRendering (done now) (WorkStart now)
+          , \now -> RepoCleaning (done now) (done now) (WorkStart now)
+          ] $ \status -> do
+      setRepoStatus status
+      live <- getLiveStatus
+      liftIO $ lsActive live `shouldBe` True
+  it "reports an anonymous request as unauthenticated" $ do
+    -- So that the page stops asking, see js/live-update.ts.
+    request $ do
+      setUrl StatusLiveR
+      addRequestHeader ("Accept", "application/json")
+    statusIs 401
+  it "gives the final status once done" $ do
+    login
+    live <- getLiveStatus
+    liftIO $ do
+      lsActive live `shouldBe` False
+      lsHtml live `shouldSatisfy` isInfixOf "All work completed."
+  it "gives a failed scan as no longer changing" $ do
+    setRepoStatus . const $ RepoError "disk on fire"
+    login
+    live <- getLiveStatus
+    liftIO $ do
+      lsActive live `shouldBe` False
+      lsHtml live `shouldSatisfy` isInfixOf "disk on fire"

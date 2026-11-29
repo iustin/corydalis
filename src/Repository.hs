@@ -58,6 +58,7 @@ module Repository
   , PicDir(..)
   , RepoDirs
   , RepoStatus(..)
+  , repoStatusBusy
   , Repository(..)
   , startupRepository
   , rescanningRepository
@@ -517,6 +518,17 @@ instance NFData RepoStatus where
 
 instance Default RepoStatus where
   def = RepoEmpty
+
+-- | Whether the repository is being (re)scanned: its status still
+-- changes, until it is finished or failed.
+repoStatusBusy :: RepoStatus -> Bool
+repoStatusBusy RepoEmpty        = True
+repoStatusBusy RepoStarting     = True
+repoStatusBusy RepoScanning {}  = True
+repoStatusBusy RepoRendering {} = True
+repoStatusBusy RepoCleaning {}  = True
+repoStatusBusy RepoFinished {}  = False
+repoStatusBusy RepoError {}     = False
 
 data Repository = Repository
   { repoDirs   :: !RepoDirs
