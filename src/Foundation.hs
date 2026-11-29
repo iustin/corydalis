@@ -547,17 +547,18 @@ checkLoginAge = do
       maxAge <- appSessionMaxAge . appSettings <$> getYesod
       now <- liftIO getCurrentTime
       current <- isLoginCurrent maxAge now <$> lookupSession loginTimeKey
-      -- A request asking for JSON (e.g. the viewer's for the next
-      -- image) doesn't show notices: it only treats the login as
-      -- expired, and the next page logs out and tells.
-      json <- acceptsJson
-      unless (current || json) $ do
+      unless current $ do
         deleteSession credsKey
         deleteSession loginTimeKey
         deleteSession loginGenerationKey
         -- Only shown if this request's page is shown, and not e.g.
-        -- redirected to the login page, which tells as much anyway.
-        addNotice NoticeWarning "Your login has expired, please log in again."
+        -- redirected to the login page, which tells as much anyway. A
+        -- request asking for JSON (e.g. the viewer's for the next
+        -- image) shows no page: if it needs a login, the page's script
+        -- tells about the expired session from the reply's status.
+        json <- acceptsJson
+        unless json $
+          addNotice NoticeWarning "Your login has expired, please log in again."
       return current
 
 -- | Whether an URL points within the application root.

@@ -74,11 +74,14 @@ a throwaway value in the URL either:
   `maybeAuthId`), so the expiry is a notice of that request's page. If
   the request is redirected to the login page instead (pages needing a
   login), the notice is lost; being asked to log in again says as much.
-  A request asking for JSON (e.g. the viewer's, for the next image)
-  shows no notices, so it only treats the login as expired, without
-  logging out: the next page does, and tells. Other requests whose page
-  isn't shown (e.g. the image grid's for its next page) still log out
-  without the notice being seen.
+  Any request finding an expired login logs out: keeping the stale
+  login in the session, so that a later page could tell, would leave
+  every future reader of the session to check its age. So a request
+  whose page isn't shown loses the notice: one asking for JSON (e.g.
+  the viewer's, for the next image) adds none, and if it needs a login,
+  its 401 reply makes the page's script tell about the expired session
+  instead; others (e.g. the image grid's, for its next page) add one
+  that is never seen.
 - **Now logged in.** Dropped: the navigation bar shows it.
 - **Login errors.** The login page is shown again as the reply to the
   failed login (overriding yesod-auth's `onErrorHtml`), with the error
