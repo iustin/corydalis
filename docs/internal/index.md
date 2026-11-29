@@ -9,10 +9,15 @@ Each record is one file, named after the date of the decision and a
 short name (`YYYY-MM-DD-short-name.md`), so that the files sort in
 order and records written at the same time don't compete for a
 number. A record stands on its own: it explains its context, so it
-can be read without the discussion that led to it. It isn't rewritten
-later, except to fix mistakes or to link to a newer record; a
-decision that is revisited gets a new record, which links to the old
-one.
+can be read without the discussion that led to it.
+
+A record covers a topic, not a single change. A follow-up change on
+the same topic (e.g. the second step of a plan the record describes,
+or a small change the work led to) extends the record with a part of
+its own, rather than starting a new one; the file keeps its name.
+Once the work on a topic is done, its record isn't rewritten, except
+to fix mistakes or to link to a newer record; a decision that is
+revisited later gets a new record, which links to the old one.
 
 A record has these parts:
 
@@ -24,6 +29,9 @@ A record has these parts:
   that they can be measured again.
 - **Consequences**: what follows from the decision, for users and for
   development.
+
+A record extended by a follow-up change has a part for each change,
+each with these sections.
 
 ## Records
 
