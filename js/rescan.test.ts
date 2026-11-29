@@ -134,6 +134,51 @@ describe('startRescan', () => {
     // Only the rescan status started.
     assert.equal(h.scheduled.length, 2);
   });
+  // E.g. the start-up scan ending as the rescan starts: the replies to
+  // the updates under way say it ended, but the rescan runs.
+  it('drops the replies to updates under way, from before the rescan', async () => {
+    const doc = page(
+      (NAVBAR + STATUS_PAGE).replace(
+        /data-active="false"/g,
+        'data-active="true"',
+      ),
+    );
+    const updates: ((reply: Response) => void)[] = [];
+    let scheduled: (() => void)[] = [];
+    const fetch = (url: string) =>
+      url === '/reload'
+        ? Promise.resolve(json(REPLY))
+        : new Promise<Response>((resolve) => updates.push(resolve));
+    const request = {
+      fetch: fetch as typeof globalThis.fetch,
+      pageUrl: PAGE_URL,
+      csrfToken: () => 'token',
+    };
+    const liveUpdates = {
+      request,
+      schedule: (fn: () => void) => scheduled.push(fn),
+    };
+    assert.equal(setupLiveUpdates(doc, liveUpdates), 2);
+    // Both updates under way.
+    scheduled.forEach((fn) => fn());
+    scheduled = [];
+    assert.equal(updates.length, 2);
+    await startRescan('/reload', doc, {
+      notify: () => {},
+      request,
+      liveUpdates,
+    });
+    const ended = { html: 'All work completed', active: false };
+    updates.forEach((resolve) => resolve(json(ended)));
+    await settle();
+    const button = doc.getElementById('rescan-status')!;
+    assert.equal(button.innerHTML, REPLY['rescan-status'].html);
+    assert.equal(button.getAttribute('data-active'), 'true');
+    const live = doc.getElementById('status-live')!;
+    assert.equal(live.getAttribute('data-active'), 'true');
+    // Both still followed.
+    assert.equal(scheduled.length, 2);
+  });
   it('leaves the live parts alone if the rescan failed', async () => {
     const doc = page(NAVBAR + STATUS_PAGE);
     const h = harness([json({}, 500)]);

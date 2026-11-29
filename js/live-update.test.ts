@@ -29,6 +29,7 @@ import {
   MIN_UPDATE_INTERVAL,
   UPDATE_INTERVAL,
   applyLiveUpdate,
+  dropUpdatesUnderWay,
   retryInterval,
   setupLiveUpdates,
   smoothLatency,
@@ -61,6 +62,15 @@ const json = (body: unknown, status = 200) =>
 /** Lets pending requests, and the handling of their replies, finish. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
+/** A reply that comes only once resolved, as from a slow server. */
+function later() {
+  let resolve!: (reply: Response) => void;
+  const reply = new Promise<Response>((r) => {
+    resolve = r;
+  });
+  return { reply, resolve };
+}
+
 /**
  * Fakes for the updates of a page: `answers` gives the replies to the
  * requests in order (an Error is a failed request), and `step` runs the
@@ -71,7 +81,7 @@ const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
  */
 function harness(
   html: string,
-  answers: (Response | Error)[],
+  answers: (Response | Error | Promise<Response>)[],
   latencies: number[] = [],
 ) {
   const doc = page(html);
@@ -375,5 +385,85 @@ describe('applyLiveUpdate', () => {
     assert.equal(h.part().innerHTML, 'now');
     await h.step();
     assert.equal(h.part().innerHTML, 'later');
+  });
+});
+
+// E.g. a rescan started while an update of the rescan button was under
+// way: the rescan's reply shows the rescan, and the update's reply, which
+// can come later, may be from before it.
+describe('dropUpdatesUnderWay', () => {
+  it('drops the reply under way, and goes on updating', async () => {
+    const slow = later();
+    const h = harness(PART('true'), [
+      slow.reply,
+      json({ html: 'newer', active: false }),
+    ]);
+    startLiveUpdates(h.part(), h.env);
+    await h.step();
+    assert.equal(h.sent.length, 1);
+    applyLiveUpdate(h.part(), { html: 'rescan', active: true }, h.env);
+    dropUpdatesUnderWay(h.part());
+    slow.resolve(json({ html: 'older', active: false }));
+    await settle();
+    assert.equal(h.part().innerHTML, 'rescan');
+    assert.equal(h.part().getAttribute('data-active'), 'true');
+    // Still followed, by this one update loop.
+    assert.equal(h.scheduled(), 1);
+    await h.step();
+    assert.equal(h.part().innerHTML, 'newer');
+    assert.equal(h.scheduled(), 0);
+  });
+  it('stops if the part no longer changes', async () => {
+    const slow = later();
+    const h = harness(PART('true'), [slow.reply]);
+    startLiveUpdates(h.part(), h.env);
+    await h.step();
+    applyLiveUpdate(h.part(), { html: 'done', active: false }, h.env);
+    dropUpdatesUnderWay(h.part());
+    slow.resolve(json({ html: 'older', active: true }));
+    await settle();
+    assert.equal(h.part().innerHTML, 'done');
+    assert.equal(h.part().getAttribute('data-active'), 'false');
+    assert.equal(h.scheduled(), 0);
+    // And can start again.
+    h.part().setAttribute('data-active', 'true');
+    assert.equal(startLiveUpdates(h.part(), h.env), true);
+  });
+  it('only drops the reply under way', async () => {
+    const h = harness(PART('true'), [json({ html: 'later', active: false })]);
+    startLiveUpdates(h.part(), h.env);
+    dropUpdatesUnderWay(h.part());
+    await h.step();
+    assert.equal(h.part().innerHTML, 'later');
+  });
+});
+
+describe('applyLiveUpdate, while an update is under way', () => {
+  // E.g. the viewer's image information, which may be older.
+  it('keeps the reply under way', async () => {
+    const slow = later();
+    const h = harness(PART('true'), [slow.reply]);
+    startLiveUpdates(h.part(), h.env);
+    await h.step();
+    applyLiveUpdate(h.part(), { html: 'info', active: false }, h.env);
+    slow.resolve(json({ html: 'newer', active: true }));
+    await settle();
+    assert.equal(h.part().innerHTML, 'newer');
+    assert.equal(h.scheduled(), 1);
+  });
+});
+
+describe('a scheduled update', () => {
+  it('asks for nothing once the part is shown as no longer changing', async () => {
+    const h = harness(PART('true'), []);
+    startLiveUpdates(h.part(), h.env);
+    applyLiveUpdate(h.part(), { html: 'done', active: false }, h.env);
+    await h.step();
+    assert.equal(h.sent.length, 0);
+    assert.equal(h.scheduled(), 0);
+    assert.equal(h.part().innerHTML, 'done');
+    // And can start again.
+    h.part().setAttribute('data-active', 'true');
+    assert.equal(startLiveUpdates(h.part(), h.env), true);
   });
 });

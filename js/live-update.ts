@@ -82,6 +82,13 @@ const updating = new WeakSet<Element>();
 const toldExpired = new WeakSet<Document>();
 
 /**
+ * How many times each part's updates under way were overtaken (see
+ * dropUpdatesUnderWay): a reply to an update asked for before then is
+ * out of date, and dropped.
+ */
+const overtaken = new WeakMap<Element, number>();
+
+/**
  * The HTML last shown in each part, so that an unchanged rendering
  * isn't shown again: replacing a part's contents restarts its
  * animations (e.g. a spinning icon) and loses its focus and tooltip.
@@ -133,6 +140,22 @@ export function smoothLatency(
 }
 
 /**
+ * Shows a new rendering of a part.
+ *
+ * @throws TypeError if the update isn't a part of a page
+ */
+function showUpdate(part: Element, update: LiveUpdate): void {
+  if (typeof update.html !== 'string' || typeof update.active !== 'boolean') {
+    throw new TypeError('Not a part of a page');
+  }
+  if (shownHtml.get(part) !== update.html) {
+    part.innerHTML = update.html;
+    shownHtml.set(part, update.html);
+  }
+  part.setAttribute('data-active', String(update.active));
+}
+
+/**
  * Shows a new rendering of a part, and starts updating it if it still
  * changes (see startLiveUpdates).
  *
@@ -143,15 +166,21 @@ export function applyLiveUpdate(
   update: LiveUpdate,
   env: LiveUpdatesEnv = {},
 ): void {
-  if (typeof update.html !== 'string' || typeof update.active !== 'boolean') {
-    throw new TypeError('Not a part of a page');
-  }
-  if (shownHtml.get(part) !== update.html) {
-    part.innerHTML = update.html;
-    shownHtml.set(part, update.html);
-  }
-  part.setAttribute('data-active', String(update.active));
+  showUpdate(part, update);
   startLiveUpdates(part, env);
+}
+
+/**
+ * Drops the reply to the part's update under way, if any, as out of
+ * date: for when the part's state is known to have changed since it was
+ * asked for (e.g. a rescan was just started). Its updates then go on if
+ * the part (by then) still changes, and stop otherwise.
+ *
+ * Not for an update merely got otherwise (e.g. with the viewer's image
+ * information), which may be older than the one under way.
+ */
+export function dropUpdatesUnderWay(part: Element): void {
+  overtaken.set(part, (overtaken.get(part) ?? 0) + 1);
 }
 
 /**
@@ -189,7 +218,13 @@ export function startLiveUpdates(
   const now = env.now ?? (() => performance.now());
   let failures = 0;
   let latency: number | undefined;
+  const active = () => part.getAttribute('data-active') === 'true';
   const update = (): void => {
+    // Shown as no longer changing meanwhile (e.g. by applyLiveUpdate).
+    if (!active()) {
+      updating.delete(part);
+      return;
+    }
     // Hidden pages wait to be shown again, rather than asking for an
     // update no one sees.
     if (doc.hidden) {
@@ -197,6 +232,7 @@ export function startLiveUpdates(
       return;
     }
     const sentAt = now();
+    const asked = overtaken.get(part);
     getJSON<LiveUpdate>(url, env.request)
       .then(
         (reply) => {
@@ -204,8 +240,12 @@ export function startLiveUpdates(
           latency = smoothLatency(latency, now() - sentAt);
           // Logged in again: should the session expire once more, say so.
           toldExpired.delete(doc);
-          applyLiveUpdate(part, reply, env);
-          if (reply.active) {
+          // Unless this was overtaken while under way (see
+          // dropUpdatesUnderWay).
+          if (overtaken.get(part) === asked) {
+            showUpdate(part, reply);
+          }
+          if (active()) {
             schedule(update, updateInterval(latency));
           } else {
             updating.delete(part);
