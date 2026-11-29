@@ -368,45 +368,22 @@ percentsBar kind counter =
       |]
   where (pE, pN, pD, pR) = percentsDone kind counter
 
-readProgresses :: Ctx -> STM (Progress, Progress, Progress)
-readProgresses ctx = do
-  scan <- readTVar $ ctxScanProgress ctx
-  render <- readTVar $ ctxRenderProgress ctx
-  clean <- readTVar $ ctxCleanProgress ctx
-  return (scan, render, clean)
-
-percentBetween :: (Progress -> Maybe Double) -> Progress -> Int -> Int -> Int
-percentBetween prog p low high
-  | Just perc <- prog p =
-      truncate (fromIntegral (high - low) * perc) + low
-  | otherwise = low
-
-scanStart :: Int
-scanStart = 10
-
-renderStart :: Int
-renderStart = 50
-
-cleanStart :: Int
-cleanStart = 90
-
-overallState :: RepoStatus -> Progress -> Progress -> Progress
+overallState :: RepoStatus -> (Progress, Progress, Progress)
              -> (Int, Text, Text, Bool)
-overallState RepoEmpty        _ _ _  = (0, "empty", "bg-warning", False)
-overallState RepoStarting     _ _ _  = (5, "preparing scan", "bg-warning", False)
-overallState RepoScanning {}  s _ _ = (percentBetween pgProgress s scanStart renderStart,
-                                       "scanning filesystem", "bg-info", True)
-overallState RepoRendering {} _ r _ = (percentBetween pgWorkProgress r renderStart cleanStart,
-                                       "rendering images", "bg-info", True)
-overallState RepoCleaning {}  _ _ c = (percentBetween pgProgress c cleanStart 100,
-                                       "cleaning the cache", "bg-info", True)
-overallState RepoFinished {}  _ _ _ = (100, "all done", "bg-info", False)
-overallState RepoError {}     _ _ _ = (100, "error", "bg-danger", False)
+overallState st ps = case st of
+  RepoEmpty        -> (perc, "empty", "bg-warning", False)
+  RepoStarting     -> (perc, "preparing scan", "bg-warning", False)
+  RepoScanning {}  -> (perc, "scanning filesystem", "bg-info", True)
+  RepoRendering {} -> (perc, "rendering images", "bg-info", True)
+  RepoCleaning {}  -> (perc, "cleaning the cache", "bg-info", True)
+  RepoFinished {}  -> (perc, "all done", "bg-info", False)
+  RepoError {}     -> (perc, "error", "bg-danger", False)
+  where perc = overallPercent st ps
 
 repoScanProgress :: Ctx -> RepoStatus -> Widget
 repoScanProgress ctx repoState = do
-  (sp, rp, cp) <- liftIO $ atomically $ readProgresses ctx
-  let (overall_perc, overall_text, overall_role, overall_strip) = overallState repoState sp rp cp
+  progresses <- liftIO $ atomically $ readProgresses ctx
+  let (overall_perc, overall_text, overall_role, overall_strip) = overallState repoState progresses
       overall_striptxt = if overall_strip then "progress-bar-striped" else ""::Text
   $(widgetFile "scanprogress")
 

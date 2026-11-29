@@ -42,6 +42,8 @@ module Repository.State
   , getProgress
   , getRenderProgress
   , getCleanProgress
+  , readProgresses
+  , overallPercent
   ) where
 
 import           Control.DeepSeq
@@ -269,3 +271,41 @@ getRenderProgress = readTVarIO . ctxRenderProgress
 
 getCleanProgress :: Ctx -> IO Progress
 getCleanProgress = readTVarIO . ctxCleanProgress
+
+-- | Reads the progress of the three phases of a rescan: the scan of
+-- the files, the rendering of the previews, and the cleaning of the
+-- cache.
+readProgresses :: Ctx -> STM (Progress, Progress, Progress)
+readProgresses ctx = do
+  scan <- readTVar $ ctxScanProgress ctx
+  render <- readTVar $ ctxRenderProgress ctx
+  clean <- readTVar $ ctxCleanProgress ctx
+  return (scan, render, clean)
+
+-- | How far a rescan is overall, in percent, from the progress of its
+-- phases (see 'readProgresses'), each phase taking a fixed share.
+overallPercent :: RepoStatus -> (Progress, Progress, Progress) -> Int
+overallPercent RepoEmpty        _         = 0
+overallPercent RepoStarting     _         = 5
+overallPercent RepoScanning {}  (s, _, _) =
+  percentBetween pgProgress s scanStart renderStart
+overallPercent RepoRendering {} (_, r, _) =
+  percentBetween pgWorkProgress r renderStart cleanStart
+overallPercent RepoCleaning {}  (_, _, c) =
+  percentBetween pgProgress c cleanStart 100
+overallPercent RepoFinished {}  _         = 100
+overallPercent RepoError {}     _         = 100
+
+-- | The overall percent of a phase's progress, from where the phase
+-- starts to where the next one starts.
+percentBetween :: (Progress -> Maybe Double) -> Progress -> Int -> Int -> Int
+percentBetween prog p low high
+  | Just perc <- prog p =
+      truncate (fromIntegral (high - low) * perc) + low
+  | otherwise = low
+
+-- | Where the phases of a rescan start, in percent of the whole.
+scanStart, renderStart, cleanStart :: Int
+scanStart = 10
+renderStart = 50
+cleanStart = 90

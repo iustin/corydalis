@@ -22,8 +22,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Repository.StateSpec (spec) where
 
+import           Data.Default     (def)
 import qualified Data.Map         as Map
 import qualified Data.Text.Short  as TS
+import           Data.Time        (LocalTime (..), ZonedTime (..),
+                                   midnight, utc)
 import           System.IO.Unsafe (unsafePerformIO)
 
 import           Repository
@@ -31,8 +34,40 @@ import           Repository.Scan
 import           Repository.State
 import           TestImport
 
+-- | Work finished at a fixed time.
+done :: WorkResults
+done = WorkResults { wrStart = t, wrEnd = t, wrDone = def }
+  where t = ZonedTime (LocalTime (fromGregorian 2024 3 5) midnight) utc
+
+-- | Work started at a fixed time.
+started :: WorkStart
+started = WorkStart (ZonedTime (LocalTime (fromGregorian 2024 3 5) midnight) utc)
+
+overallPercentSpec :: Spec
+overallPercentSpec = describe "overallPercent" $ do
+  let half = def { pgGoal = 4, pgDone = 2 }
+      -- Half the work done, but all of it investigated.
+      halfWork = def { pgGoal = 4, pgNoop = 2, pgDone = 2 }
+  it "is fixed before and after a rescan" $ do
+    overallPercent RepoEmpty (half, half, half) `shouldBe` 0
+    overallPercent RepoStarting (half, half, half) `shouldBe` 5
+    overallPercent (RepoFinished done done done) (def, def, def) `shouldBe` 100
+    overallPercent (RepoError "x") (def, def, def) `shouldBe` 100
+  it "gives each phase its share" $ do
+    -- From 10% to 50%.
+    overallPercent (RepoScanning started) (def { pgGoal = 4 }, def, def)
+      `shouldBe` 10
+    overallPercent (RepoScanning started) (half, def, def) `shouldBe` 30
+    -- From 50% to 90%, counting only the actual work.
+    overallPercent (RepoRendering done started) (def, halfWork, def)
+      `shouldBe` 70
+    -- From 90% to 100%.
+    overallPercent (RepoCleaning done done started) (def, def, half)
+      `shouldBe` 95
+
 spec :: Spec
 spec = parallel $ do
+  overallPercentSpec
   withContext $ do
     describe "search cache" $ do
       it "caches a search result" $ \ctx -> do
