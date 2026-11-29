@@ -23,6 +23,7 @@ import { JSDOM } from 'jsdom';
 import { SESSION_EXPIRED_MESSAGE } from './http.ts';
 import {
   type LiveUpdatesEnv,
+  LATENCY_FACTOR,
   MAX_RETRY_INTERVAL,
   MAX_UPDATE_INTERVAL,
   MIN_UPDATE_INTERVAL,
@@ -145,6 +146,12 @@ describe('smoothLatency', () => {
   it('averages with the previous one', () => {
     assert.equal(smoothLatency(100, 300), 200);
   });
+  it('bounds the measured one by the one giving the longest wait', () => {
+    const longest = MAX_UPDATE_INTERVAL / LATENCY_FACTOR;
+    assert.equal(smoothLatency(undefined, 20000), longest);
+    assert.equal(smoothLatency(20, 20000), (20 + longest) / 2);
+    assert.equal(smoothLatency(undefined, -5), 0);
+  });
 });
 
 describe('setupLiveUpdates', () => {
@@ -203,7 +210,7 @@ describe('startLiveUpdates', () => {
         json({ html: '2', active: true }),
         json({ html: '3', active: true }),
       ],
-      [20, 2000, 200],
+      [20, 20000, 20],
     );
     startLiveUpdates(h.part(), h.env);
     await h.step();
@@ -213,10 +220,10 @@ describe('startLiveUpdates', () => {
       UPDATE_INTERVAL,
       // A fast server: asked as often as allowed.
       MIN_UPDATE_INTERVAL,
-      // A slow reply: (20 + 2000) / 2 = 1010 ms, so as rarely as allowed.
-      MAX_UPDATE_INTERVAL,
-      // Faster again: (1010 + 200) / 2 = 605 ms.
-      6050,
+      // A stalled reply, counted as 1000 ms: (20 + 1000) / 2 = 510 ms.
+      5100,
+      // Fast again: (510 + 20) / 2 = 265 ms.
+      2650,
     ]);
   });
   it('updates a part only once at a time', () => {
