@@ -34,6 +34,22 @@
   reloaded while moving between images, also shows a rescan that
   started after it was opened.
 
+- Messages to the user are now notifications that disappear after a
+  few seconds (errors stay until closed), at the bottom of the page,
+  instead of a banner at its top, and are no longer kept in the
+  session cookie until a page shows them; they also show in the image
+  viewer and the image grid. The rescan button starts the rescan
+  without reloading the page (a status page follows it right away).
+  The filters a quick search skipped are part of the address of the
+  page it leads to (as `skipped-…` parameters), so they are only shown
+  there, and no longer on whatever page loads next (e.g. in another
+  tab). The expired login notice is not shown when going to the login
+  page (as for pages needing a login, unless the site is public), which
+  says as much, and logging in no longer says so in a message. A failed
+  login shows the login page again, with the error. Without scripts,
+  messages are shown at the top of the page, as before, except after
+  starting a rescan.
+
 - A dark theme: the theme button in the navigation bar switches
   between following the system's light or dark setting (the default),
   and always using the light or the dark theme; the choice is kept by
@@ -268,8 +284,16 @@
   skip killing its process group, leaving the run waiting for the
   tool to exit on its own (and occasionally failing with a "No child
   processes" error).
+- A message without a kind of its own (e.g. after logging in) took the
+  colour of the previous message; messages no longer have this state
+  (see above).
 
 ### Internal changes
+
+- The image flag handlers (`PUT`/`DELETE` on `/image/flag/…`) only
+  reply with JSON: their HTML reply, which only a client explicitly
+  asking for HTML got (browsers can't send these requests from forms),
+  is gone.
 
 - The loading of the exif data (`getExif`, with the exif caches and the
   exiftool runs) moved from `Exif` to a new `Exif.Load` module, which

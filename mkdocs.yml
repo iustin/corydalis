@@ -27,5 +27,6 @@ nav:
   - internal/2026-11-28-file-timestamps.md
   - internal/2026-11-28-image-grid-rows.md
   - internal/2026-11-29-live-rescan-status.md
+  - internal/2026-11-29-notices-not-in-session.md
 - TODOs: todo.md
 - Changelog: changelog.md

@@ -34,9 +34,6 @@ module Foundation
   , Widget
   , Route(..)
   , resourcesApp
-  , msgTypeKey
-  , msgSuccess
-  , msgWarning
   , unsafeHandler
   , getConfig
   , getPics
@@ -78,7 +75,6 @@ import qualified Yesod.Core.Unsafe    as Unsafe
 import           Yesod.EmbeddedStatic (EmbeddedStatic, embedStaticContent)
 
 import qualified Data.Map.Strict      as Map
-import qualified Data.Set             as Set
 import qualified Data.Text.Short      as TS
 
 
@@ -121,31 +117,6 @@ data App = App
 -- type Handler = HandlerT App IO
 -- type Widget = WidgetT App IO ()
 mkYesodData "App" $(parseRoutesFile "config/routes")
-
--- | Message type key
-msgTypeKey :: Text
-msgTypeKey = "_MSG_TYPE"
-
--- | Success message.
-msgSuccess :: Text
-msgSuccess = "success"
-
--- | Info message.
-msgInfo :: Text
-msgInfo = "info"
-
--- | Warning message.
-msgWarning :: Text
-msgWarning = "warning"
-
--- | Danger message.
-msgDanger :: Text
-msgDanger = "danger"
-
--- | The list of valid message types (identical to Bootstrap alert
--- classes).
-msgValidTypes :: Set Text
-msgValidTypes = Set.fromList [msgSuccess, msgInfo, msgWarning, msgDanger]
 
 sessionTimeout :: Int
 sessionTimeout = 120
@@ -260,13 +231,6 @@ instance Yesod App where
     yesodMiddleware = defaultYesodMiddleware . defaultCsrfCheckMiddleware
 
     defaultLayout widget = do
-        mmsg <- getMessage
-        mmsgKind <- lookupSession msgTypeKey
-        let mmsgClass = case mmsgKind of
-                          Nothing -> msgInfo
-                          Just mmsgKind' -> if mmsgKind' `elem` msgValidTypes
-                                              then mmsgKind'
-                                              else msgInfo
         is_auth <- isJust <$> maybeAuthId
         repo <- getPics
         let repoState = repoStatus repo
@@ -319,6 +283,9 @@ instance Yesod App where
         -- those added above (e.g. the expired login, found by
         -- maybeAuthId) or by the page's widget.
         notices <- pageNotices
+        -- The messages sessions held before notices: nothing reads them
+        -- now, so they would stay. TODO: remove after the next release.
+        mapM_ deleteSession ["_MSG", "_MSG_TYPE"]
         withUrlRenderer $(hamletFile "templates/layout-wrapper.hamlet")
 
     -- The page to be redirected to when authentication is required.
