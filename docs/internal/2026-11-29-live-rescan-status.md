@@ -26,8 +26,8 @@ while a rescan is in progress:
 
 - An element that changes has a `data-live-url` (where to ask for its
   new rendering) and a `data-active` (whether it still changes).
-  `js/live-update.ts` asks that URL every 2 seconds while the part is
-  active, and replaces the part's contents with the HTML from the
+  `js/live-update.ts` asks that URL every few seconds (see below) while
+  the part is active, and replaces the part's contents with the HTML from the
   `{html, active}` reply. It stops once a reply says the part no longer
   changes.
 - The status page's cards are one such part (`/status/live`).
@@ -49,6 +49,17 @@ while a rescan is in progress:
 
 Details that follow from the above:
 
+- The wait between requests follows how fast the server answers (an
+  idea of Iustin Pop's): 2 seconds before the first one, then 10 times
+  the server's latency, as measured by the page (from sending a request
+  to getting its reply, so including the server's work to render the
+  part), between 0.5 and 10 seconds. Each new latency is averaged with
+  the previous one, so that a single slow reply doesn't swing the wait.
+  A fast server is asked more often, which shows the counts (e.g. of
+  files processed) more smoothly, and a slow or busy one (e.g. by the
+  rescan itself) less often, so the pages back off when the server
+  has the least time for them. A request is only sent once the reply
+  to the previous one has been handled, so requests never pile up.
 - Polling pauses while the page is hidden. After a failed request it
   waits longer each time, up to a minute. It stops on an expired
   session, and says so once per page, or again if the session expires
@@ -72,9 +83,13 @@ Details that follow from the above:
   happen, with no polling. But they need a long-lived connection per
   page, through the reverse proxy, with reconnection handling and
   per-connection server state. A rescan's progress changes slowly
-  enough that a request every 2 seconds is just as useful, and plain
+  enough that a request every few seconds is just as useful, and plain
   requests go through the same authentication and error handling as
   the rest of the site.
+- **A fixed wait between requests** (2 seconds, as first written). It
+  is too short for a slow server, which spends a good part of its time
+  answering, and too long for a fast one, which could show the counts
+  more smoothly at little cost.
 - **A background poll on all pages, also when idle.** This would show
   a rescan started after a page was loaded on any page. But apart from
   the viewer, pages are reloaded often enough that this adds a steady
@@ -110,8 +125,9 @@ took about 12 seconds (Chromium through Playwright, non-dev build at
 ## Consequences
 
 - While a rescan runs, each open page polls one part (the status page
-  two: its cards and the navigation bar), every 2 seconds. Idle pages,
-  and anonymous visitors, make no extra requests.
+  two: its cards and the navigation bar), every 0.5 to 10 seconds
+  depending on the server's latency. Idle pages, and anonymous
+  visitors, make no extra requests.
 - A rescan that fails is shown live by the status page's cards (the
   repository status card says the scan failed, with its error) and by
   the navigation bar's status icon. The alert at the top of the pages

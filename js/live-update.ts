@@ -21,8 +21,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // `data-live-url` attribute, where it also serves the part on its own,
 // and with a `data-active` attribute, telling whether the part still
 // changes. The part is then replaced by the server's new rendering at
-// regular intervals, for as long as it changes: no formatting is
-// duplicated here.
+// intervals that follow the server's latency, for as long as it
+// changes: no formatting is duplicated here.
 
 // With the extension, as the unit tests run this file directly in Node.
 import {
@@ -42,8 +42,20 @@ export type LiveUpdate = {
   active: boolean;
 };
 
-/** How long to wait between updates, in milliseconds. */
+/**
+ * How long to wait before the first update, in milliseconds; the later
+ * ones follow how fast the server answers, see updateInterval.
+ */
 export const UPDATE_INTERVAL = 2000;
+
+/** The shortest wait between updates, in milliseconds. */
+export const MIN_UPDATE_INTERVAL = 500;
+
+/** The longest wait between updates, in milliseconds. */
+export const MAX_UPDATE_INTERVAL = 10000;
+
+/** How many times the server's latency to wait between updates. */
+export const LATENCY_FACTOR = 10;
 
 /** The longest wait after failed updates, in milliseconds. */
 export const MAX_RETRY_INTERVAL = 60000;
@@ -54,6 +66,8 @@ export type LiveUpdatesEnv = {
   request?: RequestEnv;
   /** Runs a function after a delay; defaults to setTimeout. */
   schedule?: (fn: () => void, ms: number) => void;
+  /** The current time, in milliseconds; defaults to performance.now. */
+  now?: () => number;
   /**
    * Shows a notification, see notify.ts; without it (on pages without
    * Bootstrap), notifications go to the console.
@@ -82,6 +96,32 @@ const shownHtml = new WeakMap<Element, string>();
  */
 export function retryInterval(failures: number): number {
   return Math.min(UPDATE_INTERVAL * 2 ** failures, MAX_RETRY_INTERVAL);
+}
+
+/**
+ * The wait before the next update, given the server's (smoothed)
+ * latency: a fixed multiple of it, within bounds. A server that answers
+ * fast is asked more often, and a slow or busy one (e.g. by the rescan
+ * itself) less often, rather than at a fixed rate that is too slow for
+ * the first and too fast for the second.
+ */
+export function updateInterval(latency: number): number {
+  return Math.min(
+    Math.max(latency * LATENCY_FACTOR, MIN_UPDATE_INTERVAL),
+    MAX_UPDATE_INTERVAL,
+  );
+}
+
+/**
+ * The server's latency to go by, given the previous one (if any) and the
+ * last measured one: their average, so that a single slow (or fast)
+ * reply doesn't swing the wait between updates.
+ */
+export function smoothLatency(
+  previous: number | undefined,
+  latency: number,
+): number {
+  return previous === undefined ? latency : (previous + latency) / 2;
 }
 
 /**
@@ -138,7 +178,9 @@ export function startLiveUpdates(
     ((text: string) => {
       console.warn(text);
     });
+  const now = env.now ?? (() => performance.now());
   let failures = 0;
+  let latency: number | undefined;
   const update = (): void => {
     // Hidden pages wait to be shown again, rather than asking for an
     // update no one sees.
@@ -146,15 +188,17 @@ export function startLiveUpdates(
       doc.addEventListener('visibilitychange', update, { once: true });
       return;
     }
+    const sentAt = now();
     getJSON<LiveUpdate>(url, env.request)
       .then(
         (reply) => {
           failures = 0;
+          latency = smoothLatency(latency, now() - sentAt);
           // Logged in again: should the session expire once more, say so.
           toldExpired.delete(doc);
           applyLiveUpdate(part, reply, env);
           if (reply.active) {
-            schedule(update, UPDATE_INTERVAL);
+            schedule(update, updateInterval(latency));
           } else {
             updating.delete(part);
           }
