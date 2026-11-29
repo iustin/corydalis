@@ -115,13 +115,21 @@ export function updateInterval(latency: number): number {
 /**
  * The server's latency to go by, given the previous one (if any) and the
  * last measured one: their average, so that a single slow (or fast)
- * reply doesn't swing the wait between updates.
+ * reply doesn't swing the wait between updates. The measured one is
+ * first bounded by the latency giving the longest wait: one far longer
+ * (e.g. a request that was under way while the device slept) would
+ * otherwise keep the wait at its longest for many updates after the
+ * server is fast again.
  */
 export function smoothLatency(
   previous: number | undefined,
   latency: number,
 ): number {
-  return previous === undefined ? latency : (previous + latency) / 2;
+  const bounded = Math.min(
+    Math.max(latency, 0),
+    MAX_UPDATE_INTERVAL / LATENCY_FACTOR,
+  );
+  return previous === undefined ? bounded : (previous + bounded) / 2;
 }
 
 /**

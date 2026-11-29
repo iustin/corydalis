@@ -54,7 +54,11 @@ Details that follow from the above:
   the server's latency, as measured by the page (from sending a request
   to getting its reply, so including the server's work to render the
   part), between 0.5 and 10 seconds. Each new latency is averaged with
-  the previous one, so that a single slow reply doesn't swing the wait.
+  the previous one, so that a single slow reply doesn't swing the wait;
+  it is first capped at 1 second (the latency giving the longest
+  wait), so that a stalled request (e.g. under way while the device
+  slept) doesn't keep the wait at its longest for many updates after
+  the server is fast again.
   A fast server is asked more often, which shows the counts (e.g. of
   files processed) more smoothly, and a slow or busy one (e.g. by the
   rescan itself) less often, so the pages back off when the server
