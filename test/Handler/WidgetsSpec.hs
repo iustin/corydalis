@@ -59,7 +59,7 @@ spec = parallel $ withApp $ do
     it "shows missing information" $ do
       html <- renderWidget $ showExif def
       html `shouldContainAll`
-        [ "unknown focal length", "f/?", "?s", "ISO unknown", "unrated"
+        [ "unknown focal length", "<i>f</i>/?", "?s", "ISO unknown", "unrated"
         , "dimensions missing entirely", "<td>unknown</td>"
         , "<i>no title</i>", "<i>empty</i>"
         ]
@@ -78,7 +78,7 @@ spec = parallel $ withApp $ do
             , exifWarning = Set.fromList ["bad tag", "other"]
             }
       html `shouldContainAll`
-        [ "50.0mm (75.0mm equiv.)", "1/100s @ f/2.8, ISO 200", "rated 4 stars"
+        [ "50.0mm (75.0mm equiv.)", "1/100s @ <i>f</i>/2.8, ISO 200", "rated 4 stars"
         , "6000×4000", "24.0 MP", "1234", "A title", "Ann, Bob"
         , "Nikon / Sigma", "2024-03-05", "camera internal flash", "auto"
         ]
