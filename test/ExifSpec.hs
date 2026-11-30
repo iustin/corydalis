@@ -35,6 +35,7 @@ import           Data.Time           (LocalTime (..), TimeOfDay (..),
                                       ZonedTime (..), TimeZone (..),
                                       zonedTimeToLocalTime)
 import           Test.QuickCheck
+import           Text.Blaze.Html.Renderer.Text (renderHtml)
 
 -- Arbitrary instances for testing
 
@@ -46,6 +47,11 @@ instance Arbitrary FlashSource where
 
 spec :: Spec
 spec = parallel $ do
+  describe "fNumber" $ do
+    it "writes the f of the f-number in italics" $
+      renderHtml (fNumber "2.8") `shouldBe` "<i>f</i>/2.8"
+    it "escapes the value" $
+      renderHtml (fNumber "<?>") `shouldBe` "<i>f</i>/&lt;?&gt;"
   describe "ISO parsing" $ do
     let iso = parseMaybe parseValOrList
     it "parses numbers" $

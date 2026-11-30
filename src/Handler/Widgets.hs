@@ -328,7 +328,7 @@ showExif Exif {..} = do
             if fn == ff
               then sformat (f1 % "mm (FF)") fn
               else sformat (f1 % "mm (" % f1 % "mm equiv.)") fn ff
-      aperture = maybe "f/?" (sformat ("f/" % f1)) exifAperture
+      aperture = fNumber $ maybe "?" (sformat f1) exifAperture
       sspeed = fromMaybe "?" (maybeDesymbolizeItem exifSSpeedDesc) <> "s"
       shutterCount = sformat int <$> exifShutterCount
       iso = "ISO " ++ maybe "unknown" show exifISO

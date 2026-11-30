@@ -54,6 +54,7 @@ module Exif ( Exif(..)
             , unknown
             , unknownLens
             , lensDisplayName
+            , fNumber
             , lensShortName
             , lensType
             , formatPerson
@@ -97,6 +98,7 @@ import           Data.Time.LocalTime
 import           Compat.Orphans            ()
 import           Import.NoFoundation       hiding (Key, get)
 import           Text.Blaze                (ToMarkup (..))
+import qualified Text.Blaze.Html5          as H
 
 -- | Shutter counts this high are unlikely, but they do appear in
 -- corrupted/wrong exif data.
@@ -343,6 +345,12 @@ lensNameOrSpec name spec =
 
 lensDisplayName :: LensInfo -> SymbolizedItem
 lensDisplayName LensInfo{..} = lensNameOrSpec liName liSpec
+
+-- | Writes an aperture as an f-number, e.g. /f/\/2.8: the f is the
+-- symbol of the focal length (the f-number is the focal length divided
+-- by the aperture's diameter), so it is in italics, as in a formula.
+fNumber :: Text -> Html
+fNumber value = H.i "f" <> "/" <> toHtml value
 
 lensShortName :: LensInfo -> ShortText
 lensShortName LensInfo{..} =
