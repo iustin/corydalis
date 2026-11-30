@@ -571,6 +571,10 @@ spec = parallel $ withApp $ do
       htmlCount "a[href$=/folder/trip]" 0
       checkRoute $ ImageInfoR "trip" "hills/h1"
       bodyContains "/folder/trip/list?"
+      -- The folder's event page.
+      checkRoute $ CurateFolderEventR "trip"
+      htmlCount "a[href$=/folder/trip/list]" 1
+      htmlCount "a[href$=/folder/trip]" 0
     it "is the view of another folder too" $ do
       addTrip
       addPlain
