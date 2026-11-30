@@ -104,6 +104,20 @@ Test error messages by their properties (e.g. that they name the
 setting and the offending value), not by their exact wording, so that
 rewording a message doesn't break the tests.
 
+Check that each new test can fail: break the code it covers on purpose
+(flip a condition, drop a case), check that the test catches it, then
+restore the code and check with `git diff` that the break is gone. For
+a bug fix, run the new test against the code before the fix. Watch for
+tests that pass either way: an expected value that the broken code
+also returns, or text that also appears elsewhere on the page.
+
+When a QuickCheck property gets a generator of hand-picked inputs
+(near misses, collisions), keep testing it with a general generator
+too (the type's `Arbitrary` instance, or a general `gen...` function;
+write one if there is none). If the property doesn't hold for all
+generated values, fix the property or the code; don't restrict the
+generator to the values where it holds.
+
 Every source file (Haskell under `src/`, `test/` and `app/`, TypeScript
 under `js/`, including tests and small entry points) starts with the AGPL
 copyright header, with `Copyright (C) 2013 Iustin Pop` as in all existing
@@ -111,3 +125,53 @@ files: the year is the project's start, not the file's creation. Copy it
 from an existing file of the same language (e.g. `src/Pics.hs` or
 `js/viewer.ts`), and keep it when rewriting a file. `test/CopyrightSpec.hs`
 checks this.
+
+## Conventions
+
+### Names
+
+Keep names well apart, so that they can't be confused: no two routes,
+handlers or functions whose names differ by a letter or two (e.g. a
+new `CurateEventR` next to the existing `CurateEventsR`), and no new
+modules with a generic last component (`Types`, `Stats`, `Cache`) or
+one that another module already uses. Some existing modules predate
+this rule (e.g. `Types`, or `Settings` next to `Handler.Settings`);
+don't rename them unless asked.
+
+### Commits
+
+Each commit does one thing, and builds and passes the tests on its
+own. Preparatory changes go in commits of their own, before the change
+that needs them: when a feature needs a helper that lives in another
+handler, first move the helper to a shared module, with no change in
+behaviour, then add the feature in a commit that uses it. The same
+goes for renames, reformatting and other cleanups the feature needs,
+so that a feature's commit is only about that feature; unrelated
+cleanups belong in a separate change. If the need shows up only after
+the feature is written, still order the commits so that the move comes
+first.
+
+### Development builds
+
+The `dev` flag is on by default, and the executables are deliberately
+not buildable with it or with `library-only` (`buildable: false` in
+`package.yaml`): such a build lets anyone log in under any user name,
+so it must never reach production. Don't change that; build the
+executables with `--flag corydalis:-dev`, as `make release` does (see
+`docs/internal/2025-09-26-dev-flag-executables.md`).
+
+### Public repository
+
+The repository is public. Commit messages, documentation, design
+records, code comments and test data must not describe anyone's own
+photo library (its size, counts, places, people or shooting habits).
+Give the motivation for a change in general terms, and take any
+numbers from test or generated data, saying so; a design record's
+measurements name such data, not a personal library.
+
+### Prose
+
+Markdown files and comments are hard-wrapped. After editing a wrapped
+paragraph, re-wrap the whole paragraph to the width of the surrounding
+text, so that no overlong line or short stub is left behind; leave
+alone lines that can't be broken, such as long links and tables.
