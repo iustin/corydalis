@@ -119,10 +119,12 @@
   the folder's file, or from what the folder looks like, named after
   the folder (without the date it starts with) and with the people
   tagged in its pictures, and changes as the kind, name and people are
-  edited. The page never writes the file itself. A folder's page
-  links to it ("Declare it", or "Change it" for a folder with a
-  file). These pages always require logging in, also on public
-  sites, as they show where the files are.
+  edited, and says when the last scan ignored the folder's file (and
+  why), or found more than one. The page never writes the file
+  itself. A folder's page links to it ("Declare it" for a folder that
+  looks like an event, "Declare an event" for one that doesn't, and
+  "Change it" for a folder with a file). These pages always require
+  logging in, also on public sites, as they show where the files are.
 
 - The static files (scripts, style sheets, fonts) are now embedded in
   the `corydalis` binary, so the `static` directory no longer needs to

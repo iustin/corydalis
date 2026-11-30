@@ -250,8 +250,20 @@ one folder page at a time.
   the folder's (the default), and the `people` when there are none; a
   day-to-day file is only its kind.
 - Corydalis never writes the file. The page shows the target path:
-  the existing file, else the folder's directory in a source tree
-  (whose file wins, see the second part), else its main directory.
+  the existing file, else a file the last scan ignored (as it is
+  `Unreviewed`, like a folder without a file), else the folder's
+  directory in a source tree (whose file wins, see the second part),
+  else its main directory. It lists the files the scan ignored, with
+  why, and the ones not used as another is, and warns of a folder with
+  more than one file, used or not.
+- Each folder keeps what is wrong with its `corydalis.yaml` files
+  (`pdEventErrors`, in the cache too): the files the scan ignored
+  (`EventFileIgnored`, with why) and the files it doesn't use as
+  another of the folder's directories has one (`EventFileUnused`, see
+  `pickCuration`). Most folders have none, and an empty list is a
+  pointer to the one shared empty list. The status page's error for a
+  folder with more than one file is made from these, once the
+  folder's directories are merged.
 - The server is the only writer of the file. It turns the fields
   into what the file is to declare (`draftDecl`, giving the
   `EventDecl` that the file's reader gives), and writes that with
@@ -293,6 +305,15 @@ than the inverse of the reader.
 
 **A third tab for day-to-day folders.** They are declared too, and
 few; the Declared tab shows them with their kind.
+
+**Finding the ignored files in the scan's errors**, which already
+name them (and a folder with more than one file). Nothing new to
+store, but it parses text written for the status page, and only
+knows about the last scan, not a repository loaded from the cache.
+
+**An `Ignored path reason` curation** next to `Unreviewed`. It can't
+say that a folder uses one file and ignores another, which is
+possible as a folder can have a directory in several trees.
 
 ### Measurements
 

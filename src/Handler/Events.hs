@@ -25,8 +25,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE TemplateHaskell       #-}
 {-# LANGUAGE TypeFamilies          #-}
 
--- | The Curate page for folder events: the folders that look like an
--- event but declare nothing, and the ones with a @corydalis.yaml@.
+-- | The Curate pages for folder events: the list of the folders that
+-- look like an event but declare nothing, and of the ones with a
+-- @corydalis.yaml@; and each folder's page, writing its
+-- @corydalis.yaml@.
 module Handler.Events
   ( getCurateEventsR
   , getCurateFolderEventR
@@ -47,6 +49,8 @@ module Handler.Events
   , folderDates
   , yearLabel
   , personChoices
+  , YamlTrouble (..)
+  , yamlTrouble
   ) where
 
 import           Data.Char        (isDigit)
@@ -82,7 +86,8 @@ declaredFolders pics =
   ]
 
 -- | Groups folders by year, oldest first, and the folders of a year
--- by date (then name); folders without a year come last.
+-- by date (then name); folders without a year come last, as do the
+-- folders without a date in their year.
 byYear :: [(PicDir, a)] -> [(Maybe Integer, [(PicDir, a)])]
 byYear rows =
   map (\(_, (year, folders)) -> (year, sortOn (folderOrder . fst) folders)) .
@@ -212,19 +217,54 @@ folderDraft dir =
     suggestedName = nameFromFolder (TS.toText (pdName dir))
     people = peopleByCount dir
 
--- | Where to save a folder's @corydalis.yaml@: where it is, if it has
--- one; otherwise in its directory under a source directory (whose
--- file wins over the others, see 'Repository.Build.mergeFolders'),
--- or its main directory if it has none there.
-yamlTarget :: Config -> PicDir -> FilePath
-yamlTarget config dir =
+-- | Where to save a folder's @corydalis.yaml@, given the files of the
+-- folder the scan ignored: where its file is, if it has one; otherwise
+-- over an ignored file (one in a source directory first); otherwise in
+-- its directory under a source directory (whose file wins over the
+-- others, see 'Repository.Build.pickCuration'), or its main directory
+-- if it has none there.
+yamlTarget :: Config -> [FilePath] -> PicDir -> FilePath
+yamlTarget config ignored dir =
   case curationFile (pdEvent dir) of
     Just file -> TS.toString file
     Nothing ->
-      let dirs = map TS.toString (pdMainPath dir : pdSecPaths dir)
-          best = fromMaybe (TS.toString (pdMainPath dir)) $
-                   find (isUnderSourceDir config . (</> folderYamlName)) dirs
-      in best </> folderYamlName
+      fromMaybe (TS.toString (pdMainPath dir) </> folderYamlName) $
+        find inSource ignored <|> headMay ignored <|> find inSource candidates
+  where
+    -- As in 'Repository.Build.pickCuration', which also checks files
+    -- (a directory that is a source directory itself is under it).
+    inSource = isUnderSourceDir config
+    candidates = folderYamlFiles dir
+
+-- | The paths a folder's @corydalis.yaml@ can have: one in each of its
+-- directories.
+folderYamlFiles :: PicDir -> [FilePath]
+folderYamlFiles dir =
+  map ((</> folderYamlName) . TS.toString) (pdMainPath dir : pdSecPaths dir)
+
+-- | What is wrong with a folder's @corydalis.yaml@ files (see
+-- 'pdEventErrors').
+data YamlTrouble = YamlTrouble
+  { ytIgnored  :: ![(FilePath, Text)]
+    -- ^ The files the scan ignored, with why.
+  , ytUnused   :: ![FilePath]
+    -- ^ The files not used, as another one is.
+  , ytConflict :: !Bool
+    -- ^ Whether the folder has more than one file, used or not.
+  } deriving (Show, Eq)
+
+-- | What is wrong with a folder's @corydalis.yaml@ files.
+yamlTrouble :: PicDir -> YamlTrouble
+yamlTrouble dir = YamlTrouble
+  { ytIgnored = ignored
+  , ytUnused = unused
+  , ytConflict = length used + length ignored + length unused > 1
+  }
+  where
+    errors = pdEventErrors dir
+    ignored = [ (TS.toString file, reason) | EventFileIgnored file reason <- errors ]
+    unused = [ TS.toString file | EventFileUnused file <- errors ]
+    used = maybeToList (curationFile (pdEvent dir))
 
 -- | The people to choose from on a folder's page, numbered (for the
 -- fields' ids), and whether the draft has them: the draft's, then the
@@ -271,7 +311,11 @@ getCurateFolderEventR name = do
   let folder = TS.toText name
       draft = folderDraft dir
       yaml = draftYaml folder draft
-      target = showPath (yamlTarget config dir)
+      trouble = yamlTrouble dir
+      ignored = [ (showPath file, reason) | (file, reason) <- ytIgnored trouble ]
+      unused = map showPath (ytUnused trouble)
+      target = showPath (yamlTarget config (map fst (ytIgnored trouble)) dir)
+      replacing = isJust (curationFile (pdEvent dir)) || not (null ignored)
       hint = folderHint dir
       kinds = [ (choiceKeyword choice, label, choice == draftKind draft)
               | (choice, label) <- kindChoices ]

@@ -40,7 +40,8 @@ import           Exif                          (Exif (..), ExifTime (..))
 import           Handler.Events
 import           Repository
 import           Repository.Build              (hintMinPics)
-import           Repository.Scan               (waitForScan)
+import           Repository.Scan               (launchScanFileSystem, waitForScan)
+import           System.Directory               (createDirectoryIfMissing)
 import           TestImport
 
 -- | A folder with the given number of pictures, without dates.
@@ -164,15 +165,37 @@ spec = parallel $ do
         folderDraft dir `shouldBe` EventDraft Nothing "home" ["Ann"]
     describe "yamlTarget" $ do
       let config c = c { cfgSourceDirs = ["/src"], cfgOutputDirs = ["/out"] }
+      let dir = (createTestPicDir "f") { pdMainPath = "/out/f", pdSecPaths = ["/src/2020/f"] }
       it "keeps the file a folder has" $ \c ->
-        yamlTarget (config c) (createTestPicDir "f") { pdEvent = DayToDay "/out/f/corydalis.yaml" }
+        yamlTarget (config c) ["/src/2020/f/corydalis.yaml"]
+                   dir { pdEvent = DayToDay "/out/f/corydalis.yaml" }
           `shouldBe` "/out/f/corydalis.yaml"
-      it "prefers a source directory for a new file" $ \c -> do
-        let dir = (createTestPicDir "f") { pdMainPath = "/out/f", pdSecPaths = ["/src/2020/f"] }
-        yamlTarget (config c) dir `shouldBe` "/src/2020/f/corydalis.yaml"
-      it "uses the main directory if none is a source one" $ \c -> do
-        let dir = (createTestPicDir "f") { pdMainPath = "/out/f", pdSecPaths = ["/other/f"] }
-        yamlTarget (config c) dir `shouldBe` "/out/f/corydalis.yaml"
+      it "replaces a file the scan ignored, one in a source directory first" $ \c -> do
+        yamlTarget (config c) ["/out/f/corydalis.yaml"] dir `shouldBe` "/out/f/corydalis.yaml"
+        yamlTarget (config c) ["/out/f/corydalis.yaml", "/src/2020/f/corydalis.yaml"] dir
+          `shouldBe` "/src/2020/f/corydalis.yaml"
+      it "prefers a source directory for a new file" $ \c ->
+        yamlTarget (config c) [] dir `shouldBe` "/src/2020/f/corydalis.yaml"
+      it "uses the main directory if none is a source one" $ \c ->
+        yamlTarget (config c) [] dir { pdSecPaths = ["/other/f"] }
+          `shouldBe` "/out/f/corydalis.yaml"
+
+    describe "yamlTrouble" $ do
+      let dir ev errs = (createTestPicDir "f") { pdEvent = ev, pdEventErrors = errs }
+          used = DayToDay "/out/f/corydalis.yaml"
+          ignored = EventFileIgnored "/src/f/corydalis.yaml" "bad"
+          unused = EventFileUnused "/src2/f/corydalis.yaml"
+      it "finds nothing wrong with at most one file" $ \_ -> do
+        yamlTrouble (dir Unreviewed []) `shouldBe` YamlTrouble [] [] False
+        yamlTrouble (dir used []) `shouldBe` YamlTrouble [] [] False
+        yamlTrouble (dir Unreviewed [ignored])
+          `shouldBe` YamlTrouble [("/src/f/corydalis.yaml", "bad")] [] False
+      it "finds more than one file, used, unused or ignored" $ \_ -> do
+        ytConflict (yamlTrouble (dir used [ignored])) `shouldBe` True
+        ytConflict (yamlTrouble (dir Unreviewed [ignored, ignored])) `shouldBe` True
+        yamlTrouble (dir used [unused])
+          `shouldBe` YamlTrouble [] ["/src2/f/corydalis.yaml"] True
+
     describe "folderDays" $
       it "counts the days of the pictures, the first and last included" $ \config -> do
         folderDays (createTestPicDir "none") `shouldBe` Nothing
@@ -388,6 +411,110 @@ spec = parallel $ do
       htmlAnyContain "#event-status" "says it is day-to-day"
       htmlCount "#event-name[disabled]" 1
       htmlCount "#event-people[disabled]" 1
+    it "replaces a file the scan ignored, saying why" $ do
+      ctx <- appContext <$> getTestYesod
+      dir <- addEventFolder "2020-09-02-bad" "kind: nope\n"
+      let file = dir </> "corydalis.yaml"
+          -- Not where a new file would go: there.
+          src = sourceDir ctx </> "2020" </> "2020-09-02-bad"
+      liftIO $ do
+        createDirectoryIfMissing True src
+        writeFile (src </> "a.nef") ("" :: ByteString)
+        _ <- launchScanFileSystem ctx
+        void $ waitForScan ctx
+      login
+      get $ CurateFolderEventR "2020-09-02-bad"
+      statusIs 200
+      htmlAnyContain "#event-status" "was ignored by the last scan"
+      htmlCount "#event-ignored li" 1
+      -- The file (not in quotes, as the target is).
+      bodyContains ("<li><span class=\"monolight\">" <> file <> "</span>")
+      htmlAnyContain "#event-ignored li" "nope"
+      htmlNoneContain "#event-ignored li" "ignored:"
+      htmlAnyContain "#event-ignored p" "Ignored by the last scan"
+      htmlCount "#event-unused" 0
+      bodyContains "Replace"
+      htmlAnyContain "#event-target" ("'" <> file <> "'")
+      htmlCount "#event-conflict" 0
+    it "says what a folder that also looks like an event is, with its ignored file" $ do
+      _ <- addEventFolderWith "2020-09-05-bad" manyFiles "kind: nope\n"
+      login
+      get $ CurateFolderEventR "2020-09-05-bad"
+      statusIs 200
+      htmlAnyContain "#event-status" "It looks like an event, as it has at least 52 pictures."
+      htmlAnyContain "#event-status" "was ignored by the last scan"
+      htmlCount "#event-ignored li" 1
+      -- The file is still drafted from the hint.
+      htmlAnyContain "#event-yaml" "kind: generic\n"
+    it "lists an ignored file next to the one used, and warns of both" $ do
+      ctx <- appContext <$> getTestYesod
+      dir <- addEventFolder "2020-09-06-mixed" "kind: birthday\n"
+      let src = sourceDir ctx </> "2020" </> "2020-09-06-mixed"
+      liftIO $ do
+        createDirectoryIfMissing True src
+        writeFile (src </> "corydalis.yaml") ("kind: nope\n" :: ByteString)
+        _ <- launchScanFileSystem ctx
+        void $ waitForScan ctx
+      login
+      get $ CurateFolderEventR "2020-09-06-mixed"
+      statusIs 200
+      htmlAnyContain "#event-status" "declares an event"
+      htmlAnyContain "#event-ignored p" "Ignored by the last scan"
+      bodyContains ("<li><span class=\"monolight\">" <> src </> "corydalis.yaml</span>")
+      htmlCount "#event-unused" 0
+      htmlCount "#event-conflict" 1
+      htmlAnyContain "#event-target" ("'" <> dir </> "corydalis.yaml'")
+    it "warns of a folder whose files were all ignored, if more than one" $ do
+      ctx <- appContext <$> getTestYesod
+      _ <- addEventFolder "2020-09-07-bad" "kind: nope\n"
+      let src = sourceDir ctx </> "2020" </> "2020-09-07-bad"
+      liftIO $ do
+        createDirectoryIfMissing True src
+        writeFile (src </> "corydalis.yaml") ("kind: nope\n" :: ByteString)
+        _ <- launchScanFileSystem ctx
+        void $ waitForScan ctx
+      login
+      get $ CurateFolderEventR "2020-09-07-bad"
+      statusIs 200
+      htmlAnyContain "#event-status" "was ignored by the last scan"
+      htmlCount "#event-ignored li" 2
+      htmlCount "#event-conflict" 1
+      -- The source directory's file, which would win once fixed.
+      htmlAnyContain "#event-target" ("'" <> src </> "corydalis.yaml'")
+    it "saves a new file in the folder's source directory" $ do
+      ctx <- appContext <$> getTestYesod
+      _ <- addScannedFolder "2020-09-03-both" ["a.jpg"]
+      let src = sourceDir ctx </> "2020" </> "2020-09-03-both"
+      liftIO $ do
+        createDirectoryIfMissing True src
+        writeFile (src </> "a.nef") ("" :: ByteString)
+        _ <- launchScanFileSystem ctx
+        void $ waitForScan ctx
+      login
+      get $ CurateFolderEventR "2020-09-03-both"
+      statusIs 200
+      bodyContains "Save as"
+      htmlAnyContain "#event-target" ("'" <> src </> "corydalis.yaml'")
+      htmlCount "#event-conflict" 0
+    it "warns of a folder with more than one file" $ do
+      ctx <- appContext <$> getTestYesod
+      dir <- addEventFolder "2020-09-04-twice" "kind: birthday\n"
+      let src = sourceDir ctx </> "2020" </> "2020-09-04-twice"
+      liftIO $ do
+        createDirectoryIfMissing True src
+        writeFile (src </> "corydalis.yaml") ("kind: getaway\n" :: ByteString)
+        _ <- launchScanFileSystem ctx
+        void $ waitForScan ctx
+      login
+      get $ CurateFolderEventR "2020-09-04-twice"
+      statusIs 200
+      htmlCount "#event-conflict" 1
+      htmlAnyContain "#event-conflict" "more than one"
+      htmlAnyContain "#event-unused p" "Not used"
+      htmlCount "#event-unused li" 1
+      bodyContains ("<li><span class=\"monolight\">" <> dir </> "corydalis.yaml</span>")
+      htmlCount "#event-ignored" 0
+      htmlAnyContain "#event-target" ("'" <> src </> "corydalis.yaml'")
     it "gives the file of the page's fields" $ do
       _ <- addEventFolder "2020-08-08-party" "kind: birthday\n"
       login

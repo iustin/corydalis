@@ -471,8 +471,11 @@ lists, by year, the folders that look like an event but declare
 nothing (with why), and the folders that have a `corydalis.yaml`
 (with the file). A folder's event page (linked from that list and from
 the folder page) writes the folder's `corydalis.yaml`, to copy and
-save where it shows: in the folder's directory in a source tree, if
-it has one there, or where the folder's file already is. It starts
+save where it shows: over the folder's file, if it has one (or one the
+last scan ignored, saying why); otherwise in the folder's directory in
+a source tree, if it has one there, or else in its main directory. It
+also lists the files the folder doesn't use, as another one is, and
+warns of a folder with more than one such file. It starts
 from that file, if any; otherwise from what the folder looks like (a
 generic event if nothing), named after the folder without the date
 it starts with (`2020-05-17-lake-trip` gives `lake trip`), with

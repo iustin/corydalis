@@ -20,9 +20,32 @@
             $of Unreviewed
               $maybe h <- hint
                 #{hintDescription h} #
-              It has no #
-              <span .monolight>corydalis.yaml
-              \ yet.
+              $if null ignored
+                It has no #
+                <span .monolight>corydalis.yaml
+                \ yet.
+              $else
+                Its #
+                <span .monolight>corydalis.yaml
+                \ was ignored by the last scan; replace it below.
+        $if not (null ignored)
+          <div #event-ignored>
+            <p .mb-1>Ignored by the last scan:
+            <ul>
+              $forall (file, reason) <- ignored
+                <li><span class="monolight">#{file}</span>: #{reason}
+        $if not (null unused)
+          <div #event-unused>
+            <p .mb-1>Not used, as the folder has another:
+            <ul>
+              $forall file <- unused
+                <li><span class="monolight">#{file}</span>
+        $if ytConflict trouble
+          <p .text-warning #event-conflict>
+            It has more than one #
+            <span .monolight>corydalis.yaml
+            \ (see the <a href=@{StatusErrorsR}>scan errors</a>): #
+            keep only one.
         <p>
           See the <a href=@{FolderR name}>folder</a>.
         <form #event-draft data-yaml-url=@{CurateFolderEventYamlR name} autocomplete=off>
@@ -50,7 +73,7 @@
       <div .card-header>corydalis.yaml
       <div .card-body>
         <p>
-          $if isJust (curationFile (pdEvent dir))
+          $if replacing
             Replace #
           $else
             Save as #
