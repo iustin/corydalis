@@ -103,7 +103,7 @@ spec = parallel $ withApp $ do
           , (10, "looks like a grand vacation") ] $ \(lastDay, text) ->
       it ("says when an undeclared folder " <> text) $ do
         config <- ctxConfig . appContext <$> getTestYesod
-        let dated day = \e -> e { exifCreateDate = Just (exifDate 2020 6 day) }
+        let dated day e = e { exifCreateDate = Just (exifDate 2020 6 day) }
         injectImages [ exifImage config "dated" "first" (dated 1)
                      , exifImage config "dated" "last" (dated lastDay) ]
         login
