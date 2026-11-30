@@ -117,8 +117,9 @@ Both views have, at the right of the tabs:
   year, to a month. In the covers view it is of no use while a
   filter is set, as the folders are then not grouped. In the list,
   it lists all the folders if the switch is at the events and the
-  year or month has none, and it doesn't offer the years or months
-  without a folder matching the name typed;
+  year or month has none (or none matching the name typed), and it
+  doesn't offer the years or months without a folder matching the
+  name typed;
 - "Pictures", which leads to the pictures that the same search
   finds (not always all the pictures of the folders shown), as a
   grid, one by one, or as a list. It is of no use for a search that

@@ -495,6 +495,61 @@ describe('enhanceFolderList', () => {
     assert.deepEqual(p.scrolled, ['Mar 2024 (1)']);
   });
 
+  it('lists all the folders to jump to a group whose events lack the name', () => {
+    const p = listPage();
+    p.setup();
+    // February: its event doesn't have the name, a day-to-day folder
+    // does, so the group can be jumped to.
+    p.type('zurich');
+    assert.deepEqual(p.shown(), ['2024-01-05 Zürich']);
+    p.click('.jump-menu a[href="#m2024-02"]');
+    assert.deepEqual(p.switchedTo(), ['all']);
+    assert.deepEqual(p.shown(), [
+      '2024-01-05 Zürich',
+      '2024-02-10 Zurich lake',
+    ]);
+    assert.deepEqual(p.scrolled, ['Feb 2024 (1)']);
+  });
+
+  it('stays at the events to jump to a group with an event of the name', () => {
+    const p = listPage();
+    p.setup();
+    p.type('zurich');
+    p.click('.jump-menu a[href="#m2024-01"]');
+    assert.deepEqual(p.switchedTo(), ['events']);
+    assert.deepEqual(p.shown(), ['2024-01-05 Zürich']);
+    assert.deepEqual(p.scrolled, ['Jan 2024 (1)']);
+  });
+
+  it("doesn't follow a jump that is turned off", () => {
+    const p = listPage();
+    p.setup();
+    p.type('zurich');
+    const link = p.doc.querySelector<HTMLAnchorElement>(
+      '.jump-menu a[href="#m2024-03"]',
+    );
+    assert.ok(link);
+    const click = new p.dom.window.MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+    });
+    link.dispatchEvent(click);
+    assert.equal(click.defaultPrevented, true);
+    assert.deepEqual(p.scrolled, []);
+    assert.deepEqual(p.switchedTo(), ['events']);
+    // And one that is on is followed, for the address to name the group.
+    const on = p.doc.querySelector<HTMLAnchorElement>(
+      '.jump-menu a[href="#m2024-01"]',
+    );
+    assert.ok(on);
+    const followed = new p.dom.window.MouseEvent('click', {
+      bubbles: true,
+      cancelable: true,
+    });
+    on.dispatchEvent(followed);
+    assert.equal(followed.defaultPrevented, false);
+  });
+
   it('turns off the jumps to the groups that the name leaves empty', () => {
     const p = listPage();
     p.setup();

@@ -267,16 +267,17 @@ export function enhanceFolderList(doc: Document): void {
 
   /**
    * Shows the group of folders that the fragment names: scrolls to its
-   * first row, or to the header above it. A group that has none of the
-   * events listed is one of day-to-day folders, so all the folders are
-   * listed for it; and so they are for a month, or the folders without
-   * a date, when arriving at the page: the covers view's item for
-   * their folded folders leads here.
+   * first row, or to the header above it. Only its folders with the
+   * name typed count, as the others are not shown. A group that has
+   * none of the events listed among them is one of day-to-day folders,
+   * so all the folders are listed for it; and so they are for a month,
+   * or the folders without a date, when arriving at the page: the
+   * covers view's item for their folded folders leads here.
    */
   const open = (fragment: string, arriving: boolean): void => {
     const group = groupOfFragment(fragment);
     if (group === null) return;
-    const ofGroup = rows.filter((row) => group(row.month));
+    const ofGroup = rows.filter((row) => group(row.month) && matching(row));
     if (ofGroup.length === 0) return;
     const folded = arriving && !fragment.startsWith('#y');
     if (
@@ -316,7 +317,12 @@ export function enhanceFolderList(doc: Document): void {
   // on the first use of an item; the item itself covers the later
   // ones, and the address going back and forth.
   for (const link of jumps) {
-    link.addEventListener('click', () => open(link.hash, false));
+    link.addEventListener('click', (event) => {
+      // An item that is turned off can still be reached by the
+      // keyboard: it then leaves the address as it is.
+      if (link.classList.contains('disabled')) event.preventDefault();
+      else open(link.hash, false);
+    });
   }
   view.addEventListener('hashchange', () => open(view.location.hash, false));
   view.addEventListener('pageshow', apply);
