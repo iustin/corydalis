@@ -204,13 +204,23 @@ frequentNames names =
   map fst . sortOn (\(name, number) -> (Down number, name)) $
   [ (deSymbolizeItem name, number) | (Just name, number) <- Map.toList names ]
 
+-- | How many of the names beyond those linked 'linkedNames' still
+-- lists by name; the others it only counts. A folder can have
+-- hundreds of names, too many to point at or to listen to.
+moreNamesListed :: Int
+moreNamesListed = 20
+
 -- | Names as links to their searches, up to a number of them; the
--- rest are counted, and listed where pointing at the count shows it
--- (and for screen readers).
+-- rest are counted, and the first 'moreNamesListed' of them listed
+-- where pointing at the count shows them (and for screen readers).
 linkedNames :: Symbol -> (Text -> Text) -> Int -> [Text] -> Widget
 linkedNames symbol showName limit names = do
   let (listed, rest) = splitAt limit names
       numbered = zip [0 :: Int ..] listed
+      (named, unnamed) = splitAt moreNamesListed rest
+      others = intercalate ", " (map showName named) <>
+               (if null unnamed then ""
+                else sformat (" and " % int % " others") (length unnamed))
   -- Without the line breaks that templates put after a tag by
   -- default: one would be a space before each comma.
   [whamlet|
@@ -221,9 +231,9 @@ linkedNames symbol showName limit names = do
       <a href="@?{(SearchR, [(symbolName symbol, name)])}">#{showName name}
     $if not (null rest)
       \ #
-      <span .more-names title="#{intercalate ", " (map showName rest)}">
+      <span .more-names title="#{others}">
         and #{length rest} more
-        <span .visually-hidden>: #{intercalate ", " (map showName rest)}
+        <span .visually-hidden>: #{others}
   |]
 
 -- | The top of a folder's page: the folder's name between the links
