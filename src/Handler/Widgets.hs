@@ -93,8 +93,9 @@ imageLinkWrapper Image{imgParent = folder, imgName = image} params w =
 
 -- | Wraps a widget in a link to a folder.
 folderLinkWrapper :: Image -> [(Text, Text)] -> Widget -> Widget
-folderLinkWrapper Image{imgParent = folder} params w =
-  [whamlet|<a href=@?{(FolderR folder, params)}>^{w}|]
+folderLinkWrapper Image{imgParent = folder} params w = do
+  folderR <- handlerToWidget getFolderRoute
+  [whamlet|<a href=@?{(folderR folder, params)}>^{w}|]
 
 imageBytes :: Int -> Image -> Widget
 imageBytes thumbsize img =
@@ -122,6 +123,29 @@ imageBytesForFolder size img =
                        src="@?{imageBytesAtRes img size}"
                        >|]
 
+-- | The tab of a view, for 'viewsToolbar'.
+data ViewTab = ViewTab
+  { vtCurrent :: !Bool
+  , vtLink    :: !(Route App, UrlParams)
+  , vtIcon    :: !Text  -- ^ The classes of the icon.
+  , vtLabel   :: !Text
+  , vtWarning :: !(Maybe (Int, Text))
+    -- ^ A number shown as a warning next to the label, and what it
+    -- counts.
+  }
+
+-- | The bar below the summary of a page with several views: the tabs
+-- of the views at the left (each a link, the current one marked, and
+-- maybe with a number to warn about) and the page's tools at the
+-- right.
+viewsToolbar :: [ViewTab] -> Widget -> Widget
+viewsToolbar tabs tools = $(widgetFile "viewstoolbar")
+
+-- | The menu jumping to a group of the page, given the groups' names
+-- and the ids of their elements. Nothing for less than two groups.
+jumpMenu :: [(Text, Text)] -> Widget
+jumpMenu jumps = $(widgetFile "jumpmenu")
+
 generatePrevNext :: (Ord k) => k -> Set k -> (k -> Route App) -> Widget
 generatePrevNext k m r = do
   let prevRoute = r <$> Set.lookupLT k m
@@ -140,6 +164,7 @@ imageList thumbsize params showParent hideStatus images = do
                       then [[1, 0], [3, 0], [2, 0]]
                       else [[2, 0], [1, 0]]::[[Int]]
       sortColumnsEnc = encodeToLazyText sortColumns
+  folderR <- handlerToWidget getFolderRoute
   $(widgetFile "imagelist")
 
 -- | The upper bound of the target row height of the image grid, in
@@ -266,15 +291,21 @@ gridItemAttrs config renderer img =
 
 -- | The image grid of the browse page: the pictures in rows of equal
 -- height, in order, each as wide as its aspect ratio asks for (see
--- the @.grid@ rules in @css\/basic.css@).
+-- the @.grid@ rules in @css\/basic.css@). Each leads to the viewer,
+-- with the given parameters (the search it is part of).
 imageGrid :: Config -> Int -> UrlParams -> [Image] -> Widget
-imageGrid config imagesize params images = do
+imageGrid config imagesize params = imageGridWith config imagesize (const params)
+
+-- | An image grid (see 'imageGrid') whose pictures each lead to the
+-- viewer with parameters of their own.
+imageGridWith :: Config -> Int -> (Image -> UrlParams) -> [Image] -> Widget
+imageGridWith config imagesize params images = do
   renderer <- getUrlRenderParams
   let items = [ (img, gridItemAttrs config renderer img) | img <- images ]
   [whamlet|
      <div .grid style="#{gridStyle}">
        $forall (img@Image{imgParent=p}, (itemAttrs, imageAttrs)) <- items
-         <a .grid-item href=@?{(ViewR p (imgName img), params)} *{itemAttrs}>
+         <a .grid-item href=@?{(ViewR p (imgName img), params img)} *{itemAttrs}>
            <img
              .grid-item-image
              src="@?{imageBytesAtRes img imagesize}"

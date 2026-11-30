@@ -155,10 +155,11 @@ body {
 
 }
 
-/* The image grid of the browse page: the pictures in rows of equal
- * height, in order, each as wide as its aspect ratio asks for ("justified
- * rows"), laid out here; the script (js/grid.ts) only corrects wrong
- * aspect ratios and loads further pages.
+/* The image grid of the browse page and of a folder's page: the
+ * pictures in rows of equal height, in order, each as wide as its
+ * aspect ratio asks for ("justified rows"), laid out here; the scripts
+ * only correct wrong aspect ratios (js/grid.ts, js/folder.ts) and, on
+ * the browse page, load further pages.
  *
  * Each item is as wide as its aspect ratio (--ar, set by the server on
  * the item) times the target row height (--grid-row-height, set by the
@@ -194,8 +195,8 @@ body {
 }
 
 .grid-item {
-    /* For pictures of unknown dimensions; js/grid.ts sets the real aspect
-     * ratio once the picture loads. */
+    /* For pictures of unknown dimensions; the page's script sets the
+     * real aspect ratio once the picture loads. */
     --ar: 1.5;
     /* The aspect ratio of the item: the picture's, within limits, as a
      * very tall picture (e.g. a screenshot of a whole page) would be a
@@ -507,9 +508,9 @@ table.sortable tr.group-header .group-count {
     display: contents;
 }
 
-/* The top of the folders list: the title, a line summing up what the
- * page shows, and a bar with the tabs of the page's views on the left
- * and its tools on the right. */
+/* The top of the folders list and of a folder's page: the title, a
+ * line summing up what the page shows, and a bar with the tabs of the
+ * page's views on the left and its tools on the right. */
 .page-head {
     display: flex;
     align-items: center;
@@ -542,6 +543,16 @@ table.sortable tr.group-header .group-count {
     font-weight: 500;
 }
 
+/* The names in the summary lead to their searches; they read as part
+ * of the line. */
+.summary a:not(.badge) {
+    color: inherit;
+}
+
+.summary a.badge {
+    text-decoration: none;
+}
+
 .toolbar {
     display: flex;
     flex-wrap: wrap;
@@ -563,6 +574,13 @@ table.sortable tr.group-header .group-count {
     color: var(--bs-emphasis-color);
     border-bottom-color: var(--bs-emphasis-color);
     font-weight: 500;
+}
+
+/* The number that a tab warns about. */
+.toolbar .nav-link .badge {
+    margin-left: 0.15rem;
+    font-size: 0.75rem;
+    vertical-align: 0.1rem;
 }
 
 .toolbar .tools {
@@ -668,6 +686,20 @@ table.sortable tr.group-header .group-count {
     object-fit: cover;
 }
 
+/* A list of pictures shows each of them whole, and its names are
+ * short: the other columns get the room. */
+.dtable.pictures td img {
+    object-fit: contain;
+}
+
+.dtable.pictures th.name-column {
+    width: auto;
+}
+
+.dtable .stars {
+    letter-spacing: 0.05em;
+}
+
 .dtable th.number {
     text-align: right;
 }
@@ -703,15 +735,16 @@ table.sortable tr.group-header .group-count {
 }
 
 /* On narrow screens (phones), a row is the picture, the name with the
- * details under it, and the number; the columns' filters are left to
- * wider screens. */
+ * details under it, and the number (of a folder's pictures) or the
+ * time (of a picture); the columns' filters are left to wider screens. */
 @media (max-width: 575.98px) {
     .dtable .wide,
     .dtable tr.filter-row {
         display: none;
     }
 
-    /* The name gets the room that the picture and the number leave. */
+    /* The name gets the room that the picture and the last column
+     * leave. */
     .dtable th:first-child,
     .dtable th.number {
         width: 1%;
@@ -722,8 +755,9 @@ table.sortable tr.group-header .group-count {
     }
 }
 
-/* The header of a group of a page's items (a year of folders). It
- * stays at the top of the window while its group is scrolled. */
+/* The header of a group of a page's items (a year of folders, a
+ * sub-folder's pictures). It stays at the top of the window while its
+ * group is scrolled. */
 .group-head {
     position: sticky;
     top: 0;
@@ -743,6 +777,18 @@ table.sortable tr.group-header .group-count {
 
 .group-meta {
     color: var(--bs-secondary-color);
+}
+
+.group-name [class*="fa-"] {
+    margin-right: 0.2rem;
+    opacity: 0.8;
+}
+
+/* The grid view of a folder's page: the image grid (see .grid above),
+ * once per sub-folder, each under its header; the header's space is
+ * the grid's own margin. */
+.folder-grid .group-head {
+    padding-bottom: 0;
 }
 
 /* The covers view of the folders list: year by year, a row per month,

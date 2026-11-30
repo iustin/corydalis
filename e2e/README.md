@@ -66,12 +66,17 @@ cases belong in a unit test.
     list): their layout, also on phones, the filters by name and by
     kind, the switch between the events and all the folders, jumping
     to a year or a month, and the view remembered;
+  - `folder.spec.ts`: the three views of a folder (grid, list and
+    details): the grid by sub-folder, also on phones, jumping to a
+    sub-folder, the slideshow, the list's rows and groups, and the
+    view remembered;
   - `public-site.spec.ts`: what anonymous visitors can and can't see
     or do on a public-site build, and that a logged in user still sees
     everything;
 - `setup.sh`: creates a work directory with a sample photo library (20
-  folders, two of them declared to be events, with 120 small JPEG
-  images with EXIF data), a `settings.yml` for it, and a test user;
+  folders, two of them declared to be events and one with two
+  sub-folders, with 120 small JPEG images with EXIF data), a
+  `settings.yml` for it, and a test user;
 - `add-movie.sh`: adds a short movie (VP9 in MP4, which Playwright's
   Chromium can play) to the library made by `setup.sh`: on its own in
   a new folder, or with `--paired`, next to an existing picture (which

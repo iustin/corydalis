@@ -32,13 +32,19 @@ module Handler.List
   , getListFoldersR
   , getBrowseFoldersR
   , getListImagesR
+  , FolderInfo(..)
+  , folderInfo
+  , fiIsEvent
+  , fiUntracked
+  , folderOwnUntracked
+  , counted
+  , countedPictures
   ) where
 
 import qualified Data.Map.Strict      as Map
 import qualified Data.Text.Short      as TS
 import           Data.Time.Calendar   (diffDays)
 import           Data.Time.LocalTime  (LocalTime (localDay))
-import           System.Posix.Types   (FileOffset)
 
 import           AtomTypes            (EventKindOp (..), eventKindOp,
                                        showEventKind)
@@ -64,7 +70,8 @@ getListItemsR atom = do
     $(widgetFile "listitems")
 
 
--- | What the folders list shows of a folder.
+-- | What the folders list shows of a folder, and the folder's own
+-- page in its summary.
 data FolderInfo = FolderInfo
   { fiFolder    :: !PicDir
   , fiName      :: !Text
@@ -135,7 +142,15 @@ fiIsEvent = (/= EKNoEvent) . fiKind
 -- one, in another of the folder's directories.
 fiUntracked :: FolderInfo -> Int
 fiUntracked FolderInfo{fiFolder = dir} =
-  sUntracked (pdStats dir) - length (filter declaresEvent (pdUntracked dir))
+  sUntracked (pdStats dir) -
+  (length (pdUntracked dir) - length (folderOwnUntracked dir))
+
+-- | The untracked files of a folder that belong to none of its
+-- images, without the file that says what the folder is (an event,
+-- or day-to-day).
+folderOwnUntracked :: PicDir -> [Repository.File]
+folderOwnUntracked dir =
+  filter (not . declaresEvent) (pdUntracked dir)
   where declaring = curationFile (pdEvent dir)
         declaresEvent file =
           declaring == Just (TS.fromString (fileFullPath file))
@@ -172,6 +187,8 @@ showFolderDay = pack . formatTime defaultTimeLocale "%-d %b"
 -- list need them.
 data FoldersPage = FoldersPage
   { fpConfig  :: !Config
+  , fpFolderR :: !(ShortText -> Route App)
+    -- ^ Where the links to a folder lead (see 'getFolderRoute').
   , fpParams  :: !UrlParams
   , fpAtom    :: !Atom
   , fpSearch  :: !Text
@@ -182,9 +199,11 @@ data FoldersPage = FoldersPage
 foldersPage :: Handler FoldersPage
 foldersPage = do
   (_, config, params, atom, search_string, pics) <- searchContext
+  folderR <- getFolderRoute
   let folders = Map.elems $ buildFolderMap atom pics
   return FoldersPage
     { fpConfig  = config
+    , fpFolderR = folderR
     , fpParams  = params
     , fpAtom    = atom
     , fpSearch  = search_string
@@ -208,23 +227,13 @@ foldersHead view FoldersPage{..} tools = do
         (Just a, Just b) | a == b    -> Just (tshow a)
                          | otherwise -> Just (tshow a <> " – " <> tshow b)
         _                            -> Nothing
-      sizes :: [(Text, FileOffset)]
-      sizes = filter ((> 0) . snd)
-        [ ("raw files", sRawSize stats)
-        , ("processed files", sProcSize stats)
-        , ("standalone files", sStandaloneSize stats)
-        , ("sidecar files", sSidecarSize stats)
-        , ("movies", sMovieSize stats)
-        , ("untracked files", sUntrackedSize stats)
-        ]
-      totalSize = sum $ map snd sizes
-      sizeDetails = intercalate ", " [ pack (showBinary size) <> " " <> what
-                                     | (what, size) <- sizes ]
+      (totalSize, sizeDetails) = statsSizes stats
       withUntracked = length $ filter ((> 0) . fiUntracked) fpFolders
-      views :: [(FoldersView, Route App, Text, Text)]
-      views = [ (FoldersCovers, BrowseFoldersR, "fa-solid fa-grip", "Covers")
-              , (FoldersList, ListFoldersR, "fa-solid fa-list", "List")
-              ]
+      tab v icon label =
+        ViewTab (v == view) (foldersViewRoute v, params) icon label Nothing
+      tabs = [ tab FoldersCovers "fa-solid fa-grip" "Covers"
+             , tab FoldersList "fa-solid fa-list" "List"
+             ]
   $(widgetFile "foldershead")
 
 -- | The menu leading to the pictures that the page's search finds, in
@@ -314,7 +323,7 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
   [whamlet|
     <div .folder-tile :folded:.folded :folded:hidden style="#{style}"
          data-name="#{fiName}" data-kind="#{showEventKind fiKind}" data-pics="#{fiPics}">
-      <a .tile-link href="@?{(FolderR name, fpParams)}" title="#{fiName}">
+      <a .tile-link href="@?{(fpFolderR name, fpParams)}" title="#{fiName}">
         <div .cover>
           $maybe img <- fiCover
             <img src="@?{imageBytesAtRes img (cfgBrowsingSize fpConfig)}" loading="lazy" alt="">

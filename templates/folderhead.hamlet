@@ -1,0 +1,42 @@
+<div .page-head>
+  ^{generatePrevNext pgName pgFolders (folderViewRoute view)}
+  <h1>#{pgName}
+
+<div .summary>
+  $if fiIsEvent pgInfo
+    <span>
+      <span class="#{kindClasses}" aria-hidden="true">
+      #{kindName (fiKind pgInfo)}
+  $maybe days <- dates
+    <span>
+      <span .fa-regular .fa-calendar aria-hidden="true">
+      #{days}
+      $if fiDays pgInfo > 1
+        \ (#{fiDays pgInfo} days)
+  $if not (null cities && null countries)
+    <span>
+      <span .fa-solid .fa-location-dot aria-hidden="true">
+      ^{linkedNames TCity id 5 cities}
+      $if not (null cities || null countries)
+        \ · #
+      ^{linkedNames TCountry id 5 countries}
+  <span>
+    <span .fa-regular .fa-images aria-hidden="true">
+    #{countedPictures (fiPics pgInfo)}
+  $if subFolders > 0
+    <span>
+      <span .fa-regular .fa-folder aria-hidden="true">
+      #{counted subFolders "sub-folder" "sub-folders"}
+  <span title="#{sizeDetails}">
+    <span .fa-solid .fa-database aria-hidden="true">
+    #{showBinary totalSize}
+  $if not (null people)
+    <span>
+      <span .fa-solid .fa-user-group aria-hidden="true">
+      ^{linkedNames TPerson showPerson 6 people}
+  $if untracked > 0
+    <a .badge .text-bg-warning href="@?{(FolderDetailsR pgName, untrackedParams)}#untracked">
+      <span .fa-solid .fa-triangle-exclamation aria-hidden="true">
+      #{counted untracked "untracked file" "untracked files"}
+
+^{viewsToolbar tabs tools}

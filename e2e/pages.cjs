@@ -33,7 +33,7 @@ const PAGES = [
   '/stats/lenses',
   '/search/folders/list',
   '/search/images/list',
-  '/folder/2021-01-01%20Zurich%20trip%200',
+  '/folder/2021-01-01%20Zurich%20trip%200/list',
   '/list/countries',
   '/list/people',
   '/curate',

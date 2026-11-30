@@ -63,6 +63,7 @@ interface Row {
   tr: HTMLTableRowElement;
   /** Per column: `data-text`, or else the text content; lowercase. */
   texts: string[];
+  /** Per column: what it is sorted by (`data-sort`, or else the text). */
   keys: SortKey[];
 }
 
@@ -104,7 +105,9 @@ export function enhanceTable(table: HTMLTableElement): void {
     return {
       tr,
       texts: texts.map((t) => t.toLowerCase()),
-      keys: specs.map((spec, col) => sortKey(spec.sorter, texts[col])),
+      keys: specs.map((spec, col) =>
+        sortKey(spec.sorter, cells[col]?.dataset.sort ?? texts[col]),
+      ),
     };
   });
   // Group labels keep the case of the cells, so compute them separately.

@@ -1,0 +1,59 @@
+^{folderHead FolderList page}
+
+$if null pgImages
+  <p .mt-3>This folder has no pictures.
+$else
+  <table #imagelist .sortable .table .table-sm .dtable .pictures data-sortlist="#{sortColumnsEnc}">
+    <thead>
+      $# See js/tablesort-logic.ts for the column classes.
+      <tr>
+        <th .sorter-false .filter-false>
+          <span .visually-hidden>Picture
+        <th .name-column .sorter-text>Name
+        $if withSubs
+          <th .wide .sorter-text .group-text>Sub-folder
+        <th .sorter-text>Taken
+        <th .wide .sorter-text .group-text>Camera
+        <th .wide .sorter-text .group-text>Lens
+        <th .wide .sorter-false>Exposure
+        <th .wide .number .sorter-digit>Focal length
+        $if withRating
+          <th .wide .sorter-digit>Rating
+        <th .wide .sorter-text .filter-select>Status
+    <tbody>
+      $forall (img, e, sub) <- rows
+        $with name <- imgName img, taken <- imageTaken img, exposure <- showExposure e, camera <- maybeDesymbolizeItem' (exifCamera e)
+          <tr .#{imgRowClass img} data-sub="#{sfAnchor sub}">
+            <td>
+              <a href="@?{(ViewR pgName name, pgPicParams img)}">
+                <img src="@?{imageBytesAtRes img coversize}" loading="lazy" alt="#{imageBaseName name}">
+            <td data-text="#{imageBaseName name}">
+              <a href="@{ImageR pgName name}" title="#{name}">#{imageBaseName name}
+              <div .sub .d-sm-none>#{rowSummary taken camera exposure}
+            $if withSubs
+              <td .wide data-sort="#{sfPosition sub}">#{sfLabel sub}
+            $maybe (day, time, _) <- taken
+              <td .text-nowrap data-text="#{day} #{time}">
+                <span .d-none .d-sm-inline>#{day} #
+                #{time}
+            $nothing
+              <td data-text="">
+                <span .sub>?
+            <td .wide>
+              ^{showCameraLink camera}
+            <td .wide>
+              <a href="@{lensInfoRoute (exifLens e)}">#{lensDisplayName (exifLens e)}
+            <td .wide .text-nowrap>#{exposure}
+            $maybe fl <- exifFocalLength e
+              <td .wide .number .text-nowrap data-text="#{sformat shortest fl}">#{sformat shortest fl} mm
+            $nothing
+              <td .wide data-text="">
+            $if withRating
+              $with rating <- fromMaybe 0 (exifRating e)
+                <td .wide .text-nowrap data-text="#{rating}">
+                  $if rating > 0
+                    <span .stars role="img" aria-label="#{counted rating "star" "stars"}">#{ratingStars rating}
+            <td .wide data-text="#{showImageStatus (imgStatus img)}">
+              <span title="#{showImageStatus (imgStatus img)}" role="img" aria-label="#{showImageStatus (imgStatus img)}">
+                $forall iclass <- isIcon (imgStatus img)
+                  <span class="#{iclass}">

@@ -51,6 +51,7 @@ each with these sections.
 - 2026-11-28: [Smaller time fields](2026-11-28-file-timestamps.md)
 - 2026-11-28: [The image grid: rows laid out by the style sheet](2026-11-28-image-grid-rows.md)
 - 2026-11-29: [The folders of a search: covers and a list](2026-11-29-folders-views.md)
+  (extended on 2026-11-30 with the page of a folder)
 - 2026-11-29: [Folder events and hints](2026-11-29-inferred-folder-events.md)
 - 2026-11-29: [Following a rescan without reloading pages](2026-11-29-live-rescan-status.md)
 - 2026-11-29: [Messages to the user as toasts, not in the session cookie](2026-11-29-notices-not-in-session.md)

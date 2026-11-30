@@ -46,6 +46,7 @@ module Indexer ( Symbol(..)
                , buildImageMap
                , atomIsAboutFiles
                , imagesShownForAtom
+               , searchShowsImage
                , buildFolderMap
                , searchImages
                , genQuickSearchParams
@@ -1734,6 +1735,20 @@ imagesShownForAtom :: Atom -> PicDir -> Image -> [Image]
 imagesShownForAtom atom
   | atomIsAboutFiles atom = \_ img -> [img]
   | otherwise             = imagesShownFor
+
+-- | Whether the viewer shows an image of a folder as part of a
+-- search: the image is among the search's results (see
+-- 'buildImageMap') or, being a hidden component, is covered by a
+-- composite image that is. Meant to be applied to the atom and the
+-- folder once, and the result used for all the folder's images.
+searchShowsImage :: Atom -> PicDir -> Image -> Bool
+searchShowsImage atom dir =
+  let results = Set.fromList . map imgName .
+                concatMap (imagesShownForAtom atom dir) .
+                filter (imageSearchFunction atom) . Map.elems $ pdImages dir
+      inResults = (`Set.member` results) . imgName
+  in \img -> inResults img ||
+             (isHiddenComponent img && any inResults (imagesShownFor dir img))
 
 -- | Build image map (sorted by folder and time): the images matching
 -- the search, as browsing shows them. A matching hidden component is

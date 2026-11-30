@@ -59,6 +59,7 @@ getImageR folder iname = do
   dir <- getFolder folder
   img <- getFolderImage dir iname
   params <- getParams
+  folderR <- getFolderRoute
   -- The record holds the full paths of the files.
   showRecord <- hasAccessToStoragePaths
   let images = pdTimeSort dir

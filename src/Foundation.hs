@@ -45,6 +45,10 @@ module Foundation
   , getLastFoldersView
   , getFoldersRoute
   , keepViewParam
+  , folderView
+  , folderViewRoute
+  , getLastFolderView
+  , getFolderRoute
   , clientSessionKeyFile
   , isWithinRoot
   , setSameOriginUltDestReferer
@@ -164,6 +168,8 @@ routeStyle CurateEventsR          = PageBasic
 routeStyle FaviconR               = PageBasic
 routeStyle FlaggedImagesListR     = PageBasic
 routeStyle FlaggedImagesR         = PageBasic
+routeStyle FolderDetailsR{}       = PageBasic
+routeStyle FolderListR{}          = PageBasic
 routeStyle FolderR{}              = PageBasic
 routeStyle HomeR                  = PageBasic
 routeStyle ImageBytesR{}          = PageBasic
@@ -218,11 +224,13 @@ getLastFoldersView = do
   cookie <- lookupCookie foldersViewCookieName
   return . fromMaybe FoldersCovers $ cookie >>= parseFoldersView
 
--- | The parameter of a link to a view of the folders list that says
--- not to remember the view as the one shown last: for the links that
--- lead to a view because of what it has, such as the item of a
--- month's folded folders, which are in the list. It is not part of a
--- search (see @getAtomParams@ in "Handler.Utils").
+-- | The parameter of a link to a view of the folders list, or of a
+-- folder's page, that says not to remember the view as the one shown
+-- last: for the links that lead to a view because of what it has,
+-- such as the item of a month's folded folders, which are in the
+-- list, or the warning for a folder's untracked files, which are in
+-- its details. It is not part of a search (see @getAtomParams@ in
+-- "Handler.Utils").
 keepViewParam :: Text
 keepViewParam = "keep-view"
 
@@ -230,6 +238,31 @@ keepViewParam = "keep-view"
 -- the folders list this browser showed last.
 getFoldersRoute :: Handler (Route App)
 getFoldersRoute = foldersViewRoute <$> getLastFoldersView
+
+-- | The view of a folder's page that a route shows, if any.
+folderView :: Route App -> Maybe FolderView
+folderView FolderR{}        = Just FolderGrid
+folderView FolderListR{}    = Just FolderList
+folderView FolderDetailsR{} = Just FolderDetails
+folderView _                = Nothing
+
+-- | The route of a view of a folder's page.
+folderViewRoute :: FolderView -> ShortText -> Route App
+folderViewRoute FolderGrid    = FolderR
+folderViewRoute FolderList    = FolderListR
+folderViewRoute FolderDetails = FolderDetailsR
+
+-- | The view of a folder's page this browser showed last: the grid,
+-- if none yet.
+getLastFolderView :: Handler FolderView
+getLastFolderView = do
+  cookie <- lookupCookie folderViewCookieName
+  return . fromMaybe FolderGrid $ cookie >>= parseFolderView
+
+-- | Where links to a folder lead: the view of a folder's page this
+-- browser showed last.
+getFolderRoute :: Handler (ShortText -> Route App)
+getFolderRoute = folderViewRoute <$> getLastFolderView
 
 getLastViewMode :: Handler (Maybe ViewMode)
 getLastViewMode = do
@@ -292,8 +325,9 @@ instance Yesod App where
         route <- getCurrentRoute
         forM_ (route >>= viewMode) (setViewMode secureCookies)
         keepView <- isJust <$> lookupGetParam keepViewParam
-        unless keepView $
+        unless keepView $ do
           forM_ (route >>= foldersView) (setCookie . foldersViewCookie secureCookies)
+          forM_ (route >>= folderView) (setCookie . folderViewCookie secureCookies)
 
         pc <- widgetToPageContent $ do
           -- Ship the CSS bundle and the page-specific JS bundle.
@@ -383,6 +417,15 @@ instance Yesod App where
     -- error pages.
     defaultMessageWidget title body = $(widgetFile "message-widget")
 
+-- | The breadcrumb of a folder's page, whatever its view: the folder,
+-- under its year.
+folderBreadcrumb :: ShortText -> Handler (Text, Maybe (Route App))
+folderBreadcrumb name = do
+  pics <- getPics
+  let r = maybe SearchFoldersNoYearR (SearchFoldersByYearR . sformat int) $
+          Map.lookup name (repoDirs pics) >>= pdYear
+  return (TS.toText name, Just r)
+
 -- Define breadcrumbs.
 instance YesodBreadcrumbs App where
   breadcrumb (StaticR _)    = return ("Static route" , Nothing)
@@ -396,16 +439,15 @@ instance YesodBreadcrumbs App where
   breadcrumb StatusErrorsR  = return ("Errors"       , Just StatusR)
   breadcrumb StatusLiveR    = return ("Live"         , Just StatusR)
   breadcrumb StatusRescanR  = return ("Rescan"       , Just StatusR)
-  breadcrumb (FolderR name) = do
-    pics <- getPics
-    let r = maybe SearchFoldersNoYearR (SearchFoldersByYearR . sformat int) $
-            Map.lookup name (repoDirs pics) >>= pdYear
-    return (TS.toText name, Just r)
+  breadcrumb (FolderR name) = folderBreadcrumb name
+  breadcrumb (FolderListR name) = folderBreadcrumb name
+  breadcrumb (FolderDetailsR name) = folderBreadcrumb name
   breadcrumb (SearchFoldersByYearR year) = return (year, Nothing)
   breadcrumb SearchFoldersNoYearR = return ("?", Nothing)
 
-  breadcrumb (ImageR folder imname) = return (TS.toText $ unImageName imname,
-                                             Just (FolderR folder))
+  breadcrumb (ImageR folder imname) = do
+    folderR <- getFolderRoute
+    return (TS.toText $ unImageName imname, Just (folderR folder))
   breadcrumb (ViewR folder image) = return ("Viewer",
                                              Just (ImageR folder image))
   breadcrumb (ImageBytesR _ image) = return ("Bytes of " <> TS.toText (unImageName image),

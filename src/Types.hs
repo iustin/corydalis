@@ -86,6 +86,9 @@ module Types ( Config(..)
              , FoldersView(..)
              , formatFoldersView
              , parseFoldersView
+             , FolderView(..)
+             , formatFolderView
+             , parseFolderView
              , formatViewMode
              , parseViewMode
              , SymbolizedItem(..)
@@ -757,6 +760,26 @@ parseFoldersView :: Text -> Maybe FoldersView
 parseFoldersView "covers" = Just FoldersCovers
 parseFoldersView "list"   = Just FoldersList
 parseFoldersView _        = Nothing
+
+-- | The views of a folder's page: its pictures as a grid or as a
+-- table, or what is known about the folder itself.
+data FolderView = FolderGrid
+                | FolderList
+                | FolderDetails
+  deriving (Eq, Show, Enum, Bounded)
+
+-- | The name of a view of a folder's page, as kept in its cookie.
+formatFolderView :: FolderView -> ByteString
+formatFolderView FolderGrid    = "grid"
+formatFolderView FolderList    = "list"
+formatFolderView FolderDetails = "details"
+
+-- | The view of a folder's page with the given name.
+parseFolderView :: Text -> Maybe FolderView
+parseFolderView "grid"    = Just FolderGrid
+parseFolderView "list"    = Just FolderList
+parseFolderView "details" = Just FolderDetails
+parseFolderView _         = Nothing
 
 newtype SymbolizedItem = SymbolizedItem { siSymbol :: Symbol }
   deriving (Show, Eq, Ord, Generic)

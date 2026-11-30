@@ -169,6 +169,43 @@
   it. The address of the list is unchanged (`/search/folders/list`);
   the covers are at `/search/folders/covers`.
 
+- The page of a folder has three views, with tabs to switch between
+  them, below a summary of the folder (its kind if it is an event
+  or looks like one, the days of its pictures, their places, the number of pictures and
+  of sub-folders, its size, the people, and a warning for untracked
+  files). The browser remembers the view used last, and links to a
+  folder lead to it.
+
+  The grid (new, and the one shown at first) shows the pictures as
+  rows filling the width of the page, like the image grid of the
+  browse mode. In a folder with sub-folders, the pictures of each
+  are under a header with its name, days, places and number of
+  pictures, and a "Jump to" menu scrolls to a sub-folder.
+
+  The list is the table of the folder's pictures, with more in it:
+  the exposure, the focal length, the rating if any picture has one,
+  and in a folder with sub-folders, a column for the sub-folder, by
+  which the table is grouped at first, in the grid's order. Its
+  small pictures are shown whole, not padded to a square. On a
+  phone, a row is the picture, the name with the day, camera and
+  exposure below it, and the time.
+
+  The details have the rest of the old page: the storage, the event
+  (with the link to the folder's event page),
+  the dates, people, type, files and sizes, untracked files, cameras
+  and lenses. The file saying what the folder is (its
+  `corydalis.yaml`, when it is used) is no longer listed among the
+  untracked files.
+
+  A "Slideshow" button opens the viewer at the folder's first
+  picture. A folder reached from a search shows all its pictures:
+  the ones that the search finds open in the viewer within the
+  search, the others without it.
+
+  The address of a folder is unchanged (`/folder/<name>`) and shows
+  the grid; the list is at `/folder/<name>/list` and the details at
+  `/folder/<name>/details`.
+
 - The static files (scripts, style sheets, fonts) are now embedded in
   the `corydalis` binary, so the `static` directory no longer needs to
   be installed with it, and the files always match it; the scripts and

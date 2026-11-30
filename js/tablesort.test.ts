@@ -275,6 +275,34 @@ describe('enhanceTable', () => {
     assert.deepEqual(firstColumn(table), ['a']);
   });
 
+  it('sorts by data-sort where a cell has it, and groups by its text', (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    // The parts of a day, in the order of the day, which their names
+    // don't tell; the last row has no order of its own.
+    const table = enhanced(`
+      <table class="sortable" data-sortlist="[[1,0]]"><thead><tr>
+        <th>Name</th><th class="group-text">Part</th>
+      </tr></thead><tbody>
+        <tr><td>a</td><td data-sort="2">walk</td></tr>
+        <tr><td>b</td><td data-sort="10" data-text="Evening">evening</td></tr>
+        <tr><td>c</td><td data-sort="1">Top level</td></tr>
+        <tr><td>d</td><td data-sort="2">walk</td></tr>
+        <tr><td>e</td><td>after</td></tr>
+      </tbody></table>`);
+    assert.deepEqual(firstColumn(table), ['c', 'a', 'd', 'b', 'e']);
+    assert.deepEqual(groups(table), [
+      'Top level (1)',
+      'walk (2)',
+      'Evening (1)',
+      'after (1)',
+    ]);
+    header(table, 1).click();
+    assert.deepEqual(firstColumn(table), ['e', 'b', 'a', 'd', 'c']);
+    // The filter still goes by the text.
+    typeFilter(t, table, 1, 'even');
+    assert.deepEqual(firstColumn(table), ['b']);
+  });
+
   it('leaves out the rows that another script excluded, on refresh', () => {
     const table = enhanced();
     const view = table.ownerDocument.defaultView!;

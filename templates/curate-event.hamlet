@@ -47,7 +47,7 @@
             \ (see the <a href=@{StatusErrorsR}>scan errors</a>): #
             keep only one.
         <p>
-          See the <a href=@{FolderR name}>folder</a>.
+          See the <a href=@{folderR name}>folder</a>.
         <form #event-draft data-yaml-url=@{CurateFolderEventYamlR name} autocomplete=off>
           <div .mb-3>
             <label .form-label for=event-kind>Kind

@@ -19,6 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import 'bootstrap';
 import { setupEventDraft } from './event-draft';
 import { setupFlagActions } from './flag-actions';
+import { setupFolderPage } from './folder';
 import { setupFolderFilters } from './folders';
 import { setupLiveUpdates } from './live-update';
 import { showPageNotices } from './notices';
@@ -34,5 +35,8 @@ setupFlagActions(notify);
 // already listen for.
 setupSortableTables();
 setupFolderFilters();
+// After the tables too: the list of a folder's pictures is scrolled by
+// its rows as the table has put them.
+setupFolderPage();
 setupLiveUpdates(document, { notify });
 setupEventDraft(notify);
