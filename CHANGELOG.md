@@ -111,6 +111,18 @@
   version is not used, so the first start after the upgrade scans
   again.
 
+- A new Folder events page (linked from the Curate page, which counts
+  them) lists the folders that look like an event but declare
+  nothing, with why, and the folders with a `corydalis.yaml`, with the
+  file; both by year. Each folder has a page writing its
+  `corydalis.yaml`, ready to copy and save where shown: it starts from
+  the folder's file, or from what the folder looks like, named after
+  the folder (without the date it starts with) and with the people
+  tagged in its pictures, and changes as the kind, name and people are
+  edited. The page never writes the file itself. A folder's page
+  links to it ("Declare it", or "Change it" for a folder with a
+  file).
+
 - The static files (scripts, style sheets, fonts) are now embedded in
   the `corydalis` binary, so the `static` directory no longer needs to
   be installed with it, and the files always match it; the scripts and
