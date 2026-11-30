@@ -323,6 +323,7 @@ spec = parallel $ do
           Just (String html) -> liftIO $ do
             html `shouldSatisfy` ("<b>Camera:</b>" `isInfixOf`)
             html `shouldSatisfy` ("unknown" `isInfixOf`)
+            html `shouldSatisfy` ("<i>f</i>/(missing)" `isInfixOf`)
           other -> liftIO $ expectationFailure $ "Unexpected exifhtml: " ++ show other
         jsonShouldBe v ["prev"] Null
         jsonShouldBe v ["prevfolder"] Null
