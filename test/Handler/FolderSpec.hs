@@ -299,6 +299,20 @@ spec = parallel $ withApp $ do
       htmlNoneContain ".summary" "Getaway"
       htmlNoneContain ".summary" "Event"
       htmlNoneContain ".summary" "sub-folder"
+    it "names a declared event after its kind, unless named after the folder" $ do
+      addTrip
+      login
+      changeFolder "trip" $ \dir -> dir { pdEvent = declaredEvent BirthdayEvent }
+      checkRoute $ FolderR "trip"
+      htmlAnyContain ".summary" "Birthday: An outing"
+      -- A file that sets no name names the event after the folder.
+      changeFolder "trip" $ \dir ->
+        dir { pdEvent = Tagged "/pictures/trip/corydalis.yaml"
+                          Event { eventKind = BirthdayEvent, eventName = "trip"
+                                , eventPeople = [] } }
+      checkRoute $ FolderR "trip"
+      htmlAnyContain ".summary" "Birthday"
+      htmlNoneContain ".summary" "Birthday:"
     it "has no dates, places or people for a folder that knows none" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [ exifImage config "bare" "a" id ]
