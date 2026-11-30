@@ -657,16 +657,21 @@ loginWidget loginRoute = do
 -- them, which are also their login names, the settings page shows the
 -- server's configuration, e.g. the paths of the picture folders, and
 -- the status pages show the scan errors, which can contain such paths
--- as well.
+-- as well. The folder events pages are for writing the folders'
+-- @corydalis.yaml@ files, and show where they are, and the scan
+-- errors about them.
 alwaysRequiresAuthentication :: Route App -> Bool
-alwaysRequiresAuthentication FlaggedImagesR     = True
-alwaysRequiresAuthentication FlaggedImagesListR = True
-alwaysRequiresAuthentication SettingsR          = True
-alwaysRequiresAuthentication StatusR            = True
-alwaysRequiresAuthentication StatusErrorsR      = True
-alwaysRequiresAuthentication StatusLiveR        = True
-alwaysRequiresAuthentication StatusRescanR      = True
-alwaysRequiresAuthentication _                  = False
+alwaysRequiresAuthentication CurateEventsR            = True
+alwaysRequiresAuthentication CurateFolderEventR{}     = True
+alwaysRequiresAuthentication CurateFolderEventYamlR{} = True
+alwaysRequiresAuthentication FlaggedImagesR           = True
+alwaysRequiresAuthentication FlaggedImagesListR       = True
+alwaysRequiresAuthentication SettingsR                = True
+alwaysRequiresAuthentication StatusR                  = True
+alwaysRequiresAuthentication StatusErrorsR            = True
+alwaysRequiresAuthentication StatusLiveR              = True
+alwaysRequiresAuthentication StatusRescanR            = True
+alwaysRequiresAuthentication _                        = False
 
 -- | Whether the user can see where the pictures are stored on the
 -- server, i.e. the paths of the configured picture directories, and so

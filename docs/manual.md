@@ -479,7 +479,8 @@ it starts with (`2020-05-17-lake-trip` gives `lake trip`), with
 everyone tagged in its pictures, the most frequent first. Changing
 the kind (day-to-day included), the name or the people changes the
 file as shown. Corydalis never writes the file itself; the next scan
-reads it.
+reads it. These pages always require logging in, also on public
+sites.
 
 ## File-system organisation
 

@@ -269,6 +269,9 @@ one folder page at a time.
   doesn't let the browser restore the fields of an earlier visit, so
   the file shown is always the one of the fields.
 
+- The pages always require logging in, also on public sites: they
+  are for whoever writes the files, and show where the files are.
+
 ### Alternatives
 
 **Saving the file from the page.** One click instead of copying, but

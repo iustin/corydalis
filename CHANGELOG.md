@@ -121,7 +121,8 @@
   tagged in its pictures, and changes as the kind, name and people are
   edited. The page never writes the file itself. A folder's page
   links to it ("Declare it", or "Change it" for a folder with a
-  file).
+  file). These pages always require logging in, also on public
+  sites, as they show where the files are.
 
 - The static files (scripts, style sheets, fonts) are now embedded in
   the `corydalis` binary, so the `static` directory no longer needs to

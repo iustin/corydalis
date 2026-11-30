@@ -132,7 +132,8 @@ setScanError = do
 
 -- | Read-only pages which require authentication even on public sites.
 privatePages :: [Route App]
-privatePages = [ FlaggedImagesR, FlaggedImagesListR, SettingsR
+privatePages = [ CurateEventsR, CurateFolderEventR "a", CurateFolderEventYamlR "a"
+               , FlaggedImagesR, FlaggedImagesListR, SettingsR
                , StatusR, StatusErrorsR, StatusLiveR, StatusRescanR ]
 
 -- | Logs in with the password login form.
