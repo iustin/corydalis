@@ -308,6 +308,7 @@ getCurateFolderEventR name = do
   (_, dir) <- getPicsAndFolder name
   config <- getConfig
   showPath <- getStoragePathRenderer
+  folderR <- getFolderRoute
   let folder = TS.toText name
       draft = folderDraft dir
       yaml = draftYaml folder draft

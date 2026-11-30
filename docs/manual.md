@@ -170,7 +170,8 @@ one of three views:
   files, cameras and lenses.
 
 The browser remembers the view used last, and links to a folder (in
-the views of the folders, the viewer, the image pages) lead to it;
+the views of the folders, the viewer, the image pages, the event
+pages) lead to it;
 the links to the previous and the next folder keep the view shown.
 Following the warning for untracked files doesn't make the details
 the view remembered.
