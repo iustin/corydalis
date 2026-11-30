@@ -59,7 +59,7 @@ spec = parallel $ withApp $ do
         get $ FolderR "2020-02-02-event"
         statusIs 200
         bodyContains (unpack label <> ":")
-        bodyContains "The event"
+        bodyContains "<span>The event</span>"
         bodyContains "Ann"
         -- The person links search the events of this kind with them.
         bodyContains (atom <> "=Ann")
@@ -71,7 +71,8 @@ spec = parallel $ withApp $ do
       get $ FolderR "2020-02-02-event"
       statusIs 200
       bodyContains "Birthday:"
-      htmlAnyContain "span" "2020-02-02-event"
+      -- The whole span, as the folder name is in other spans too.
+      bodyContains "<span>2020-02-02-event</span>"
     it "shows a day-to-day folder, and the file saying so, not what it looks like" $ do
       dir <- addEventFolderWith "2020-02-02-event"
                [ "pic-" <> show i <> ".jpg" | i <- [1 .. hintMinPics] ]
