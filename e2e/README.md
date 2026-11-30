@@ -56,8 +56,8 @@ cases belong in a unit test.
     window, up to the last page, and a page that fails to load), and
     keeping the place over a reload or coming back;
   - `events.spec.ts`: a folder's event page under Curate: the script
-    writing the same `corydalis.yaml` as the server, updating it as the
-    fields change, and copying it;
+    getting the `corydalis.yaml` from the server as the fields change,
+    and copying it;
   - `notices.spec.ts`: messages to the user, shown as toasts: the
     filters a quick search skipped, the rescan button (with a faked
     rescan), and a failed login;
