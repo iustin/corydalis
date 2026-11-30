@@ -898,9 +898,16 @@ hintKind ManyPictures = GenericEvent
 -- underscores and case don't matter), and for an event an optional
 -- @name@ (an empty one counts as none) and @people@ (empty ones are
 -- dropped); spaces around them are dropped. A day-to-day folder's
--- name and people are ignored.
+-- name and people are ignored. Any other key is an error, so that a
+-- misspelled key doesn't silently declare a generic event.
 instance HSY.FromYAML EventDecl where
   parseYAML = HSY.withMap "Event" $ \o -> do
+    let keyName (HSY.Scalar _ (HSY.SStr k)) = k
+        keyName _                          = "(not text)"
+        unknownKeys = filter (`notElem` eventDeclKeys) . map keyName $ keys o
+    unless (null unknownKeys) $
+      fail $ "Unknown key(s) " <> Text.unpack (Text.intercalate ", " unknownKeys) <>
+             "; the known ones are " <> Text.unpack (Text.intercalate ", " eventDeclKeys)
     nameRaw <- o HSY..:? "name"
     kindRaw <- o HSY..:? "kind" HSY..!= ("generic" :: Text)
     peopleRaw <- o HSY..:? "people" HSY..!= []
@@ -922,3 +929,7 @@ instance HSY.FromYAML EventDecl where
       "worktrip"      -> event WorkTripEvent
       "daytoday"      -> pure DeclDayToDay
       _               -> fail $ "Unknown event kind: " <> Text.unpack kindRaw
+
+-- | The keys a @corydalis.yaml@ may have.
+eventDeclKeys :: [Text]
+eventDeclKeys = ["kind", "name", "people"]
