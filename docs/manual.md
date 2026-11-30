@@ -132,6 +132,63 @@ folders are of more than one kind), with the number of its folders;
 pressing some of them shows only the folders of those kinds, as one
 set of covers.
 
+### A folder
+
+The page of a folder starts with its name, between the links to the
+previous and the next folder, and a summary: its kind if it is an
+[event](#folder-events) or looks like one, the days of its pictures, their cities and
+countries (the most frequent ones; each leads to its search), the
+number of pictures (as in the views of the folders: all its images)
+and of sub-folders, its size (the tooltip has the files behind it),
+the people in its pictures, and a warning with the number of its
+untracked files, which leads to them. Below the summary, tabs choose
+one of three views:
+
+- **Grid** (the default): the pictures as rows filling the width of
+  the page, each picture whole (one per row on a phone), in the order
+  in which the viewer shows them. In a folder with sub-folders, the
+  pictures of each are under a header with its name, the days of its
+  pictures, their most frequent cities and their number, with the
+  folder's own pictures under "Top level"; the sub-folders are in the
+  order of their first pictures. The whole folder is on one page,
+  and a picture is only loaded when it comes near the window.
+- **List**: a [table](#tables) of the pictures, with a small picture
+  (which opens the viewer), the name (which leads to the image's
+  page), when it was taken, the camera, the lens, the exposure, the
+  focal length, the rating (if any picture has one) and the
+  [status](#image-status). In a folder with sub-folders, a column
+  has the sub-folder, and the table is grouped by it at first; the
+  column sorts the sub-folders in the grid's order, not by name. The
+  list has every image of the folder, including the ones that the
+  grid and the viewer don't show on their own (the components of
+  [composite images](#composite-images)). On a phone, a row is the
+  picture, the name with the day, camera and exposure below it, and
+  the time.
+- **Details**: what else is known about the folder: where it is
+  stored, its event (or what it looks like), the file declaring it
+  and the link to its event page, its dates, people, type, counts and sizes of files, untracked
+  files, cameras and lenses.
+
+The browser remembers the view used last, and links to a folder (in
+the views of the folders, the viewer, the image pages) lead to it;
+the links to the previous and the next folder keep the view shown.
+Following the warning for untracked files doesn't make the details
+the view remembered.
+
+At the right of the tabs:
+
+- "Jump to" (in the grid and the list of a folder with pictures in
+  more than one place: two sub-folders, or one and the folder
+  itself), which scrolls to a sub-folder;
+- "Slideshow", which opens the viewer at the first picture of the
+  folder, to go through the pictures one by one.
+
+A folder reached from a search still shows all its pictures. A
+picture that the search finds opens in the viewer within that search
+(so the viewer moves among the pictures found, in this and in other
+folders); any other picture opens without the search, among all the
+pictures.
+
 ### Tables
 
 The tabular views (folder and image lists, camera and lens statistics,
@@ -465,8 +522,9 @@ categories:
 Files whose extension is not configured as raw, JPEG, sidecar, or
 movie (including files with no extension, checksum files, and
 `corydalis.yaml`) are not treated as pictures. They are still listed
-on the folder page as untracked files, but they are not viewed,
-rendered, or used for folder timestamps.
+in the details of the folder's page as untracked files (except a
+`corydalis.yaml` that says what the folder is), but they are not
+viewed, rendered, or used for folder timestamps.
 
 The classification of folders into only one of these categories is not
 perfect; for example, an _unprocessed_ folder can contain standalone
@@ -525,7 +583,7 @@ To declare events, the Folder events page (from the Curate page)
 lists, by year, the folders that look like an event but declare
 nothing (with why), and the folders that have a `corydalis.yaml`
 (with the file). A folder's event page (linked from that list and from
-the folder page) writes the folder's `corydalis.yaml`, to copy and
+the details of the folder page) writes the folder's `corydalis.yaml`, to copy and
 save where it shows: over the folder's file, if it has one (or one the
 last scan ignored, saying why); otherwise in the folder's directory in
 a source tree, if it has one there, or else in its main directory. It
@@ -704,7 +762,7 @@ files in the library.
 Each file belongs to one image only, and the image page shows the
 link both ways. When browsing, a composite image is shown instead of
 its components that have no output of their own; they are still
-counted, and listed on the folder's page, and a search by file name
+counted, and listed in the list of the folder's page, and a search by file name
 or problem shows them as they are. The full rules, with examples,
 are in [Composite images](composite-images.md).
 

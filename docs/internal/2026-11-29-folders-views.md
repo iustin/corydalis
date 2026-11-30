@@ -2,6 +2,8 @@
 
 Date: 2026-11-29. Status: accepted, in [PR
 #131](https://github.com/iustin/corydalis/pull/131).
+Extended on 2026-11-30 with [the page of a
+folder](#the-page-of-a-folder-2026-11-30).
 
 ## Context
 
@@ -280,3 +282,171 @@ by month as sections 3,959 px, month rows 2,681 px.
   kinds, the switch and the filters can be tested there.
 - Other pages with a table and something to choose outside it can use
   the same attribute and event of the table's script.
+
+## The page of a folder (2026-11-30)
+
+The second part of the redesign: the page of one folder gets the
+parts that the views of the folders have.
+
+### Context
+
+The page of a folder (`/folder/<name>`) was a page about the folder,
+not of its pictures: ten cards (storage, event, dates, people, type,
+counts, sizes, untracked files, cameras, lenses), and below them a
+table of the images with a thumbnail, the name, the date, the camera,
+the lens and the status. Seeing the pictures of a folder as pictures
+took a search by folder in the image grid, which the page didn't
+link to, and a folder with sub-folders (the days of a trip, the
+parts of an occasion) showed them only as a prefix of the names.
+
+### Decision
+
+**Three views of one page**, each with an address of its own, as for
+the folders: the grid (`FolderR`, the old address, and the default),
+the list (`FolderListR`, `/folder/<name>/list`) and the details
+(`FolderDetailsR`, `/folder/<name>/details`). All start with the same
+parts (`folderHead` in `Handler.Folder`), which are the parts of the
+folders' views (`viewsToolbar`, `jumpMenu` and the style of
+`.page-head`, `.summary` and `.toolbar` are shared):
+
+- the name between the links to the neighbouring folders, which keep
+  the view shown (and drop the search, as the neighbours are those of
+  the whole library);
+- the summary line: the kind, as the views of the folders show it
+  (so also for a folder that looks like an event); the days; the most
+  frequent cities and countries, as searches; the pictures and
+  sub-folders; the size; the people; and a warning for untracked
+  files, which leads to them in the details. Its numbers are the
+  ones the folders' views show for the folder (`folderInfo`), and the
+  untracked files are counted the same way (`folderOwnUntracked`);
+- the bar: the tabs at the left (the details' tab carries the number
+  of untracked files), and at the right "Jump to", for the
+  sub-folders of the view, and "Slideshow". The bar has no filter by
+  name: a folder's pictures are told apart by looking at them, and
+  the list has the table's filters for its columns, the name among
+  them.
+
+**The view used last is remembered** in a cookie
+(`corydalis.folder-view`), set by the layout as for the folders, and
+everything that links to "the folder" (the folders' views, the
+lists of images, the viewer's way back, the image page's breadcrumb)
+asks `getFolderRoute`. It is one choice per browser, not per folder.
+The warning of the summary leads to the details without making them
+the view remembered (`keep-view`, as for the folded folders above).
+
+**The grid shows the whole folder at once**, in the image grid's
+layout (`imageGridWith`, and `fixAspectRatio` for pictures of other
+proportions than declared), with the pictures loaded lazily by the
+browser. A folder with sub-folders is a sequence of sections, one
+per sub-folder, each under a header (name, days, most frequent
+cities, number of pictures); the folder's own pictures are "Top
+level", and a folder without sub-folders has no header at all. The
+pictures are in the viewer's order, and the sub-folders in the order
+of their first pictures (`groupBySubFolder`), so that the page reads
+in the order in which the viewer goes through it. It shows what the
+image grid shows: the hidden components of composite images are left
+out.
+
+**The list is the table of the images**, in the folders list's
+style (`.dtable`): a picture (the browsing-size preview, shown
+whole, as one looks for a particular picture; it opens the viewer),
+the name (to the image page), sub-folder (only with sub-folders;
+sorted and grouped by it at first), time, camera, lens, exposure,
+focal length, rating (only if any image has one) and status. It has
+every image, hidden components too, as it is also where one looks
+for a file. The sub-folders' column sorts them in the grid's order:
+its cells carry the place of their sub-folder (`data-sort`, new in
+the table's script, which so far sorted by the text it groups by).
+"Jump to" scrolls to the first row of a sub-folder, wherever the
+table's sorting has put it (`js/folder.ts`).
+
+**The details are the old cards**, unchanged but for the untracked
+files, which no longer list the file saying what the folder is (an
+event, or day-to-day).
+
+**The page is about the folder, whatever search led to it.** It
+shows all the pictures; the search is kept by the tabs, and a
+picture opens in the viewer with the search only if the search shows
+it there (`searchShowsImage`), as the viewer refuses a picture that
+is not among its search's results.
+
+**"Slideshow" is a link** to the viewer at the first picture shown.
+The viewer doesn't advance by itself; if it learns to, this is where
+it starts.
+
+### Alternatives
+
+**One address, redirecting to the view used last.** Rejected for the
+reasons given for the folders above; here the old address stays the
+grid, so that old links show the pictures.
+
+**Only the pictures that the search finds.** The folder would then
+look different depending on how it was reached, with counts that
+don't match the summary, and the image grid already shows the
+results of a search.
+
+**The image grid's loading by pages.** The headers, "Jump to" and
+the counts want the whole folder in the page, and the page stays
+small without the pictures (see the measurements): what would be
+saved is markup, not pictures, which load only near the window.
+
+**Sub-folders by name.** Names sort well when they start with a
+number or a date, and badly otherwise ("evening" before "walk");
+the first picture's time always tells the order of the day. The
+list's column sorts them the same way, so that the two views and the
+menu agree, and the folder's own pictures aren't somewhere in the
+alphabet.
+
+**Sub-folders as folded sections, or as tabs.** A folder is looked
+at from its start to its end; folding hides pictures behind a click,
+and "Jump to" already gives the way to a part.
+
+**The details below the grid**, or the grid below the details as
+the table was. Either the cards push the pictures down, or they are
+out of reach below a long grid. As a tab they are one click away,
+and the warning of the summary leads to the part that needs a look.
+
+**Cropped pictures in the list**, as in the folders list. A cover
+stands for a folder, so its shape doesn't matter; in a list of
+pictures the shape is one of the things to recognise a picture by.
+
+**A view remembered per folder.** More state for something that is
+a habit of the user, not a property of the folder.
+
+### Measurements
+
+On two folders generated for this (one of 1,000 small pictures of
+mixed proportions in ten sub-folders, one of 38 pictures in four
+sub-folders and at the top level; the scripts are not in the
+repository), with the build, browser window and machine of the
+measurements above, at the commit "Remember the last view of a
+folder". The time is the server's for the page, the median of five
+requests; the pictures are those requested when the page is opened.
+
+| Page                    | HTML     | Compressed | Time   | Height     | Pictures |
+| ----------------------- | -------- | ---------- | ------ | ---------- | -------- |
+| grid, 1,000 pictures    | 313 kB   | 13 kB      | 54 ms  | 121,185 px | 28       |
+| list, 1,000 pictures    | 1,210 kB | 42 kB      | 178 ms | 56,691 px  | 67       |
+| details, 1,000 pictures | 9 kB     | 2 kB       | 9 ms   | 900 px     | 0        |
+| grid, 38 pictures       | 22 kB    | 3 kB       | 6 ms   | 5,554 px   | 26       |
+| list, 38 pictures       | 58 kB    | 5 kB       | 12 ms  | 2,626 px   | 38       |
+
+The browser had the list of 1,000 pictures ready (sorted and
+grouped) about 0.6 s after asking for it, and the grid after 0.2 s.
+
+### Consequences
+
+- The old address of a folder now shows its pictures; the table and
+  the cards are each a tab away.
+- Links to a folder lead to the view used last, so two visits to the
+  same link can show different views; the tabs say which.
+- A folder reached from a search shows pictures that the search
+  doesn't find; the image grid is the place for the results alone.
+- The list's markup grows with the folder (about 1.2 kB per image
+  before compression). For folders far larger than the one measured,
+  the table is the first view that would need loading in parts.
+- The e2e library has a folder with two sub-folders, for the
+  headers, the menu and the groups.
+- The table's script takes a sort value apart from a cell's text
+  (`data-sort`); other tables can use it for values whose order their
+  text doesn't tell.
