@@ -338,15 +338,22 @@ loadFolder ctx name path isSource = do
                            map (\i -> (inodeFullName i, inodeMTime i `max` inodeCTime i))
                                known
   logfn LevelDebug $ "loadFolder yaml " <> toLogStr path
-  let warnYaml reason = logfn LevelWarn $ "Folder " <> toLogStr path <>
-        ": " <> toLogStr folderYamlName <> " ignored: " <> toLogStr reason
+  -- An ignored file is a scan error, so that a mistake in it shows on
+  -- the status page, not only in the logs.
+  let ignoreYaml reason = do
+        logfn LevelWarn $ "Folder " <> toLogStr path <>
+          ": " <> toLogStr folderYamlName <> " ignored: " <> toLogStr reason
+        atomically $ modifyTVar' scanProgress $
+          incProgress [ProgressError (pack (path </> folderYamlName))
+                                     ("ignored: " <> reason)] 0 0
+        return Unreviewed
   curation <- case folderYamlFile contents of
     Nothing            -> return Unreviewed
-    Just (Left reason) -> Unreviewed <$ warnYaml reason
+    Just (Left reason) -> ignoreYaml reason
     Just (Right fname) -> do
       let fpath = path </> fname
       loadYaml fpath >>=
-        either (\e -> Unreviewed <$ warnYaml (pack e :: Text))
+        either (ignoreYaml . pack)
                (return . curationFromDecl (TS.fromString name) (TS.fromString fpath))
   logfn LevelDebug $ "loadFolder build " <> toLogStr path
   let totalitems = length contents
