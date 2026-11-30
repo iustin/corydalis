@@ -24,7 +24,6 @@ module Handler.ListSpec (spec) where
 
 import qualified Data.ByteString      as BS
 import           Data.Default         (def)
-import qualified Data.Map.Strict      as Map
 import           System.Directory     (createDirectoryIfMissing)
 
 import           Exif                 (Exif (..))
@@ -35,7 +34,7 @@ import           Handler.FolderGroups (foldMinFolders)
 import           Handler.List         (getListItemsR)
 import           Indexer
 import           Repository
-import           Repository.Build     (finishFolder, hintMinPics)
+import           Repository.Build     (hintMinPics)
 import           Repository.Scan      (launchScanFileSystem, waitForScan)
 import           Utils.Timestamp      (Timestamp (..))
 
@@ -43,27 +42,6 @@ import           Utils.Timestamp      (Timestamp (..))
 dated :: Config -> Text -> Text -> Integer -> Int -> Int -> Image
 dated config folder name y m d =
   exifImage config folder name $ \e -> e { exifCreateDate = Just (exifDate y m d) }
-
--- | Changes a folder of the repository, and finishes it again.
-changeFolder :: ShortText -> (PicDir -> PicDir) -> YesodExample App ()
-changeFolder name change = do
-  app <- getTestYesod
-  liftIO . atomically $ modifyTVar' (ctxRepo (appContext app)) $ \repo ->
-    let dirs = Map.adjust (finishFolder . change) name (repoDirs repo)
-    in repo { repoDirs = dirs
-            , repoStats = computeRepoStats dirs
-            , repoSerial = repoSerial repo + 1
-            }
-
--- | A folder's declaration of an event of the given kind.
-declaredEvent :: EventKind -> EventCuration
-declaredEvent kind =
-  Tagged "/pictures/a folder/corydalis.yaml"
-    Types.Event { eventKind = kind, eventName = "An outing", eventPeople = [] }
-
--- | A folder's declaration that it is no event.
-declaredDayToDay :: EventCuration
-declaredDayToDay = DayToDay "/pictures/a folder/corydalis.yaml"
 
 spec :: Spec
 spec = parallel $ withApp $ do
