@@ -34,9 +34,11 @@ import           Repository.Build              (hintMinPics)
 import           Text.Blaze.Html.Renderer.Text (renderHtml)
 import           Utils.Timestamp               (Timestamp (..))
 
+import           Handler.Cookies               (folderViewCookie)
 import           Handler.Folder                (getFolderDetailsR)
 import           Handler.Utils                 (getStoragePathRenderer)
 import           TestImport
+import           Web.Cookie                    (SetCookie (setCookieValue))
 
 -- | A picture taken on the given day of July 2024, at the given
 -- hour.
@@ -298,7 +300,11 @@ spec = parallel $ withApp $ do
         dir { pdEvent = declaredDayToDay, pdUntracked = [untrackedFile "corydalis.yaml"] }
       login
       checkRoute $ FolderR "trip"
-      htmlAllContain ".summary a.badge[href$=/folder/trip/details#untracked]" "2 untracked files"
+      -- The warning leads to the details, without making them the
+      -- view remembered.
+      htmlAllContain ".summary a.badge[href*=/folder/trip/details?][href$=keep-view=1#untracked]"
+        "2 untracked files"
+      htmlCount ".toolbar a[href*=keep-view]" 0
       htmlAllContain ".toolbar .nav-link .badge" "2"
       htmlCount ".toolbar .nav-link[href$=/folder/trip/details] .badge[title=2 untracked files]" 1
       checkRoute $ FolderDetailsR "trip"
@@ -507,5 +513,70 @@ spec = parallel $ withApp $ do
       htmlCount ".stars" 1
       htmlAllContain "td[data-text=3] .stars[aria-label=3 stars]" "★★★"
       htmlCount "td[data-text=0]" 2
-
+  describe "the view of a folder that links lead to" $ do
+    let -- The page of a route has this many links to the given view
+        -- of the folder @trip@ (the grid, for no view).
+        leads :: Route App -> Text -> Int -> YesodExample App ()
+        leads route view number = do
+          checkRoute route
+          htmlCount ("a[href*=/folder/trip" <> view <> "?all=0]") number
+        linkingPages = [BrowseFoldersR, ListFoldersR]
+    it "is the grid at first" $ do
+      addTrip
+      login
+      forM_ linkingPages $ \route -> do
+        leads route "" 1
+        leads route "/list" 0
+        leads route "/details" 0
+    it "is the one shown last, for the links of the folders list" $ do
+      addTrip
+      login
+      checkRoute $ FolderListR "trip"
+      forM_ linkingPages $ \route -> do
+        leads route "/list" 1
+        leads route "" 0
+      checkRoute $ FolderDetailsR "trip"
+      forM_ linkingPages $ \route ->
+        leads route "/details" 1
+      checkRoute $ FolderR "trip"
+      forM_ linkingPages $ \route -> do
+        leads route "" 1
+        leads route "/details" 0
+    it "is the one shown last, for the other links to a folder" $ do
+      addTrip
+      login
+      checkRoute $ FolderListR "trip"
+      -- The list of the images of a search, the page of an image (in
+      -- its text and in the path at the top), and the viewer.
+      checkRoute ListImagesR
+      htmlCount "table#imagelist a[href$=/folder/trip/list]" 6
+      checkRoute $ ImageR "trip" "hills/h1"
+      htmlCount "a[href$=/folder/trip/list]" 2
+      htmlCount "a[href$=/folder/trip]" 0
+      checkRoute $ ImageInfoR "trip" "hills/h1"
+      bodyContains "/folder/trip/list?"
+    it "is the view of another folder too" $ do
+      addTrip
+      addPlain
+      login
+      checkRoute $ FolderDetailsR "plain"
+      leads BrowseFoldersR "/details" 1
+    it "ignores a cookie it doesn't understand" $ do
+      addTrip
+      login
+      -- A cookie set this way is one that the server gets.
+      testSetCookie $ folderViewCookie False FolderList
+      leads BrowseFoldersR "/list" 1
+      testSetCookie $ (folderViewCookie False FolderList) { setCookieValue = "slides" }
+      leads BrowseFoldersR "" 1
+      leads BrowseFoldersR "/list" 0
+    it "is not the details after following the warning for untracked files" $ do
+      addTrip
+      login
+      checkRoute $ FolderListR "trip"
+      checkRouteIsWithParams (FolderDetailsR "trip") [(keepViewParam, "1")] 200
+      -- The page's own links don't keep the parameter.
+      htmlCount "a[href*=keep-view]" 0
+      leads BrowseFoldersR "/list" 1
+      leads BrowseFoldersR "/details" 0
 

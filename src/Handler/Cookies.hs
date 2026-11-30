@@ -25,6 +25,8 @@ module Handler.Cookies
   , lastViewCookie
   , foldersViewCookieName
   , foldersViewCookie
+  , folderViewCookieName
+  , folderViewCookie
   ) where
 
 import           Import.NoFoundation
@@ -66,5 +68,18 @@ foldersViewCookie :: Bool -> FoldersView -> SetCookie
 foldersViewCookie secureCookies view =
   baseViewCookie { setCookieName   = encodeUtf8 foldersViewCookieName
                  , setCookieValue  = formatFoldersView view
+                 , setCookieSecure = secureCookies
+                 }
+
+-- | Name of the cookie keeping the last view of a folder's page.
+folderViewCookieName :: Text
+folderViewCookieName = "corydalis.folder-view"
+
+-- | The cookie keeping the last view of a folder's page, which is the
+-- view that links to a folder lead to.
+folderViewCookie :: Bool -> FolderView -> SetCookie
+folderViewCookie secureCookies view =
+  baseViewCookie { setCookieName   = encodeUtf8 folderViewCookieName
+                 , setCookieValue  = formatFolderView view
                  , setCookieSecure = secureCookies
                  }

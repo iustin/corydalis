@@ -123,6 +123,14 @@ checkFoldersViewCookie expected = request $ do
         parseFoldersView . decodeUtf8 . setCookieValue $ cookie
   liftIO $ actual `shouldBe` expected
 
+checkFolderViewCookie :: Maybe FolderView -> YesodExample App ()
+checkFolderViewCookie expected = request $ do
+  cookies <- getRequestCookies
+  let actual = do
+        cookie <- M.lookup (encodeUtf8 folderViewCookieName) cookies
+        parseFolderView . decodeUtf8 . setCookieValue $ cookie
+  liftIO $ actual `shouldBe` expected
+
 -- | A scan error showing server details, as e.g. an IO exception would.
 scanError :: Text
 scanError = "/srv/secret-photos/2023: openFile: permission denied"
@@ -193,6 +201,10 @@ breadcrumbSpec = withApp $ describe "breadcrumbs" $
         , (CurateFolderEventR "missing", ("missing", Just CurateEventsR))
         , (CurateFolderEventYamlR "missing",
            ("corydalis.yaml", Just (CurateFolderEventR "missing")))
+        , (FolderListR "missing", ("missing", Just SearchFoldersNoYearR))
+        , (FolderDetailsR "missing", ("missing", Just SearchFoldersNoYearR))
+          -- Under the view of its folder shown last: the grid, here.
+        , (ImageR "a" "b", ("b", Just (FolderR "a")))
         ] $ \(route, expected) ->
     it ("has a breadcrumb for " ++ show route) $ do
       crumb <- runHandler (breadcrumb route)
@@ -477,6 +489,29 @@ appSpec = parallel $ withApp $ do
     forM_ handlerView $ \(route, _) -> do
       checkRoute route
       checkFoldersViewCookie Nothing
+      checkFolderViewCookie Nothing
+  describe "checks the views of a folder set their own cookie" $
+    forM_ [minBound .. maxBound] $ \view ->
+      it ("validates view " ++ show view) $ do
+        config <- ctxConfig . appContext <$> getTestYesod
+        injectImages [ exifImage config "a" "b" id ]
+        login
+        checkRoute $ folderViewRoute view "a"
+        checkFolderViewCookie $ Just view
+        -- The other views are another matter.
+        checkViewCookie Nothing
+        checkFoldersViewCookie Nothing
+  it "checks that a view of a folder asked not to be remembered isn't" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    injectImages [ exifImage config "a" "b" id ]
+    login
+    checkRouteIsWithParams (FolderDetailsR "a") [(keepViewParam, "1")] 200
+    checkFolderViewCookie Nothing
+  it "checks that the views of the folders don't set the view of a folder" $ do
+    login
+    forM_ [minBound .. maxBound] $ \view -> do
+      checkRoute $ foldersViewRoute view
+      checkFolderViewCookie Nothing
   it "checks that a normal handler doesn't reset the view mode" $ do
     login
     forM_ [CurateR, LensStatsR] $ \route -> do

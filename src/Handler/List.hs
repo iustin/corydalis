@@ -187,6 +187,8 @@ showFolderDay = pack . formatTime defaultTimeLocale "%-d %b"
 -- list need them.
 data FoldersPage = FoldersPage
   { fpConfig  :: !Config
+  , fpFolderR :: !(ShortText -> Route App)
+    -- ^ Where the links to a folder lead (see 'getFolderRoute').
   , fpParams  :: !UrlParams
   , fpAtom    :: !Atom
   , fpSearch  :: !Text
@@ -197,9 +199,11 @@ data FoldersPage = FoldersPage
 foldersPage :: Handler FoldersPage
 foldersPage = do
   (_, config, params, atom, search_string, pics) <- searchContext
+  folderR <- getFolderRoute
   let folders = Map.elems $ buildFolderMap atom pics
   return FoldersPage
     { fpConfig  = config
+    , fpFolderR = folderR
     , fpParams  = params
     , fpAtom    = atom
     , fpSearch  = search_string
@@ -319,7 +323,7 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
   [whamlet|
     <div .folder-tile :folded:.folded :folded:hidden style="#{style}"
          data-name="#{fiName}" data-kind="#{showEventKind fiKind}" data-pics="#{fiPics}">
-      <a .tile-link href="@?{(FolderR name, fpParams)}" title="#{fiName}">
+      <a .tile-link href="@?{(fpFolderR name, fpParams)}" title="#{fiName}">
         <div .cover>
           $maybe img <- fiCover
             <img src="@?{imageBytesAtRes img (cfgBrowsingSize fpConfig)}" loading="lazy" alt="">
