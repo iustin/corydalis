@@ -138,32 +138,43 @@ function setStale(page: DraftPage, stale: boolean): void {
 export type DraftUpdater = {
   /**
    * Notes a change of the fields: disables the name and people of a
-   * day-to-day folder (its file has only its kind), and gets the file once
-   * the fields stop changing for a moment.
+   * day-to-day folder (its file has only its kind), and, if the fields
+   * now ask for another file than the last asked for, gets it once the
+   * fields stop changing for a moment (the file shown is stale until
+   * then, and the reply to an earlier request is no longer shown).
    */
   changed(): void;
   /**
    * Gets the file now, if a change waits for it; resolves once the file
-   * shown is the one of the fields, or getting it failed (said, and the
-   * file stays stale). Never rejects.
+   * shown is the one of the fields (also after changes made meanwhile),
+   * or getting it failed (said, and the file stays stale). Never
+   * rejects.
    */
   settled(): Promise<void>;
 };
 
-/** Makes the page's updater; env is for the requests (the tests' fetch). */
+/**
+ * Makes the page's updater; env is for the requests (the tests' fetch).
+ * The file shown at first is the one of the fields as they are (the
+ * server's).
+ */
 export function draftUpdater(
   page: DraftPage,
   notify: Notify,
   env: RequestEnv = {},
 ): DraftUpdater {
   let timer: ReturnType<typeof setTimeout> | undefined;
-  // The number of the last request: only its reply is shown.
+  // The URL of the file last asked for (shown, or waited for).
+  let wanted = draftUrl(page);
+  // The number of the last change of the file asked for: only the reply
+  // to a request made after it is shown.
   let last = 0;
   let pending: Promise<void> = Promise.resolve();
-  const fetchNow = (): Promise<void> => {
+  const fetchNow = (): void => {
+    clearTimeout(timer);
     timer = undefined;
-    const request = ++last;
-    pending = getJSON<{ yaml: string }>(draftUrl(page), env).then(
+    const request = last;
+    pending = getJSON<{ yaml: string }>(wanted, env).then(
       (reply) => {
         if (request === last) {
           page.yaml.textContent = reply.yaml;
@@ -180,20 +191,33 @@ export function draftUpdater(
         }
       },
     );
-    return pending;
+  };
+  const settled = (): Promise<void> => {
+    if (timer !== undefined) {
+      fetchNow();
+    }
+    const waited = pending;
+    // A change meanwhile asks for another file: wait for that one too.
+    return waited.then(() =>
+      timer !== undefined || waited !== pending ? settled() : undefined,
+    );
   };
   return {
     changed() {
       const dayToDay = page.kind.value === DAY_TO_DAY;
       page.name.disabled = dayToDay;
       page.people.disabled = dayToDay;
+      const url = draftUrl(page);
+      if (url === wanted) {
+        return;
+      }
+      wanted = url;
+      last++;
       setStale(page, true);
       clearTimeout(timer);
-      timer = setTimeout(() => void fetchNow(), UPDATE_DELAY);
+      timer = setTimeout(fetchNow, UPDATE_DELAY);
     },
-    settled() {
-      return timer === undefined ? pending : fetchNow();
-    },
+    settled,
   };
 }
 

@@ -63,6 +63,11 @@ function doc(html = PAGE): Document {
 }
 
 /** Returns the parts of a fresh page. */
+/** Changes the page's fields (the name), to ask for another file. */
+function edit(p: DraftPage): void {
+  p.name.value += '!';
+}
+
 function page(d: Document = doc()): DraftPage {
   const found = findDraftPage(d);
   assert.ok(found);
@@ -185,6 +190,7 @@ describe('draftUpdater', () => {
     const p = page();
     const { env, urls } = server();
     const updater = draftUpdater(p, () => undefined, env);
+    edit(p);
     updater.changed();
     t.mock.timers.tick(UPDATE_DELAY - 1);
     p.name.value = 'Party';
@@ -207,6 +213,7 @@ describe('draftUpdater', () => {
     const updater = draftUpdater(p, () => undefined, env);
     await updater.settled();
     assert.equal(urls.length, 0);
+    edit(p);
     updater.changed();
     await updater.settled();
     assert.equal(urls.length, 1);
@@ -221,8 +228,10 @@ describe('draftUpdater', () => {
         : Promise.resolve(Response.json({ yaml: 'second' })),
     );
     const updater = draftUpdater(p, () => undefined, env);
+    edit(p);
     updater.changed();
     const first = updater.settled();
+    edit(p);
     updater.changed();
     await updater.settled();
     answerFirst(Response.json({ yaml: 'first' }));
@@ -241,8 +250,10 @@ describe('draftUpdater', () => {
     );
     const { shown, notify } = recorder();
     const updater = draftUpdater(p, notify, env);
+    edit(p);
     updater.changed();
     const first = updater.settled();
+    edit(p);
     updater.changed();
     await updater.settled();
     failFirst(new Response('', { status: 500, statusText: 'Oops' }));
@@ -252,6 +263,120 @@ describe('draftUpdater', () => {
     assert.equal(shown.length, 0);
     assert.equal(logged.callCount(), 0);
   });
+  it('asks once when settling while a change waits', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const p = page();
+    const { env, urls } = server();
+    const updater = draftUpdater(p, () => undefined, env);
+    edit(p);
+    updater.changed();
+    await updater.settled();
+    t.mock.timers.tick(UPDATE_DELAY);
+    await updater.settled();
+    assert.equal(urls.length, 1);
+  });
+  it("doesn't ask again for the file it asked for", (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const p = page();
+    const { env, urls } = server();
+    const updater = draftUpdater(p, () => undefined, env);
+    // The fields of the file shown.
+    updater.changed();
+    t.mock.timers.tick(UPDATE_DELAY);
+    assert.equal(urls.length, 0);
+    assert.equal(isStale(p), false);
+    edit(p);
+    updater.changed();
+    updater.changed();
+    t.mock.timers.tick(UPDATE_DELAY);
+    updater.changed();
+    t.mock.timers.tick(UPDATE_DELAY);
+    assert.equal(urls.length, 1);
+  });
+  for (const fails of [false, true]) {
+    it(`ignores an earlier request ${fails ? 'failing' : 'answered'} while a change waits`, async (t) => {
+      t.mock.timers.enable({ apis: ['setTimeout'] });
+      const logged = errors(t);
+      const p = page();
+      let answerFirst: (r: Response) => void = () => undefined;
+      const { env, urls } = server((n) =>
+        n === 1
+          ? new Promise((resolve) => (answerFirst = resolve))
+          : Promise.resolve(Response.json({ yaml: 'second' })),
+      );
+      const { shown, notify } = recorder();
+      const updater = draftUpdater(p, notify, env);
+      edit(p);
+      updater.changed();
+      t.mock.timers.tick(UPDATE_DELAY);
+      assert.equal(urls.length, 1);
+      edit(p);
+      updater.changed();
+      answerFirst(
+        fails
+          ? new Response('', { status: 500, statusText: 'Oops' })
+          : Response.json({ yaml: 'first' }),
+      );
+      // Let the first reply arrive, the change still waiting.
+      for (let i = 0; i < 5; i++) {
+        await new Promise((resolve) => setImmediate(resolve));
+      }
+      assert.equal(p.yaml.textContent, 'served');
+      assert.equal(isStale(p), true);
+      assert.equal(shown.length, 0);
+      // (Not node's own warnings, such as that mock timers are new.)
+      assert.equal(
+        logged.calls.filter((c) => String(c.arguments[0]).includes('yaml'))
+          .length,
+        0,
+      );
+      t.mock.timers.tick(UPDATE_DELAY);
+      await updater.settled();
+      assert.equal(urls.length, 2);
+      assert.equal(p.yaml.textContent, 'second');
+      assert.equal(isStale(p), false);
+    });
+  }
+  it('settles on a request made while waiting for an earlier one', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const p = page();
+    const answers: ((r: Response) => void)[] = [];
+    const { env } = server(
+      () => new Promise((resolve) => answers.push(resolve)),
+    );
+    const updater = draftUpdater(p, () => undefined, env);
+    edit(p);
+    updater.changed();
+    t.mock.timers.tick(UPDATE_DELAY);
+    let settled = false;
+    const done = updater.settled().then(() => (settled = true));
+    edit(p);
+    updater.changed();
+    t.mock.timers.tick(UPDATE_DELAY);
+    assert.equal(answers.length, 2);
+    answers[0](Response.json({ yaml: 'first' }));
+    for (let i = 0; i < 5; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(settled, false);
+    answers[1](Response.json({ yaml: 'second' }));
+    await done;
+    assert.equal(p.yaml.textContent, 'second');
+  });
+  it('settles on the file of a change made while waiting', async () => {
+    const p = page();
+    const { env, urls } = server();
+    const updater = draftUpdater(p, () => undefined, env);
+    edit(p);
+    updater.changed();
+    const done = updater.settled();
+    edit(p);
+    updater.changed();
+    await done;
+    assert.equal(urls.length, 2);
+    assert.equal(p.yaml.textContent, 'file 2');
+    assert.equal(isStale(p), false);
+  });
   it('says when getting the file fails, which stays stale', async (t) => {
     const logged = errors(t);
     const p = page();
@@ -260,6 +385,7 @@ describe('draftUpdater', () => {
     );
     const { shown, notify } = recorder();
     const updater = draftUpdater(p, notify, env);
+    edit(p);
     updater.changed();
     await updater.settled();
     assert.equal(p.yaml.textContent, 'served');
@@ -302,6 +428,7 @@ describe('copyDraft', () => {
     const p = page();
     const { env } = server(() => Promise.reject(new Error('offline')));
     const updater = draftUpdater(p, () => undefined, env);
+    edit(p);
     updater.changed();
     await updater.settled();
     const copied: string[] = [];
@@ -385,6 +512,28 @@ describe('setupEventDraft', () => {
     assert.equal(urls.length, 1);
     assert.equal(p.name.disabled, true);
   });
+  it('asks once for an edit followed by Copy', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const d = doc();
+    const { env, urls } = server();
+    const copied: string[] = [];
+    const clipboard: Clipboard = {
+      writeText: (text) => (copied.push(text), Promise.resolve()),
+    };
+    setupEventDraft(() => undefined, d, clipboard, env);
+    const p = page(d);
+    edit(p);
+    fire(p.name, 'input');
+    // Leaving the field for the button.
+    fire(p.name, 'change');
+    p.copy.click();
+    for (let i = 0; i < 10 && copied.length === 0; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    t.mock.timers.tick(UPDATE_DELAY);
+    assert.equal(urls.length, 1);
+    assert.deepEqual(copied, ['file 1']);
+  });
   it('copies on the button, the file of the last change', async () => {
     const d = doc();
     const { env, urls } = server();
@@ -394,6 +543,7 @@ describe('setupEventDraft', () => {
     };
     setupEventDraft(() => undefined, d, clipboard, env);
     const p = page(d);
+    edit(p);
     fire(p.name, 'input');
     p.copy.click();
     // The request, its reply and the copy each take a turn.
