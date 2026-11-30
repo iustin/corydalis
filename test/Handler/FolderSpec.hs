@@ -261,22 +261,24 @@ spec = parallel $ withApp $ do
       htmlCount ".summary .more-names[title=City 6, City 7]" 1
       -- Also for who can't point at it.
       htmlAllContain ".summary .more-names .visually-hidden" "City 6, City 7"
-    it "lists only the first few of many more places, and counts the others" $ do
-      config <- ctxConfig . appContext <$> getTestYesod
-      -- Zero-padded, so that the order of the names is that of the
-      -- numbers.
-      let city n = "City " <> (if n < 10 then "0" else "") <> tshow (n :: Int)
-      injectImages [ taken config "many" (tshow n) (11 + n `div` 24) (n `mod` 24)
-                       (inCity (city n))
-                   | n <- [1 .. 28] ]
-      login
-      checkRoute $ FolderR "many"
-      htmlCount ".summary a[href*=/search?city=]" 5
-      htmlAllContain ".summary .more-names" "and 23 more"
-      -- Of the 23 others, 20 are named.
-      let others = intercalate ", " (map city [6 .. 25]) <> " and 3 others"
-      htmlCount (".summary .more-names[title=" <> others <> "]") 1
-      htmlAllContain ".summary .more-names .visually-hidden" (unpack others)
+    forM_ [(28, "3 others"), (26, "1 other" :: Text)] $ \(number, rest) ->
+      it ("lists only the first few of many more places, and counts the others: "
+          <> unpack rest) $ do
+        config <- ctxConfig . appContext <$> getTestYesod
+        -- Zero-padded, so that the order of the names is that of the
+        -- numbers.
+        let city n = "City " <> (if n < 10 then "0" else "") <> tshow (n :: Int)
+        injectImages [ taken config "many" (tshow n) (11 + n `div` 24) (n `mod` 24)
+                         (inCity (city n))
+                     | n <- [1 .. number] ]
+        login
+        checkRoute $ FolderR "many"
+        htmlCount ".summary a[href*=/search?city=]" 5
+        htmlAllContain ".summary .more-names" ("and " <> show (number - 5) <> " more")
+        -- Of the others, 20 are named.
+        let others = intercalate ", " (map city [6 .. 25]) <> " and " <> rest
+        htmlCount (".summary .more-names[title=" <> others <> "]") 1
+        htmlAllContain ".summary .more-names .visually-hidden" (unpack others)
     it "says the kind of an event, and nothing for another folder" $ do
       addTrip
       addPlain

@@ -223,7 +223,7 @@ linkedNames symbol showName limit names = do
       (named, unnamed) = splitAt moreNamesListed rest
       others = intercalate ", " (map showName named) <>
                (if null unnamed then ""
-                else sformat (" and " % int % " others") (length unnamed))
+                else " and " <> counted (length unnamed) "other" "others")
   -- Without the line breaks that templates put after a tag by
   -- default: one would be a space before each comma.
   [whamlet|
