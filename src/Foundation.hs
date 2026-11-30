@@ -45,6 +45,7 @@ module Foundation
   , getLastFoldersView
   , getFoldersRoute
   , keepViewParam
+  , folderViewRoute
   , clientSessionKeyFile
   , isWithinRoot
   , setSameOriginUltDestReferer
@@ -164,6 +165,8 @@ routeStyle CurateEventsR          = PageBasic
 routeStyle FaviconR               = PageBasic
 routeStyle FlaggedImagesListR     = PageBasic
 routeStyle FlaggedImagesR         = PageBasic
+routeStyle FolderDetailsR{}       = PageBasic
+routeStyle FolderListR{}          = PageBasic
 routeStyle FolderR{}              = PageBasic
 routeStyle HomeR                  = PageBasic
 routeStyle ImageBytesR{}          = PageBasic
@@ -230,6 +233,12 @@ keepViewParam = "keep-view"
 -- the folders list this browser showed last.
 getFoldersRoute :: Handler (Route App)
 getFoldersRoute = foldersViewRoute <$> getLastFoldersView
+
+-- | The route of a view of a folder's page.
+folderViewRoute :: FolderView -> ShortText -> Route App
+folderViewRoute FolderGrid    = FolderR
+folderViewRoute FolderList    = FolderListR
+folderViewRoute FolderDetails = FolderDetailsR
 
 getLastViewMode :: Handler (Maybe ViewMode)
 getLastViewMode = do
@@ -383,6 +392,15 @@ instance Yesod App where
     -- error pages.
     defaultMessageWidget title body = $(widgetFile "message-widget")
 
+-- | The breadcrumb of a folder's page, whatever its view: the folder,
+-- under its year.
+folderBreadcrumb :: ShortText -> Handler (Text, Maybe (Route App))
+folderBreadcrumb name = do
+  pics <- getPics
+  let r = maybe SearchFoldersNoYearR (SearchFoldersByYearR . sformat int) $
+          Map.lookup name (repoDirs pics) >>= pdYear
+  return (TS.toText name, Just r)
+
 -- Define breadcrumbs.
 instance YesodBreadcrumbs App where
   breadcrumb (StaticR _)    = return ("Static route" , Nothing)
@@ -396,11 +414,9 @@ instance YesodBreadcrumbs App where
   breadcrumb StatusErrorsR  = return ("Errors"       , Just StatusR)
   breadcrumb StatusLiveR    = return ("Live"         , Just StatusR)
   breadcrumb StatusRescanR  = return ("Rescan"       , Just StatusR)
-  breadcrumb (FolderR name) = do
-    pics <- getPics
-    let r = maybe SearchFoldersNoYearR (SearchFoldersByYearR . sformat int) $
-            Map.lookup name (repoDirs pics) >>= pdYear
-    return (TS.toText name, Just r)
+  breadcrumb (FolderR name) = folderBreadcrumb name
+  breadcrumb (FolderListR name) = folderBreadcrumb name
+  breadcrumb (FolderDetailsR name) = folderBreadcrumb name
   breadcrumb (SearchFoldersByYearR year) = return (year, Nothing)
   breadcrumb SearchFoldersNoYearR = return ("?", Nothing)
 

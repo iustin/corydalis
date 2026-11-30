@@ -35,7 +35,8 @@ import           TestImport
 -- listed here.
 allowedSelectFilters :: [(FilePath, Text)]
 allowedSelectFilters =
-  [ ("imagelist.hamlet", "<th .filter-select>Status")
+  [ ("folderlist.hamlet", "<th .wide .sorter-text .filter-select>Status")
+  , ("imagelist.hamlet", "<th .filter-select>Status")
   , ("lensstats.hamlet", "<th .sorter-text .filter-select>Type")
   ]
 

@@ -70,7 +70,8 @@ getListItemsR atom = do
     $(widgetFile "listitems")
 
 
--- | What the folders list shows of a folder.
+-- | What the folders list shows of a folder, and the folder's own
+-- page in its summary.
 data FolderInfo = FolderInfo
   { fiFolder    :: !PicDir
   , fiName      :: !Text

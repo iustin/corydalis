@@ -22,14 +22,71 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Handler.FolderSpec (spec) where
 
+import           Data.Default                  (def)
+import qualified Data.Map.Strict               as Map
 import qualified Data.Text.Short               as TS
-import           Exif                          (Exif (..))
+import           Data.Time                     (LocalTime (..),
+                                                TimeOfDay (..),
+                                                ZonedTime (..), utc)
+import           Exif                          (Exif (..), ExifTime (..))
+import           Repository
 import           Repository.Build              (hintMinPics)
 import           Text.Blaze.Html.Renderer.Text (renderHtml)
+import           Utils.Timestamp               (Timestamp (..))
 
-import           Handler.Folder                (getFolderR)
+import           Handler.Folder                (getFolderDetailsR)
 import           Handler.Utils                 (getStoragePathRenderer)
 import           TestImport
+
+-- | A picture taken on the given day of July 2024, at the given
+-- hour.
+taken :: Config -> Text -> Text -> Int -> Int -> (Exif -> Exif) -> Image
+taken config folder name day hour change =
+  exifImage config folder name $ \e -> change e
+    { exifCreateDate = Just . ExifTime $
+        ZonedTime (LocalTime (fromGregorian 2024 7 day) (TimeOfDay hour 0 0)) utc }
+
+inCity :: Text -> Exif -> Exif
+inCity city e = e { exifCity = Just (mkSym city), exifCountry = Just (mkSym "Ruritania") }
+
+withPerson :: Text -> Exif -> Exif
+withPerson person e = e { exifPeople = setFromList [mkSym person] }
+
+-- | Adds the folder @trip@: two pictures of its own, and two in each
+-- of its sub-folders @coast@ and @hills@. The first picture is the
+-- folder's own, then one of @hills@, then one of @coast@: not the
+-- order of the names. Three pictures are from Zenda and two from
+-- Strelsau: not the order of the names either.
+addTrip :: YesodExample App ()
+addTrip = do
+  config <- ctxConfig . appContext <$> getTestYesod
+  injectImages
+    [ taken config "trip" "arrival" 11 8 (inCity "Zenda")
+    , taken config "trip" "hills/h1" 11 15 (inCity "Strelsau" . withPerson "Rudolf")
+    , taken config "trip" "hills/h2" 12 10 id
+    , taken config "trip" "coast/c1" 12 9 (inCity "Zenda")
+    , taken config "trip" "coast/c2" 13 9 (inCity "Strelsau")
+    , taken config "trip" "late" 14 9 (inCity "Zenda")
+    ]
+
+-- | Adds the folder @plain@, of two pictures and no sub-folders.
+addPlain :: YesodExample App ()
+addPlain = do
+  config <- ctxConfig . appContext <$> getTestYesod
+  injectImages [ taken config "plain" "a" 11 8 id, taken config "plain" "b" 11 9 id ]
+
+-- | An untracked file of a folder itself, in the directory of the
+-- file that the folders of these tests declare with (see
+-- 'declaredEvent').
+untrackedFile :: ShortText -> File
+untrackedFile name = File
+  { fileName = name, fileCTime = Timestamp 0, fileMTime = Timestamp 0
+  , fileSize = 10, fileParent = mkSym "/pictures/a folder", fileDirs = mkSym ""
+  , fileExif = def }
+
+-- | The views of a folder's page.
+folderViews :: [(String, ShortText -> Route App)]
+folderViews = [("grid", FolderR), ("list", FolderListR), ("details", FolderDetailsR)]
 
 spec :: Spec
 spec = parallel $ withApp $ do
@@ -42,7 +99,7 @@ spec = parallel $ withApp $ do
         dir <- addEventFolder "2020-02-02-event" $
                "name: The event\nkind: " <> encodeUtf8 kind <> "\npeople: [Ann]\n"
         login
-        get $ FolderR "2020-02-02-event"
+        get $ FolderDetailsR "2020-02-02-event"
         statusIs 200
         bodyContains (unpack label <> ":")
         bodyContains "<span>The event</span>"
@@ -54,7 +111,7 @@ spec = parallel $ withApp $ do
     it "names an unnamed event after the folder" $ do
       _ <- addEventFolder "2020-02-02-event" "kind: birthday\n"
       login
-      get $ FolderR "2020-02-02-event"
+      get $ FolderDetailsR "2020-02-02-event"
       statusIs 200
       bodyContains "Birthday:"
       -- The whole span, as the folder name is in other spans too.
@@ -63,7 +120,7 @@ spec = parallel $ withApp $ do
       dir <- addEventFolderWith "2020-02-02-event" manyFiles "kind: day-to-day\n"
       shouldLookLikeEvent "2020-02-02-event"
       login
-      get $ FolderR "2020-02-02-event"
+      get $ FolderDetailsR "2020-02-02-event"
       statusIs 200
       bodyContains "This folder is day-to-day, not an event."
       bodyContains "This is declared in"
@@ -72,7 +129,7 @@ spec = parallel $ withApp $ do
     it "shows events without people" $ do
       _ <- addEventFolder "2020-02-02-event" "name: Alone\nkind: generic\n"
       login
-      get $ FolderR "2020-02-02-event"
+      get $ FolderDetailsR "2020-02-02-event"
       statusIs 200
       bodyContains "No people annotated for this event."
     it "says what an undeclared folder looks like, and why" $ do
@@ -80,7 +137,7 @@ spec = parallel $ withApp $ do
       injectImages [ exifImage config "many-pictures" ("pic-" <> tshow i) id
                    | i <- [1 .. hintMinPics] ]
       login
-      get $ FolderR "many-pictures"
+      get $ FolderDetailsR "many-pictures"
       statusIs 200
       bodyContains "No event is declared for this folder."
       bodyContains "looks like an event"
@@ -93,7 +150,7 @@ spec = parallel $ withApp $ do
         injectImages [ exifImage config "dated" "first" (dated 1)
                      , exifImage config "dated" "last" (dated lastDay) ]
         login
-        get $ FolderR "dated"
+        get $ FolderDetailsR "dated"
         statusIs 200
         bodyContains "No event is declared for this folder."
         bodyContains text
@@ -101,7 +158,7 @@ spec = parallel $ withApp $ do
       _ <- addEventFolderWith "2020-04-04-party" manyFiles "name: Party\nkind: birthday\n"
       shouldLookLikeEvent "2020-04-04-party"
       login
-      get $ FolderR "2020-04-04-party"
+      get $ FolderDetailsR "2020-04-04-party"
       statusIs 200
       bodyContains "Birthday:"
       bodyNotContains "No event is declared"
@@ -116,22 +173,23 @@ spec = parallel $ withApp $ do
         let files = if name == "2020-09-10-plain" then ["a.jpg"] else manyFiles
         _ <- maybe (addScannedFolder name files) (addEventFolderWith name files) yaml
         login
-        get $ FolderR name
+        get $ FolderDetailsR name
         statusIs 200
         bodyContains ("/curate/events/" <> unpack (TS.toText name) <> "\">" <> unpack text <> "</a>")
     it "says that an ordinary folder is no event" $ do
       _ <- addScannedFolder "2020-03-03-day" ["a.jpg"]
       login
-      get $ FolderR "2020-03-03-day"
+      get $ FolderDetailsR "2020-03-03-day"
       statusIs 200
       bodyContains "This folder is not associated with an event."
-  it "loads a folder page and checks it looks right" $ do
-    login
-    checkNotFound $ FolderR "foo"
+  forM_ folderViews $ \(view, route) ->
+    it ("doesn't find the " <> view <> " of a folder that doesn't exist") $ do
+      login
+      checkNotFound $ route "foo"
   it "shows the full storage paths to logged in users" $ do
     dir <- addScannedFolder "2020-01-01-trip" ["a.jpg"]
     login
-    get $ FolderR "2020-01-01-trip"
+    get $ FolderDetailsR "2020-01-01-trip"
     statusIs 200
     bodyContains dir
   it "shows anonymous users only the relative path of a folder's file" $
@@ -139,7 +197,7 @@ spec = parallel $ withApp $ do
           , ("2020-05-06-day", "kind: day-to-day\n", "This is declared in" :: Text) ] $
       \(name, yaml, intro) -> do
         dir <- addEventFolder name yaml
-        page <- runAnonymousHandler [] (getFolderR name)
+        page <- runAnonymousHandler [] (getFolderDetailsR name)
         let body = either (const "") (toStrict . renderHtml) page
         liftIO $ do
           body `shouldSatisfy` isInfixOf intro
@@ -151,3 +209,303 @@ spec = parallel $ withApp $ do
     liftIO $ access `shouldBe` False
     showPath <- runHandler getStoragePathRenderer
     liftIO $ showPath dir `shouldBe` "output: 2020/2020-01-01-trip"
+  describe "the head of a folder's page" $ do
+    forM_ folderViews $ \(view, route) ->
+      it ("has the name, the summary and the tabs in the " <> view) $ do
+        addTrip
+        login
+        checkRoute $ route "trip"
+        htmlAllContain ".page-head h1" "trip"
+        htmlAnyContain ".summary" "Thu 11 – Sun 14 Jul 2024"
+        htmlAnyContain ".summary" "(4 days)"
+        htmlAnyContain ".summary" "6 pictures"
+        htmlAnyContain ".summary" "2 sub-folders"
+        htmlCount ".toolbar .nav-link" 3
+        htmlCount ".toolbar .nav-link.active[aria-current=page]" 1
+        htmlCount ".toolbar .nav-link[href$=/folder/trip]" 1
+        htmlCount ".toolbar .nav-link[href$=/folder/trip/list]" 1
+        htmlCount ".toolbar .nav-link[href$=/folder/trip/details]" 1
+        -- No warning without untracked files.
+        htmlCount ".summary .badge" 0
+        htmlCount ".toolbar .badge" 0
+    it "marks the tab of the view shown" $ do
+      addTrip
+      login
+      checkRoute $ FolderR "trip"
+      htmlAllContain ".toolbar .nav-link.active" "Grid"
+      checkRoute $ FolderListR "trip"
+      htmlAllContain ".toolbar .nav-link.active" "List"
+      checkRoute $ FolderDetailsR "trip"
+      htmlAllContain ".toolbar .nav-link.active" "Details"
+    it "links the places and the people to their searches, the most frequent first" $ do
+      addTrip
+      login
+      checkRoute $ FolderR "trip"
+      htmlCount ".summary a[href$=/search?city=Strelsau]" 1
+      htmlCount ".summary a[href$=/search?city=Zenda]" 1
+      htmlCount ".summary a[href$=/search?country=Ruritania]" 1
+      htmlCount ".summary a[href$=/search?person=Rudolf]" 1
+      -- Three pictures are from Zenda, two from Strelsau.
+      bodyContains "Zenda</a>, <a"
+      htmlCount ".summary .more-names" 0
+    it "counts the places beyond the first few" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ taken config "tour" (tshow n) 11 n (inCity ("City " <> tshow n))
+                   | n <- [1 .. 7] ]
+      login
+      checkRoute $ FolderR "tour"
+      htmlCount ".summary a[href*=/search?city=]" 5
+      htmlAllContain ".summary .more-names" "and 2 more"
+      htmlCount ".summary .more-names[title=City 6, City 7]" 1
+      -- Also for who can't point at it.
+      htmlAllContain ".summary .more-names .visually-hidden" "City 6, City 7"
+    it "says the kind of an event, and nothing for another folder" $ do
+      addTrip
+      addPlain
+      login
+      -- Its pictures span four days: it looks like a getaway.
+      checkRoute $ FolderR "trip"
+      htmlAnyContain ".summary" "Getaway"
+      -- What it declares comes first.
+      changeFolder "trip" $ \dir -> dir { pdEvent = declaredEvent BirthdayEvent }
+      checkRoute $ FolderR "trip"
+      htmlAnyContain ".summary" "Birthday"
+      htmlNoneContain ".summary" "Getaway"
+      changeFolder "trip" $ \dir -> dir { pdEvent = declaredDayToDay }
+      checkRoute $ FolderR "trip"
+      htmlNoneContain ".summary" "Getaway"
+      htmlNoneContain ".summary" "Day-to-day"
+      checkRoute $ FolderR "plain"
+      htmlNoneContain ".summary" "Getaway"
+      htmlNoneContain ".summary" "Event"
+      htmlNoneContain ".summary" "sub-folder"
+    it "has no dates, places or people for a folder that knows none" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ exifImage config "bare" "a" id ]
+      login
+      checkRoute $ FolderR "bare"
+      htmlAnyContain ".summary" "1 picture"
+      htmlCount ".summary .fa-calendar" 0
+      htmlCount ".summary .fa-location-dot" 0
+      htmlCount ".summary .fa-user-group" 0
+    it "warns about untracked files, but not about the file saying what the folder is" $ do
+      addTrip
+      addPlain
+      changeFolder "trip" $ \dir ->
+        dir { pdEvent = declaredEvent GenericEvent
+            , pdUntracked = map untrackedFile ["corydalis.yaml", "notes.txt", "route.gpx"] }
+      changeFolder "plain" $ \dir ->
+        dir { pdEvent = declaredDayToDay, pdUntracked = [untrackedFile "corydalis.yaml"] }
+      login
+      checkRoute $ FolderR "trip"
+      htmlAllContain ".summary a.badge[href$=/folder/trip/details#untracked]" "2 untracked files"
+      htmlAllContain ".toolbar .nav-link .badge" "2"
+      htmlCount ".toolbar .nav-link[href$=/folder/trip/details] .badge[title=2 untracked files]" 1
+      checkRoute $ FolderDetailsR "trip"
+      htmlCount "#untracked li" 2
+      htmlAnyContain "#untracked li" "notes.txt"
+      htmlNoneContain "#untracked li" "corydalis.yaml"
+      checkRoute $ FolderDetailsR "plain"
+      htmlCount ".summary .badge" 0
+      htmlCount "#untracked" 0
+    it "leads to the neighbours in the same view" $ do
+      addTrip
+      addPlain
+      login
+      checkRoute $ FolderListR "plain"
+      htmlCount ".page-head a[href$=/folder/trip/list]" 1
+      checkRoute $ FolderDetailsR "trip"
+      htmlCount ".page-head a[href$=/folder/plain/details]" 1
+  describe "the grid of a folder" $ do
+    it "shows the pictures sub-folder by sub-folder, in the order their pictures start" $ do
+      addTrip
+      login
+      checkRoute $ FolderR "trip"
+      htmlCount "#folder-grid section" 3
+      htmlCount "#folder-grid .group-head" 3
+      htmlAllContain "#sub-1 .group-name" "Top level"
+      htmlAllContain "#sub-2 .group-name" "hills"
+      htmlAllContain "#sub-3 .group-name" "coast"
+      forM_ ["#sub-1", "#sub-2", "#sub-3"] $ \sub ->
+        htmlCount (sub <> " a.grid-item") 2
+      -- What a header says: the days, the places and the number.
+      htmlAllContain "#sub-1 .group-meta" "Thu 11 – Sun 14 Jul · Zenda · 2 pictures"
+      htmlAllContain "#sub-2 .group-meta" "Thu 11 – Fri 12 Jul · Strelsau · 2 pictures"
+      htmlAllContain "#sub-3 .group-meta" "Fri 12 – Sat 13 Jul · Strelsau, Zenda · 2 pictures"
+      -- The pictures lead to the viewer.
+      htmlCount "#sub-2 a.grid-item[href$=/view/trip/hills/h1]" 1
+      htmlCount "#sub-2 a.grid-item[href$=/view/trip/hills/h2]" 1
+    it "has a menu of the sub-folders, and starts the slideshow at the first picture" $ do
+      addTrip
+      login
+      checkRoute $ FolderR "trip"
+      htmlCount ".jump-menu a" 3
+      htmlAllContain ".jump-menu a[href=#sub-1]" "Top level"
+      htmlAllContain ".jump-menu a[href=#sub-2]" "hills"
+      htmlAllContain ".jump-menu a[href=#sub-3]" "coast"
+      htmlCount "a.slideshow[href$=/view/trip/arrival]" 1
+    it "has the pictures without a date first, and nothing about days for them" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ taken config "mixed" "dated" 11 8 id
+                   , exifImage config "mixed" "scans/undated" id ]
+      login
+      checkRoute $ FolderR "mixed"
+      htmlAllContain "#sub-1 .group-name" "scans"
+      htmlAllContain "#sub-1 .group-meta" "1 picture"
+      htmlNoneContain "#sub-1 .group-meta" "·"
+      htmlAllContain "#sub-2 .group-name" "Top level"
+      htmlCount "a.slideshow[href$=/view/mixed/scans/undated]" 1
+    it "shows a folder without sub-folders as one grid, without headers or a menu" $ do
+      addPlain
+      login
+      checkRoute $ FolderR "plain"
+      htmlCount "#folder-grid section" 1
+      htmlCount "#folder-grid a.grid-item" 2
+      htmlCount ".group-head" 0
+      htmlCount ".jump-menu" 0
+    it "names the only sub-folder of a folder whose pictures are all in it" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ taken config "nested" "jpg/a" 11 8 id, taken config "nested" "jpg/b" 11 9 id ]
+      login
+      checkRoute $ FolderR "nested"
+      htmlAllContain ".group-head .group-name" "jpg"
+      htmlAnyContain ".summary" "1 sub-folder"
+      htmlCount ".jump-menu" 0
+    it "says so for a folder without pictures" $ do
+      addPlain
+      changeFolder "plain" $ \dir -> dir { pdImages = Map.empty }
+      login
+      forM_ [FolderR, FolderListR] $ \route -> do
+        checkRoute $ route "plain"
+        bodyContains "This folder has no pictures."
+        htmlCount "button.slideshow[disabled]" 1
+        htmlCount "a.slideshow" 0
+    it "shows composite images, not their hidden components" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let dir = compositeFolder config
+                  [[("d_01.nef", 10), ("d_02.nef", 10), ("d_03.nef", 10)]]
+                  [[("d_01-03.jpg", 50)]]
+      injectImages (toList (pdImages dir))
+      login
+      checkRoute $ FolderR "f"
+      htmlCount "#folder-grid a.grid-item" 1
+      htmlCount "#folder-grid a.grid-item[href$=/view/f/d_01-03]" 1
+      htmlAnyContain ".summary" "4 pictures"
+      -- The list has them all.
+      checkRoute $ FolderListR "f"
+      htmlCount "table#imagelist tbody tr" 4
+  describe "a folder reached with a search" $ do
+    it "shows all the pictures, and keeps the search for the ones it finds" $ do
+      addTrip
+      login
+      checkRouteIsWithParams (FolderR "trip") [("person", "Rudolf")] 200
+      htmlCount "#folder-grid a.grid-item" 6
+      htmlCount "a.grid-item[href$=/view/trip/hills/h1?person=Rudolf]" 1
+      htmlCount "a.grid-item[href*=person=Rudolf]" 1
+      htmlCount "a.grid-item[href$=/view/trip/hills/h2]" 1
+      -- The slideshow starts at a picture that the search doesn't find.
+      htmlCount "a.slideshow[href$=/view/trip/arrival]" 1
+      -- The tabs keep it.
+      htmlCount ".toolbar .nav-link[href$=/folder/trip/list?person=Rudolf]" 1
+      -- Which is what the viewer wants: it refuses a picture that is
+      -- not part of its search.
+      checkRouteIsWithParams (ViewR "trip" "hills/h1") [("person", "Rudolf")] 200
+      checkRouteIsWithParams (ViewR "trip" "hills/h2") [("person", "Rudolf")] 404
+      checkRoute $ ViewR "trip" "hills/h2"
+    it "does the same in the list" $ do
+      addTrip
+      login
+      checkRouteIsWithParams (FolderListR "trip") [("person", "Rudolf")] 200
+      htmlCount "table#imagelist tbody tr" 6
+      htmlCount "table#imagelist a[href$=/view/trip/hills/h1?person=Rudolf]" 1
+      htmlCount "table#imagelist a[href*=person=Rudolf]" 1
+    it "keeps the search for a hidden component of a composite image it finds" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let dir = compositeFolder config
+                  [[("d_01.nef", 10), ("d_02.nef", 10)]]
+                  [[("d_01-02.jpg", 50)]]
+      injectImages (toList (pdImages dir))
+      login
+      checkRouteIsWithParams (FolderListR "f") [("folder", "f")] 200
+      htmlCount "table#imagelist a[href$=/view/f/d_01?folder=f]" 1
+      checkRouteIsWithParams (ViewR "f" "d_01") [("folder", "f")] 200
+    it "refuses a search that is not valid" $ do
+      addTrip
+      login
+      checkRouteIsWithParams (FolderR "trip") [("no-such-filter", "x")] 400
+  describe "the list of a folder" $ do
+    it "has a row per picture, with its sub-folder" $ do
+      addTrip
+      login
+      checkRoute $ FolderListR "trip"
+      htmlCount "table#imagelist.sortable.dtable tbody tr" 6
+      htmlAnyContain "table#imagelist th" "Sub-folder"
+      htmlCount "tr[data-sub=sub-1]" 2
+      htmlCount "tr[data-sub=sub-2]" 2
+      htmlCount "tr[data-sub=sub-3]" 2
+      -- The sub-folders sort in the grid's order, by their places in
+      -- it, and are grouped by their names.
+      htmlAllContain "tr[data-sub=sub-1] td[data-sort=1]" "Top level"
+      htmlAllContain "tr[data-sub=sub-2] td[data-sort=2]" "hills"
+      htmlAllContain "tr[data-sub=sub-3] td[data-sort=3]" "coast"
+      htmlCount "td[data-sort]" 6
+      -- The name without the sub-folder, leading to the image's page,
+      -- and the picture leading to the viewer.
+      htmlAllContain "td[data-text=h1] a[href$=/folder/trip/images/hills/h1][title=hills/h1]" "h1"
+      htmlCount "tr[data-sub=sub-2] td a[href$=/view/trip/hills/h1] img[loading=lazy][alt=h1]" 1
+      -- When it was taken, as the table sorts it.
+      htmlCount "td[data-text=2024-07-12 09:00:00]" 1
+      -- Sorted by sub-folder, then date, then name; the table's script
+      -- groups by the first.
+      bodyContains "data-sortlist=\"[[2,0],[3,0],[1,0]]\""
+      htmlCount ".jump-menu a" 3
+      htmlAllContain ".jump-menu a[href=#sub-2]" "hills"
+    it "has no column of sub-folders for a folder without them" $ do
+      addPlain
+      login
+      checkRoute $ FolderListR "plain"
+      htmlCount "table#imagelist tbody tr" 2
+      htmlNoneContain "table#imagelist th" "Sub-folder"
+      bodyContains "data-sortlist=\"[[2,0],[1,0]]\""
+      htmlCount ".jump-menu" 0
+    it "shows how a picture was taken" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages
+        [ taken config "shots" "a" 11 8 $ \e ->
+            e { exifSSpeedDesc = Just (mkSym "1/250"), exifAperture = Just 2.8
+              , exifISO = Just 400, exifFocalLength = Just 50
+              , exifCamera = Just (mkSym "A camera") }
+        , exifImage config "shots" "b" $ \e ->
+            e { exifFocalLength = Just 35, exifISO = Just 100 }
+        ]
+      login
+      checkRoute $ FolderListR "shots"
+      htmlAnyContain "td" "1/250s · f/2.8 · ISO 400"
+      htmlAllContain "td[data-text=50]" "50 mm"
+      htmlAnyContain "td a" "A camera"
+      -- On a narrow screen, under the name.
+      htmlAnyContain "td .sub" "11 Jul 2024"
+      htmlAnyContain "td .sub" "A camera"
+      htmlAnyContain "td .sub" "1/250s"
+      -- A picture without a date sorts last, whatever the direction,
+      -- and its line under the name starts with what is known.
+      htmlCount "td[data-text=]" 1
+      htmlAllContain "td[data-text=b] .sub" "ISO 100"
+      htmlNoneContain "td[data-text=b] .sub" "·"
+      -- The status, also for who can't see its icon.
+      htmlCount "td span[role=img][aria-label]" 2
+    it "has a column of ratings only if a picture is rated" $ do
+      addPlain
+      login
+      checkRoute $ FolderListR "plain"
+      htmlNoneContain "table#imagelist th" "Rating"
+      htmlCount ".stars" 0
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ taken config "plain" "c" 11 10 $ \e -> e { exifRating = Just 3 } ]
+      checkRoute $ FolderListR "plain"
+      htmlAnyContain "table#imagelist th" "Rating"
+      htmlCount ".stars" 1
+      htmlAllContain "td[data-text=3] .stars[aria-label=3 stars]" "★★★"
+      htmlCount "td[data-text=0]" 2
+
+

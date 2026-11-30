@@ -1087,6 +1087,34 @@ spec = parallel $ do
       -- exif (they aren't in the cache), a problem: only the hidden
       -- components have none.
       found config (Problem OpMissing) `shouldMatchList` ["d_01", "d_03"]
+    it "tells which images of the folder the viewer shows for a search" $ \config -> do
+      let dirs = Map.elems . repoDirs $ compositeRepo config
+          shownBy atom = [ sort [ imgName img | img <- Map.elems (pdImages dir)
+                                , searchShowsImage atom dir img ]
+                         | dir <- dirs ]
+      length dirs `shouldBe` 1
+      -- The results, and the hidden components of a composite image
+      -- among them.
+      shownBy ConstTrue `shouldBe` [["d_01", "d_01-03", "d_02", "d_03"]]
+      shownBy (iso 100) `shouldBe` [["d_01", "d_01-03", "d_03"]]
+      shownBy (iso 200) `shouldBe` [["d_02"]]
+      shownBy (iso 999) `shouldBe` [[]]
+      -- A search about the files finds a component itself: not the
+      -- composite image, nor its other components.
+      shownBy (FileName (OpEqual "d_01")) `shouldBe` [["d_01"]]
+      -- The same as what the viewer accepts, given the results.
+      forM_ [ ConstTrue, iso 100, iso 200, iso 300, iso 999, Not (Iso OpNa)
+            , FileName (OpEqual "d_01"), FileName (OpEqual "d_01-03")
+            , Not (FileName (OpEqual "d_01-03")), Problem OpMissing
+            , And (iso 100) (FileName (OpEqual "d_01")) ] $ \atom ->
+        forM_ dirs $ \dir -> do
+          let results = found config atom
+              inResults = (`elem` results) . imgName
+              accepted img = inResults img ||
+                (isHiddenComponent img && any inResults (imagesShownFor dir img))
+          forM_ (Map.elems (pdImages dir)) $ \img ->
+            (atom, imgName img, searchShowsImage atom dir img) `shouldBe`
+              (atom, imgName img, accepted img)
     it "hides the components of a composite image without an output yet" $ \config -> do
       -- The composite image is only a sidecar: it still hides its
       -- components, and is shown itself.

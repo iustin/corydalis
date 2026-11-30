@@ -13,6 +13,8 @@
 /curate/flagged-images/text FlaggedImagesListR GET
 /reload ReloadR POST
 /folder/#ShortText FolderR GET
+/folder/#ShortText/list FolderListR GET
+/folder/#ShortText/details FolderDetailsR GET
 /folder/#ShortText/images/+ImageName ImageR GET
 /search/folders/covers BrowseFoldersR GET
 /search/folders/list ListFoldersR GET
