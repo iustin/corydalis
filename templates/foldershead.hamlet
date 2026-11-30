@@ -27,12 +27,4 @@
       <span .fa-solid .fa-triangle-exclamation aria-hidden="true">
       #{countedFolders withUntracked} with untracked files
 
-<div .toolbar>
-  <ul .nav>
-    $forall (v, route, icon, label) <- views
-      <li .nav-item>
-        <a .nav-link :v == view:.active :v == view:aria-current="page" href="@?{(route, params)}">
-          <span class="#{icon}" aria-hidden="true">
-          #{label}
-  <div .tools>
-    ^{tools}
+^{viewsToolbar tabs tools}

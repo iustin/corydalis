@@ -1,0 +1,13 @@
+<div .toolbar>
+  <ul .nav>
+    $forall tab <- tabs
+      <li .nav-item>
+        <a .nav-link :vtCurrent tab:.active :vtCurrent tab:aria-current="page" href="@?{vtLink tab}">
+          <span class="#{vtIcon tab}" aria-hidden="true">
+          #{vtLabel tab}
+          $maybe (number, what) <- vtWarning tab
+            <span .badge .rounded-pill .text-bg-warning title="#{what}">
+              <span aria-hidden="true">#{number}
+              <span .visually-hidden>#{what}
+  <div .tools>
+    ^{tools}
