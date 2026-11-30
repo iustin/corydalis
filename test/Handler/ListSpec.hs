@@ -33,7 +33,7 @@ import           Handler.FolderGroups (foldMinFolders)
 import           Handler.List         (getListItemsR)
 import           Indexer
 import           Repository
-import           Repository.Build     (finishFolder)
+import           Repository.Build     (finishFolder, hintMinPics)
 import           Utils.Timestamp      (Timestamp (..))
 
 -- | A picture taken on the given day.
@@ -152,6 +152,21 @@ spec = parallel $ withApp $ do
       htmlAllContain "#m2024-03 .tile-info" "20 Mar"
       checkRoute ListFoldersR
       htmlCount "tr[data-month=2024-03] td[data-text=2019-01-01 Scans]" 1
+    it "shows a folder without a date by its pictures alone, with nothing to separate" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages $
+        [ dated config "2024-03-02 Hike" "1" 2024 3 2
+        , exifImage config "No date" "1" id ] ++
+        -- Many pictures: it looks like an event, so it has a kind.
+        [ exifImage config "No date either" (tshow i) id | i <- [1 .. hintMinPics] ]
+      login
+      checkRoute BrowseFoldersR
+      htmlCount "#undated .folder-tile" 2
+      htmlAnyContain "#undated .folder-tile[data-kind=noevent] .tile-info .visually-hidden" "1 picture"
+      htmlCount "#undated .folder-tile[data-kind=generic] .tile-info .kind-icon" 1
+      htmlNoneContain "#undated .tile-info" "·"
+      -- A date is still told apart from the pictures.
+      htmlAllContain "#m2024-03 .tile-info" "·"
     it "shows the kind of the events" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages $
