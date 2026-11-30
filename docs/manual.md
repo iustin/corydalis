@@ -584,10 +584,12 @@ To declare events, the Folder events page (from the Curate page)
 lists, by year, the folders that look like an event but declare
 nothing (with why), and the folders that have a `corydalis.yaml`
 (with the file). A folder's event page (linked from that list and from
-the details of the folder page) writes the folder's `corydalis.yaml`, to copy and
-save where it shows: over the folder's file, if it has one (or one the
-last scan ignored, saying why); otherwise in the folder's directory in
-a source tree, if it has one there, or else in its main directory. It
+the details of the folder page) writes the folder's `corydalis.yaml`,
+to copy and save where it shows (the path has its own copy button,
+and a triple click selects just it): over the folder's file, if it
+has one (or one the last scan ignored, saying why); otherwise in the
+folder's directory in a source tree, if it has one there, or else in
+its main directory. It
 also lists the files the folder doesn't use, as another one is, and
 warns of a folder with more than one such file. It starts
 from that file, if any; otherwise from what the folder looks like (a

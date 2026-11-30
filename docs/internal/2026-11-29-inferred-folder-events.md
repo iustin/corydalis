@@ -1,13 +1,15 @@
 # Folder events and hints
 
-Date: 2026-11-29 (first two parts), 2026-11-30 (third part). Status:
-accepted, in
+Date: 2026-11-29 (first two parts), 2026-11-30 (third part, and its
+copyable path). Status: accepted, in
 [PR #123](https://github.com/iustin/corydalis/pull/123) (generic
 events from the number of pictures),
 [PR #130](https://github.com/iustin/corydalis/pull/130) (hints
 instead of inferred events) and
 [PR #134](https://github.com/iustin/corydalis/pull/134) (the folder
-events page).
+events page) and
+[PR #136](https://github.com/iustin/corydalis/pull/136) (copying its
+path).
 
 Folders can declare an event in their `corydalis.yaml`; the others
 used to get an inferred one, from rules over their pictures. The
@@ -329,3 +331,33 @@ from data the folders already have, and store nothing new.
 - Editing the fields needs the server; without it, the page keeps
   the last file it got, dimmed, and says why.
 - Removing or replacing a folder's file is still done by hand.
+
+### Copying the path (2026-11-30)
+
+The target path was plain text in its sentence ("Save as 'PATH':"),
+so a triple click selected the whole line, and copying it meant
+dragging over it. Now:
+
+- A button after the path copies it, as shown: quotes included, as
+  `quoteMarkup` writes it for pasting in a shell. It shares the
+  copying, and its fallbacks (selecting the text to copy by hand), with
+  the file's Copy button.
+- A triple click selects just the path, quotes included. The line is
+  a flex row that can't be selected, apart from the path (a
+  `.user-select-text` class, with the `-webkit-` prefix that Safari
+  needs; Bootstrap's `user-select-auto` would follow the line's
+  `none`). Both are needed: the production templates put newlines
+  between the tags, and in Chromium a triple click on an unselectable
+  line still adds its end (two newlines), and on a selectable flex row
+  too; without the flex row, the space after the path is selected.
+  Checked in Chromium only (the e2e test compares the selection with
+  the path).
+
+Alternatives: selecting the path from a script on a triple click
+(works whatever the markup, but overrides the browser's own
+selection), and the path on a line of its own (a triple click there
+still adds the line's end).
+
+The quotes are not escaped: a path with a `'` is shown, and copied,
+as a string a shell can't read. That was already so for the text, and
+such folder names are rare.

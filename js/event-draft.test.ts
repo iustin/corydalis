@@ -23,6 +23,7 @@ import { JSDOM } from 'jsdom';
 import {
   type Clipboard,
   copyDraft,
+  copyTarget,
   type DraftPage,
   draftUpdater,
   draftUrl,
@@ -49,6 +50,8 @@ const PAGE = `
       <input id="event-more-people" type="text">
     </fieldset>
   </form>
+  <span id="event-target">'/pics/lake/corydalis.yaml'</span>
+  <button id="event-copy-target" type="button">Copy the path</button>
   <pre id="event-yaml">served</pre>
   <button id="event-copy" type="button">Copy</button>`;
 
@@ -125,6 +128,8 @@ describe('findDraftPage', () => {
     'event-name',
     'event-people',
     'event-more-people',
+    'event-target',
+    'event-copy-target',
     'event-yaml',
     'event-copy',
   ]) {
@@ -478,6 +483,65 @@ describe('copyDraft', () => {
   });
 });
 
+describe('copyTarget', () => {
+  it('copies the path, quotes included', async () => {
+    const p = page();
+    const copied: string[] = [];
+    const clipboard: Clipboard = {
+      writeText: (text) => (copied.push(text), Promise.resolve()),
+    };
+    const { shown, notify } = recorder();
+    await copyTarget(p, notify, clipboard);
+    assert.deepEqual(copied, ["'/pics/lake/corydalis.yaml'"]);
+    assert.equal(shown.length, 1);
+    assert.equal(shown[0][1], 'success');
+    assert.match(shown[0][0], /the path/);
+  });
+  it('copies the path even if the file is stale', async (t) => {
+    errors(t);
+    const p = page();
+    const { env } = server(() => Promise.reject(new Error('offline')));
+    const updater = draftUpdater(p, () => undefined, env);
+    edit(p);
+    updater.changed();
+    await updater.settled();
+    const copied: string[] = [];
+    const clipboard: Clipboard = {
+      writeText: (text) => (copied.push(text), Promise.resolve()),
+    };
+    await copyTarget(p, () => undefined, clipboard);
+    assert.deepEqual(copied, ["'/pics/lake/corydalis.yaml'"]);
+  });
+  it('selects the path if copying fails, and says why', async (t) => {
+    const logged = errors(t);
+    const p = page();
+    const clipboard: Clipboard = {
+      writeText: () => Promise.reject(new Error('denied')),
+    };
+    const { shown, notify } = recorder();
+    await copyTarget(p, notify, clipboard);
+    assert.equal(logged.callCount(), 1);
+    assert.equal(shown.length, 1);
+    assert.equal(shown[0][1], 'danger');
+    assert.match(shown[0][0], /the path.*denied/);
+    assert.equal(
+      p.form.ownerDocument.getSelection()?.toString(),
+      "'/pics/lake/corydalis.yaml'",
+    );
+  });
+  it('selects the path without a clipboard', async () => {
+    const p = page();
+    const { shown, notify } = recorder();
+    await copyTarget(p, notify, undefined);
+    assert.equal(shown[0][1], 'warning');
+    assert.match(shown[0][0], /the path/);
+    assert.equal(
+      p.form.ownerDocument.getSelection()?.toString(),
+      "'/pics/lake/corydalis.yaml'",
+    );
+  });
+});
+
 describe('setupEventDraft', () => {
   /** Fires the given event on a field, as the browser does. */
   function fire(field: HTMLElement, type: string): void {
@@ -552,6 +616,22 @@ describe('setupEventDraft', () => {
     }
     assert.equal(urls.length, 1);
     assert.deepEqual(copied, ['file 1']);
+  });
+  it('copies the path on its button, without asking for the file', async () => {
+    const d = doc();
+    const { env, urls } = server();
+    const copied: string[] = [];
+    const clipboard: Clipboard = {
+      writeText: (text) => (copied.push(text), Promise.resolve()),
+    };
+    setupEventDraft(() => undefined, d, clipboard, env);
+    const p = page(d);
+    p.copyTarget.click();
+    for (let i = 0; i < 10 && copied.length === 0; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.deepEqual(copied, ["'/pics/lake/corydalis.yaml'"]);
+    assert.equal(urls.length, 0);
   });
   it("doesn't submit the form", () => {
     const d = doc();

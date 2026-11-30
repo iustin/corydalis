@@ -377,7 +377,10 @@ spec = parallel $ do
       htmlAnyContain "option[selected]" "Event"
       htmlCount "option[selected]" 1
       htmlCount ".event-person[checked]" 1
-      bodyContains "Save as"
+      -- Only the path is selectable, for a triple click to select just it.
+      htmlAnyContain "p.d-flex.user-select-none" "Save as"
+      htmlCount "p.d-flex.user-select-none > #event-target.user-select-text" 1
+      htmlCount "#event-copy-target" 1
       bodyContains "It has no <span class=\"monolight\">corydalis.yaml</span>"
       bodyContains "/curate/events/2020-07-07-picnic/yaml\" autocomplete=\"off\""
       bodyContains "/folder/2020-07-07-picnic>folder</a>"

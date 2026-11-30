@@ -17,7 +17,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // The event page of a folder under Curate: the script (js/event-draft.ts)
 // keeps the server's corydalis.yaml until a field changes, then updates it
-// as the fields change, and copies it.
+// as the fields change, and copies it or its path.
 
 import { test, expect, FOLDER } from './fixtures';
 
@@ -61,4 +61,21 @@ test('the event page updates and copies the corydalis.yaml', async ({
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
     'kind: day-to-day\n',
   );
+});
+
+test('a triple click selects only the path, and its button copies it', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto(URL);
+  const target = page.locator('#event-target');
+  const path = await target.textContent();
+  expect(path).toMatch(/^'.*corydalis\.yaml'$/);
+  await target.click({ clickCount: 3 });
+  expect(await page.evaluate(() => getSelection()?.toString())).toBe(path);
+
+  await page.click('#event-copy-target');
+  await expect(page.locator('.toast-body').last()).toContainText('the path');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(path);
 });

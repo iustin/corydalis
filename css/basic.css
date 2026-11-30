@@ -1033,3 +1033,11 @@ a.folder-tile:hover .tile-name {
         min-width: 0;
     }
 }
+
+/* Selectable text inside an unselectable part of a page (Bootstrap's
+ * user-select-auto would be unselectable there, as auto follows the
+ * parent's none). Safari only knows the prefixed property. */
+.user-select-text {
+    -webkit-user-select: text;
+    user-select: text;
+}
