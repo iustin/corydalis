@@ -707,11 +707,14 @@ spec = parallel $ do
         pdEvent (mergedOld Map.! "trip") `shouldBe` dayToDay
       it "doesn't take a directory merely named like a source one for it" $ \ctx -> do
         let config = trees (ctxConfig ctx)
-            -- "/src-old" starts like "/src", but isn't under it.
+            -- "/src-old" starts like "/src", but isn't under it. Neither
+            -- file is in a source directory, so this merge keeps the
+            -- output one, from the folder being added; if "/src-old"
+            -- counted as a source directory, its file would win instead.
             lookalike = tagged "/src-old/trip/corydalis.yaml" GetawayEvent
             out = tagged "/out/trip/corydalis.yaml" BirthdayEvent
-            merged = addDirToRepo config (withEvent lookalike) (Map.singleton "trip" (withEvent out))
-        pdEvent (merged Map.! "trip") `shouldBe` lookalike
+            merged = addDirToRepo config (withEvent out) (Map.singleton "trip" (withEvent lookalike))
+        pdEvent (merged Map.! "trip") `shouldBe` out
 
     describe "eventFileConflicts" $ do
       let dir name ev = (createTestPicDir name) { pdEvent = ev }
