@@ -238,9 +238,11 @@ test.describe('image list', () => {
   });
 });
 
-test('folder page: status select filter (on data-text)', async ({ page }) => {
+test("a folder's list of pictures: status select filter (on data-text)", async ({
+  page,
+}) => {
   const I = '#imagelist';
-  await gotoTable(page, FOLDER_URL, I);
+  await gotoTable(page, `${FOLDER_URL}/list`, I);
   const sel = page.locator(`${I} .filter-row select`);
   await expect(sel).toHaveCount(1);
   const opts = await sel
@@ -324,7 +326,7 @@ test('/stats/cameras: numeric operators, and empty cells', async ({ page }) => {
 });
 
 for (const [url, table] of [
-  [FOLDER_URL, '#imagelist'],
+  [`${FOLDER_URL}/list`, '#imagelist'],
   ['/list/people', '#itemlist'],
   ['/list/countries', '#itemlist'],
 ]) {

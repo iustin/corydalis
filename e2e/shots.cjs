@@ -56,7 +56,7 @@ const out = outDir();
   await go('/search/images/list');
   await shot('03-images-grouped-by-folder', '#imagelist');
 
-  await go('/folder/2021-01-01%20Zurich%20trip%200');
+  await go('/folder/2021-01-01%20Zurich%20trip%200/list');
   await page.locator('#imagelist .filter-row select').selectOption('processed');
   await page.waitForTimeout(300);
   await page.locator('#imagelist').scrollIntoViewIfNeeded();

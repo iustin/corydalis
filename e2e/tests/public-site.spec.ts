@@ -84,7 +84,12 @@ test.describe('anonymous visitor', () => {
   });
 
   test('folder and image pages are public, without problems or paths', async () => {
-    let r = await get(ctx, FURL);
+    for (const view of ['', '/list']) {
+      const pictures = await get(ctx, FURL + view);
+      expect(pictures.status, view).toBe(200);
+      expect(pictures.body, view).not.toContain(lib());
+    }
+    let r = await get(ctx, FURL + '/details');
     expect(r.status).toBe(200);
     expect(r.body).not.toContain(lib());
     expect(r.body, 'relative paths').toContain('source: 2024/' + FOLDER);
@@ -170,6 +175,8 @@ test.describe('anonymous visitor', () => {
     '/',
     '/curate',
     FURL,
+    FURL + '/list',
+    FURL + '/details',
     FURL + '/images/IMG_GOOD',
     '/search/images/grid/0',
     '/search/folders/list',
