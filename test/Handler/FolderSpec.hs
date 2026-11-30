@@ -22,12 +22,15 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Handler.FolderSpec (spec) where
 
-import qualified Data.ByteString  as BS
-import           Exif             (Exif (..))
-import           Repository.Build (hintMinPics)
-import           Repository.Scan  (launchScanFileSystem, waitForScan)
+import qualified Data.ByteString               as BS
+import qualified Data.Text.Short               as TS
+import           Exif                          (Exif (..))
+import           Repository.Build              (hintMinPics)
+import           Repository.Scan               (launchScanFileSystem, waitForScan)
+import           Text.Blaze.Html.Renderer.Text (renderHtml)
 
-import           Handler.Utils    (getStoragePathRenderer)
+import           Handler.Folder                (getFolderR)
+import           Handler.Utils                 (getStoragePathRenderer)
 import           TestImport
 
 -- | Adds a folder with an image and the given @corydalis.yaml@.
@@ -137,6 +140,17 @@ spec = parallel $ withApp $ do
     get $ FolderR "2020-01-01-trip"
     statusIs 200
     bodyContains dir
+  it "shows anonymous users only the relative path of a folder's file" $
+    forM_ [ ("2020-05-05-party", "name: Party\n", "This event is declared in")
+          , ("2020-05-06-day", "kind: day-to-day\n", "This is declared in" :: Text) ] $
+      \(name, yaml, intro) -> do
+        dir <- addEventFolder name yaml
+        page <- runAnonymousHandler [] (getFolderR name)
+        let body = either (const "") (toStrict . renderHtml) page
+        liftIO $ do
+          body `shouldSatisfy` isInfixOf intro
+          body `shouldSatisfy` isInfixOf ("output: 2020/" <> TS.toText name <> "/corydalis.yaml")
+          body `shouldNotSatisfy` isInfixOf (pack dir)
   it "shows relative storage paths to anonymous users" $ do
     dir <- addScannedFolder "2020-01-01-trip" ["a.jpg"]
     access <- runHandler hasAccessToStoragePaths
