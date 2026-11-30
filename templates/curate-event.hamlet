@@ -72,13 +72,17 @@
     <div .card>
       <div .card-header>corydalis.yaml
       <div .card-body>
-        <p>
-          $if replacing
-            Replace #
-          $else
-            Save as #
-          <span .monolight #event-target>#{quoteMarkup target}
-          :
+        $# Only the path can be selected, so that a triple click selects
+        $# just it: as a flex item, without the line's spaces or its end.
+        <p .d-flex .align-items-baseline .user-select-none>
+          <span .flex-shrink-0 .me-1>
+            $if replacing
+              Replace
+            $else
+              Save as
+          <span .monolight .user-select-text #event-target>#{quoteMarkup target}
+          <button .btn .btn-sm .btn-outline-secondary .flex-shrink-0 .ms-2 #event-copy-target type=button title="Copy the path" aria-label="Copy the path">
+            <span .fa-regular .fa-copy aria-hidden=true>
         <pre .border .rounded .p-2 #event-yaml>#{yaml}
         <button .btn .btn-primary #event-copy type=button>
           <span .fa-regular .fa-copy aria-hidden=true>

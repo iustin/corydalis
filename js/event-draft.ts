@@ -26,11 +26,13 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //       <input id="event-more-people">              (more people, comma separated)
 //     </fieldset>
 //   </form>
+//   <span id="event-target">'PATH'</span>            (where to save the file)
+//   <button id="event-copy-target">...</button>
 //   <pre id="event-yaml">...</pre>
 //   <button id="event-copy">Copy</button>
 //
 // As the fields change, this gets the file for them from the server (the
-// only writer of the file), and it copies the file.
+// only writer of the file), and it copies the file, or its path.
 
 import { type RequestEnv, getJSON, requestFailureMessage } from './http.ts';
 import type { ToastKind } from './toast.ts';
@@ -55,6 +57,8 @@ export type DraftPage = {
   name: HTMLInputElement;
   people: HTMLFieldSetElement;
   morePeople: HTMLInputElement;
+  target: HTMLElement;
+  copyTarget: HTMLButtonElement;
   yaml: HTMLElement;
   copy: HTMLButtonElement;
 };
@@ -72,6 +76,8 @@ export function findDraftPage(doc: Document): DraftPage | null {
   const name = doc.getElementById('event-name');
   const people = doc.getElementById('event-people');
   const morePeople = doc.getElementById('event-more-people');
+  const target = doc.getElementById('event-target');
+  const copyTarget = doc.getElementById('event-copy-target');
   const yaml = doc.getElementById('event-yaml');
   const copy = doc.getElementById('event-copy');
   const win = doc.defaultView;
@@ -83,6 +89,8 @@ export function findDraftPage(doc: Document): DraftPage | null {
     !(name instanceof win.HTMLInputElement) ||
     !(people instanceof win.HTMLFieldSetElement) ||
     !(morePeople instanceof win.HTMLInputElement) ||
+    target === null ||
+    !(copyTarget instanceof win.HTMLButtonElement) ||
     yaml === null ||
     !(copy instanceof win.HTMLButtonElement)
   ) {
@@ -96,6 +104,8 @@ export function findDraftPage(doc: Document): DraftPage | null {
     name,
     people,
     morePeople,
+    target,
+    copyTarget,
     yaml,
     copy,
   };
@@ -222,10 +232,8 @@ export function draftUpdater(
 }
 
 /**
- * Copies the page's file, unless it is stale (getting it failed). Without
- * a clipboard (browsers only give one to secure pages, e.g. served over
- * HTTPS), selects the file instead, for copying by hand. The promise never
- * rejects.
+ * Copies the page's file, unless it is stale (getting it failed), see
+ * copyText. The promise never rejects.
  */
 export function copyDraft(
   page: DraftPage,
@@ -239,11 +247,38 @@ export function copyDraft(
     );
     return Promise.resolve();
   }
-  const text = page.yaml.textContent ?? '';
+  return copyText(page.yaml, 'the corydalis.yaml', notify, clipboard);
+}
+
+/**
+ * Copies the path to save the file as, quotes included (as shown, and as
+ * a triple click selects it), see copyText. The promise never rejects.
+ */
+export function copyTarget(
+  page: DraftPage,
+  notify: Notify,
+  clipboard: Clipboard | undefined,
+): Promise<void> {
+  return copyText(page.target, 'the path', notify, clipboard);
+}
+
+/**
+ * Copies the text of an element, named by what (for the notifications).
+ * Without a clipboard (browsers only give one to secure pages, e.g. served
+ * over HTTPS), or if copying fails, selects the element's text instead,
+ * for copying by hand. The promise never rejects.
+ */
+function copyText(
+  element: HTMLElement,
+  what: string,
+  notify: Notify,
+  clipboard: Clipboard | undefined,
+): Promise<void> {
+  const text = element.textContent ?? '';
   if (clipboard === undefined) {
-    selectContents(page.yaml);
+    selectContents(element);
     notify(
-      'Copying needs a secure (HTTPS) page; the file is selected, to copy by hand.',
+      `Copying needs a secure (HTTPS) page; ${what} is selected, to copy by hand.`,
       'warning',
     );
     return Promise.resolve();
@@ -252,12 +287,12 @@ export function copyDraft(
   return new Promise<void>((resolve) =>
     resolve(clipboard.writeText(text)),
   ).then(
-    () => notify('Copied the corydalis.yaml.', 'success'),
+    () => notify(`Copied ${what}.`, 'success'),
     (err: unknown) => {
-      console.error('Copying the corydalis.yaml failed:', err);
-      selectContents(page.yaml);
+      console.error(`Copying ${what} failed:`, err);
+      selectContents(element);
       notify(
-        `Couldn't copy the file (${String(err)}); it is selected, to copy by hand.`,
+        `Couldn't copy ${what} (${String(err)}); it is selected, to copy by hand.`,
         'danger',
       );
     },
@@ -281,7 +316,7 @@ function selectContents(element: HTMLElement): void {
  * Sets up the page, if this is it: gets the file as the fields change
  * (until then, it is the server's; the form doesn't let the browser restore
  * the fields of an earlier visit), and copies it on the button, once it is
- * the file of the fields.
+ * the file of the fields, and its path on the other button.
  */
 export function setupEventDraft(
   notify: Notify,
@@ -301,5 +336,8 @@ export function setupEventDraft(
   page.form.addEventListener('submit', (event) => event.preventDefault());
   page.copy.addEventListener('click', () => {
     void updater.settled().then(() => copyDraft(page, notify, clipboard));
+  });
+  page.copyTarget.addEventListener('click', () => {
+    void copyTarget(page, notify, clipboard);
   });
 }
