@@ -87,6 +87,13 @@ showFolderEvent showPath (Tagged path ev) _ = do
       .
   |]
 
+-- | The text of the link to a folder's event page (to get its
+-- @corydalis.yaml@).
+eventLinkText :: EventCuration -> Maybe EventHint -> Text
+eventLinkText Unreviewed (Just _) = "Declare it"
+eventLinkText Unreviewed Nothing  = "Declare an event"
+eventLinkText _ _                 = "Change it"
+
 getFolderR :: ShortText -> Handler Html
 getFolderR name = do
   config <- getConfig

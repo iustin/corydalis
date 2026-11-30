@@ -27,6 +27,7 @@ import           TestImport
 import           Exif       (Exif (..))
 import           Handler.Curate (getCurateR)
 import           Repository (Image (..))
+import           Repository.Build (hintMinPics)
 
 -- | A picture taken with a camera whose name contains markup.
 cameraWithMarkup :: Config -> Image
@@ -71,6 +72,20 @@ spec = parallel $ withApp $ do
     getJson CameraStatsR
     statusIs 200
     bodyContains "\"others\""
+  it "counts the folder events" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    _ <- addEventFolder "2020-08-08-party" "kind: birthday\n"
+    _ <- addEventFolder "2020-08-09-day" "kind: day-to-day\n"
+    _ <- addEventFolder "2020-08-10-other" "kind: day-to-day\n"
+    injectImages [ exifImage config "2020-07-07-picnic" ("img" <> tshow (1000 + i)) id
+                 | i <- [1 .. hintMinPics] ]
+    login
+    get CurateR
+    statusIs 200
+    htmlAnyContain "#events li" "1 folders look like an event, but declare nothing"
+    htmlAnyContain "#events li" "1 folders declare an event"
+    htmlAnyContain "#events li" "2 folders are declared day-to-day"
+    bodyContains "/curate/events>folder events</a>"
   it "loads the empty curate page and checks it looks right" $ do
     login
     checkRoute CurateR

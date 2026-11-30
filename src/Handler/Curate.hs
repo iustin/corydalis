@@ -36,6 +36,7 @@ import qualified Data.Text       as Text
 import qualified Data.Text.Short as TS
 
 import           Exif            (gExifFlashMode, gExifFlashSrc, lensShortName)
+import           Handler.Events  (declaredFolders, suggestedFolders)
 import           Handler.Items
 import           Handler.Utils
 import           Handler.Widgets (showDateRange)
@@ -237,6 +238,11 @@ getCurateR = do
         }::XGraphData Text Int64
 
       problems = topN 3 $ repoProblems pics
+      -- FIXME: improve the breakdown computation.
+      suggestedEvents = length (suggestedFolders pics)
+      declared = map (pdEvent . fst) (declaredFolders pics)
+      declaredEvents = length (mapMaybe taggedEvent declared)
+      declaredDayToDay = length declared - declaredEvents
       problems' = bimap (map TS.toText) (map TS.toText) problems
       exifstats = repoExif pics
       imageFilter s = (ListImagesR, atomToParams (Status s))

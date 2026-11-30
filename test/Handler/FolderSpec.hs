@@ -123,6 +123,17 @@ spec = parallel $ withApp $ do
       bodyContains "Birthday:"
       bodyNotContains "No event is declared"
       bodyNotContains "looks like"
+    forM_ [ ("2020-09-09-hinted", Nothing, "Declare it")
+          , ("2020-09-10-plain", Nothing, "Declare an event")
+          , ("2020-09-11-party", Just "kind: birthday\n", "Change it")
+          , ("2020-09-12-day", Just "kind: day-to-day\n", "Change it" :: Text) ] $
+      \(name, yaml, text) -> it ("links to the event page: " <> unpack text) $ do
+        let files = if name == "2020-09-09-hinted" then manyFiles else ["a.jpg"]
+        _ <- maybe (addScannedFolder name files) (addEventFolderWith name files) yaml
+        login
+        get $ FolderR name
+        statusIs 200
+        bodyContains ("/curate/events/" <> unpack (TS.toText name) <> "\">" <> unpack text <> "</a>")
     it "says that an ordinary folder is no event" $ do
       _ <- addScannedFolder "2020-03-03-day" ["a.jpg"]
       login
