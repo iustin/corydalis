@@ -181,10 +181,11 @@ timeSpec = describe "time formatting" $ do
 lensSpec :: Spec
 lensSpec = describe "lens formatting" $ do
   it "formats apertures" $ do
-    showLensAperture Nothing `shouldBe` "?"
-    showLensAperture (Just (FixedAperture 2.8)) `shouldBe` "f/2.8 (2.800)"
-    showLensAperture (Just (VariableAperture 3.5 5.6))
-      `shouldBe` "f/3.5-5.6 (3.500-5.600)"
+    let aperture = renderHtml . showLensAperture
+    aperture Nothing `shouldBe` "?"
+    aperture (Just (FixedAperture 2.8)) `shouldBe` "<i>f</i>/2.8 (2.800)"
+    aperture (Just (VariableAperture 3.5 5.6))
+      `shouldBe` "<i>f</i>/3.5-5.6 (3.500-5.600)"
   it "formats focal lengths" $ do
     showLensFL Nothing `shouldBe` "?"
     showLensFL (Just (Prime 50)) `shouldBe` "50mm (50.000)"
