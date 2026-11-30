@@ -135,6 +135,8 @@ spec = parallel $ do
       hintFromDateRange (range 1 15) `shouldBe` Just AWeekOrMore
 
   describe "hintFromPicCount" $ do
+    it "starts at 52 pictures, as documented" $ \_ ->
+      hintMinPics `shouldBe` 52
     it "gives nothing for an empty folder" $ \_ ->
       hintFromPicCount 0 `shouldBe` Nothing
     it "gives nothing just below the minimum" $ \_ ->
