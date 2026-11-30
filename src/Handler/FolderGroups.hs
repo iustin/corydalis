@@ -25,8 +25,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-|
 
 How the folders list presents its folders: their kinds, their names,
-and their grouping by year and month. No handler code, so that it can
-be tested on its own.
+and their grouping by year and month; and how a folder's page presents
+its pictures: by sub-folder, and the days they are from. No handler
+code, so that it can be tested on its own.
 
 -}
 
@@ -45,11 +46,17 @@ module Handler.FolderGroups
   , foldMinDayToDay
   , monthFolders
   , yearFolders
+  , imageSubFolder
+  , imageBaseName
+  , groupBySubFolder
+  , showDayRange
   ) where
 
 import           Data.Char           (isDigit)
-import           Data.Time.Calendar  (fromGregorianValid)
+import qualified Data.Map.Strict     as Map
 import qualified Data.Text           as Text
+import qualified Data.Text.Short     as TS
+import           Data.Time.Calendar  (fromGregorianValid)
 
 import           AtomTypes           (EventKindOp (..))
 import           Import.NoFoundation
@@ -208,3 +215,54 @@ groupFolders date isEvent =
           others = length $ filter (not . isEvent) fs
           folded f = folding && others >= foldMinDayToDay && not (isEvent f)
       in MonthGroup month [ (f, folded f) | f <- fs ]
+
+-- | The sub-folder that an image is in, below its folder: an image is
+-- named by the path of its files from the folder, so this is that
+-- path without its last part (@day1\/morning@ for the image
+-- @day1\/morning\/img_0001@). Empty for an image of the folder
+-- itself.
+imageSubFolder :: ImageName -> Text
+imageSubFolder =
+  Text.dropEnd 1 . fst . Text.breakOnEnd "/" . TS.toText . unImageName
+
+-- | The name of an image without its sub-folder (see
+-- 'imageSubFolder').
+imageBaseName :: ImageName -> Text
+imageBaseName = snd . Text.breakOnEnd "/" . TS.toText . unImageName
+
+-- | The images of a folder by sub-folder (see 'imageSubFolder'), each
+-- sub-folder's in the order given, and the sub-folders in the order
+-- of their first images. So the images in the order of their dates
+-- give the sub-folders in the order in which their pictures start.
+groupBySubFolder :: (a -> ImageName) -> [a] -> [(Text, [a])]
+groupBySubFolder name images =
+  map (\(sub, (_, ofSub)) -> (sub, reverse ofSub)) .
+  sortOn (fst . snd) . Map.toList $
+  Map.fromListWith (\(_, new) (start, old) -> (start, new ++ old))
+    [ (imageSubFolder (name image), (position, [image]))
+    | (position, image) <- zip [0 :: Int ..] images
+    ]
+
+-- | The days from a first to a last one, with their weekdays, saying
+-- once what they share: @Thu 11 Jul 2024@, @Thu 11 – Sun 14 Jul
+-- 2024@, @Fri 28 Jun – Wed 3 Jul 2024@, @Mon 30 Dec 2024 – Thu 2 Jan
+-- 2025@. Without the year if so asked, for where the year is known,
+-- unless the days are of two years.
+showDayRange :: Bool  -- ^ Whether to show the year.
+             -> Day
+             -> Day
+             -> Text
+showDayRange withYear begin end
+  | begin == end           = fmt (day <> month <> year) begin
+  | (by, bm) == (ey, em)   = fmt day begin <> to <> fmt (day <> month <> year) end
+  | by == ey               = fmt (day <> month) begin <> to <> fmt (day <> month <> year) end
+  | otherwise              = fmt (day <> month <> " %Y") begin <> to <> fmt (day <> month <> " %Y") end
+  where
+    (by, bm, _) = toGregorian begin
+    (ey, em, _) = toGregorian end
+    fmt :: String -> Day -> Text
+    fmt f = pack . formatTime defaultTimeLocale f
+    day = "%a %-d"
+    month = " %b"
+    year = if withYear then " %Y" else ""
+    to = " – "

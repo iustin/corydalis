@@ -24,6 +24,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module Handler.FolderGroupsSpec (spec) where
 
 
+import qualified Data.Text            as Text
+import qualified Data.Text.Short      as TS
+import           Data.Time.Calendar   (addDays)
+import           Test.QuickCheck      (Gen, arbitrary, choose, conjoin,
+                                       counterexample, elements, forAll,
+                                       frequency, getNonNegative, listOf,
+                                       oneof, (===))
+
 import           AtomTypes            (EventKindOp (..))
 import           Handler.FolderGroups
 import           Handler.Utils        (atomIcon)
@@ -52,6 +60,32 @@ shownMonth month = MonthGroup month . map (, False)
 shownName :: Text -> Text
 shownName =
   folderDisplayName $ Just (fromGregorian 2024 7 11, fromGregorian 2024 7 19)
+
+-- | Names of images in a few sub-folders, so that sub-folders come
+-- back after others, and one is below another.
+genPooledName :: Gen ImageName
+genPooledName = do
+  sub <- elements ["", "a/", "b/", "a/b/", "day 1/"]
+  base <- elements ["1", "2", "3", "img_0001"]
+  return . ImageName . TS.fromText $ sub <> base
+
+-- | Any name, as a path of any parts (empty ones too).
+genAnyName :: Gen ImageName
+genAnyName =
+  ImageName . TS.fromText . Text.intercalate "/" . map pack <$>
+    listOf (listOf (elements "ab /.0"))
+
+genNames :: Gen [ImageName]
+genNames = listOf (oneof [genPooledName, genAnyName])
+
+-- | A day, and one at or after it: mostly near it (the same month,
+-- the next one, or across the end of the year), sometimes any.
+genDays :: Gen (Day, Day)
+genDays = do
+  begin <- fromGregorian <$> choose (2019, 2026) <*> choose (1, 12) <*> choose (1, 31)
+  ahead <- frequency [ (1, pure 0), (4, choose (1, 45)), (2, choose (300, 800))
+                     , (1, getNonNegative <$> arbitrary) ]
+  return (begin, addDays ahead begin)
 
 names :: [TestFolder] -> [Text]
 names = map (\(n, _, _) -> n)
@@ -228,3 +262,78 @@ spec = parallel $ do
       let fs = ("x", Nothing, True) : yearWith [50, 40, 3, 1, 60]
           allFolders = concatMap yearFolders (grouped fs)
       sort (names allFolders) `shouldBe` sort (names fs)
+  describe "imageSubFolder" $ do
+    it "is empty for an image of the folder itself" $ do
+      imageSubFolder "img_0001" `shouldBe` ""
+      imageBaseName "img_0001" `shouldBe` "img_0001"
+    it "is the path of the image's name without its last part" $ do
+      imageSubFolder "day1/img_0001" `shouldBe` "day1"
+      imageSubFolder "day1/morning/img_0001" `shouldBe` "day1/morning"
+      imageBaseName "day1/morning/img_0001" `shouldBe` "img_0001"
+  describe "groupBySubFolder" $ do
+    let bySub = groupBySubFolder id
+    it "has no groups without images" $
+      bySub [] `shouldBe` []
+    it "has one group, of no sub-folder, for a folder without them" $
+      bySub ["b", "a"] `shouldBe` [("", ["b", "a"])]
+    it "keeps the order of the images, and orders the sub-folders by their first ones" $
+      bySub ["z/1", "top", "a/1", "z/2", "a/2", "z/3", "later"] `shouldBe`
+        [ ("z", ["z/1", "z/2", "z/3"])
+        , ("", ["top", "later"])
+        , ("a", ["a/1", "a/2"])
+        ]
+    it "tells a sub-folder from the ones below it" $
+      map fst (bySub ["a/1", "a/b/1", "a/2"]) `shouldBe` ["a", "a/b"]
+    it "groups by the name that the given function finds" $
+      groupBySubFolder fst [("x/1" , 'a'), ("2", 'b'), ("x/3", 'c')] `shouldBe`
+        [ ("x", [("x/1", 'a'), ("x/3", 'c')]), ("", [("2", 'b')]) ]
+    prop "has each sub-folder once, in the order of first use, with its images in order" $
+      forAll genNames $ \images ->
+        bySub images ===
+          [ (sub, filter ((== sub) . imageSubFolder) images)
+          | sub <- ordNub (map imageSubFolder images) ]
+    prop "splits a name into a sub-folder and a name without a path" $
+      forAll (oneof [genPooledName, genAnyName]) $ \name ->
+        let sub = imageSubFolder name
+            base = imageBaseName name
+            whole = if Text.null sub && not ("/" `isPrefixOf` TS.toText (unImageName name))
+                      then base else sub <> "/" <> base
+        in conjoin [ counterexample "the base has a path" $ not ("/" `Text.isInfixOf` base)
+                   , whole === TS.toText (unImageName name) ]
+  describe "showDayRange" $ do
+    let day = fromGregorian
+    it "shows a single day once" $
+      showDayRange True (day 2024 7 11) (day 2024 7 11) `shouldBe` "Thu 11 Jul 2024"
+    it "says the month and the year once for days of one month" $
+      showDayRange True (day 2024 7 11) (day 2024 7 14) `shouldBe`
+        "Thu 11 – Sun 14 Jul 2024"
+    it "says the year once for days of one year" $
+      showDayRange True (day 2024 6 28) (day 2024 7 3) `shouldBe`
+        "Fri 28 Jun – Wed 3 Jul 2024"
+    it "says everything twice across years" $ do
+      showDayRange True (day 2024 12 30) (day 2025 1 2) `shouldBe`
+        "Mon 30 Dec 2024 – Thu 2 Jan 2025"
+      -- Also for the same month of two years.
+      showDayRange True (day 2024 7 11) (day 2025 7 11) `shouldBe`
+        "Thu 11 Jul 2024 – Fri 11 Jul 2025"
+    it "leaves the year out if asked to, unless the days are of two years" $ do
+      showDayRange False (day 2024 7 11) (day 2024 7 11) `shouldBe` "Thu 11 Jul"
+      showDayRange False (day 2024 7 11) (day 2024 7 14) `shouldBe` "Thu 11 – Sun 14 Jul"
+      showDayRange False (day 2024 6 28) (day 2024 7 3) `shouldBe` "Fri 28 Jun – Wed 3 Jul"
+      showDayRange False (day 2024 12 30) (day 2025 1 2) `shouldBe`
+        "Mon 30 Dec 2024 – Thu 2 Jan 2025"
+    prop "has two days only for two days, and both years only for two years" $
+      forAll genDays $ \(begin, end) ->
+        let year d = let (y, _, _) = toGregorian d in tshow y
+            full = showDayRange True begin end
+            short = showDayRange False begin end
+            twoYears = year begin /= year end
+        in conjoin
+             [ counterexample "two days" $ (" – " `Text.isInfixOf` full) === (begin /= end)
+             , counterexample "each year once" $
+                 (Text.count (year begin) full, Text.count (year end) full) === (1, 1)
+             , counterexample "without the year" $
+                 if twoYears
+                   then short === full
+                   else short === Text.replace (" " <> year begin) "" full
+             ]
