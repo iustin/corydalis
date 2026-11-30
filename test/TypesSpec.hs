@@ -242,6 +242,11 @@ spec = parallel $ do
       taggedEvent (Tagged "c.yaml" ev) `shouldBe` Just ev
       taggedEvent Unreviewed `shouldBe` Nothing
       taggedEvent (DayToDay "c.yaml") `shouldBe` Nothing
+  describe "curationFile" $
+    it "gives the file a folder's curation comes from" $ do
+      curationFile (Tagged "/p/c.yaml" (Event BirthdayEvent "party" [])) `shouldBe` Just "/p/c.yaml"
+      curationFile (DayToDay "/q/c.yaml") `shouldBe` Just "/q/c.yaml"
+      curationFile Unreviewed `shouldBe` Nothing
   describe "curationFromDecl" $ do
     it "keeps the file's path for a day-to-day folder" $
       curationFromDecl "folder" "/p/c.yaml" DeclDayToDay `shouldBe` DayToDay "/p/c.yaml"

@@ -97,6 +97,7 @@ module Types ( Config(..)
              , Event(..)
              , EventCuration(..)
              , taggedEvent
+             , curationFile
              , EventDecl(..)
              , curationFromDecl
              , EventHint(..)
@@ -848,6 +849,13 @@ taggedEvent :: EventCuration -> Maybe Event
 taggedEvent (Tagged _ ev) = Just ev
 taggedEvent DayToDay {}   = Nothing
 taggedEvent Unreviewed    = Nothing
+
+-- | The full path of the @corydalis.yaml@ a folder's curation comes
+-- from, if any.
+curationFile :: EventCuration -> Maybe ShortText
+curationFile (Tagged p _) = Just p
+curationFile (DayToDay p) = Just p
+curationFile Unreviewed   = Nothing
 
 -- | What a @corydalis.yaml@ declares: that the folder is no event, or
 -- an event, whose name may be left out.

@@ -583,9 +583,14 @@ scanFilesystem ctx serial = do
                  $ srcdirs ++ outdirs
   logfn LevelInfo "Finished scanning directories"
   traceMarkerIO "scanFilesystem scanned dirs"
+  let dirs = concat asyncDirs
+      conflicts = eventFileConflicts dirs
+  forM_ conflicts $ \(ProgressError item reason) ->
+    logfn LevelWarn $ "Folder " <> toLogStr item <> ": " <> toLogStr reason
+  atomically $ modifyTVar' scanProgress (incProgress conflicts 0 0)
   scanned <- readTVarIO scanProgress
   end <- getZonedTime
-  let repo = foldl' (flip (addDirToRepo config)) Map.empty $ concat asyncDirs
+  let repo = foldl' (flip (addDirToRepo config)) Map.empty dirs
   let repo' = Map.map finishFolder repo
       stats = computeRepoStats repo'
       rexif = repoGlobalExif repo'

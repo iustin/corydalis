@@ -160,6 +160,12 @@ make of a folder is a hint, computed when needed.
   declares one, or it declares nothing and has a hint.
 - A `corydalis.yaml` can say `kind: day-to-day`, and an event's name
   is optional (the folder's name then).
+- A folder should have one `corydalis.yaml`. If its directories in
+  several trees have one each, the scan reports an error naming the
+  files (`eventFileConflicts`), and the folder keeps the one in a
+  source directory, or any of them if several are
+  (`pickCuration`). Before, the file of the directory merged last
+  won, silently.
 - The event searches and the counts per kind only see declared
   events; there is no search for hints (the listing page will show
   them).

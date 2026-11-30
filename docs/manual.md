@@ -444,8 +444,9 @@ are then ignored):
 
 The file must be a regular file (not a symbolic link) of at most 64
 KiB; one that can't be read or parsed is ignored, with a warning in
-the logs. If a folder has such a file in more than one tree, one of
-them is used.
+the logs. A folder should have only one such file: if it has more
+(in several trees), the scan reports it as an error, and uses the one
+in a source directory (any of them, if there are several).
 
 Only what these files declare is a folder's event. For a folder
 without such a file (or with one that was ignored), Corydalis shows

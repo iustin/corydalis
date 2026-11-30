@@ -26,6 +26,7 @@ import           Data.Default
 import           Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Map         as Map
 import qualified Data.Set         as Set
+import qualified Data.Text        as Text
 import qualified Data.Text.Short  as TS
 import           Data.Time (LocalTime (..), midnight)
 
@@ -673,29 +674,62 @@ spec = parallel $ do
           getaway = tagged "/out/trip/corydalis.yaml" GetawayEvent
           picDirnoEvent = createTestPicDir "trip"
           withEvent ev = picDirnoEvent { pdEvent = ev }
+          trees config = config { cfgSourceDirs = ["/src", "/src2"], cfgOutputDirs = ["/out"] }
       it "keeps an event when merging a new folder into one without" $ \ctx -> do
         let merged = addDirToRepo (ctxConfig ctx) (withEvent birthday) (Map.singleton "trip" picDirnoEvent)
         pdEvent (merged Map.! "trip") `shouldBe` birthday
       it "keeps an event when merging a folder without one into one with" $ \ctx -> do
         let merged = addDirToRepo (ctxConfig ctx) picDirnoEvent (Map.singleton "trip" (withEvent birthday))
         pdEvent (merged Map.! "trip") `shouldBe` birthday
-      it "keeps the event of the directory merged in, if both have one" $ \ctx -> do
-        let mergedNew = addDirToRepo (ctxConfig ctx) (withEvent birthday) (Map.singleton "trip" (withEvent getaway))
-            mergedOld = addDirToRepo (ctxConfig ctx) (withEvent getaway) (Map.singleton "trip" (withEvent birthday))
+      it "keeps the event of the source directory, if both have one" $ \ctx -> do
+        let config = trees (ctxConfig ctx)
+            mergedNew = addDirToRepo config (withEvent birthday) (Map.singleton "trip" (withEvent getaway))
+            mergedOld = addDirToRepo config (withEvent getaway) (Map.singleton "trip" (withEvent birthday))
         pdEvent (mergedNew Map.! "trip") `shouldBe` birthday
-        pdEvent (mergedOld Map.! "trip") `shouldBe` getaway
+        pdEvent (mergedOld Map.! "trip") `shouldBe` birthday
+      it "keeps one of the events, if both are in source directories" $ \ctx -> do
+        let config = trees (ctxConfig ctx)
+            other = tagged "/src2/trip/corydalis.yaml" GetawayEvent
+            merged = addDirToRepo config (withEvent birthday) (Map.singleton "trip" (withEvent other))
+        pdEvent (merged Map.! "trip") `shouldSatisfy` (`elem` [birthday, other])
       it "keeps a day-to-day folder's file as for an event" $ \ctx -> do
         let dayToDay = DayToDay "/src/trip/corydalis.yaml"
             mergedNew = addDirToRepo (ctxConfig ctx) (withEvent dayToDay) (Map.singleton "trip" picDirnoEvent)
             mergedOld = addDirToRepo (ctxConfig ctx) picDirnoEvent (Map.singleton "trip" (withEvent dayToDay))
         pdEvent (mergedNew Map.! "trip") `shouldBe` dayToDay
         pdEvent (mergedOld Map.! "trip") `shouldBe` dayToDay
-      it "keeps the file of the directory merged in, if both have one" $ \ctx -> do
-        let dayToDay = DayToDay "/src/trip/corydalis.yaml"
-            mergedNew = addDirToRepo (ctxConfig ctx) (withEvent dayToDay) (Map.singleton "trip" (withEvent getaway))
-            mergedOld = addDirToRepo (ctxConfig ctx) (withEvent getaway) (Map.singleton "trip" (withEvent dayToDay))
+      it "keeps a day-to-day file of the source directory over an event" $ \ctx -> do
+        let config = trees (ctxConfig ctx)
+            dayToDay = DayToDay "/src/trip/corydalis.yaml"
+            mergedNew = addDirToRepo config (withEvent dayToDay) (Map.singleton "trip" (withEvent getaway))
+            mergedOld = addDirToRepo config (withEvent getaway) (Map.singleton "trip" (withEvent dayToDay))
         pdEvent (mergedNew Map.! "trip") `shouldBe` dayToDay
-        pdEvent (mergedOld Map.! "trip") `shouldBe` getaway
+        pdEvent (mergedOld Map.! "trip") `shouldBe` dayToDay
+      it "doesn't take a directory merely named like a source one for it" $ \ctx -> do
+        let config = trees (ctxConfig ctx)
+            -- "/src-old" starts like "/src", but isn't under it.
+            lookalike = tagged "/src-old/trip/corydalis.yaml" GetawayEvent
+            out = tagged "/out/trip/corydalis.yaml" BirthdayEvent
+            merged = addDirToRepo config (withEvent lookalike) (Map.singleton "trip" (withEvent out))
+        pdEvent (merged Map.! "trip") `shouldBe` lookalike
+
+    describe "eventFileConflicts" $ do
+      let dir name ev = (createTestPicDir name) { pdEvent = ev }
+          event = Event { eventKind = BirthdayEvent, eventName = "x", eventPeople = [] }
+      it "reports nothing for at most one file per folder" $ \_ ->
+        map peItem (eventFileConflicts
+          [ dir "a" (Tagged "/src/a/corydalis.yaml" event), dir "a" Unreviewed
+          , dir "b" (DayToDay "/out/b/corydalis.yaml"), dir "c" Unreviewed ])
+          `shouldBe` []
+      it "reports a folder with more than one file, naming them" $ \_ -> do
+        let errs = eventFileConflicts
+                     [ dir "a" (Tagged "/src/a/corydalis.yaml" event)
+                     , dir "b" Unreviewed
+                     , dir "a" (DayToDay "/out/a/corydalis.yaml")
+                     , dir "a" (DayToDay "/src2/a/corydalis.yaml") ]
+        map peItem errs `shouldBe` ["a"]
+        forM_ ["/src/a/corydalis.yaml", "/out/a/corydalis.yaml", "/src2/a/corydalis.yaml"] $ \f ->
+          map peError errs `shouldSatisfy` all (f `Text.isInfixOf`)
 
 -- | Checks that restoring the sharing in a finished folder (as when it
 -- is read from the repository cache) gives the same folder.

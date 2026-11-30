@@ -32,6 +32,7 @@ module Repository.Build
   , buildFolderFromInodes
   , finishFolder
   , restoreSharing
+  , eventFileConflicts
   , folderHint
   , folderHighlighted
   , eventHint
@@ -179,11 +180,7 @@ mergeFolders c x y =
     , pdSecPaths = pdSecPaths x ++ pdMainPath otherMainPath:pdSecPaths y
     , pdImages = newimages
     , pdUntracked = newuntracked
-    -- The file of the directory merged in wins, if it has one.
-    -- FIXME: record error if we have duplicate event information
-    , pdEvent = case pdEvent x of
-                  Unreviewed -> pdEvent y
-                  curated    -> curated
+    , pdEvent = pickCuration c (pdEvent x) (pdEvent y)
     }
   where
     -- The main path is that of the directory with more pictures with
@@ -196,6 +193,32 @@ mergeFolders c x y =
                             (0 :: Int) . pdImages
     newimages = Map.unionWith (mergePictures c) (pdImages x) (pdImages y)
     newuntracked = pdUntracked x ++ pdUntracked y
+
+-- | Picks what a folder's @corydalis.yaml@ says, from two directories
+-- of the folder: the one with a file, and if both have one, the one in
+-- a source directory (either, if both are). More than one file is an
+-- error, which the scan reports (see 'eventFileConflicts').
+pickCuration :: Config -> EventCuration -> EventCuration -> EventCuration
+pickCuration _ Unreviewed b = b
+pickCuration _ a Unreviewed = a
+pickCuration c a b
+  | not (inSource a) && inSource b = b
+  | otherwise                      = a
+  where
+    inSource = maybe False (isUnderSource . TS.toString) . curationFile
+    isUnderSource p = any (\d -> addTrailingPathSeparator d `isPrefixOf` p)
+                          (cfgSourceDirs c)
+
+-- | The folders with more than one @corydalis.yaml@ (in their
+-- directories, from all the trees), as scan errors naming the files.
+eventFileConflicts :: [PicDir] -> [ProgressError]
+eventFileConflicts dirs =
+  [ ProgressError (TS.toText name)
+      ("more than one corydalis.yaml: " <> Text.intercalate ", " (map TS.toText files))
+  | (name, files@(_:_:_)) <- Map.toList byFolder ]
+  where
+    byFolder = Map.fromListWith (flip (++))
+                 [ (pdName d, [f]) | d <- dirs, Just f <- [curationFile (pdEvent d)] ]
 
 addDirToRepo :: Config -> PicDir -> RepoDirs -> RepoDirs
 addDirToRepo config dir =

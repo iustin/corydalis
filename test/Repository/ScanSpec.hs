@@ -207,6 +207,24 @@ spec = parallel $ do
         repo <- scanAll ctx
         repoStatus repo `shouldSatisfy` isStarting
         void $ waitForScan ctx
+      it "keeps the source directory's corydalis.yaml, and reports there are two" $ \ctx -> do
+        let name = "2024-06-06-party"
+            src = sourceDir ctx </> "2024" </> name
+            out = outputDir ctx </> "2024" </> name
+        touchFile (src </> "a.nef")
+        touchFile (out </> "a.jpg")
+        writeFile (src </> "corydalis.yaml") ("name: Party\nkind: birthday\n" :: ByteString)
+        writeFile (out </> "corydalis.yaml") ("kind: day-to-day\n" :: ByteString)
+        _ <- scanAll ctx
+        final <- waitForScan ctx
+        pdEvent <$> Map.lookup (fromString name) (repoDirs final) `shouldBe`
+          Just (Tagged (fromString (src </> "corydalis.yaml"))
+                       (Event BirthdayEvent "Party" []))
+        let errs = filter ((== fromString name) . fst) . map (peItem &&& peError)
+                     . pgErrors . wrDone . rsScanResults $ repoStatus final
+        length errs `shouldBe` 1
+        map snd errs `shouldSatisfy`
+          all (\e -> all (`Text.isInfixOf` e) [pack (src </> "corydalis.yaml"), pack (out </> "corydalis.yaml")])
       it "uses a finished cached repository, without scanning" $ \ctx -> do
         now <- getZonedTime
         writeDiskCache (ctxConfig ctx) (cached (finished now))
