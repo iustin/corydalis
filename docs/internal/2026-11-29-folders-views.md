@@ -315,8 +315,10 @@ folders' views (`viewsToolbar`, `jumpMenu` and the style of
   the view shown (and drop the search, as the neighbours are those of
   the whole library);
 - the summary line: the kind, as the views of the folders show it
-  (so also for a folder that looks like an event); the days; the most
-  frequent cities and countries, as searches; the pictures and
+  (so also for a folder that looks like an event), followed by the
+  name of a declared event when it differs from the folder's (added
+  after review, as otherwise the name showed only in the details);
+  the days; the most frequent cities and countries, as searches; the pictures and
   sub-folders; the size; the people; and a warning for untracked
   files, which leads to them in the details. Its numbers are the
   ones the folders' views show for the folder (`folderInfo`), and the

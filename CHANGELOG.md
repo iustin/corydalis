@@ -170,9 +170,10 @@
 
 - The page of a folder has three views, with tabs to switch between
   them, below a summary of the folder (its kind if it is an event
-  or looks like one, the days of its pictures, their places, the number of pictures and
-  of sub-folders, its size, the people, and a warning for untracked
-  files). The browser remembers the view used last, and links to a
+  or looks like one, with the event's name if it declares one other
+  than the folder's, the days of its pictures, their places, the
+  number of pictures and of sub-folders, its size, the people, and a
+  warning for untracked files). The browser remembers the view used last, and links to a
   folder lead to it.
 
   The grid (new, and the one shown at first) shows the pictures as

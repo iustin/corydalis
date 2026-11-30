@@ -33,6 +33,7 @@ module Handler.Folder
   , getFolderDetailsR
   ) where
 
+import           Control.Monad         (mfilter)
 import           Exif
 import           Handler.FolderGroups hiding (kindIcon)
 import qualified Handler.FolderGroups as Groups (kindIcon)
@@ -252,6 +253,8 @@ folderHead view page@FolderPage{..} = do
       cities = frequentNames (gExifCities groupExif)
       countries = frequentNames (gExifCountries groupExif)
       people = frequentNames (gExifPeople groupExif)
+      -- The name of the event, if declared and not just the folder's.
+      eventTitle = mfilter (/= pgName) $ eventName <$> taggedEvent (pdEvent pgDir)
       showPerson = formatPerson True . TS.fromText
       subFolders = length $ filter (not . Text.null . sfPath) pgSubs
       (totalSize, sizeDetails) = statsSizes stats

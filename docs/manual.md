@@ -136,7 +136,8 @@ set of covers.
 
 The page of a folder starts with its name, between the links to the
 previous and the next folder, and a summary: its kind if it is an
-[event](#folder-events) or looks like one, the days of its pictures, their cities and
+[event](#folder-events) or looks like one (with the event's name, if
+its file names it other than the folder), the days of its pictures, their cities and
 countries (the most frequent ones; each leads to its search), the
 number of pictures (as in the views of the folders: all its images)
 and of sub-folders, its size (the tooltip has the files behind it),
