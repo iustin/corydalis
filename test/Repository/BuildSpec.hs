@@ -717,6 +717,11 @@ spec = parallel $ do
             out = tagged "/out/trip/corydalis.yaml" BirthdayEvent
             merged = addDirToRepo config (withEvent out) (Map.singleton "trip" (withEvent lookalike))
         pdEvent (merged Map.! "trip") `shouldBe` out
+        -- And a real source directory's file wins over it, whatever the
+        -- order: if both counted as source directories, the merge
+        -- would keep the folder being added's file, the look-alike one.
+        let real = addDirToRepo config (withEvent lookalike) (Map.singleton "trip" (withEvent birthday))
+        pdEvent (real Map.! "trip") `shouldBe` birthday
 
     describe "eventFileConflicts" $ do
       let dir name ev = (createTestPicDir name) { pdEvent = ev }
