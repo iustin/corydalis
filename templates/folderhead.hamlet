@@ -35,7 +35,7 @@
       <span .fa-solid .fa-user-group aria-hidden="true">
       ^{linkedNames TPerson showPerson 6 people}
   $if untracked > 0
-    <a .badge .text-bg-warning href="@?{(FolderDetailsR pgName, pgParams)}#untracked">
+    <a .badge .text-bg-warning href="@?{(FolderDetailsR pgName, untrackedParams)}#untracked">
       <span .fa-solid .fa-triangle-exclamation aria-hidden="true">
       #{counted untracked "untracked file" "untracked files"}
 

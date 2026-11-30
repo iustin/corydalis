@@ -93,8 +93,9 @@ imageLinkWrapper Image{imgParent = folder, imgName = image} params w =
 
 -- | Wraps a widget in a link to a folder.
 folderLinkWrapper :: Image -> [(Text, Text)] -> Widget -> Widget
-folderLinkWrapper Image{imgParent = folder} params w =
-  [whamlet|<a href=@?{(FolderR folder, params)}>^{w}|]
+folderLinkWrapper Image{imgParent = folder} params w = do
+  folderR <- handlerToWidget getFolderRoute
+  [whamlet|<a href=@?{(folderR folder, params)}>^{w}|]
 
 imageBytes :: Int -> Image -> Widget
 imageBytes thumbsize img =
@@ -163,6 +164,7 @@ imageList thumbsize params showParent hideStatus images = do
                       then [[1, 0], [3, 0], [2, 0]]
                       else [[2, 0], [1, 0]]::[[Int]]
       sortColumnsEnc = encodeToLazyText sortColumns
+  folderR <- handlerToWidget getFolderRoute
   $(widgetFile "imagelist")
 
 -- | The upper bound of the target row height of the image grid, in

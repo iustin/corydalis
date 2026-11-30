@@ -344,6 +344,7 @@ viewInfoForImage params (images, folders) folder iname = do
   picdir <- getFolder folder
   render <- getUrlRenderParams
   foldersR <- getFoldersRoute
+  folderR <- getFolderRoute
   img <- locateCurrentImage picdir iname images
   let ImageNeighbours {..} = imageNeighbours (images, folders) img
       mk i = mkImageInfo i render params
@@ -351,7 +352,7 @@ viewInfoForImage params (images, folders) folder iname = do
       yurl = maybe SearchFoldersNoYearR (SearchFoldersByYearR . sformat int) $ pdYear picdir
   return $
     ViewInfo y (render yurl [])
-      folder (render (FolderR folder) params)
+      folder (render (folderR folder) params)
       (render foldersR params)
       (imgName img) (render (ImageR folder (imgName img)) params)
       (mk nbFirst) (mk <$> nbPrevFolder) (mk <$> nbPrev) (mk img)

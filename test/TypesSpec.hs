@@ -206,6 +206,13 @@ spec = parallel $ do
     prop "parse/format equivalence" $
       forAll (chooseEnum (minBound, maxBound)::Gen ViewMode) $ \vm ->
         parseViewMode (decodeUtf8 $ formatViewMode vm) === Just vm
+  describe "tests FolderView properties" $ do
+    prop "parse/format equivalence" $
+      forAll (chooseEnum (minBound, maxBound)::Gen FolderView) $ \view ->
+        parseFolderView (decodeUtf8 $ formatFolderView view) === Just view
+    prop "parses nothing else" $ \txt ->
+      let known = map (decodeUtf8 . formatFolderView) [minBound .. maxBound]
+      in txt `notElem` known ==> parseFolderView txt === Nothing
   describe "tests SymbolizedItem properties" $ do
     prop "to/from Text equivalence" $ \txt ->
       deSymbolizeItem (mkSymbolizedItem txt) === txt

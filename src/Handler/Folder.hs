@@ -243,6 +243,9 @@ folderHead view page@FolderPage{..} = do
       subFolders = length $ filter (not . Text.null . sfPath) pgSubs
       (totalSize, sizeDetails) = statsSizes stats
       untracked = fiUntracked pgInfo
+      -- The warning leads to the details for what they have, which is
+      -- no reason to show the next folder's details too.
+      untrackedParams = pgParams ++ [(keepViewParam, "1")]
       kindClasses = Groups.kindIcon (fiKind pgInfo)
       tab v = ViewTab (v == view) (folderViewRoute v pgName, pgParams)
       tabs = [ tab FolderGrid "fa-solid fa-grip" "Grid" Nothing
