@@ -741,6 +741,18 @@ spec = parallel $ do
         forM_ ["/src/a/corydalis.yaml", "/out/a/corydalis.yaml", "/src2/a/corydalis.yaml"] $ \f ->
           map peError errs `shouldSatisfy` all (f `Text.isInfixOf`)
 
+    describe "isUnderSourceDir" $ do
+      let config ctx = (ctxConfig ctx) { cfgSourceDirs = ["/src", "/data/raw/"]
+                                       , cfgOutputDirs = ["/out"] }
+      it "finds paths under any source directory" $ \ctx -> do
+        isUnderSourceDir (config ctx) "/src/2020/a/corydalis.yaml" `shouldBe` True
+        isUnderSourceDir (config ctx) "/data/raw/a/corydalis.yaml" `shouldBe` True
+      it "doesn't take other paths for them" $ \ctx -> do
+        isUnderSourceDir (config ctx) "/out/a/corydalis.yaml" `shouldBe` False
+        isUnderSourceDir (config ctx) "/src-old/a/corydalis.yaml" `shouldBe` False
+        isUnderSourceDir (config ctx) "/data/rawer/a" `shouldBe` False
+        isUnderSourceDir (config ctx) "src/a" `shouldBe` False
+
 -- | Checks that restoring the sharing in a finished folder (as when it
 -- is read from the repository cache) gives the same folder.
 restoresAsIs :: PicDir -> Expectation

@@ -33,6 +33,7 @@ module Repository.Build
   , finishFolder
   , restoreSharing
   , eventFileConflicts
+  , isUnderSourceDir
   , folderHint
   , folderHighlighted
   , eventHint
@@ -205,9 +206,13 @@ pickCuration c a b
   | not (inSource a) && inSource b = b
   | otherwise                      = a
   where
-    inSource = maybe False (isUnderSource . TS.toString) . curationFile
-    isUnderSource p = any (\d -> addTrailingPathSeparator d `isPrefixOf` p)
-                          (cfgSourceDirs c)
+    inSource = maybe False (isUnderSourceDir c . TS.toString) . curationFile
+
+-- | Whether a path is under one of the source directories (not merely
+-- named like one: @\/src-old@ isn't under @\/src@).
+isUnderSourceDir :: Config -> FilePath -> Bool
+isUnderSourceDir c p =
+  any (\d -> addTrailingPathSeparator d `isPrefixOf` p) (cfgSourceDirs c)
 
 -- | The folders with more than one @corydalis.yaml@ (in their
 -- directories, from all the trees), as scan errors naming the files.
