@@ -168,7 +168,10 @@ folderPage name = do
     , pgFolders   = Map.keysSet (repoDirs pics)
     , pgConfig    = config
     , pgParams    = params
-    , pgPicParams = \img -> if inSearch img then params else []
+    , pgPicParams = if null params
+                      -- Without a search, nothing to check.
+                      then const []
+                      else \img -> if inSearch img then params else []
     , pgInfo      = folderInfo atom dir
     , pgImages    = images
     , pgSubs      = [ SubFolder sub position subImages
