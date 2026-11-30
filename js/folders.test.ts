@@ -28,8 +28,8 @@ import {
 import { enhanceTable } from './tablesort.ts';
 
 const tile = (name: string, kind: string, pics: number, folded = false) =>
-  `<a class="folder-tile${folded ? ' folded' : ''}"${folded ? ' hidden' : ''}
-      data-name="${name}" data-kind="${kind}" data-pics="${pics}">${name}</a>`;
+  `<div class="folder-tile${folded ? ' folded' : ''}"${folded ? ' hidden' : ''}
+      data-name="${name}" data-kind="${kind}" data-pics="${pics}"><a class="tile-link">${name}</a></div>`;
 
 /** A covers view as rendered: two months, the second with folded folders. */
 const COVERS = `

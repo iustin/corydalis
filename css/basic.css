@@ -872,7 +872,16 @@ table.sortable tr.group-header .group-count {
     text-overflow: ellipsis;
 }
 
-.folder-tile:hover .tile-name {
+/* The link of a cover: its picture and name. The item of a month's
+ * folded folders is a link as a whole. */
+.folder-tile .tile-link {
+    display: block;
+    color: inherit;
+    text-decoration: none;
+}
+
+.folder-tile .tile-link:hover .tile-name,
+a.folder-tile:hover .tile-name {
     text-decoration: underline;
 }
 
@@ -883,6 +892,11 @@ table.sortable tr.group-header .group-count {
 
 .tile-info .kind-icon {
     margin-right: 0.15rem;
+    opacity: 0.75;
+}
+
+.tile-count .fa-images {
+    margin-right: 0.2rem;
     opacity: 0.75;
 }
 

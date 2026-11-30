@@ -132,7 +132,8 @@
 
   The covers view shows the folders by year and month, the oldest
   first, each as a picture with its name, the icon of its kind if it
-  is an event, its date and its number of pictures. In a year of 120
+  is an event, its date and its number of pictures (which, pointed
+  at, tells the pictures and the movies apart). In a year of 120
   folders or more, the events are shown as covers and the other
   (day-to-day) folders of a month, if more than one, as a single
   item, which leads to them in the list (without making the list the

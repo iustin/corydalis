@@ -80,6 +80,8 @@ data FolderInfo = FolderInfo
   , fiDays      :: !Integer
     -- ^ The days from the first picture to the last, both counted.
   , fiPics      :: !Int
+    -- ^ All the images, movies included.
+  , fiMovies    :: !Int
   , fiCountries :: ![Text]
   , fiCities    :: ![Text]
   , fiPeople    :: ![Text]
@@ -102,6 +104,7 @@ folderInfo atom dir =
        , fiDay       = localDay <$> pdTimestamp dir
        , fiDays      = maybe 1 days range
        , fiPics      = Map.size (pdImages dir)
+       , fiMovies    = Map.size $ Map.filter ((== MediaMovie) . imgType) (pdImages dir)
        , fiCountries = extractor gExifCountries
        , fiCities    = extractor gExifCities
        , fiPeople    = extractor gExifPeople
@@ -147,6 +150,18 @@ countedFolders, countedEvents, countedPictures :: Int -> Text
 countedFolders n = counted n "folder" "folders"
 countedEvents n = counted n "event" "events"
 countedPictures n = counted n "picture" "pictures"
+
+-- | What a folder's images are: how many pictures and how many
+-- movies, leaving out a kind it has none of.
+folderContents :: FolderInfo -> Text
+folderContents FolderInfo{..} =
+  case parts of
+    [] -> countedPictures 0
+    _  -> intercalate ", " parts
+  where
+    pictures = fiPics - fiMovies
+    parts = [ countedPictures pictures | pictures > 0 ] ++
+            [ counted fiMovies "movie" "movies" | fiMovies > 0 ]
 
 -- | The day of a folder as its cover shows it, without the year,
 -- which the header of the folder's group has.
@@ -281,7 +296,8 @@ monthName month =
 
 -- | The cover of a folder in the covers view. The folders folded into
 -- their month's item are there too, hidden, for the page's filters
--- to show.
+-- to show. The picture and the name are the link; the line below
+-- them isn't, so that its parts can say more when pointed at.
 folderTile :: FoldersPage -> Bool -> FolderInfo -> Widget
 folderTile FoldersPage{..} folded info@FolderInfo{..} = do
   let name = pdName fiFolder
@@ -294,16 +310,17 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
       style = maybe "" (sformat ("--ar: " % fixed 4)) aspect
       untracked = fiUntracked info
       untrackedFiles = counted untracked "untracked file" "untracked files"
+      contents = folderContents info
   [whamlet|
-    <a .folder-tile :folded:.folded :folded:hidden href="@?{(FolderR name, fpParams)}"
-       style="#{style}" title="#{fiName}"
-       data-name="#{fiName}" data-kind="#{showEventKind fiKind}" data-pics="#{fiPics}">
-      <div .cover>
-        $maybe img <- fiCover
-          <img src="@?{imageBytesAtRes img (cfgBrowsingSize fpConfig)}" loading="lazy" alt="">
-        $nothing
-          <span .no-cover .fa-regular .fa-folder aria-hidden="true">
-      <div .tile-name>#{fiTitle}
+    <div .folder-tile :folded:.folded :folded:hidden style="#{style}"
+         data-name="#{fiName}" data-kind="#{showEventKind fiKind}" data-pics="#{fiPics}">
+      <a .tile-link href="@?{(FolderR name, fpParams)}" title="#{fiName}">
+        <div .cover>
+          $maybe img <- fiCover
+            <img src="@?{imageBytesAtRes img (cfgBrowsingSize fpConfig)}" loading="lazy" alt="">
+          $nothing
+            <span .no-cover .fa-regular .fa-folder aria-hidden="true">
+        <div .tile-name>#{fiTitle}
       <div .tile-info>
         $if fiKind /= EKNoEvent
           <span .kind-icon class="#{kindIcon fiKind}" role="img" title="#{kindName fiKind}" aria-label="#{kindName fiKind}">
@@ -313,8 +330,10 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
           $if fiDays > 1
             \ · #{fiDays} days
           \ · #
-        <span aria-hidden="true">#{sformat commas fiPics}
-        <span .visually-hidden>#{countedPictures fiPics}
+        <span .tile-count title="#{contents}">
+          <span .fa-regular .fa-images aria-hidden="true">
+          <span aria-hidden="true">#{sformat commas fiPics}
+          <span .visually-hidden>#{contents}
         $if untracked > 0
           \ #
           <span .fa-solid .fa-triangle-exclamation .text-warning role="img" title="#{untrackedFiles}" aria-label="#{untrackedFiles}">

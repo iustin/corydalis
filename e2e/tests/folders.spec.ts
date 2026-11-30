@@ -69,6 +69,23 @@ test.describe('covers view', () => {
     const first = tiles(page).first();
     await expect(first.locator('.tile-name')).toHaveText('Zurich trip 0');
     await expect(first.locator('.tile-info')).toContainText('1 Jan');
+    // Only the picture and the name lead to the folder; the number of
+    // pictures says what it counts when pointed at.
+    await expect(first.locator('.tile-info')).not.toHaveCSS(
+      'cursor',
+      'pointer',
+    );
+    await expect(first.locator('a .tile-info')).toHaveCount(0);
+    const count = first.locator('.tile-count');
+    // Its folder has a movie (see e2e/run.sh).
+    await expect(count).toHaveAttribute('title', '5 pictures, 1 movie');
+    await expect(
+      count.locator(':scope > [aria-hidden="true"]:not(.fa-images)'),
+    ).toHaveText('6');
+    await expect(count.locator('xpath=ancestor::a')).toHaveCount(0);
+    await first.locator('.tile-name').click();
+    await expect(page).toHaveURL(/\/folder\//);
+    await page.goBack();
     // The covers are next to their month, in a row.
     const label = await page.locator('.month-label').first().boundingBox();
     const cover = await first.boundingBox();
@@ -159,7 +176,10 @@ test.describe('covers view', () => {
   }) => {
     await page.goto(`${COVERS}?year=2022`);
     await expect(tiles(page)).toHaveCount(5);
-    await expect(tiles(page).first()).toHaveAttribute('href', /\?year=2022$/);
+    await expect(tiles(page).first().locator('.tile-link')).toHaveAttribute(
+      'href',
+      /\?year=2022$/,
+    );
     await page.locator('.toolbar .nav-link', { hasText: 'List' }).click();
     await expect(page).toHaveURL(/\/search\/folders\/list\?year=2022$/);
     await expect(page.locator(`${T} tbody tr:not(.group-header)`)).toHaveCount(
