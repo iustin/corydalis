@@ -37,6 +37,8 @@ const PAGES = [
   '/search/images/grid/0',
   '/search?country=Japan',
   `${FOLDER_URL}`,
+  `${FOLDER_URL}/list`,
+  `${FOLDER_URL}/details`,
   `${FOLDER_URL}/images/IMG_0001`,
   `/view/${FOLDER}/IMG_0001`,
   '/settings',
