@@ -133,7 +133,9 @@ spec = parallel $ do
         evaluate (rnf dir) `shouldReturn` ()
         evaluate (rnf (dir { pdTimeSort = Set.singleton (Just (error "time"), "a") }))
           `shouldThrow` anyErrorCall
-        evaluate (rnf (dir { pdEvent = Tagged "c.yaml" (error "event") }))
+        -- Inside the people list, as the event's own fields are strict
+        -- and would throw before 'rnf' even runs.
+        evaluate (rnf (dir { pdEvent = Tagged "c.yaml" (Event GenericEvent "x" [error "person"]) }))
           `shouldThrow` anyErrorCall
         evaluate (rnf (dir { pdStats = def { sDateRange = Just (error "range") } }))
           `shouldThrow` anyErrorCall
