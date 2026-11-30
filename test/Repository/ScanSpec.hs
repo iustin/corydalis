@@ -857,10 +857,22 @@ spec = parallel $ do
               setup ctx folder :: IO ()
               pic <- loadFolder ctx "2024-05-05-yaml" folder True
               pdEvent pic `shouldBe` Unreviewed
+              -- Reported exactly once, whether by the scan or when loading it.
+              errs <- map peItem . pgErrors <$> getProgress ctx
+              errs `shouldBe` [pack $ folder </> "corydalis.yaml"]
             elsewhere ctx = outputDir ctx </> "elsewhere.yaml"
             yaml = "name: Birthday\nkind: birthday\n" :: ByteString
         checkIgnored "ignores, and reports, an unknown kind" $ \_ folder ->
           writeFile (folder </> "corydalis.yaml") ("kind: holiday\n" :: ByteString)
+        checkIgnored "ignores, and reports, an unknown key" $ \_ folder ->
+          writeFile (folder </> "corydalis.yaml") ("type: day-to-day\n" :: ByteString)
+        it "reports why the file was ignored" $ \ctx -> do
+          let folder = sourceDir ctx </> "2024-05-05-yaml"
+          touchFile (folder </> "a.nef")
+          writeFile (folder </> "corydalis.yaml") ("kind: holiday\n" :: ByteString)
+          _ <- loadFolder ctx "2024-05-05-yaml" folder True
+          errs <- map peError . pgErrors <$> getProgress ctx
+          errs `shouldSatisfy` any (\e -> "ignored: " `Text.isPrefixOf` e && "holiday" `Text.isInfixOf` e)
         checkIgnored "ignores, and reports, a symbolic link" $ \ctx folder -> do
           writeFile (elsewhere ctx) yaml
           createSymbolicLink (elsewhere ctx) (folder </> "corydalis.yaml")
@@ -872,12 +884,12 @@ spec = parallel $ do
           _ <- loadFolder ctx "2024-05-05-yaml" folder True
           errs <- map (peItem &&& peError) . pgErrors <$> getProgress ctx
           errs `shouldBe` [(pack $ folder </> "corydalis.yaml", "symbolic link, not followed")]
-        checkIgnored "ignores a pipe, without blocking" $ \_ folder ->
+        checkIgnored "ignores, and reports, a pipe, without blocking" $ \_ folder ->
           createNamedPipe (folder </> "corydalis.yaml") 0o600
-        checkIgnored "ignores a file larger than the limit" $ \_ folder ->
+        checkIgnored "ignores, and reports, a file larger than the limit" $ \_ folder ->
           writeFile (folder </> "corydalis.yaml") $
             yaml <> BS.replicate maxYamlSize 0x20
-        checkIgnored "ignores an invalid file" $ \_ folder ->
+        checkIgnored "ignores, and reports, an invalid file" $ \_ folder ->
           writeFile (folder </> "corydalis.yaml") ("name: [unclosed\n" :: ByteString)
       it "ignores symbolic links and reports them as scan errors" $ \ctx -> do
         let folder = sourceDir ctx </> "2024-04-04-links"
