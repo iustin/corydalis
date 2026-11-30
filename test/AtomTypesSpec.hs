@@ -223,6 +223,7 @@ spec = parallel $ do
       extractEventType (Tagged "c.yaml" Event { eventKind = WorkTripEvent, eventName = "x", eventPeople = [] })
         `shouldBe` EKWorkTrip
       extractEventType Unreviewed `shouldBe` EKNoEvent
+      extractEventType (DayToDay "c.yaml") `shouldBe` EKNoEvent
 
   describe "tests flash functionality" $ do
     describe "parseFlash" $ do
