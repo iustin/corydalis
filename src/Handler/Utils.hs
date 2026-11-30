@@ -309,14 +309,13 @@ buildTopNItems d m n =
               else allItems
   in top10
 
-showLensAperture :: Maybe LensAperture -> TL.Text
+showLensAperture :: Maybe LensAperture -> Html
 showLensAperture Nothing = "?"
 showLensAperture (Just (FixedAperture f)) =
-  format ("f/" % fixed 1 % " (" <> fixed 3 % ")") f
+  fNumber (sformat (fixed 1) f) <> toHtml (sformat (" (" % fixed 3 % ")") f)
 showLensAperture (Just (VariableAperture min' max')) =
-  format
-    ("f/" % fixed 1 % "-" % fixed 1 % " (" % fixed 3 % "-" % fixed 3 % ")")
-    min' max' min' max'
+  fNumber (sformat (fixed 1 % "-" % fixed 1) min' max')
+    <> toHtml (sformat (" (" % fixed 3 % "-" % fixed 3 % ")") min' max')
 
 showLensFL :: Maybe LensFocalLength -> TL.Text
 showLensFL Nothing = "?"
