@@ -99,7 +99,9 @@
   the home page's event kinds, only see declared events. A
   `corydalis.yaml` can now say `kind: day-to-day`, for a folder that
   looks like an event but isn't, and the event's `name` is optional
-  (the folder's name by default). A folder with more than one such
+  (the folder's name by default), while an unknown key (a misspelled
+  `kind`, say) now makes the file ignored, instead of silently
+  declaring a generic event. A folder with more than one such
   file (in several trees) is reported as a scan error, and the one in
   a source directory is used. The folder page shows the hint of a
   folder without such a file, and the file of a day-to-day folder. A

@@ -24,7 +24,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module Utils.YamlSpec (spec) where
 
 import qualified Data.ByteString as BS
-import           Data.Either     (isLeft)
+import           Data.Either     (fromLeft, isLeft)
 
 import           TestImport
 import           Utils.Yaml
@@ -63,6 +63,26 @@ spec = describe "loadYaml" $ do
       let path = dir </> "corydalis.yaml"
       BS.writeFile path "kind: holiday\n"
       (loadYaml path :: IO (Either String EventDecl)) >>= (`shouldSatisfy` isLeft)
+  it "returns the error for an unknown key, even next to known ones" $
+    withSystemTempDirectory "corydalis-yaml" $ \dir -> do
+      let path = dir </> "corydalis.yaml"
+      forM_ [ "type: day-to-day\n", "knd: birthday\n", "name: Trip\nperson: Ann\n"
+            , "kind: generic\n1: x\n" ] $ \contents -> do
+        BS.writeFile path contents
+        (loadYaml path :: IO (Either String EventDecl)) >>= (`shouldSatisfy` isLeft)
+  it "names the unknown keys in the error" $
+    withSystemTempDirectory "corydalis-yaml" $ \dir -> do
+      let path = dir </> "corydalis.yaml"
+      BS.writeFile path "type: day-to-day\nperson: Ann\n"
+      result <- loadYaml path :: IO (Either String EventDecl)
+      let err = fromLeft "" result
+      err `shouldContain` "type"
+      err `shouldContain` "person"
+  it "loads an empty map as an unnamed generic event" $
+    withSystemTempDirectory "corydalis-yaml" $ \dir -> do
+      let path = dir </> "corydalis.yaml"
+      BS.writeFile path "{}\n"
+      loadYaml path `shouldReturn` Right (DeclEvent GenericEvent Nothing [])
   it "returns the error for an invalid file" $
     withSystemTempDirectory "corydalis-yaml" $ \dir -> do
       let path = dir </> "corydalis.yaml"

@@ -443,8 +443,9 @@ are then ignored):
     kind: day-to-day
 
 The file must be a regular file (not a symbolic link) of at most 64
-KiB; one that can't be read or parsed is ignored, with a warning in
-the logs. A folder should have only one such file: if it has more
+KiB, with no other keys than these three; one that can't be read or
+parsed (an unknown key or kind included) is ignored, with a warning
+in the logs. A folder should have only one such file: if it has more
 (in several trees), the scan reports it as an error, and uses the one
 in a source directory (any of them, if there are several).
 
