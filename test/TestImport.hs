@@ -684,6 +684,21 @@ addScannedFolder name files = do
       _             -> return ()
   return dir
 
+-- | Adds a folder with an image and the given @corydalis.yaml@.
+addEventFolder :: ShortText -> ByteString -> YesodExample App FilePath
+addEventFolder name = addEventFolderWith name ["a.jpg"]
+
+-- | Adds a folder with the given files and @corydalis.yaml@.
+addEventFolderWith :: ShortText -> [FilePath] -> ByteString -> YesodExample App FilePath
+addEventFolderWith name files yaml = do
+  dir <- addScannedFolder name files
+  ctx <- appContext <$> getTestYesod
+  liftIO $ do
+    BS.writeFile (dir </> "corydalis.yaml") yaml
+    launchScanFileSystem ctx
+    void $ waitForScan ctx
+  return dir
+
 -- | The exif warning of 'problemImage', i.e. its problem.
 problemWarning :: (IsString a) => a
 problemWarning = "Bad format in /srv/pictures/a.nef"

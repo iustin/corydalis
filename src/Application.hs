@@ -106,6 +106,7 @@ import           Handler.Browse
 import           Handler.Camera
 import           Handler.Common
 import           Handler.Curate
+import           Handler.Events
 import           Handler.FlaggedImages
 import           Handler.Folder
 import           Handler.Home

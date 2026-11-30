@@ -35,30 +35,13 @@ import           Exif
 import           Handler.Utils
 import           Handler.Widgets
 import           Import
-import           Indexer         (Symbol (TBirthday, TGenericEvent, TGetaway, TGrandVacation, TPerson, TWorkTrip),
-                                  symbolName)
+import           Indexer         (Symbol (TPerson), symbolName)
 import           Repository
-import           Repository.Build (folderHint, hintMinPics)
+import           Repository.Build (folderHint)
 
 import qualified Data.Map.Strict as Map
 import qualified Data.Set        as Set
 import qualified Data.Text.Short as TS
-
-eventKindInfo :: EventKind -> (Text, Symbol)
-eventKindInfo GenericEvent       = ("Event", TGenericEvent)
-eventKindInfo BirthdayEvent      = ("Birthday", TBirthday)
-eventKindInfo GetawayEvent       = ("Getaway", TGetaway)
-eventKindInfo GrandVacationEvent = ("Grand vacation", TGrandVacation)
-eventKindInfo WorkTripEvent      = ("Work trip", TWorkTrip)
-
--- | Says what a folder looks like, and why.
-hintDescription :: EventHint -> Text
-hintDescription SeveralDays  =
-  "It looks like a getaway, as its pictures span more than two days."
-hintDescription AWeekOrMore  =
-  "It looks like a grand vacation, as its pictures span a week or more."
-hintDescription ManyPictures =
-  "It looks like an event, as it has at least " <> tshow hintMinPics <> " pictures."
 
 -- | Shows what a folder's @corydalis.yaml@ says about its event, or,
 -- without one, whether the folder looks like an event.

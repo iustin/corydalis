@@ -28,6 +28,7 @@ const PAGES = [
   '/about',
   '/curate',
   '/curate/flagged-images',
+  '/curate/events',
   '/search/folders/list',
   '/search/folders/by-year/2021',
   '/search/folders/no-year',

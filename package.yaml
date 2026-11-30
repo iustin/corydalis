@@ -142,6 +142,7 @@ library:
     - Handler.Common
     - Handler.Cookies
     - Handler.Curate
+    - Handler.Events
     - Handler.FlaggedImages
     - Handler.Folder
     - Handler.Home

@@ -22,31 +22,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Handler.FolderSpec (spec) where
 
-import qualified Data.ByteString               as BS
 import qualified Data.Text.Short               as TS
 import           Exif                          (Exif (..))
 import           Repository.Build              (hintMinPics)
-import           Repository.Scan               (launchScanFileSystem, waitForScan)
 import           Text.Blaze.Html.Renderer.Text (renderHtml)
 
 import           Handler.Folder                (getFolderR)
 import           Handler.Utils                 (getStoragePathRenderer)
 import           TestImport
-
--- | Adds a folder with an image and the given @corydalis.yaml@.
-addEventFolder :: ShortText -> ByteString -> YesodExample App FilePath
-addEventFolder name = addEventFolderWith name ["a.jpg"]
-
--- | Adds a folder with the given files and @corydalis.yaml@.
-addEventFolderWith :: ShortText -> [FilePath] -> ByteString -> YesodExample App FilePath
-addEventFolderWith name files yaml = do
-  dir <- addScannedFolder name files
-  ctx <- appContext <$> getTestYesod
-  liftIO $ do
-    BS.writeFile (dir </> "corydalis.yaml") yaml
-    launchScanFileSystem ctx
-    void $ waitForScan ctx
-  return dir
 
 spec :: Spec
 spec = parallel $ withApp $ do
