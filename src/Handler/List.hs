@@ -313,9 +313,9 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
         $maybe day <- fiDay
           <span>#{showFolderDay day}
           <span .tile-year>#{year}
-        $if fiDays > 1
-          \ · #{fiDays} days
-        \ · #
+          $if fiDays > 1
+            \ · #{fiDays} days
+          \ · #
         <span aria-hidden="true">#{sformat commas fiPics}
         <span .visually-hidden>#{countedPictures fiPics}
         $if untracked > 0
