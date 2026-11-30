@@ -320,6 +320,10 @@
     a range no longer covers anything, and a movie named like a frame
     is not a component.
 
+- Apertures are written as f-numbers with an italic f (the focal
+  length's symbol), e.g. *f*/2.8, in the image viewer and a folder's
+  list (which used a ƒ), the exif table and the lens page.
+
 ### Fixed bugs
 
 - The binary exif cache files (`*-bexif` in the cache directory) now
