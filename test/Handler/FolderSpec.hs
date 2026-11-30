@@ -502,7 +502,7 @@ spec = parallel $ withApp $ do
         ]
       login
       checkRoute $ FolderListR "shots"
-      htmlAnyContain "td" "1/250s · f/2.8 · ISO 400"
+      htmlAnyContain "td" "1/250s · ƒ/2.8 · ISO 400"
       htmlAllContain "td[data-text=50]" "50 mm"
       htmlAnyContain "td a" "A camera"
       -- On a narrow screen, under the name.
