@@ -63,15 +63,15 @@ function doc(html = PAGE): Document {
 }
 
 /** Returns the parts of a fresh page. */
-/** Changes the page's fields (the name), to ask for another file. */
-function edit(p: DraftPage): void {
-  p.name.value += '!';
-}
-
 function page(d: Document = doc()): DraftPage {
   const found = findDraftPage(d);
   assert.ok(found);
   return found;
+}
+
+/** Changes the page's fields (the name), to ask for another file. */
+function edit(p: DraftPage): void {
+  p.name.value += '!';
 }
 
 /** A notify that records its notifications. */
