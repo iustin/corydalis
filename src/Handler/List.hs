@@ -51,7 +51,6 @@ import           Indexer
 import           Pics                 (displaySizeForImage)
 import           Repository
 import           Repository.Build     (folderHint)
-import           Repository.Scan      (folderYamlName)
 
 getListItemsR :: Symbol -> Handler Html
 getListItemsR atom = do
@@ -128,17 +127,15 @@ fiIsEvent = (/= EKNoEvent) . fiKind
 
 -- | The number of untracked files of a folder to warn about: all but
 -- the file that says what the folder is (an event, or day-to-day),
--- which is there on purpose. A file of that name in a folder that
--- declares nothing (the file couldn't be read) is counted like any
--- other.
+-- which is there on purpose. Any other file of that name is counted
+-- like any other file: one that the scan couldn't use, or a second
+-- one, in another of the folder's directories.
 fiUntracked :: FolderInfo -> Int
 fiUntracked FolderInfo{fiFolder = dir} =
   sUntracked (pdStats dir) - length (filter declaresEvent (pdUntracked dir))
-  where declared = isJust (curationFile (pdEvent dir))
+  where declaring = curationFile (pdEvent dir)
         declaresEvent file =
-          declared &&
-          Repository.fileName file == TS.pack folderYamlName &&
-          TS.null (deSymbolizeItem' (fileDirs file))
+          declaring == Just (TS.fromString (fileFullPath file))
 
 -- | A count (with its thousands separated) and its noun, which is
 -- the first one given for a count of one, and the second otherwise.
