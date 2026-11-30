@@ -48,9 +48,11 @@ addEventFolderWith name files yaml = do
 spec :: Spec
 spec = parallel $ withApp $ do
   describe "folder events" $ do
-    forM_ [ ("generic" :: Text, "Event"), ("birthday", "Birthday"), ("getaway", "Getaway" :: Text)
-          , ("grandvacation", "Grand vacation"), ("worktrip", "Work trip") ] $
-      \(kind, label) -> it ("shows " <> unpack kind <> " events") $ do
+    forM_ [ ("generic" :: Text, "Event", "generic-event")
+          , ("birthday", "Birthday", "birthday"), ("getaway", "Getaway" :: Text, "getaway")
+          , ("grandvacation", "Grand vacation", "grand-vacation")
+          , ("worktrip", "Work trip", "work-trip" :: String) ] $
+      \(kind, label, atom) -> it ("shows " <> unpack kind <> " events") $ do
         dir <- addEventFolder "2020-02-02-event" $
                "name: The event\nkind: " <> encodeUtf8 kind <> "\npeople: [Ann]\n"
         login
@@ -59,6 +61,8 @@ spec = parallel $ withApp $ do
         bodyContains (unpack label <> ":")
         bodyContains "The event"
         bodyContains "Ann"
+        -- The person links search the events of this kind with them.
+        bodyContains (atom <> "=Ann")
         bodyContains "This event is declared in"
         bodyContains (dir </> "corydalis.yaml")
     it "names an unnamed event after the folder" $ do

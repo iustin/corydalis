@@ -35,7 +35,7 @@ import           Exif
 import           Handler.Utils
 import           Handler.Widgets
 import           Import
-import           Indexer         (Symbol (TBirthday, TEvent, TGetaway, TGrandVacation, TPerson, TWorkTrip),
+import           Indexer         (Symbol (TBirthday, TGenericEvent, TGetaway, TGrandVacation, TPerson, TWorkTrip),
                                   symbolName)
 import           Repository
 import           Repository.Build (folderHint, hintMinPics)
@@ -45,7 +45,7 @@ import qualified Data.Set        as Set
 import qualified Data.Text.Short as TS
 
 eventKindInfo :: EventKind -> (Text, Symbol)
-eventKindInfo GenericEvent       = ("Event", TEvent)
+eventKindInfo GenericEvent       = ("Event", TGenericEvent)
 eventKindInfo BirthdayEvent      = ("Birthday", TBirthday)
 eventKindInfo GetawayEvent       = ("Getaway", TGetaway)
 eventKindInfo GrandVacationEvent = ("Grand vacation", TGrandVacation)
