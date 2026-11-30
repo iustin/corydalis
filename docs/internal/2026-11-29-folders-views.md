@@ -3,7 +3,8 @@
 Date: 2026-11-29. Status: accepted, in [PR
 #131](https://github.com/iustin/corydalis/pull/131).
 Extended on 2026-11-30 with [the page of a
-folder](#the-page-of-a-folder-2026-11-30).
+folder](#the-page-of-a-folder-2026-11-30), in [PR
+#135](https://github.com/iustin/corydalis/pull/135).
 
 ## Context
 
@@ -285,8 +286,9 @@ by month as sections 3,959 px, month rows 2,681 px.
 
 ## The page of a folder (2026-11-30)
 
-The second part of the redesign: the page of one folder gets the
-parts that the views of the folders have.
+The second part of the redesign, in [PR
+#135](https://github.com/iustin/corydalis/pull/135): the page of one
+folder gets the parts that the views of the folders have.
 
 ### Context
 
