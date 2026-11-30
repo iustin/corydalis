@@ -225,6 +225,8 @@ spec = parallel $ do
         length errs `shouldBe` 1
         map snd errs `shouldSatisfy`
           all (\e -> all (`Text.isInfixOf` e) [pack (src </> "corydalis.yaml"), pack (out </> "corydalis.yaml")])
+        pdEventErrors <$> Map.lookup (fromString name) (repoDirs final) `shouldBe`
+          Just [EventFileUnused (fromString (out </> "corydalis.yaml"))]
       it "uses a finished cached repository, without scanning" $ \ctx -> do
         now <- getZonedTime
         writeDiskCache (ctxConfig ctx) (cached (finished now))
@@ -837,6 +839,7 @@ spec = parallel $ do
           }
         Map.notMember "corydalis" (pdImages pic) `shouldBe` True
         map fileName (pdUntracked pic) `shouldBe` ["corydalis.yaml"]
+        pdEventErrors pic `shouldBe` []
       it "names an event after the folder if the file gives no name" $ \ctx -> do
         let folder = sourceDir ctx </> "2024-03-03-hike"
         touchFile (folder </> "a.nef")
@@ -858,8 +861,13 @@ spec = parallel $ do
               pic <- loadFolder ctx "2024-05-05-yaml" folder True
               pdEvent pic `shouldBe` Unreviewed
               -- Reported exactly once, whether by the scan or when loading it.
-              errs <- map peItem . pgErrors <$> getProgress ctx
-              errs `shouldBe` [pack $ folder </> "corydalis.yaml"]
+              errs <- map (peItem &&& peError) . pgErrors <$> getProgress ctx
+              map fst errs `shouldBe` [pack $ folder </> "corydalis.yaml"]
+              -- And kept with the folder, with the same reason.
+              pdEventErrors pic `shouldBe`
+                [ EventFileIgnored (TS.fromString (folder </> "corydalis.yaml"))
+                    (fromMaybe reason (Text.stripPrefix "ignored: " reason))
+                | (_, reason) <- errs ]
             elsewhere ctx = outputDir ctx </> "elsewhere.yaml"
             yaml = "name: Birthday\nkind: birthday\n" :: ByteString
         checkIgnored "ignores, and reports, an unknown kind" $ \_ folder ->
@@ -870,9 +878,11 @@ spec = parallel $ do
           let folder = sourceDir ctx </> "2024-05-05-yaml"
           touchFile (folder </> "a.nef")
           writeFile (folder </> "corydalis.yaml") ("kind: holiday\n" :: ByteString)
-          _ <- loadFolder ctx "2024-05-05-yaml" folder True
+          pic <- loadFolder ctx "2024-05-05-yaml" folder True
           errs <- map peError . pgErrors <$> getProgress ctx
           errs `shouldSatisfy` any (\e -> "ignored: " `Text.isPrefixOf` e && "holiday" `Text.isInfixOf` e)
+          [ reason | EventFileIgnored _ reason <- pdEventErrors pic ] `shouldSatisfy`
+            any (\e -> not ("ignored" `Text.isInfixOf` e) && "holiday" `Text.isInfixOf` e)
         checkIgnored "ignores, and reports, a symbolic link" $ \ctx folder -> do
           writeFile (elsewhere ctx) yaml
           createSymbolicLink (elsewhere ctx) (folder </> "corydalis.yaml")
@@ -881,9 +891,11 @@ spec = parallel $ do
           touchFile (folder </> "a.nef")
           writeFile (elsewhere ctx) yaml
           createSymbolicLink (elsewhere ctx) (folder </> "corydalis.yaml")
-          _ <- loadFolder ctx "2024-05-05-yaml" folder True
+          pic <- loadFolder ctx "2024-05-05-yaml" folder True
           errs <- map (peItem &&& peError) . pgErrors <$> getProgress ctx
           errs `shouldBe` [(pack $ folder </> "corydalis.yaml", "symbolic link, not followed")]
+          pdEventErrors pic `shouldBe`
+            [EventFileIgnored (TS.fromString (folder </> "corydalis.yaml")) "symbolic link, not followed"]
         checkIgnored "ignores, and reports, a pipe, without blocking" $ \_ folder ->
           createNamedPipe (folder </> "corydalis.yaml") 0o600
         checkIgnored "ignores, and reports, a file larger than the limit" $ \_ folder ->

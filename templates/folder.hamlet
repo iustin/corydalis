@@ -26,6 +26,8 @@
       <div .card-header>Event information
       <div .card-body>
         ^{showFolderEvent showPath event hint}
+        <div .mt-2>
+          <a href=@{CurateFolderEventR name}>#{eventLinkText event hint}
 
   <div .col-12 .col-md-3 .mb-4>
     <div .card>

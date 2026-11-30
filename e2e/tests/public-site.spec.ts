@@ -148,13 +148,17 @@ test.describe('anonymous visitor', () => {
     }
   });
 
-  test('settings, status and flagged images need a login', async () => {
+  test('settings, status, flagged images and folder events need a login', async () => {
+    const events = FURL.replace('/folder/', '/curate/events/');
     for (const p of [
       '/settings',
       '/status',
       '/status/errors',
       '/curate/flagged-images',
       '/curate/flagged-images/text',
+      '/curate/events',
+      events,
+      `${events}/yaml?kind=generic`,
     ]) {
       const r = await get(ctx, p);
       expect(r.status, p).toBe(303);

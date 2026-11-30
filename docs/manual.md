@@ -521,6 +521,25 @@ API](#full-search-api)); hints are not searched.
 the other (day-to-day) folders; there, a folder that declares nothing
 and looks like an event counts as one, of the kind it looks like.
 
+To declare events, the Folder events page (from the Curate page)
+lists, by year, the folders that look like an event but declare
+nothing (with why), and the folders that have a `corydalis.yaml`
+(with the file). A folder's event page (linked from that list and from
+the folder page) writes the folder's `corydalis.yaml`, to copy and
+save where it shows: over the folder's file, if it has one (or one the
+last scan ignored, saying why); otherwise in the folder's directory in
+a source tree, if it has one there, or else in its main directory. It
+also lists the files the folder doesn't use, as another one is, and
+warns of a folder with more than one such file. It starts
+from that file, if any; otherwise from what the folder looks like (a
+generic event if nothing), named after the folder without the date
+it starts with (`2020-05-17-lake-trip` gives `lake trip`), with
+everyone tagged in its pictures, the most frequent first. Changing
+the kind (day-to-day included), the name or the people changes the
+file as shown. Corydalis never writes the file itself; the next scan
+reads it. These pages always require logging in, also on public
+sites.
+
 ## File-system organisation
 
 If both the raw and processed files are stored in the same file-system

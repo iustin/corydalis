@@ -17,6 +17,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // PageBasic bundle: most pages, including those with sortable tables.
 import 'bootstrap';
+import { setupEventDraft } from './event-draft';
 import { setupFlagActions } from './flag-actions';
 import { setupFolderFilters } from './folders';
 import { setupLiveUpdates } from './live-update';
@@ -34,3 +35,4 @@ setupFlagActions(notify);
 setupSortableTables();
 setupFolderFilters();
 setupLiveUpdates(document, { notify });
+setupEventDraft(notify);

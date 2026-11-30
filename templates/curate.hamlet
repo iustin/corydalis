@@ -47,6 +47,16 @@ $if allpics > 0
 
     <div .col-12 .col-md-4 .mb-4>
       <div .card>
+        <div .card-header>Folder events
+        <div .card-body #events>
+          <ul>
+            <li>#{suggestedEvents} folders look like an event, but declare nothing
+            <li>#{declaredEvents} folders declare an event
+            <li>#{declaredDayToDay} folders are declared day-to-day
+          See the <a href=@{CurateEventsR}>folder events</a>, to declare them.
+
+    <div .col-12 .col-md-4 .mb-4>
+      <div .card>
         <div .card-header>Bytes
         <div .card-body #bytes>
           The overall size of the repository is #{showBinary totalsize}:

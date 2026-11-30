@@ -7,6 +7,9 @@
 / HomeR GET
 /curate CurateR GET
 /curate/flagged-images FlaggedImagesR GET
+/curate/events CurateEventsR GET
+/curate/events/#ShortText CurateFolderEventR GET
+/curate/events/#ShortText/yaml CurateFolderEventYamlR GET
 /curate/flagged-images/text FlaggedImagesListR GET
 /reload ReloadR POST
 /folder/#ShortText FolderR GET

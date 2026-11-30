@@ -140,7 +140,8 @@ setScanError = do
 
 -- | Read-only pages which require authentication even on public sites.
 privatePages :: [Route App]
-privatePages = [ FlaggedImagesR, FlaggedImagesListR, SettingsR
+privatePages = [ CurateEventsR, CurateFolderEventR "a", CurateFolderEventYamlR "a"
+               , FlaggedImagesR, FlaggedImagesListR, SettingsR
                , StatusR, StatusErrorsR, StatusLiveR, StatusRescanR ]
 
 -- | Logs in with the password login form.
@@ -188,6 +189,10 @@ breadcrumbSpec = withApp $ describe "breadcrumbs" $
         , (StatusLiveR, ("Live", Just StatusR))
         , (StatusRescanR, ("Rescan", Just StatusR))
         , (FolderR "missing", ("missing", Just SearchFoldersNoYearR))
+        , (CurateEventsR, ("Folder events", Just CurateR))
+        , (CurateFolderEventR "missing", ("missing", Just CurateEventsR))
+        , (CurateFolderEventYamlR "missing",
+           ("corydalis.yaml", Just (CurateFolderEventR "missing")))
         ] $ \(route, expected) ->
     it ("has a breadcrumb for " ++ show route) $ do
       crumb <- runHandler (breadcrumb route)

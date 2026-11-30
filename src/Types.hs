@@ -101,7 +101,10 @@ module Types ( Config(..)
              , EventCuration(..)
              , taggedEvent
              , curationFile
+             , EventFileError(..)
              , EventDecl(..)
+             , eventKindKeyword
+             , eventDeclYaml
              , curationFromDecl
              , EventHint(..)
              , hintKind
@@ -143,6 +146,10 @@ import           Yesod
 import           ClassyPrelude
 import           Compat.Orphans             ()
 import qualified Data.YAML                  as HSY
+import qualified Data.YAML.Event            as HSY (ScalarStyle (Plain))
+import qualified Data.YAML.Schema           as HSY (schemaEncoderScalar,
+                                                    setScalarStyle)
+import qualified Data.YAML.Token            as HSY (Encoding (UTF8))
 
 data Regex = Regex
     { reString :: Text
@@ -877,6 +884,23 @@ curationFile (Tagged p _) = Just p
 curationFile (DayToDay p) = Just p
 curationFile Unreviewed   = Nothing
 
+-- | Something wrong with one of a folder's @corydalis.yaml@ files.
+-- Kept with the folder; most folders have none.
+data EventFileError
+  = EventFileIgnored !ShortText !Text
+    -- ^ A file the scan ignored (its full path), and why.
+  | EventFileUnused !ShortText
+    -- ^ A file the folder doesn't use (its full path), as another of
+    -- its directories has one too (see
+    -- 'Repository.Build.pickCuration').
+  deriving (Show, Eq, Generic, Data)
+
+instance Store EventFileError
+
+instance NFData EventFileError where
+  rnf (EventFileIgnored p r) = rnf p `seq` rnf r
+  rnf (EventFileUnused p)    = rnf p
+
 -- | What a @corydalis.yaml@ declares: that the folder is no event, or
 -- an event, whose name may be left out.
 data EventDecl
@@ -949,6 +973,42 @@ instance HSY.FromYAML EventDecl where
       "worktrip"      -> event WorkTripEvent
       "daytoday"      -> pure DeclDayToDay
       _               -> fail $ "Unknown event kind: " <> Text.unpack kindRaw
+
+-- | Writes a @corydalis.yaml@, as the 'HSY.FromYAML' instance reads
+-- it: the kind, and for an event its name and people, unless none.
+instance HSY.ToYAML EventDecl where
+  toYAML DeclDayToDay = HSY.mapping ["kind" HSY..= ("day-to-day" :: Text)]
+  toYAML (DeclEvent kind name people) =
+    HSY.mapping $
+      ["kind" HSY..= eventKindKeyword kind] ++
+      [ "name" HSY..= TS.toText n | Just n <- [name] ] ++
+      [ "people" HSY..= map TS.toText people | not (null people) ]
+
+-- | The @corydalis.yaml@ of a declaration (see its 'HSY.ToYAML'),
+-- with the kinds plain, as the manual spells them (YAML's core schema
+-- encoder would quote @day-to-day@, as it quotes any text with a
+-- dash).
+eventDeclYaml :: EventDecl -> Text
+eventDeclYaml decl =
+  decodeUtf8 . toStrict $
+    HSY.encodeNode' encoder HSY.UTF8 [HSY.Doc (HSY.toYAML decl)]
+  where
+    keywords = "day-to-day" : map eventKindKeyword [minBound .. maxBound]
+    core = HSY.schemaEncoderScalar HSY.coreSchemaEncoder
+    plain (tag, _, text) = (tag, HSY.Plain, text)
+    style scalar@(HSY.SStr text)
+      | text `elem` keywords = plain <$> core scalar
+    style scalar = core scalar
+    encoder = HSY.setScalarStyle style HSY.coreSchemaEncoder
+
+-- | The keyword of a kind in a @corydalis.yaml@, as the manual spells
+-- it.
+eventKindKeyword :: EventKind -> Text
+eventKindKeyword GenericEvent       = "generic"
+eventKindKeyword BirthdayEvent      = "birthday"
+eventKindKeyword GetawayEvent       = "getaway"
+eventKindKeyword GrandVacationEvent = "grand vacation"
+eventKindKeyword WorkTripEvent      = "work trip"
 
 -- | The keys a @corydalis.yaml@ may have.
 eventDeclKeys :: [Text]

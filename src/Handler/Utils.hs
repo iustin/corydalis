@@ -30,6 +30,7 @@ import           Import
 import           Indexer
 import           Pics
 import           Repository
+import           Repository.Build      (hintMinPics)
 import           Repository.Scan
 import           Repository.State
 import           Stats                 (Occurrence (..), Trends)
@@ -37,6 +38,7 @@ import           System.Posix.Types    (FileOffset)
 import           Utils.Parsing         (parseDecimal)
 import           Utils.Storage         (relativeStoragePath)
 import           Utils.Timestamp       (Timestamp, timestampToPOSIX)
+import qualified Types
 
 import           Data.Aeson.Key        (fromText)
 import qualified Data.Map.Strict       as Map
@@ -700,3 +702,20 @@ liveUpdate (part, changes) = do
   return $ object [ "html" .= renderHtml html
                   , "active" .= changes
                   ]
+
+-- | The label of an event kind, and its search atom.
+eventKindInfo :: EventKind -> (Text, Symbol)
+eventKindInfo Types.GenericEvent = ("Event", TGenericEvent)
+eventKindInfo BirthdayEvent      = ("Birthday", TBirthday)
+eventKindInfo GetawayEvent       = ("Getaway", TGetaway)
+eventKindInfo GrandVacationEvent = ("Grand vacation", TGrandVacation)
+eventKindInfo WorkTripEvent      = ("Work trip", TWorkTrip)
+
+-- | Says what a folder looks like, and why.
+hintDescription :: EventHint -> Text
+hintDescription SeveralDays  =
+  "It looks like a getaway, as its pictures span more than two days."
+hintDescription AWeekOrMore  =
+  "It looks like a grand vacation, as its pictures span a week or more."
+hintDescription ManyPictures =
+  "It looks like an event, as it has at least " <> tshow hintMinPics <> " pictures."

@@ -1,0 +1,82 @@
+<h1>Folder events
+
+<p>
+  A folder is an event if its #
+  <span .monolight>corydalis.yaml
+  \ says so; the file can also say that the folder is day-to-day. #
+  Corydalis suggests the folders that look like an event, but have no #
+  such file; open a folder to get its file, ready to save.
+
+<ul .nav .nav-tabs .mb-3 role=tablist>
+  <li .nav-item role=presentation>
+    <button .nav-link .active #suggested-tab type=button role=tab
+      data-bs-toggle=tab data-bs-target="#suggested"
+      aria-controls=suggested aria-selected=true>
+      Suggested #
+      <span .badge .text-bg-secondary>#{length suggested}
+  <li .nav-item role=presentation>
+    <button .nav-link #declared-tab type=button role=tab
+      data-bs-toggle=tab data-bs-target="#declared"
+      aria-controls=declared aria-selected=false>
+      Declared #
+      <span .badge .text-bg-secondary>#{length declared}
+
+<div .tab-content>
+  <div .tab-pane .fade .show .active #suggested role=tabpanel aria-labelledby=suggested-tab tabindex=0>
+    $if null suggested
+      <p>No folder looks like an event without declaring what it is.
+    $else
+      $forall (year, rows) <- byYear suggested
+        <h2 .h4>#{yearLabel year}
+        <div .card .mb-4>
+          <table .table .table-sm .vmiddle .mb-0>
+            <thead>
+              <tr>
+                <th>Folder
+                <th>Dates
+                <th .number>Days
+                <th .number>Pictures
+                <th>Looks like
+                <th>Why
+            <tbody>
+              $forall (dir, hint) <- rows
+                <tr>
+                  <td>
+                    <a href=@{CurateFolderEventR (pdName dir)}>#{pdName dir}
+                  <td>#{folderDates dir}
+                  <td .number>#{maybe "" tshow (folderDays dir)}
+                  <td .number>#{Map.size (pdImages dir)}
+                  <td>#{fst (eventKindInfo (hintKind hint))}
+                  <td>#{hintReason hint}
+
+  <div .tab-pane .fade #declared role=tabpanel aria-labelledby=declared-tab tabindex=0>
+    $if null declared
+      <p>No folder has a #
+        <span .monolight>corydalis.yaml
+        \ yet.
+    $else
+      $forall (year, rows) <- byYear declared
+        <h2 .h4>#{yearLabel year}
+        <div .card .mb-4>
+          <table .table .table-sm .vmiddle .mb-0>
+            <thead>
+              <tr>
+                <th>Folder
+                <th>Dates
+                <th .number>Days
+                <th .number>Pictures
+                <th>Kind
+                <th>Name
+                <th>File
+            <tbody>
+              $forall (dir, file) <- rows
+                <tr>
+                  <td>
+                    <a href=@{CurateFolderEventR (pdName dir)}>#{pdName dir}
+                  <td>#{folderDates dir}
+                  <td .number>#{maybe "" tshow (folderDays dir)}
+                  <td .number>#{Map.size (pdImages dir)}
+                  <td>#{declaredLabel (pdEvent dir)}
+                  <td>#{fromMaybe "" (declaredName (pdEvent dir))}
+                  <td>
+                    <span .monolight>#{showPath (TS.toString file)}

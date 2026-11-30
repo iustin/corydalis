@@ -111,6 +111,21 @@
   version is not used, so the first start after the upgrade scans
   again.
 
+- A new Folder events page (linked from the Curate page, which counts
+  them) lists the folders that look like an event but declare
+  nothing, with why, and the folders with a `corydalis.yaml`, with the
+  file; both by year. Each folder has a page writing its
+  `corydalis.yaml`, ready to copy and save where shown: it starts from
+  the folder's file, or from what the folder looks like, named after
+  the folder (without the date it starts with) and with the people
+  tagged in its pictures, and changes as the kind, name and people are
+  edited, and says when the last scan ignored the folder's file (and
+  why), or found more than one. The page never writes the file
+  itself. A folder's page links to it ("Declare it" for a folder that
+  looks like an event, "Declare an event" for one that doesn't, and
+  "Change it" for a folder with a file). These pages always require
+  logging in, also on public sites, as they show where the files are.
+
 - The folders found by a search are shown in two views of one page,
   with tabs to switch between them: their covers (new, and the one
   shown at first) and the list. The browser remembers the view used

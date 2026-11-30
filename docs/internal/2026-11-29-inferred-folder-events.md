@@ -1,15 +1,19 @@
 # Folder events and hints
 
-Date: 2026-11-29, both parts. Status: accepted, in
+Date: 2026-11-29 (first two parts), 2026-11-30 (third part). Status:
+accepted, in
 [PR #123](https://github.com/iustin/corydalis/pull/123) (generic
-events from the number of pictures) and
+events from the number of pictures),
 [PR #130](https://github.com/iustin/corydalis/pull/130) (hints
-instead of inferred events).
+instead of inferred events) and
+[PR #134](https://github.com/iustin/corydalis/pull/134) (the folder
+events page).
 
 Folders can declare an event in their `corydalis.yaml`; the others
 used to get an inferred one, from rules over their pictures. The
 first part added a rule; the second stopped storing what the rules
-infer, keeping it as a hint next to what the folders declare.
+infer, keeping it as a hint next to what the folders declare; the
+third added the pages to review the hints and write the files.
 
 ## Generic events from the number of pictures
 
@@ -215,3 +219,113 @@ day-to-day folder costs a `DayToDay` cell and the path.
   `PicDir`), so the first start after the upgrade scans again.
 - `folderHighlighted` is for the folders list's redesign, which will
   give the highlighted folders a cover each.
+
+## The folder events page
+
+### Context
+
+After the second part, a folder's event is only what its
+`corydalis.yaml` says, and declaring one means writing that file by
+hand: knowing the keys, the kind keywords, the YAML quoting of a name
+with a colon or a quote, and which of the folder's directories to put
+it in. The hints say which folders are worth it, but were only shown
+one folder page at a time.
+
+### Decision
+
+- `/curate/events` lists, by year (oldest first, folders without a
+  date last), the folders that declare nothing but have a hint
+  (Suggested), with the hint's reason, and the folders with a file
+  (Declared: events and day-to-day folders together, with the file).
+  The Curate page counts both, and a folder's page links to its event
+  page.
+- `/curate/events/<folder>` shows the folder's `corydalis.yaml`, ready
+  to copy, and where to save it. It starts from the folder's file, or
+  else from its hint (a generic event without one), named after the
+  folder without the date it starts with (`nameFromFolder`), with the
+  people tagged in its pictures, most frequent first. The kind (the
+  five kinds and day-to-day), the name and the people are editable,
+  and the file follows them as they change.
+- The file always says the `kind`, leaves out the `name` when it is
+  the folder's (the default), and the `people` when there are none; a
+  day-to-day file is only its kind.
+- Corydalis never writes the file. The page shows the target path:
+  the existing file, else a file the last scan ignored (as it is
+  `Unreviewed`, like a folder without a file), else the folder's
+  directory in a source tree (whose file wins, see the second part),
+  else its main directory. It lists the files the scan ignored, with
+  why, and the ones not used as another is, and warns of a folder with
+  more than one file, used or not.
+- Each folder keeps what is wrong with its `corydalis.yaml` files
+  (`pdEventErrors`, in the cache too): the files the scan ignored
+  (`EventFileIgnored`, with why) and the files it doesn't use as
+  another of the folder's directories has one (`EventFileUnused`, see
+  `pickCuration`). Most folders have none, and an empty list is a
+  pointer to the one shared empty list. The status page's error for a
+  folder with more than one file is made from these, once the
+  folder's directories are merged.
+- The server is the only writer of the file. It turns the fields
+  into what the file is to declare (`draftDecl`, giving the
+  `EventDecl` that the file's reader gives), and writes that with
+  YAML's encoder (a `ToYAML` for `EventDecl`, the inverse of its
+  `FromYAML`; the kinds written plain, as the manual spells them). A
+  property test parses what it writes back with the same reader,
+  checking that it gives the fields' declaration.
+- The page shows the file for the folder's starting fields, so it
+  can be copied by hand without the script. As a field changes, the
+  page's script (`js/event-draft.ts`) gets the file for the fields
+  from a read-only endpoint (`/curate/events/<folder>/yaml`, the
+  fields as query parameters, the file as JSON), once they stop
+  changing for a moment; until it has it, the file shown is dimmed,
+  and Copy waits for it (or refuses, if getting it failed). The form
+  doesn't let the browser restore the fields of an earlier visit, so
+  the file shown is always the one of the fields.
+
+- The pages always require logging in, also on public sites: they
+  are for whoever writes the files, and show where the files are.
+
+### Alternatives
+
+**Saving the file from the page.** One click instead of copying, but
+the server would need write access to the picture trees (it needs
+none today), a form with its own protection against cross-site
+requests, and a way to report a file the next scan rejects. Copying
+keeps all writes with whoever owns the trees.
+
+**Writing the file in the script too**, so that edits need no
+request. Either a second, hand-written writer (the YAML quoting of a
+name, twice, kept in step by shared test cases, and the two still
+able to quote differently), or a YAML library in the script (a
+dependency for three keys). A request after the fields stop changing
+costs little on a page that is about one folder.
+
+**A hand-written writer on the server.** Full control of the layout
+and quoting, but a second implementation of YAML's quoting rather
+than the inverse of the reader.
+
+**A third tab for day-to-day folders.** They are declared too, and
+few; the Declared tab shows them with their kind.
+
+**Finding the ignored files in the scan's errors**, which already
+name them (and a folder with more than one file). Nothing new to
+store, but it parses text written for the status page, and only
+knows about the last scan, not a repository loaded from the cache.
+
+**An `Ignored path reason` curation** next to `Unreviewed`. It can't
+say that a folder uses one file and ignores another, which is
+possible as a folder can have a directory in several trees.
+
+### Measurements
+
+None: the pages compute the hints of all folders on each request,
+from data the folders already have, and store nothing new.
+
+### Consequences
+
+- Declaring an event is: open the folder's event page, adjust,
+  copy, save the file where shown, rescan.
+- The file has one writer: a new key needs the `ToYAML` (and the
+  page's fields), not a second writer.
+- Editing the fields needs the server; without it, the page keeps
+  the last file it got, dimmed, and says why.
+- Removing or replacing a folder's file is still done by hand.

@@ -22,31 +22,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Handler.FolderSpec (spec) where
 
-import qualified Data.ByteString               as BS
 import qualified Data.Text.Short               as TS
 import           Exif                          (Exif (..))
 import           Repository.Build              (hintMinPics)
-import           Repository.Scan               (launchScanFileSystem, waitForScan)
 import           Text.Blaze.Html.Renderer.Text (renderHtml)
 
 import           Handler.Folder                (getFolderR)
 import           Handler.Utils                 (getStoragePathRenderer)
 import           TestImport
-
--- | Adds a folder with an image and the given @corydalis.yaml@.
-addEventFolder :: ShortText -> ByteString -> YesodExample App FilePath
-addEventFolder name = addEventFolderWith name ["a.jpg"]
-
--- | Adds a folder with the given files and @corydalis.yaml@.
-addEventFolderWith :: ShortText -> [FilePath] -> ByteString -> YesodExample App FilePath
-addEventFolderWith name files yaml = do
-  dir <- addScannedFolder name files
-  ctx <- appContext <$> getTestYesod
-  liftIO $ do
-    BS.writeFile (dir </> "corydalis.yaml") yaml
-    launchScanFileSystem ctx
-    void $ waitForScan ctx
-  return dir
 
 spec :: Spec
 spec = parallel $ withApp $ do
@@ -77,9 +60,8 @@ spec = parallel $ withApp $ do
       -- The whole span, as the folder name is in other spans too.
       bodyContains "<span>2020-02-02-event</span>"
     it "shows a day-to-day folder, and the file saying so, not what it looks like" $ do
-      dir <- addEventFolderWith "2020-02-02-event"
-               [ "pic-" <> show i <> ".jpg" | i <- [1 .. hintMinPics] ]
-               "kind: day-to-day\n"
+      dir <- addEventFolderWith "2020-02-02-event" manyFiles "kind: day-to-day\n"
+      shouldLookLikeEvent "2020-02-02-event"
       login
       get $ FolderR "2020-02-02-event"
       statusIs 200
@@ -116,15 +98,27 @@ spec = parallel $ withApp $ do
         bodyContains "No event is declared for this folder."
         bodyContains text
     it "shows the declared event, not what the folder looks like" $ do
-      _ <- addEventFolderWith "2020-04-04-party"
-             [ "pic-" <> show i <> ".jpg" | i <- [1 .. hintMinPics] ]
-             "name: Party\nkind: birthday\n"
+      _ <- addEventFolderWith "2020-04-04-party" manyFiles "name: Party\nkind: birthday\n"
+      shouldLookLikeEvent "2020-04-04-party"
       login
       get $ FolderR "2020-04-04-party"
       statusIs 200
       bodyContains "Birthday:"
       bodyNotContains "No event is declared"
       bodyNotContains "looks like"
+    forM_ [ ("2020-09-09-hinted", Nothing, "Declare it")
+          , ("2020-09-10-plain", Nothing, "Declare an event")
+          , ("2020-09-11-party", Just "kind: birthday\n", "Change it")
+          , ("2020-09-12-day", Just "kind: day-to-day\n", "Change it" :: Text) ] $
+      \(name, yaml, text) -> it ("links to the event page: " <> unpack text) $ do
+        -- Declared folders look like events too, so that the text
+        -- depends on the file first.
+        let files = if name == "2020-09-10-plain" then ["a.jpg"] else manyFiles
+        _ <- maybe (addScannedFolder name files) (addEventFolderWith name files) yaml
+        login
+        get $ FolderR name
+        statusIs 200
+        bodyContains ("/curate/events/" <> unpack (TS.toText name) <> "\">" <> unpack text <> "</a>")
     it "says that an ordinary folder is no event" $ do
       _ <- addScannedFolder "2020-03-03-day" ["a.jpg"]
       login
