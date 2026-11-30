@@ -130,7 +130,7 @@ renderExifHTML img =
       #{wrapMarkup (exifFL35mm exif)}mm
       <br>
       <b>Exposure:
-      #{wrapMarkup $ exifSSpeedDesc exif}s @ &fnof;/#{wrapMarkup (exifAperture exif)}, ISO #{wrapMarkup (exifISO exif)}
+      #{wrapMarkup $ exifSSpeedDesc exif}s @ <i>f</i>/#{wrapMarkup (exifAperture exif)}, ISO #{wrapMarkup (exifISO exif)}
       <br>
       <b>Dimensions:
       $maybe (dimw, dimh) <- dimensions
