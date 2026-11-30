@@ -22,6 +22,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Handler.EventsSpec (spec) where
 
+import           Data.Aeson                    (eitherDecode, withObject, (.:))
+import           Data.Aeson.Types              (parseEither)
 import qualified Data.Map.Strict               as Map
 import qualified Data.Set                      as Set
 import qualified Data.Text                     as Text
@@ -29,6 +31,7 @@ import           Data.Text.Arbitrary           ()
 import qualified Data.Text.Short               as TS
 import qualified Data.YAML                     as HSY
 import           Test.QuickCheck               (elements, forAll, property)
+import           Network.Wai.Test               (simpleBody)
 import           Data.Time                     (LocalTime (..), midnight)
 import           Text.Blaze.Html.Renderer.Text (renderHtml)
 
@@ -216,6 +219,18 @@ spec = parallel $ do
     it "writes a day-to-day file the scan reads back" $ \_ ->
       readDraft (EventDraft Nothing "x" []) `shouldBe` Right DeclDayToDay
 
+  describe "draftFromFields" $ do
+    it "reads the kind, name and people of the page's fields" $ \_ -> do
+      draftFromFields "work trip" "Trip" ["Ann", "Bob"] "Cid, Dan"
+        `shouldBe` Just (EventDraft (Just WorkTripEvent) "Trip" ["Ann", "Bob", "Cid", " Dan"])
+      draftFromFields "day-to-day" "x" [] "" `shouldBe` Just (EventDraft Nothing "x" [""])
+    it "knows each kind's keyword" $ \_ ->
+      forM_ [minBound .. maxBound] $ \kind ->
+        draftKind <$> draftFromFields (eventKindKeyword kind) "" [] "" `shouldBe` Just (Just kind)
+    it "doesn't know other kinds" $ \_ -> do
+      draftFromFields "worktrip" "" [] "" `shouldBe` Nothing
+      draftFromFields "" "" [] "" `shouldBe` Nothing
+
   describe "nameFromFolder" $ do
     it "drops a leading date, and makes dashes and underscores spaces" $ \_ -> do
       nameFromFolder "2020-05-17-lake-trip" `shouldBe` "lake trip"
@@ -296,6 +311,7 @@ spec = parallel $ do
       htmlCount "option[selected]" 1
       htmlCount ".event-person[checked]" 1
       bodyContains "Save as"
+      bodyContains "/curate/events/2020-07-07-picnic/yaml\" autocomplete=\"off\""
     it "starts from the file of a folder declaring an event" $ do
       dir <- addEventFolder "2020-08-08-party" "name: The party\nkind: birthday\npeople: [Bob]\n"
       login
@@ -316,6 +332,43 @@ spec = parallel $ do
       htmlAnyContain "option[selected]" "Day-to-day"
       htmlCount "#event-name[disabled]" 1
       htmlCount "#event-people[disabled]" 1
+    it "gives the file of the page's fields" $ do
+      _ <- addEventFolder "2020-08-08-party" "kind: birthday\n"
+      login
+      -- As the browser sends it: the people in the page's order.
+      request $ do
+        setUrl ("/curate/events/2020-08-08-party/yaml?kind=getaway&name=+Lake%3A+trip+\
+                \&people=Ann&people=Bob&more=Cid%2C+Ann%2C" :: Text)
+        addRequestHeader ("Accept", "application/json")
+      statusIs 200
+      reply <- maybe "" simpleBody <$> getResponse
+      liftIO $ (eitherDecode reply >>= parseEither (withObject "reply" (.: "yaml")))
+        `shouldBe` Right ("kind: getaway\nname: \"Lake: trip\"\npeople:\n- Ann\n- Bob\n- Cid\n" :: Text)
+    it "leaves out the name of the folder in the file of the fields" $ do
+      _ <- addEventFolder "2020-08-08-party" "kind: birthday\n"
+      login
+      request $ do
+        setUrl $ CurateFolderEventYamlR "2020-08-08-party"
+        addGetParam "kind" "generic"
+        addGetParam "name" "2020-08-08-party"
+        addRequestHeader ("Accept", "application/json")
+      statusIs 200
+      bodyContains "\"kind: generic\\n\""
+    it "rejects an unknown kind" $ do
+      _ <- addEventFolder "2020-08-08-party" "kind: birthday\n"
+      login
+      request $ do
+        setUrl $ CurateFolderEventYamlR "2020-08-08-party"
+        addGetParam "kind" "party"
+        addRequestHeader ("Accept", "application/json")
+      statusIs 400
+    it "doesn't give the file of a folder that doesn't exist" $ do
+      login
+      request $ do
+        setUrl $ CurateFolderEventYamlR "no-such-folder"
+        addGetParam "kind" "generic"
+        addRequestHeader ("Accept", "application/json")
+      statusIs 404
     it "doesn't find a folder that doesn't exist" $ do
       login
       get $ CurateFolderEventR "no-such-folder"

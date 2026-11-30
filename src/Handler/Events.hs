@@ -30,6 +30,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module Handler.Events
   ( getCurateEventsR
   , getCurateFolderEventR
+  , getCurateFolderEventYamlR
+  , draftFromFields
   , EventDraft (..)
   , draftDecl
   , draftYaml
@@ -151,7 +153,8 @@ draftDecl folder (EventDraft (Just kind) name people) =
                 map Text.strip people
 
 -- | The @corydalis.yaml@ of a draft, for the folder of the given name
--- (see 'draftDecl').
+-- (see 'draftDecl'): the page shows it, and gets it again from
+-- 'getCurateFolderEventYamlR' as the fields change.
 draftYaml :: Text -> EventDraft -> Text
 draftYaml folder = eventDeclYaml . draftDecl folder
 
@@ -219,6 +222,15 @@ yamlTarget config dir =
                    find (isUnderSourceDir config . (</> folderYamlName)) dirs
       in best </> folderYamlName
 
+-- | The draft of a folder's page fields, as its script sends them (see
+-- js/event-draft.ts): the kind's keyword (see 'choiceKeyword'), the
+-- name, the checked people, and the other people, comma separated;
+-- 'Nothing' for an unknown kind.
+draftFromFields :: Text -> Text -> [Text] -> Text -> Maybe EventDraft
+draftFromFields kind name people more = do
+  choice <- lookup kind [ (choiceKeyword c, c) | (c, _) <- kindChoices ]
+  pure $ EventDraft choice name (people ++ Text.splitOn "," more)
+
 -- | The choices for a folder's kind: the event kinds, and day-to-day.
 kindChoices :: [(Maybe EventKind, Text)]
 kindChoices =
@@ -258,3 +270,16 @@ getCurateFolderEventR name = do
   defaultLayout $ do
     setHtmlTitle $ "event of folder " <> folder
     $(widgetFile "curate-event")
+
+-- | A folder's @corydalis.yaml@ for the fields of its page (see
+-- 'draftFromFields'), for the page's script to show as they change.
+getCurateFolderEventYamlR :: ShortText -> Handler Value
+getCurateFolderEventYamlR name = do
+  _ <- getPicsAndFolder name
+  kind <- fromMaybe "" <$> lookupGetParam "kind"
+  named <- fromMaybe "" <$> lookupGetParam "name"
+  people <- lookupGetParams "people"
+  more <- fromMaybe "" <$> lookupGetParam "more"
+  case draftFromFields kind named people more of
+    Nothing    -> invalidArgs ["Unknown kind: " <> kind]
+    Just draft -> returnJson $ object ["yaml" .= draftYaml (TS.toText name) draft]

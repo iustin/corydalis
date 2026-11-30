@@ -25,7 +25,7 @@
               \ yet.
         <p>
           See the <a href=@{FolderR name}>folder</a>.
-        <form #event-draft data-folder=#{folder}>
+        <form #event-draft data-yaml-url=@{CurateFolderEventYamlR name} autocomplete=off>
           <div .mb-3>
             <label .form-label for=event-kind>Kind
             <select .form-select #event-kind name=kind>
