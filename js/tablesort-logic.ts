@@ -33,7 +33,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
  *   accepts comparisons such as `>10` (see makeFilter).
  *
  * Cells can carry a `data-text` attribute, used instead of their text
- * content for sorting, filtering and grouping.
+ * content for sorting, filtering and grouping, and a `data-sort`
+ * attribute, used instead of either for sorting alone: for values
+ * with an order of their own that their text doesn't tell (the cells
+ * of a group must then all have the same one, for the group to stay
+ * together).
  */
 
 /** How a column's values are compared. */
