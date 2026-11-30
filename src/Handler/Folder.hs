@@ -328,13 +328,16 @@ getFolderR name = do
 
 -- | How a picture was exposed, as far as known: the shutter speed,
 -- the aperture and the sensitivity.
-showExposure :: Exif -> Text
-showExposure Exif{..} =
-  intercalate " · " $ catMaybes
-    [ (<> "s") . deSymbolizeItem <$> exifSSpeedDesc
-    , sformat ("ƒ/" % shortest) <$> exifAperture
-    , sformat ("ISO " % int) <$> exifISO
-    ]
+exposureParts :: Exif -> [Html]
+exposureParts Exif{..} = catMaybes
+  [ toHtml . (<> "s") . deSymbolizeItem <$> exifSSpeedDesc
+  , fNumber . sformat shortest <$> exifAperture
+  , toHtml . sformat ("ISO " % int) <$> exifISO
+  ]
+
+-- | How a picture was exposed (see 'exposureParts'), in one line.
+showExposure :: Exif -> Html
+showExposure = intercalate " · " . exposureParts
 
 -- | A rating, as stars.
 ratingStars :: Int -> Text
@@ -351,10 +354,12 @@ imageTaken img = do
 -- | What a row of the list says under the name where there is no
 -- room for its columns: the day, the camera and the exposure, as far
 -- as known.
-rowSummary :: Maybe (Text, Text, Text) -> Maybe ShortText -> Text -> Text
-rowSummary taken camera exposure =
-  intercalate " · " . filter (not . Text.null) $
-    [maybe "" (\(_, _, day) -> day) taken, maybe "" TS.toText camera, exposure]
+rowSummary :: Maybe (Text, Text, Text) -> Maybe ShortText -> Exif -> Html
+rowSummary taken camera exif =
+  intercalate " · " $
+    map toHtml (filter (not . Text.null)
+                  [maybe "" (\(_, _, day) -> day) taken, maybe "" TS.toText camera])
+    ++ exposureParts exif
 
 -- | The list view of a folder: all its images, as a table.
 getFolderListR :: ShortText -> Handler Html

@@ -29,7 +29,7 @@ $else
                 <img src="@?{imageBytesAtRes img coversize}" loading="lazy" alt="#{imageBaseName name}">
             <td data-text="#{imageBaseName name}">
               <a href="@{ImageR pgName name}" title="#{name}">#{imageBaseName name}
-              <div .sub .d-sm-none>#{rowSummary taken camera exposure}
+              <div .sub .d-sm-none>#{rowSummary taken camera e}
             $if withSubs
               <td .wide data-sort="#{sfPosition sub}">#{sfLabel sub}
             $maybe (day, time, _) <- taken

@@ -518,7 +518,8 @@ spec = parallel $ withApp $ do
         ]
       login
       checkRoute $ FolderListR "shots"
-      htmlAnyContain "td" "1/250s · ƒ/2.8 · ISO 400"
+      -- The markup, as the needles of htmlAnyContain are escaped.
+      bodyContains "<td class=\"wide text-nowrap\">1/250s · <i>f</i>/2.8 · ISO 400</td>"
       htmlAllContain "td[data-text=50]" "50 mm"
       htmlAnyContain "td a" "A camera"
       -- On a narrow screen, under the name.
