@@ -32,13 +32,19 @@ module Handler.List
   , getListFoldersR
   , getBrowseFoldersR
   , getListImagesR
+  , FolderInfo(..)
+  , folderInfo
+  , fiIsEvent
+  , fiUntracked
+  , folderOwnUntracked
+  , counted
+  , countedPictures
   ) where
 
 import qualified Data.Map.Strict      as Map
 import qualified Data.Text.Short      as TS
 import           Data.Time.Calendar   (diffDays)
 import           Data.Time.LocalTime  (LocalTime (localDay))
-import           System.Posix.Types   (FileOffset)
 
 import           AtomTypes            (EventKindOp (..), eventKindOp,
                                        showEventKind)
@@ -135,7 +141,15 @@ fiIsEvent = (/= EKNoEvent) . fiKind
 -- one, in another of the folder's directories.
 fiUntracked :: FolderInfo -> Int
 fiUntracked FolderInfo{fiFolder = dir} =
-  sUntracked (pdStats dir) - length (filter declaresEvent (pdUntracked dir))
+  sUntracked (pdStats dir) -
+  (length (pdUntracked dir) - length (folderOwnUntracked dir))
+
+-- | The untracked files of a folder that belong to none of its
+-- images, without the file that says what the folder is (an event,
+-- or day-to-day).
+folderOwnUntracked :: PicDir -> [Repository.File]
+folderOwnUntracked dir =
+  filter (not . declaresEvent) (pdUntracked dir)
   where declaring = curationFile (pdEvent dir)
         declaresEvent file =
           declaring == Just (TS.fromString (fileFullPath file))
@@ -208,23 +222,13 @@ foldersHead view FoldersPage{..} tools = do
         (Just a, Just b) | a == b    -> Just (tshow a)
                          | otherwise -> Just (tshow a <> " – " <> tshow b)
         _                            -> Nothing
-      sizes :: [(Text, FileOffset)]
-      sizes = filter ((> 0) . snd)
-        [ ("raw files", sRawSize stats)
-        , ("processed files", sProcSize stats)
-        , ("standalone files", sStandaloneSize stats)
-        , ("sidecar files", sSidecarSize stats)
-        , ("movies", sMovieSize stats)
-        , ("untracked files", sUntrackedSize stats)
-        ]
-      totalSize = sum $ map snd sizes
-      sizeDetails = intercalate ", " [ pack (showBinary size) <> " " <> what
-                                     | (what, size) <- sizes ]
+      (totalSize, sizeDetails) = statsSizes stats
       withUntracked = length $ filter ((> 0) . fiUntracked) fpFolders
-      views :: [(FoldersView, Route App, Text, Text)]
-      views = [ (FoldersCovers, BrowseFoldersR, "fa-solid fa-grip", "Covers")
-              , (FoldersList, ListFoldersR, "fa-solid fa-list", "List")
-              ]
+      tab v icon label =
+        ViewTab (v == view) (foldersViewRoute v, params) icon label Nothing
+      tabs = [ tab FoldersCovers "fa-solid fa-grip" "Covers"
+             , tab FoldersList "fa-solid fa-list" "List"
+             ]
   $(widgetFile "foldershead")
 
 -- | The menu leading to the pictures that the page's search finds, in

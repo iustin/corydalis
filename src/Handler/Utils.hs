@@ -59,6 +59,23 @@ formatPercent :: Double -> Maybe TL.Text
 formatPercent v | isNaN v = Nothing
                 | otherwise = Just $ format (fixed 2) v
 
+-- | The size of the files that statistics count, and how it splits
+-- by kind of file (the kinds that have any), as a sentence's list.
+statsSizes :: Stats -> (FileOffset, Text)
+statsSizes stats =
+  let sizes = filter ((> 0) . snd)
+        [ ("raw files" :: Text, sRawSize stats)
+        , ("processed files", sProcSize stats)
+        , ("standalone files", sStandaloneSize stats)
+        , ("sidecar files", sSidecarSize stats)
+        , ("movies", sMovieSize stats)
+        , ("untracked files", sUntrackedSize stats)
+        ]
+  in ( sum $ map snd sizes
+     , Text.intercalate ", " [ Text.pack (showBinary size) <> " " <> what
+                             | (what, size) <- sizes ]
+     )
+
 showBinary :: (Integral a) => a -> String
 showBinary = (++ "B") . showValue FormatBinary . convert
   where convert :: (Integral a) => a -> Int

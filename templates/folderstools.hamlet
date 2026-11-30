@@ -5,13 +5,5 @@ $maybe eventsOnly <- eventsSwitch
       Events
     <button type="button" .btn .btn-outline-secondary :not eventsOnly:.active data-show="all" aria-pressed="#{pressed (not eventsOnly)}">
       All
-$if length jumps > 1
-  <div .btn-group>
-    <button type="button" .btn .btn-sm .btn-light .dropdown-toggle .jump-toggle
-            data-bs-toggle="dropdown" aria-expanded="false">
-      Jump to
-    <ul .dropdown-menu .dropdown-menu-end .jump-menu>
-      $forall (label, anchor) <- jumps
-        <li>
-          <a .dropdown-item href="##{anchor}">#{label}
+^{jumpMenu jumps}
 ^{picturesMenu fpParams fpAtom}
