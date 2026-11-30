@@ -660,6 +660,7 @@ createTestPicDir name =
          , pdExif = def
          , pdStats = def
          , pdEvent = Unreviewed
+         , pdEventErrors = []
          }
 
 -- | Creates a folder with (empty) files in the first output directory,

@@ -26,7 +26,6 @@ import           Data.Default
 import           Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Map         as Map
 import qualified Data.Set         as Set
-import qualified Data.Text        as Text
 import qualified Data.Text.Short  as TS
 import           Data.Time (LocalTime (..), midnight)
 
@@ -680,6 +679,7 @@ spec = parallel $ do
       it "keeps an event when merging a new folder into one without" $ \ctx -> do
         let merged = addDirToRepo (ctxConfig ctx) (withEvent birthday) (Map.singleton "trip" picDirnoEvent)
         pdEvent (merged Map.! "trip") `shouldBe` birthday
+        pdEventErrors (merged Map.! "trip") `shouldBe` []
       it "keeps an event when merging a folder without one into one with" $ \ctx -> do
         let merged = addDirToRepo (ctxConfig ctx) picDirnoEvent (Map.singleton "trip" (withEvent birthday))
         pdEvent (merged Map.! "trip") `shouldBe` birthday
@@ -689,17 +689,24 @@ spec = parallel $ do
             mergedOld = addDirToRepo config (withEvent getaway) (Map.singleton "trip" (withEvent birthday))
         pdEvent (mergedNew Map.! "trip") `shouldBe` birthday
         pdEvent (mergedOld Map.! "trip") `shouldBe` birthday
+        -- The other file is kept as unused.
+        pdEventErrors (mergedNew Map.! "trip") `shouldBe` [EventFileUnused "/out/trip/corydalis.yaml"]
+        pdEventErrors (mergedOld Map.! "trip") `shouldBe` [EventFileUnused "/out/trip/corydalis.yaml"]
       it "keeps one of the events, if both are in source directories" $ \ctx -> do
         let config = trees (ctxConfig ctx)
             other = tagged "/src2/trip/corydalis.yaml" GetawayEvent
             merged = addDirToRepo config (withEvent birthday) (Map.singleton "trip" (withEvent other))
         pdEvent (merged Map.! "trip") `shouldSatisfy` (`elem` [birthday, other])
+        pdEventErrors (merged Map.! "trip") `shouldSatisfy`
+          (`elem` [[EventFileUnused "/src/trip/corydalis.yaml"], [EventFileUnused "/src2/trip/corydalis.yaml"]])
       it "keeps a day-to-day folder's file as for an event" $ \ctx -> do
         let dayToDay = DayToDay "/src/trip/corydalis.yaml"
             mergedNew = addDirToRepo (ctxConfig ctx) (withEvent dayToDay) (Map.singleton "trip" picDirnoEvent)
             mergedOld = addDirToRepo (ctxConfig ctx) picDirnoEvent (Map.singleton "trip" (withEvent dayToDay))
         pdEvent (mergedNew Map.! "trip") `shouldBe` dayToDay
         pdEvent (mergedOld Map.! "trip") `shouldBe` dayToDay
+        pdEventErrors (mergedNew Map.! "trip") `shouldBe` []
+        pdEventErrors (mergedOld Map.! "trip") `shouldBe` []
       it "keeps a day-to-day file of the source directory over an event" $ \ctx -> do
         let config = trees (ctxConfig ctx)
             dayToDay = DayToDay "/src/trip/corydalis.yaml"
@@ -717,29 +724,50 @@ spec = parallel $ do
             out = tagged "/out/trip/corydalis.yaml" BirthdayEvent
             merged = addDirToRepo config (withEvent out) (Map.singleton "trip" (withEvent lookalike))
         pdEvent (merged Map.! "trip") `shouldBe` out
+        pdEventErrors (merged Map.! "trip") `shouldBe` [EventFileUnused "/src-old/trip/corydalis.yaml"]
         -- And a real source directory's file wins over it, whatever the
         -- order: if both counted as source directories, the merge
         -- would keep the folder being added's file, the look-alike one.
         let real = addDirToRepo config (withEvent lookalike) (Map.singleton "trip" (withEvent birthday))
         pdEvent (real Map.! "trip") `shouldBe` birthday
+        pdEventErrors (real Map.! "trip") `shouldBe` [EventFileUnused "/src-old/trip/corydalis.yaml"]
+      it "keeps the errors of both directories, and adds the unused file" $ \ctx -> do
+        let config = trees (ctxConfig ctx)
+            ignored path = EventFileIgnored path "bad"
+            withErrors ev errs = (withEvent ev) { pdEventErrors = errs }
+            merged = addDirToRepo config
+                       (withErrors getaway [ignored "/out2/trip/corydalis.yaml"])
+                       (Map.singleton "trip" (withErrors birthday [ignored "/src2/trip/corydalis.yaml"]))
+            -- A third directory, with a third file.
+            third = addDirToRepo config
+                      (withEvent (DayToDay "/out3/trip/corydalis.yaml")) merged
+        pdEvent (merged Map.! "trip") `shouldBe` birthday
+        sortOn show (pdEventErrors (merged Map.! "trip")) `shouldBe`
+          sortOn show [ ignored "/out2/trip/corydalis.yaml", ignored "/src2/trip/corydalis.yaml"
+                      , EventFileUnused "/out/trip/corydalis.yaml" ]
+        pdEvent (third Map.! "trip") `shouldBe` birthday
+        sort [ f | EventFileUnused f <- pdEventErrors (third Map.! "trip") ] `shouldBe`
+          ["/out/trip/corydalis.yaml", "/out3/trip/corydalis.yaml"]
 
     describe "eventFileConflicts" $ do
-      let dir name ev = (createTestPicDir name) { pdEvent = ev }
+      let dir name ev errs = (createTestPicDir name) { pdEvent = ev, pdEventErrors = errs }
           event = Event { eventKind = BirthdayEvent, eventName = "x", eventPeople = [] }
-      it "reports nothing for at most one file per folder" $ \_ ->
+      it "reports nothing for folders without unused files" $ \_ ->
         map peItem (eventFileConflicts
-          [ dir "a" (Tagged "/src/a/corydalis.yaml" event), dir "a" Unreviewed
-          , dir "b" (DayToDay "/out/b/corydalis.yaml"), dir "c" Unreviewed ])
+          [ dir "a" (Tagged "/src/a/corydalis.yaml" event) []
+          , dir "b" (DayToDay "/out/b/corydalis.yaml") [EventFileIgnored "/src/b/corydalis.yaml" "bad"]
+          , dir "c" Unreviewed [] ])
           `shouldBe` []
-      it "reports a folder with more than one file, naming them" $ \_ -> do
+      it "reports a folder with more than one file, naming them, the used one first" $ \_ -> do
         let errs = eventFileConflicts
                      [ dir "a" (Tagged "/src/a/corydalis.yaml" event)
-                     , dir "b" Unreviewed
-                     , dir "a" (DayToDay "/out/a/corydalis.yaml")
-                     , dir "a" (DayToDay "/src2/a/corydalis.yaml") ]
-        map peItem errs `shouldBe` ["a"]
-        forM_ ["/src/a/corydalis.yaml", "/out/a/corydalis.yaml", "/src2/a/corydalis.yaml"] $ \f ->
-          map peError errs `shouldSatisfy` all (f `Text.isInfixOf`)
+                         [ EventFileUnused "/out/a/corydalis.yaml"
+                         , EventFileIgnored "/out2/a/corydalis.yaml" "bad"
+                         , EventFileUnused "/src2/a/corydalis.yaml" ]
+                     , dir "b" Unreviewed [] ]
+        map (peItem &&& peError) errs `shouldBe`
+          [("a", "more than one corydalis.yaml: /src/a/corydalis.yaml, \
+                 \/out/a/corydalis.yaml, /src2/a/corydalis.yaml")]
 
     describe "isUnderSourceDir" $ do
       let config ctx = (ctxConfig ctx) { cfgSourceDirs = ["/src", "/data/raw/"]

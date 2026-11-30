@@ -340,26 +340,32 @@ loadFolder ctx name path isSource = do
                                known
   logfn LevelDebug $ "loadFolder yaml " <> toLogStr path
   -- An ignored file is a scan error, so that a mistake in it shows on
-  -- the status page, not only in the logs.
-  let ignoreYaml reason = do
+  -- the status page, not only in the logs; the folder keeps it too, for
+  -- its event page.
+  let yamlPath = path </> folderYamlName
+      -- A symbolic link or special file is skipped by the scan, and
+      -- reported as such (see 'folderYamlFile').
+      skippedYaml = [ EventFileIgnored (TS.fromString yamlPath) reason
+                    | (file, reason) <- skipped, file == folderYamlName ]
+      ignoreYaml reason = do
         logfn LevelWarn $ "Folder " <> toLogStr path <>
           ": " <> toLogStr folderYamlName <> " ignored: " <> toLogStr reason
         atomically $ modifyTVar' scanProgress $
-          incProgress [ProgressError (pack (path </> folderYamlName))
-                                     ("ignored: " <> reason)] 0 0
-        return Unreviewed
-  curation <- case folderYamlFile contents of
-    Nothing            -> return Unreviewed
+          incProgress [ProgressError (pack yamlPath) ("ignored: " <> reason)] 0 0
+        return (Unreviewed, [EventFileIgnored (TS.fromString yamlPath) reason])
+  (curation, eventErrors) <- case folderYamlFile contents of
+    Nothing            -> return (Unreviewed, [])
     Just (Left reason) -> ignoreYaml reason
     Just (Right fname) -> do
       let fpath = path </> fname
       loadYaml fpath >>=
         either (ignoreYaml . pack)
-               (return . curationFromDecl (TS.fromString name) (TS.fromString fpath))
+               (\decl -> return (curationFromDecl (TS.fromString name) (TS.fromString fpath) decl, []))
   logfn LevelDebug $ "loadFolder build " <> toLogStr path
   let totalitems = length contents
       noopexifs = max (totalitems - readexifs) 0
-      folder = buildFolderFromInodes config name path isSource contents lcache curation
+      folder = (buildFolderFromInodes config name path isSource contents lcache curation)
+                 { pdEventErrors = skippedYaml ++ eventErrors }
   logfn LevelDebug $ "loadFolder progress " <> toLogStr path
   atomically $ modifyTVar' scanProgress (incProgress [] noopexifs readexifs)
   logfn LevelDebug $ "loadFolder force " <> toLogStr path
@@ -592,13 +598,13 @@ scanFilesystem ctx serial = do
   logfn LevelInfo "Finished scanning directories"
   traceMarkerIO "scanFilesystem scanned dirs"
   let dirs = concat asyncDirs
-      conflicts = eventFileConflicts dirs
+      repo = foldl' (flip (addDirToRepo config)) Map.empty dirs
+      conflicts = eventFileConflicts (Map.elems repo)
   forM_ conflicts $ \(ProgressError item reason) ->
     logfn LevelWarn $ "Folder " <> toLogStr item <> ": " <> toLogStr reason
   atomically $ modifyTVar' scanProgress (incProgress conflicts 0 0)
   scanned <- readTVarIO scanProgress
   end <- getZonedTime
-  let repo = foldl' (flip (addDirToRepo config)) Map.empty dirs
   let repo' = Map.map finishFolder repo
       stats = computeRepoStats repo'
       rexif = repoGlobalExif repo'
@@ -609,8 +615,8 @@ scanFilesystem ctx serial = do
       wsrender= WorkStart { wsStart = end
                           }
   -- The new repository is built here, in full: it is lazy up to now
-  -- (the folders are evaluated, but not their merging, nor the
-  -- statistics), and neither the transaction publishing it, nor
+  -- (the folders are evaluated, and merged to find the conflicting
+  -- event files, but not finished, nor the statistics), and neither the transaction publishing it, nor
   -- whichever request reads it first, should do that work.
   built <- evaluate $ force Repository
              { repoDirs   = repo'

@@ -181,9 +181,11 @@ mergeFolders c x y =
     , pdSecPaths = pdSecPaths x ++ pdMainPath otherMainPath:pdSecPaths y
     , pdImages = newimages
     , pdUntracked = newuntracked
-    , pdEvent = pickCuration c (pdEvent x) (pdEvent y)
+    , pdEvent = curation
+    , pdEventErrors = pdEventErrors x ++ pdEventErrors y ++ unused
     }
   where
+    (curation, unused) = pickCuration c (pdEvent x) (pdEvent y)
     -- The main path is that of the directory with more pictures with
     -- a master, then with more pictures.
     (bestMainPath, otherMainPath) =
@@ -198,15 +200,18 @@ mergeFolders c x y =
 -- | Picks what a folder's @corydalis.yaml@ says, from two directories
 -- of the folder: the one with a file, and if both have one, the one in
 -- a source directory (either, if both are). More than one file is an
--- error, which the scan reports (see 'eventFileConflicts').
-pickCuration :: Config -> EventCuration -> EventCuration -> EventCuration
-pickCuration _ Unreviewed b = b
-pickCuration _ a Unreviewed = a
+-- error: the other file is returned as unused, and the scan reports it
+-- (see 'eventFileConflicts').
+pickCuration :: Config -> EventCuration -> EventCuration
+             -> (EventCuration, [EventFileError])
+pickCuration _ Unreviewed b = (b, [])
+pickCuration _ a Unreviewed = (a, [])
 pickCuration c a b
-  | not (inSource a) && inSource b = b
-  | otherwise                      = a
+  | not (inSource a) && inSource b = (b, unusedFile a)
+  | otherwise                      = (a, unusedFile b)
   where
     inSource = maybe False (isUnderSourceDir c . TS.toString) . curationFile
+    unusedFile = map EventFileUnused . maybeToList . curationFile
 
 -- | Whether a path is under one of the source directories (not merely
 -- named like one: @\/src-old@ isn't under @\/src@).
@@ -214,16 +219,17 @@ isUnderSourceDir :: Config -> FilePath -> Bool
 isUnderSourceDir c p =
   any (\d -> addTrailingPathSeparator d `isPrefixOf` p) (cfgSourceDirs c)
 
--- | The folders with more than one @corydalis.yaml@ (in their
--- directories, from all the trees), as scan errors naming the files.
+-- | The folders (merged, see 'mergeFolders') with more than one
+-- @corydalis.yaml@, as scan errors naming the files: the one used
+-- first.
 eventFileConflicts :: [PicDir] -> [ProgressError]
 eventFileConflicts dirs =
-  [ ProgressError (TS.toText name)
+  [ ProgressError (TS.toText (pdName d))
       ("more than one corydalis.yaml: " <> Text.intercalate ", " (map TS.toText files))
-  | (name, files@(_:_:_)) <- Map.toList byFolder ]
-  where
-    byFolder = Map.fromListWith (flip (++))
-                 [ (pdName d, [f]) | d <- dirs, Just f <- [curationFile (pdEvent d)] ]
+  | d <- dirs
+  , let unused = [ f | EventFileUnused f <- pdEventErrors d ]
+  , not (null unused)
+  , let files = maybeToList (curationFile (pdEvent d)) ++ unused ]
 
 addDirToRepo :: Config -> PicDir -> RepoDirs -> RepoDirs
 addDirToRepo config dir =
@@ -404,7 +410,8 @@ buildFolderFromInodes config name path isSource contents lcache curation =
             , pdTimestamp = Nothing
             , pdExif = def
             , pdStats = zeroStats
-            , pdEvent = curation }
+            , pdEvent = curation
+            , pdEventErrors = [] }
 
 -- | Links the composite images of a folder to their components, by
 -- name: a composite image (an image with a range) lists the images of

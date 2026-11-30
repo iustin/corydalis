@@ -98,6 +98,7 @@ module Types ( Config(..)
              , EventCuration(..)
              , taggedEvent
              , curationFile
+             , EventFileError(..)
              , EventDecl(..)
              , eventKindKeyword
              , eventDeclYaml
@@ -862,6 +863,23 @@ curationFile :: EventCuration -> Maybe ShortText
 curationFile (Tagged p _) = Just p
 curationFile (DayToDay p) = Just p
 curationFile Unreviewed   = Nothing
+
+-- | Something wrong with one of a folder's @corydalis.yaml@ files.
+-- Kept with the folder; most folders have none.
+data EventFileError
+  = EventFileIgnored !ShortText !Text
+    -- ^ A file the scan ignored (its full path), and why.
+  | EventFileUnused !ShortText
+    -- ^ A file the folder doesn't use (its full path), as another of
+    -- its directories has one too (see
+    -- 'Repository.Build.pickCuration').
+  deriving (Show, Eq, Generic, Data)
+
+instance Store EventFileError
+
+instance NFData EventFileError where
+  rnf (EventFileIgnored p r) = rnf p `seq` rnf r
+  rnf (EventFileUnused p)    = rnf p
 
 -- | What a @corydalis.yaml@ declares: that the folder is no event, or
 -- an event, whose name may be left out.

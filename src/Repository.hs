@@ -458,6 +458,8 @@ data PicDir = PicDir
   , pdExif      :: !GroupExif
   , pdStats     :: !Stats
   , pdEvent     :: !EventCuration
+  , pdEventErrors :: ![EventFileError]
+    -- ^ What is wrong with the folder's @corydalis.yaml@ files.
   } deriving (Show, Generic, Data)
 
 instance Store PicDir
@@ -473,7 +475,8 @@ instance NFData PicDir where
                    rnf pdTimestamp `seq`
                    rnf pdExif      `seq`
                    rnf pdStats     `seq`
-                   rnf pdEvent
+                   rnf pdEvent     `seq`
+                   rnf pdEventErrors
 
 type RepoDirs = Map ShortText PicDir
 
@@ -971,4 +974,4 @@ type CachedRepo = (CacheRevision, Config, Repository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "4tuUWmYAbdm6bJr6baf0NLccHt8="
+repoCacheVersion = hashedVersionConfig "UpVMlHCUBgrfZ4-ycJAurB8NlOM="
