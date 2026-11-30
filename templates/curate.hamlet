@@ -40,7 +40,7 @@ $if allpics > 0
       <div .card>
         <div .card-header>Folders
         <div .card-body #folders>
-          The repository is split across #{numfolders} <a href=@{ListFoldersR}>folders</a>, classified as follows:
+          The repository is split across #{numfolders} <a href=@{foldersR}>folders</a>, classified as follows:
           <ul>
             $forall (fc, count) <- fstats
               <li>#{count} folders of type '<a href=@?{folderFilter [fc]}>#{fcName fc}</a>': folder #{fcDescription fc}

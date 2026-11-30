@@ -126,6 +126,48 @@
   "Change it" for a folder with a file). These pages always require
   logging in, also on public sites, as they show where the files are.
 
+- The folders found by a search are shown in two views of one page,
+  with tabs to switch between them: their covers (new, and the one
+  shown at first) and the list. The browser remembers the view used
+  last, and searches and links to "the folders" lead to it. In these
+  views, the events are the folders that declare one and the folders
+  that declare nothing but look like one (the hints above), which
+  are shown as the kind they look like; a folder declared day-to-day
+  is not one.
+
+  Both have a line summing up the folders found (how many, how many
+  of them events, their pictures, years and size, and a warning for
+  folders with untracked files), a box that filters the folders by
+  name as you type (a name must have every word typed, in any order,
+  ignoring case and accents), a menu to jump to a year (or to a
+  month, for the folders of a single year), and a menu leading to
+  the pictures that the same search finds. A name is shown without
+  the date it starts with, if that is a day of the folder's
+  pictures: the date is shown next to it.
+
+  The covers view shows the folders by year and month, the oldest
+  first, each as a picture with its name, the icon of its kind if it
+  is an event, its date and its number of pictures (which, pointed
+  at, tells the pictures and the movies apart). In a year of 120
+  folders or more, the events are shown as covers and the other
+  (day-to-day) folders of a month, if more than one, as a single
+  item, which leads to them in the list (without making the list the
+  view remembered). Buttons for the kinds of folders (grand
+  vacations, getaways, birthdays, work trips, other events,
+  day-to-day) show only the folders of the chosen kinds. With a name
+  or a kind chosen, the matching folders (the folded ones too) are
+  shown as one set of covers.
+
+  The list has a new column for the kind of the folder, a switch
+  between the events and all the folders (at the events at first
+  where the covers view folds the others), and shows the day-to-day
+  folders as lesser rows. On a phone, a row is the picture, the name
+  with the kind and date below it, and the number of pictures. Its
+  row of totals is gone, as the summary has them, and the name has
+  no filter of its own below its header, as the box above replaces
+  it. The address of the list is unchanged (`/search/folders/list`);
+  the covers are at `/search/folders/covers`.
+
 - The static files (scripts, style sheets, fonts) are now embedded in
   the `corydalis` binary, so the `static` directory no longer needs to
   be installed with it, and the files always match it; the scripts and

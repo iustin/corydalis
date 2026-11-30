@@ -332,10 +332,13 @@ getSymbolAccess = do
 -- using symbols the user can't search by (see 'getSymbolAccess').
 --
 -- The page also tells which filters the quick search leading to it
--- skipped, if any (see 'skippedParams').
+-- skipped, if any (see 'skippedParams'). The parameter that is about
+-- the view and not the search ('keepViewParam') is not among the
+-- parameters returned, so the page's own links don't have it.
 getAtomParams :: Handler (UrlParams, Atom)
 getAtomParams = do
-  (skipped, params) <- partition isSkippedParam <$> getParams
+  (skipped, params) <- partition isSkippedParam .
+                       filter ((/= keepViewParam) . fst) <$> getParams
   atom <- case parseAtomParams params of
             Right v  -> return v
             Left msg -> invalidArgs [msg]

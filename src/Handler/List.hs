@@ -21,6 +21,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE NoCPP                 #-}
 {-# LANGUAGE NoImplicitPrelude     #-}
 {-# LANGUAGE OverloadedStrings     #-}
+{-# LANGUAGE QuasiQuotes           #-}
 {-# LANGUAGE RecordWildCards       #-}
 {-# LANGUAGE TemplateHaskell       #-}
 {-# LANGUAGE TupleSections         #-}
@@ -29,61 +30,426 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module Handler.List
   ( getListItemsR
   , getListFoldersR
+  , getBrowseFoldersR
   , getListImagesR
   ) where
 
-import qualified Data.Map.Strict as Map
-import qualified Data.Text.Short as TS
+import qualified Data.Map.Strict      as Map
+import qualified Data.Text.Short      as TS
+import           Data.Time.Calendar   (diffDays)
+import           Data.Time.LocalTime  (LocalTime (localDay))
+import           System.Posix.Types   (FileOffset)
 
-import           Exif            (GroupExif (gExifCities, gExifCountries, gExifPeople))
+import           AtomTypes            (EventKindOp (..), eventKindOp,
+                                       showEventKind)
+import           Exif                 (GroupExif (gExifCities, gExifCountries, gExifPeople))
+import           Handler.FolderGroups
 import           Handler.Utils
 import           Handler.Widgets
 import           Import
 import           Indexer
+import           Pics                 (displaySizeForImage)
 import           Repository
+import           Repository.Build     (folderHint)
 
 getListItemsR :: Symbol -> Handler Html
 getListItemsR atom = do
   requireSymbolsAccess [atom]
   let description = atomTypeDescriptions atom
   pics <- getPics
+  foldersR <- getFoldersRoute
   let items = getAtoms atom pics
   defaultLayout $ do
     setHtmlTitle $ "listing " <> description
     $(widgetFile "listitems")
 
 
+-- | What the folders list shows of a folder.
+data FolderInfo = FolderInfo
+  { fiFolder    :: !PicDir
+  , fiName      :: !Text
+    -- ^ The folder's name, as it is: what links name the folder by
+    -- and what the page's filters look at.
+  , fiTitle     :: !Text
+    -- ^ The name to show next to the folder's date (see
+    -- 'folderDisplayName').
+  , fiKind      :: !EventKindOp
+    -- ^ The kind the folder is shown as, see 'folderKind'.
+  , fiDay       :: !(Maybe Day)
+    -- ^ The day of the first picture.
+  , fiDays      :: !Integer
+    -- ^ The days from the first picture to the last, both counted.
+  , fiPics      :: !Int
+    -- ^ All the images, movies included.
+  , fiMovies    :: !Int
+  , fiCountries :: ![Text]
+  , fiCities    :: ![Text]
+  , fiPeople    :: ![Text]
+  , fiCover     :: !(Maybe Image)
+    -- ^ The picture standing for the folder, see 'folderCoverImage'.
+  }
+
+folderInfo :: Atom -> PicDir -> FolderInfo
+folderInfo atom dir =
+  let name = TS.toText (pdName dir)
+      extractor key = map deSymbolizeItem . mapMaybe fst . sortBy (compare `on` snd) .
+                      Map.toList . key $ pdExif dir
+      range = bimap localDay localDay <$> sDateRange (pdStats dir)
+      days (begin, end) = diffDays end begin + 1
+  in FolderInfo
+       { fiFolder    = dir
+       , fiName      = name
+       , fiTitle     = folderDisplayName range name
+       , fiKind      = folderKind dir
+       , fiDay       = localDay <$> pdTimestamp dir
+       , fiDays      = maybe 1 days range
+       , fiPics      = Map.size (pdImages dir)
+       , fiMovies    = Map.size $ Map.filter ((== MediaMovie) . imgType) (pdImages dir)
+       , fiCountries = extractor gExifCountries
+       , fiCities    = extractor gExifCities
+       , fiPeople    = extractor gExifPeople
+       , fiCover     = folderCoverImage atom dir
+       }
+
+-- | The kind that the views of the folders show a folder as: the
+-- kind of the event it declares; for a folder that declares nothing,
+-- the kind of event it looks like, if any ('folderHint'); and none
+-- for the others, a folder declared day-to-day among them. So the
+-- folders with a kind are the highlighted ones
+-- ('Repository.Build.folderHighlighted').
+folderKind :: PicDir -> EventKindOp
+folderKind dir =
+  case pdEvent dir of
+    Tagged _ event -> eventKindOp (eventKind event)
+    DayToDay {}    -> EKNoEvent
+    Unreviewed     -> maybe EKNoEvent (eventKindOp . hintKind) (folderHint dir)
+
+-- | Whether the views show the folder as an event (see 'folderKind').
+fiIsEvent :: FolderInfo -> Bool
+fiIsEvent = (/= EKNoEvent) . fiKind
+
+-- | The number of untracked files of a folder to warn about: all but
+-- the file that says what the folder is (an event, or day-to-day),
+-- which is there on purpose. Any other file of that name is counted
+-- like any other file: one that the scan couldn't use, or a second
+-- one, in another of the folder's directories.
+fiUntracked :: FolderInfo -> Int
+fiUntracked FolderInfo{fiFolder = dir} =
+  sUntracked (pdStats dir) - length (filter declaresEvent (pdUntracked dir))
+  where declaring = curationFile (pdEvent dir)
+        declaresEvent file =
+          declaring == Just (TS.fromString (fileFullPath file))
+
+-- | A count (with its thousands separated) and its noun, which is
+-- the first one given for a count of one, and the second otherwise.
+counted :: Int -> Text -> Text -> Text
+counted n one several =
+  sformat (commas % " " % stext) n (if n == 1 then one else several)
+
+countedFolders, countedEvents, countedPictures :: Int -> Text
+countedFolders n = counted n "folder" "folders"
+countedEvents n = counted n "event" "events"
+countedPictures n = counted n "picture" "pictures"
+
+-- | What a folder's images are: how many pictures and how many
+-- movies, leaving out a kind it has none of.
+folderContents :: FolderInfo -> Text
+folderContents FolderInfo{..} =
+  case parts of
+    [] -> countedPictures 0
+    _  -> intercalate ", " parts
+  where
+    pictures = fiPics - fiMovies
+    parts = [ countedPictures pictures | pictures > 0 ] ++
+            [ counted fiMovies "movie" "movies" | fiMovies > 0 ]
+
+-- | The day of a folder as its cover shows it, without the year,
+-- which the header of the folder's group has.
+showFolderDay :: Day -> Text
+showFolderDay = pack . formatTime defaultTimeLocale "%-d %b"
+
+-- | The results of a search for folders, as both views of the folders
+-- list need them.
+data FoldersPage = FoldersPage
+  { fpConfig  :: !Config
+  , fpParams  :: !UrlParams
+  , fpAtom    :: !Atom
+  , fpSearch  :: !Text
+  , fpFolders :: ![FolderInfo]
+  , fpStats   :: !Stats
+  }
+
+foldersPage :: Handler FoldersPage
+foldersPage = do
+  (_, config, params, atom, search_string, pics) <- searchContext
+  let folders = Map.elems $ buildFolderMap atom pics
+  return FoldersPage
+    { fpConfig  = config
+    , fpParams  = params
+    , fpAtom    = atom
+    , fpSearch  = search_string
+    , fpFolders = map (folderInfo atom) folders
+    , fpStats   = foldl' sumStats zeroStats $ map pdStats folders
+    }
+
+-- | The top of both views of the folders list: the title, the summary
+-- of the folders found, and the bar with the tabs of the views and
+-- the given tools.
+foldersHead :: FoldersView -> FoldersPage -> Widget -> Widget
+foldersHead view FoldersPage{..} tools = do
+  let stats = fpStats
+      params = fpParams
+      search_string = fpSearch
+      numFolders = length fpFolders
+      numEvents = length $ filter fiIsEvent fpFolders
+      pictures = sum $ map fiPics fpFolders
+      years = mapMaybe (pdYear . fiFolder) fpFolders
+      yearSpan = case (minimumMay years, maximumMay years) of
+        (Just a, Just b) | a == b    -> Just (tshow a)
+                         | otherwise -> Just (tshow a <> " – " <> tshow b)
+        _                            -> Nothing
+      sizes :: [(Text, FileOffset)]
+      sizes = filter ((> 0) . snd)
+        [ ("raw files", sRawSize stats)
+        , ("processed files", sProcSize stats)
+        , ("standalone files", sStandaloneSize stats)
+        , ("sidecar files", sSidecarSize stats)
+        , ("movies", sMovieSize stats)
+        , ("untracked files", sUntrackedSize stats)
+        ]
+      totalSize = sum $ map snd sizes
+      sizeDetails = intercalate ", " [ pack (showBinary size) <> " " <> what
+                                     | (what, size) <- sizes ]
+      withUntracked = length $ filter ((> 0) . fiUntracked) fpFolders
+      views :: [(FoldersView, Route App, Text, Text)]
+      views = [ (FoldersCovers, BrowseFoldersR, "fa-solid fa-grip", "Covers")
+              , (FoldersList, ListFoldersR, "fa-solid fa-list", "List")
+              ]
+  $(widgetFile "foldershead")
+
+-- | The menu leading to the pictures that the page's search finds, in
+-- each of their views. These aren't always the pictures of the
+-- folders shown (a search by a person finds the folders with pictures
+-- of that person, and only those pictures), and a search that can
+-- only find folders (by their events) has no pictures to lead to.
+picturesMenu :: UrlParams -> Atom -> Widget
+picturesMenu params atom =
+  [whamlet|
+    <div .btn-group>
+      $if atomFindsFiles atom
+        <button type="button" .btn .btn-sm .btn-outline-secondary .dropdown-toggle
+                data-bs-toggle="dropdown" aria-expanded="false" title="The pictures that this search finds">
+          <span .fa-regular .fa-images aria-hidden="true">
+          <span .d-none .d-sm-inline>Pictures
+        <ul .dropdown-menu .dropdown-menu-end>
+          <li>
+            <a .dropdown-item href="@?{(BrowseImagesR 0, params)}">
+              <span .fa-solid .fa-grip .fa-fw aria-hidden="true">
+              As a grid
+          <li>
+            <a .dropdown-item href="@?{(SearchViewR, params)}">
+              <span .fa-regular .fa-image .fa-fw aria-hidden="true">
+              One by one
+          <li>
+            <a .dropdown-item href="@?{(ListImagesR, params)}">
+              <span .fa-solid .fa-list .fa-fw aria-hidden="true">
+              As a list
+      $else
+        <button type="button" .btn .btn-sm .btn-outline-secondary disabled
+                title="This search can't find pictures, only folders">
+          <span .fa-regular .fa-images aria-hidden="true">
+          <span .d-none .d-sm-inline>Pictures
+  |]
+
+-- | What the header of a group of folders says about them: how many
+-- they are, how many of them are events, and their pictures.
+groupSummary :: [FolderInfo] -> Text
+groupSummary folders =
+  let events = length $ filter fiIsEvent folders
+  in intercalate " · " $
+       [ countedFolders (length folders) ] ++
+       [ countedEvents events | events > 0 ] ++
+       [ countedPictures . sum $ map fiPics folders ]
+
+-- | The id of a group of the folders list, a year or a month of one,
+-- to jump to it by. The folders without a date are a single group.
+--
+-- The list's script finds the rows of a group by the same names (see
+-- @groupOfFragment@ in @js/folders-logic.ts@, and the @data-month@ of
+-- the rows in 'getListFoldersR').
+groupId :: Maybe Integer -> Maybe Int -> Text
+groupId Nothing _ = "undated"
+groupId (Just year) Nothing = sformat ("y" % int) year
+groupId (Just year) (Just month) =
+  sformat ("m" % int % "-" % left 2 '0') year month
+
+-- | The attributes of a month of the covers view: its id, except for
+-- the folders without a date, whose only group has it.
+monthAttrs :: Maybe Integer -> Maybe Int -> [(Text, Text)]
+monthAttrs year month
+  | isJust year = [("id", groupId year month)]
+  | otherwise   = []
+
+monthName :: Int -> Text
+monthName month =
+  pack . formatTime defaultTimeLocale "%B" $ fromGregorian 2000 month 1
+
+-- | The cover of a folder in the covers view. The folders folded into
+-- their month's item are there too, hidden, for the page's filters
+-- to show. The picture and the name are the link; the line below
+-- them isn't, so that its parts can say more when pointed at.
+folderTile :: FoldersPage -> Bool -> FolderInfo -> Widget
+folderTile FoldersPage{..} folded info@FolderInfo{..} = do
+  let name = pdName fiFolder
+      aspect = do
+        (width, height) <- fiCover >>= displaySizeForImage
+        Just (fromIntegral width / fromIntegral height :: Double)
+      year :: Text
+      year = maybe "" (pack . formatTime defaultTimeLocale " %Y") fiDay
+      style :: Text
+      style = maybe "" (sformat ("--ar: " % fixed 4)) aspect
+      untracked = fiUntracked info
+      untrackedFiles = counted untracked "untracked file" "untracked files"
+      contents = folderContents info
+  [whamlet|
+    <div .folder-tile :folded:.folded :folded:hidden style="#{style}"
+         data-name="#{fiName}" data-kind="#{showEventKind fiKind}" data-pics="#{fiPics}">
+      <a .tile-link href="@?{(FolderR name, fpParams)}" title="#{fiName}">
+        <div .cover>
+          $maybe img <- fiCover
+            <img src="@?{imageBytesAtRes img (cfgBrowsingSize fpConfig)}" loading="lazy" alt="">
+          $nothing
+            <span .no-cover .fa-regular .fa-folder aria-hidden="true">
+        <div .tile-name>#{fiTitle}
+      <div .tile-info>
+        $if fiKind /= EKNoEvent
+          <span .kind-icon class="#{kindIcon fiKind}" role="img" title="#{kindName fiKind}" aria-label="#{kindName fiKind}">
+        $maybe day <- fiDay
+          <span>#{showFolderDay day}
+          <span .tile-year>#{year}
+          $if fiDays > 1
+            \ · #{fiDays} days
+          \ · #
+        <span .tile-count title="#{contents}">
+          <span .fa-regular .fa-images aria-hidden="true">
+          <span aria-hidden="true">#{sformat commas fiPics}
+          <span .visually-hidden>#{contents}
+        $if untracked > 0
+          \ #
+          <span .fa-solid .fa-triangle-exclamation .text-warning role="img" title="#{untrackedFiles}" aria-label="#{untrackedFiles}">
+  |]
+
+-- | The box for filtering the page's folders by name, which the
+-- page's script does (see @js/folders.ts@).
+nameFilter :: Widget
+nameFilter = [whamlet|
+  <input #folder-filter .form-control .form-control-sm .name-filter type="search"
+         placeholder="Filter folders" aria-label="Filter folders by name">
+  |]
+
+-- | The item standing for the folded folders of a month: a few of
+-- their covers, and how many they are. It leads to them in the list
+-- view, which is then not remembered as the view to show next time
+-- (see 'keepViewParam'): the list is where these folders are, not the
+-- view that was chosen.
+foldedTile :: FoldersPage -> Text -> [FolderInfo] -> Widget
+foldedTile FoldersPage{..} anchor folded = do
+  let covers = take 4 $ mapMaybe fiCover folded
+      pictures = sum $ map fiPics folded
+  [whamlet|
+    <a .folder-tile .rest-tile href="@?{(ListFoldersR, fpParams ++ [(keepViewParam, "1")])}##{anchor}"
+       title="Show these folders in the list">
+      <div .cover .mosaic>
+        $forall img <- covers
+          <img src="@?{imageBytesAtRes img (cfgBrowsingSize fpConfig)}" loading="lazy" alt="">
+      <div .tile-name>#{sformat commas (length folded)} day-to-day
+      <div .tile-info>#{countedPictures pictures}
+  |]
+
+-- | The tools of the folders list's bar: the box filtering by name,
+-- the switch between the events and all the folders if asked for (set
+-- to the events or not), the menu jumping to a group of the folders,
+-- and the menu of their pictures.
+foldersTools :: FoldersPage -> [YearGroup FolderInfo] -> Maybe Bool -> Widget
+foldersTools FoldersPage{..} groups eventsSwitch = do
+  let -- Where the page can jump to: the years or, for a single one,
+      -- its months.
+      jumps :: [(Text, Text)]
+      jumps = case groups of
+        [YearGroup year monthGroups] ->
+          [ (maybe "No date" monthName month, groupId year month)
+          | MonthGroup month _ <- monthGroups ]
+        _ -> [ (maybe "No date" tshow year, groupId year Nothing)
+             | YearGroup year _ <- groups ]
+      pressed :: Bool -> Text
+      pressed active = if active then "true" else "false"
+  $(widgetFile "folderstools")
+
+-- | Where the page's script says what the filters found, with the
+-- ways back: hidden until a filter is set.
+filterStatus :: Widget
+filterStatus = [whamlet|
+  <div #folder-filter-status .filter-status role="status" hidden>
+    <span .filter-count>
+    <button type="button" .btn .btn-sm .btn-link .filter-clear>Clear
+    <span .filter-more hidden>
+      <span .filter-more-count>
+      <button type="button" .btn .btn-sm .btn-link .filter-all>Show all
+  |]
+
+getBrowseFoldersR :: Handler Html
+getBrowseFoldersR = do
+  page@FoldersPage{..} <- foldersPage
+  let groups = groupFolders fiDay fiIsEvent fpFolders
+      multiYear = length groups > 1
+      -- The kinds that the page's folders have, each with the number
+      -- of its folders: what the page can be filtered by.
+      kinds :: [(EventKindOp, Int)]
+      kinds = [ (kind, number)
+              | kind <- folderKinds
+              , let number = length $ filter ((== kind) . fiKind) fpFolders
+              , number > 0 ]
+      tools = foldersTools page groups Nothing
+  defaultLayout $ do
+    setHtmlTitle "Folders"
+    $(widgetFile "browsefolders")
+
 getListFoldersR :: Handler Html
 getListFoldersR = do
-  (_, config, params, atom, search_string, pics) <- searchContext
-  let folders = buildFolderMap atom pics
-      fclass = map (\f -> (f, pdStats f)) folders
-      -- FIXME: this version changes output compared to before; movie
-      -- files and untracked were considered "processed". Review the
-      -- semantics here?
-      -- allStatPics s = sRaw s + sProcessed s + sStandalone s + sOrphaned s + sMovies s
-      stats = foldl' sumStats zeroStats $ map snd fclass
-      allpics = allunproc + allprocessed + allstandalone + allorphaned
-      allunproc = sRaw stats
-      allprocessed = sProcessed stats + sMovies stats
-      allstandalone = sStandalone stats
-      allorphaned = sOrphaned stats
-      extractor key = map deSymbolizeItem . mapMaybe fst . sortBy (compare `on` snd) . Map.toList . key . pdExif
-      npairs = map (\n -> let countries = extractor gExifCountries n
-                              cities = extractor gExifCities n
-                              people = extractor gExifPeople n
-                              images = Map.size . pdImages $ n
-                              firstpic = maybe "" (formatTime defaultTimeLocale "%Y-%m-%d") $ pdTimestamp n
-                          in (n, firstpic, images, countries, cities, people)) folders
-      thumbsize = cfgThumbnailSize config
+  page@FoldersPage{..} <- foldersPage
+  let groups = groupFolders fiDay fiIsEvent fpFolders
+      -- The list is of the events alone, at first, where the covers
+      -- view folds the other folders: these are too many to look for
+      -- the events among them. The switch is of use only with both.
+      folding = not $ all (all (null . mgFolded) . ygMonths) groups
+      eventsSwitch
+        | all fiIsEvent fpFolders || not (any fiIsEvent fpFolders) = Nothing
+        | otherwise = Just folding
+      tools = foldersTools page groups eventsSwitch
+      firstpic = maybe "" (formatTime defaultTimeLocale "%Y-%m-%d") . fiDay
+      -- The pictures of the rows are the covers of the other view,
+      -- cropped by the style sheet.
+      coversize = cfgBrowsingSize fpConfig
+      -- What the page's script filters and finds the rows by. The
+      -- kind is named as searches name it (the script knows the name
+      -- of the day-to-day folders, @DAY_TO_DAY@), and the month as
+      -- in the ids of the groups (see 'groupId').
+      rowAttrs :: FolderInfo -> [(Text, Text)]
+      rowAttrs f =
+        [ ("data-name", fiName f)
+        , ("data-kind", showEventKind (fiKind f))
+        , ("data-pics", tshow (fiPics f))
+        , ("data-month", maybe "" (pack . formatTime defaultTimeLocale "%Y-%m") (fiDay f))
+        ]
   defaultLayout $ do
-    setHtmlTitle "Listing folders"
+    setHtmlTitle "Folders"
     $(widgetFile "listfolders")
 
 getListImagesR :: Handler Html
 getListImagesR = do
   (ctx, config, params, atom, search_string, _) <- searchContext
   images <- Map.elems . fst <$> liftIO (searchImages ctx atom)
+  foldersR <- getFoldersRoute
   let thumbsize = cfgThumbnailSize config
   defaultLayout $ do
     setHtmlTitle "Listing images"

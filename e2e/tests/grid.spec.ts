@@ -500,26 +500,53 @@ test('stops at the last page', async ({ page }) => {
   expect(further).toEqual([last]);
 });
 
+/** The requests of the page that have no reply yet. */
+function requestsInFlight(page: Page): Set<unknown> {
+  const pending = new Set<unknown>();
+  page.on('request', (request) => pending.add(request));
+  page.on('requestfinished', (request) => pending.delete(request));
+  page.on('requestfailed', (request) => pending.delete(request));
+  return pending;
+}
+
 test('a page that fails to load is not taken for the last one', async ({
   page,
   context,
   consoleErrors,
 }) => {
+  // The page may load while the server's start-up scan still runs: the
+  // rescan button then follows it, asking the server for its status
+  // again and again. The scan is shown as done, so that the page asks
+  // for nothing by itself once it has loaded (see below for why).
+  await page.route('**/status/rescan', (route) =>
+    route.fulfill({
+      json: {
+        html: '<button class="btn btn-light" type="submit" form="rescan-form">Rescan</button>',
+        active: false,
+      },
+    }),
+  );
+  const inFlight = requestsInFlight(page);
   const further = furtherPages(page);
   await page.goto(GRID_URL);
   const count = await expectLoadedAhead(page, further);
   // The session ends (as when it expires): the server answers the
   // request for the next page with a redirect to the login page, which
   // has no pictures, as the last page has none after it.
+  //
+  // Each reply of the server renews the session cookie, so a reply that
+  // arrives after the cookies are cleared (a picture's, the rescan
+  // status') brings the session back: the next page then loads, and
+  // nothing fails. So nothing may be under way when they are cleared.
+  await expect(page.locator('#rescan-status')).toHaveAttribute(
+    'data-active',
+    'false',
+  );
+  await expect.poll(() => inFlight.size).toBe(0);
   await context.clearCookies();
   // The browser's error for the request, and the script's.
   consoleErrors.allow(/Failed to load resource/);
   consoleErrors.allow(/Failed to load more images/);
-  // While the server is still scanning (right after its start), the
-  // page also follows the scan (the rescan button), which then fails
-  // too, once, in whichever order.
-  consoleErrors.allow(/Failed to load resource/);
-  consoleErrors.allow(/session has expired/);
   await page.mouse.wheel(0, 100_000);
   await expect(
     page.locator('.page-load-status .infinite-scroll-error'),

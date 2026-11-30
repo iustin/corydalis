@@ -23,6 +23,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module Handler.Cookies
   ( viewCookieName
   , lastViewCookie
+  , foldersViewCookieName
+  , foldersViewCookie
   ) where
 
 import           Import.NoFoundation
@@ -50,5 +52,19 @@ baseViewCookie =
 lastViewCookie :: Bool -> ViewMode -> SetCookie
 lastViewCookie secureCookies vm =
   baseViewCookie { setCookieValue  = formatViewMode vm
+                 , setCookieSecure = secureCookies
+                 }
+
+-- | Name of the cookie keeping the last view of the folders list.
+foldersViewCookieName :: Text
+foldersViewCookieName = "corydalis.folders-view"
+
+-- | The cookie keeping the last view of the folders list: a cookie of
+-- its own, as the folders list is on the way to the image views, and
+-- would otherwise replace the last of those.
+foldersViewCookie :: Bool -> FoldersView -> SetCookie
+foldersViewCookie secureCookies view =
+  baseViewCookie { setCookieName   = encodeUtf8 foldersViewCookieName
+                 , setCookieValue  = formatFoldersView view
                  , setCookieSecure = secureCookies
                  }

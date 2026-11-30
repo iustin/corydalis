@@ -1,53 +1,46 @@
-<h1>Listing folders
+$if null fpFolders
+  <h1>Folders
+  ^{noItemsFound fpSearch False}
+$else
+  ^{foldersHead FoldersList page tools}
 
-<div .row>
- <div .col-12>
-   $if null folders
-     ^{noItemsFound search_string False}
-   $else
-     <div .card>
-       <div .card-body>
-         The filter <i>#{search_string}</i> matches #{length folders} folders, using #
-            #{showBinary $ sRawSize stats} for raw files, #
-            #{showBinary $ sProcSize stats} for processed files, #
-            #{showBinary $ sStandaloneSize stats} for standalone files and #
-            #{showBinary $ sUntrackedSize stats} for untracked files. #
-         $if atomFindsFiles atom
-           Switch to the
-           <a href="@?{(SearchViewR, params)}">image view mode</a>,
-           or <a href="@?{(BrowseImagesR 0, params)}">image grid</a>,
-           or <a href="@?{(ListImagesR, params)}">image list</a>
-           for this filter.
-         $else
-           ; note: this filter cannot find images.
+  ^{filterStatus}
 
-     <div .card>
-       <table #folderlist .sortable .table .table-sm .vmiddle data-sortlist="[[2,0], [1, 0]]">
-         <col style="width: #{thumbsize}px;">
-         <thead>
-           <tr>
-             <th .parser-false .sorter-false .filter-false .group-false>Icon
-             <th .sorter-text .group-false>Name
-             <th .sorter-shortDate .group-date-monthyear>First picture
-             <th .sorter-digit .group-false>Images
-             <th .sorter-text .group-text>Countries
-             <th .sorter-text .group-text>Cities
-             <th .sorter-text .group-text>People
-         <tbody>
-           $forall (n, firstpic, images, countries, cities, people) <- npairs
-             <tr>
-               <td>
-                 ^{folderCover thumbsize False params atom n}
-               <td><a href=@{FolderR (pdName n)}>#{pdName n}</a>
-               <td .number>#{firstpic}
-               <td .number>#{images}
-               <td .number>#{intercalate ", " countries}
-               <td .number>#{intercalate ", " cities}
-               <td .number>#{intercalate ", " people}
-         <tfoot>
-           <tr>
-            <td colspan=3>Totals
-            <td .number>#{allpics}
-            <td>
-            <td>
-            <td>
+  <table #folderlist .sortable .table .table-sm .dtable data-sortlist="[[2,0], [1, 0]]">
+    <thead>
+      <tr>
+        <th .sorter-false .filter-false>
+          <span .visually-hidden>Cover
+        <th .name-column .sorter-text .filter-false>Name
+        <th .wide .sorter-shortDate .group-date-monthyear>Date
+        <th .number .sorter-digit>Pictures
+        <th .wide .sorter-text .group-text .filter-false>Kind
+        <th .wide .sorter-text .group-text>Countries
+        <th .wide .sorter-text .group-text>Cities
+        <th .wide .sorter-text .group-text>People
+    <tbody>
+      $forall f <- fpFolders
+        <tr :not (fiIsEvent f):.minor *{rowAttrs f}>
+          <td>
+            ^{folderCover coversize False fpParams fpAtom (fiFolder f)}
+          <td data-text="#{fiTitle f}">
+            <a href="@?{(FolderR (pdName (fiFolder f)), fpParams)}" title="#{fiName f}">#{fiTitle f}
+            <div .sub .d-sm-none>
+              $if fiIsEvent f
+                <span .kind-icon class="#{kindIcon (fiKind f)}" role="img" title="#{kindName (fiKind f)}" aria-label="#{kindName (fiKind f)}">
+              #{firstpic f}
+              $if fiDays f > 1
+                \ · #{fiDays f} days
+          <td .wide .text-nowrap data-text="#{firstpic f}">
+            #{firstpic f}
+            $if fiDays f > 1
+              <span .sub>
+                \ · #{fiDays f} days
+          <td .number data-text="#{fiPics f}">#{sformat commas (fiPics f)}
+          <td .wide .text-nowrap data-text="#{kindName (fiKind f)}">
+            $if fiIsEvent f
+              <span .kind-icon class="#{kindIcon (fiKind f)}" aria-hidden="true">
+            #{kindName (fiKind f)}
+          <td .wide>#{intercalate ", " (fiCountries f)}
+          <td .wide>#{intercalate ", " (fiCities f)}
+          <td .wide>#{intercalate ", " (fiPeople f)}

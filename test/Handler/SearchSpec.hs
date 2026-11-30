@@ -25,25 +25,27 @@ module Handler.SearchSpec (spec) where
 import qualified Data.Map        as Map
 import qualified Data.Text       as Text
 import           Formatting
-import           Handler.Cookies
 import           Handler.Browse   (getBrowseImagesR)
-import           Handler.List     (getListFoldersR, getListImagesR)
+import           Handler.Cookies
+import           Handler.List     (getBrowseFoldersR, getListFoldersR,
+                                   getListImagesR)
 import           Handler.Search   (getQuickSearchR, getSearchR,
                                    getSearchViewR, getBestHandler)
 import           Handler.Utils    (skippedMessage, skippedParams)
 import           Handler.View     (getRandomImageInfoR)
-import           Indexer         (Atom (..), StrOp (..),
+import           Indexer         (Atom (..), StrOp (..), Symbol (TCountry),
                                   maxQuickSearchLength)
 import           Repository.Scan  (launchScanFileSystem, waitForScan)
 import           Repository.State (getSearchResults)
 import           TestImport
 import           Utils.Notices    (Notice (..), NoticeKind (..))
+import           Web.Cookie       (SetCookie (setCookieValue))
 
 checkRedirAndHeader :: YesodExample App ()
 checkRedirAndHeader = do
   checkRedirect
   statusIs 200
-  htmlAllContain "h1" "Listing folders"
+  htmlAllContain "h1" "Folders"
 
 spec :: Spec
 spec = do
@@ -52,15 +54,16 @@ spec = do
 
 bestHandlerSpec :: Spec
 bestHandlerSpec = describe "getBestHandler" $ do
-  it "shows folders as a list" $
-    forM_ (Nothing : map Just [minBound .. maxBound]) $ \mode ->
-      getBestHandler mode False `shouldBe` ListFoldersR
+  it "shows folders in the given view of the folders" $
+    forM_ [ListFoldersR, BrowseFoldersR] $ \folders ->
+      forM_ (Nothing : map Just [minBound .. maxBound]) $ \mode ->
+        getBestHandler mode folders False `shouldBe` folders
   it "shows images in the last view mode, as a grid by default" $ do
-    getBestHandler Nothing True `shouldBe` BrowseImagesR 0
-    getBestHandler (Just ViewImagesGrid) True `shouldBe` BrowseImagesR 0
-    getBestHandler (Just ViewImagesList) True `shouldBe` ListImagesR
-    getBestHandler (Just ViewSingleImage) True `shouldBe` SearchViewR
-    getBestHandler (Just ViewFoldersList) True `shouldBe` ListFoldersR
+    getBestHandler Nothing ListFoldersR True `shouldBe` BrowseImagesR 0
+    getBestHandler (Just ViewImagesGrid) ListFoldersR True `shouldBe` BrowseImagesR 0
+    getBestHandler (Just ViewImagesList) ListFoldersR True `shouldBe` ListImagesR
+    getBestHandler (Just ViewSingleImage) ListFoldersR True `shouldBe` SearchViewR
+    getBestHandler (Just ViewFoldersList) BrowseFoldersR True `shouldBe` BrowseFoldersR
 
 handlerSpec :: Spec
 handlerSpec = parallel $ withApp $ do
@@ -77,6 +80,80 @@ handlerSpec = parallel $ withApp $ do
       checkRedirAndHeader
       htmlAnyContain "div.card-header" "Nothing found"
       htmlAnyContain "div.card-body" "doesn't match any folders"
+  describe "the view of the folders" $ do
+    let leadsTo :: ByteString -> YesodExample App ()
+        leadsTo route = do
+          get $ SearchFoldersByYearR "1900"
+          statusIs 303
+          assertHeader "Location" $ "http://localhost:3000/search/folders/" <> route <> "?year=1900"
+    it "is the covers at first" $ do
+      login
+      leadsTo "covers"
+    it "is the one shown last" $ do
+      login
+      checkRoute ListFoldersR
+      leadsTo "list"
+      checkRoute BrowseFoldersR
+      leadsTo "covers"
+    it "ignores a cookie it doesn't understand" $ do
+      login
+      testSetCookie $ (foldersViewCookie False FoldersList) { setCookieValue = "icons" }
+      leadsTo "covers"
+    it "is where a search for folders leads" $ do
+      login
+      let leads :: ByteString -> YesodExample App ()
+          leads view = do
+            get (SearchR, [("event-kind", "generic")])
+            statusIs 303
+            assertHeader "Location" $
+              "http://localhost:3000/search/folders/" <> view <> "?event-kind=generic"
+      leads "covers"
+      checkRoute ListFoldersR
+      leads "list"
+    it "is where the folders without a year are shown" $ do
+      login
+      let leads :: ByteString -> YesodExample App ()
+          leads view = do
+            get SearchFoldersNoYearR
+            statusIs 303
+            location <- responseLocation
+            liftIO $ location `shouldSatisfy` maybe False
+              (("http://localhost:3000/search/folders/" <> view <> "?no-year") `isPrefixOf`)
+      leads "covers"
+      checkRoute ListFoldersR
+      leads "list"
+    it "is where a quick search that finds only folders leads" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [exifImage config "2024-03-02 Hike" "1" id]
+      login
+      let leads :: ByteString -> YesodExample App ()
+          leads view = do
+            get (QuickSearchR, [("q", "event-kind:generic")])
+            statusIs 303
+            location <- responseLocation
+            liftIO $ location `shouldSatisfy` maybe False
+              (("http://localhost:3000/search/folders/" <> view <> "?") `isPrefixOf`)
+      leads "covers"
+      checkRoute ListFoldersR
+      leads "list"
+    it "is where the other pages link to" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [exifImage config "2024-03-02 Hike" "1" id]
+      login
+      checkRoute (BrowseImagesR 0)
+      htmlCount ".card a[href*=/search/folders/covers]" 1
+      let others = [CurateR, ListItemsR TCountry, ListImagesR]
+      forM_ others $ \route -> do
+        checkRoute route
+        bodyContains "/search/folders/covers"
+        bodyNotContains "/search/folders/list"
+      checkRoute ListFoldersR
+      checkRoute (BrowseImagesR 0)
+      htmlCount ".card a[href*=/search/folders/list]" 1
+      forM_ others $ \route -> do
+        checkRoute route
+        bodyContains "/search/folders/list"
+        bodyNotContains "/search/folders/covers"
   describe "QuickSearch" $ do
     it "checks for missing search parameter" $ do
       login
@@ -193,6 +270,7 @@ handlerSpec = parallel $ withApp $ do
       let params = [("problem", "~bad format")]
       results <- sequence
         [ void <$> runAnonymousHandler params getListFoldersR
+        , void <$> runAnonymousHandler params getBrowseFoldersR
         , void <$> runAnonymousHandler params getListImagesR
         , void <$> runAnonymousHandler params (getBrowseImagesR 0)
         , void <$> runAnonymousHandler params getSearchR
@@ -225,7 +303,7 @@ handlerSpec = parallel $ withApp $ do
         maybe False (\l -> "country=" `isInfixOf` l && not ("folder=" `isInfixOf` l))
 
   describe "Search" $ do
-    forM_ [ListFoldersR, ListImagesR, BrowseImagesR 0] $ \route -> do
+    forM_ [ListFoldersR, BrowseFoldersR, ListImagesR, BrowseImagesR 0] $ \route -> do
       it (formatToString ("checks redirect for route " % shown) route) $ do
         login
         checkRoute route
@@ -236,7 +314,7 @@ handlerSpec = parallel $ withApp $ do
         followRedirectOK
         liftIO $ pendingWith "route parsing is broken"
 
-    forM_ [ListFoldersR, ListImagesR, BrowseImagesR 0] $ \route ->
+    forM_ [ListFoldersR, BrowseFoldersR, ListImagesR, BrowseImagesR 0] $ \route ->
       it (formatToString ("refuses missing values of folders for route " % shown) route) $ do
         login
         get (route, [("no-folder" :: Text, "")])

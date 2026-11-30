@@ -30,6 +30,7 @@ const PAGES = [
   '/curate/flagged-images',
   '/curate/events',
   '/search/folders/list',
+  '/search/folders/covers',
   '/search/folders/by-year/2021',
   '/search/folders/no-year',
   '/search/images/list',

@@ -78,6 +78,17 @@ for f in $(seq 0 19); do
 done
 echo "Generated $n images in 20 folders under $LIB"
 
+# Two of the folders are declared events; the others are day-to-day
+# folders, as their few pictures are of one day.
+cat > "$LIB/src/2023/2023-11-15 Kyoto trip 2/corydalis.yaml" <<'EOF'
+name: Autumn in Kyoto
+kind: getaway
+EOF
+cat > "$LIB/src/2022/2022-02-09 Zurich trip 5/corydalis.yaml" <<'EOF'
+name: A birthday in Zurich
+kind: birthday
+EOF
+
 # Settings: the sample ones, served over plain HTTP, using the library.
 sed -e 's/^https:.*/https: false/' \
     -e 's/^secure-sessions:.*/secure-sessions: false/' \

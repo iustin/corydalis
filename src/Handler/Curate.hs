@@ -105,6 +105,7 @@ hideLensWords = Set.fromList
 getCurateR :: Handler TypedContent
 getCurateR = do
   pics <- getPics
+  foldersR <- getFoldersRoute
   let RepoStats
         (Stats unprocessed standalone processed orphaned untracked movies
              rawsize procsize standalonesize sidecarsize untrksize moviesize
@@ -246,7 +247,7 @@ getCurateR = do
       problems' = bimap (map TS.toText) (map TS.toText) problems
       exifstats = repoExif pics
       imageFilter s = (ListImagesR, atomToParams (Status s))
-      folderFilter cs = (ListFoldersR, atomToParams (Any (map FClass cs)))
+      folderFilter cs = (foldersR, atomToParams (Any (map FClass cs)))
   allowed <- getSymbolAccess
   let html = do
         setTitle "Corydalis: curate"

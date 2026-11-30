@@ -124,6 +124,7 @@ test.describe('anonymous visitor', () => {
       for (const route of [
         '/search/images/list',
         '/search/folders/list',
+        '/search/folders/covers',
         '/search/images/grid/0',
         '/search/images/view',
         '/search',
@@ -172,6 +173,7 @@ test.describe('anonymous visitor', () => {
     FURL + '/images/IMG_GOOD',
     '/search/images/grid/0',
     '/search/folders/list',
+    '/search/folders/covers',
     '/stats/cameras',
     '/stats/lenses',
     '/about',

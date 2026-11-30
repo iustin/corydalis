@@ -19,6 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import 'bootstrap';
 import { setupEventDraft } from './event-draft';
 import { setupFlagActions } from './flag-actions';
+import { setupFolderFilters } from './folders';
 import { setupLiveUpdates } from './live-update';
 import { showPageNotices } from './notices';
 import { notify } from './notify';
@@ -28,6 +29,10 @@ import { setupSortableTables } from './tablesort';
 showPageNotices(notify);
 setupRescanForms({ notify });
 setupFlagActions(notify);
+// The tables first: the folders list marks the rows that its table is
+// to leave out and tells it so with an event, which the table should
+// already listen for.
 setupSortableTables();
+setupFolderFilters();
 setupLiveUpdates(document, { notify });
 setupEventDraft(notify);
