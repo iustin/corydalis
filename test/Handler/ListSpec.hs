@@ -22,8 +22,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Handler.ListSpec (spec) where
 
+import qualified Data.ByteString      as BS
 import           Data.Default         (def)
 import qualified Data.Map.Strict      as Map
+import           System.Directory     (createDirectoryIfMissing)
 
 import           Exif                 (Exif (..))
 import           TestImport
@@ -34,6 +36,7 @@ import           Handler.List         (getListItemsR)
 import           Indexer
 import           Repository
 import           Repository.Build     (finishFolder, hintMinPics)
+import           Repository.Scan      (launchScanFileSystem, waitForScan)
 import           Utils.Timestamp      (Timestamp (..))
 
 -- | A picture taken on the given day.
@@ -302,11 +305,15 @@ spec = parallel $ withApp $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [ dated config "2024-03-02 Hike" "1" 2024 3 2
                    , dated config "2024-03-03 Walk" "1" 2024 3 3
-                   , dated config "2024-03-04 Stroll" "1" 2024 3 4 ]
-      let untracked name = File
+                   , dated config "2024-03-04 Stroll" "1" 2024 3 4
+                   , dated config "2024-03-05 Climb" "1" 2024 3 5 ]
+      let untrackedIn parent name = File
             { fileName = name, fileCTime = Timestamp 0, fileMTime = Timestamp 0
-            , fileSize = 10, fileParent = mkSym "", fileDirs = mkSym ""
+            , fileSize = 10, fileParent = mkSym parent, fileDirs = mkSym ""
             , fileExif = def }
+          -- In the directory of the file that the folders declare
+          -- with (see 'declaredEvent').
+          untracked = untrackedIn "/pictures/a folder"
       changeFolder "2024-03-02 Hike" $ \dir ->
         dir { pdEvent = declaredEvent Types.GenericEvent
             , pdUntracked = [untracked "corydalis.yaml", untracked "notes.txt"] }
@@ -316,13 +323,39 @@ spec = parallel $ withApp $ do
       -- file couldn't be read) is like any other file.
       changeFolder "2024-03-04 Stroll" $ \dir ->
         dir { pdUntracked = [untracked "corydalis.yaml"] }
+      -- And so is one that is not the file the folder declares with:
+      -- a second one, in another of the folder's directories.
+      changeFolder "2024-03-05 Climb" $ \dir ->
+        dir { pdEvent = declaredDayToDay
+            , pdUntracked = [ untrackedIn "/copies/a folder" "corydalis.yaml"
+                            , untracked "corydalis.yaml" ] }
       login
       checkRoute BrowseFoldersR
-      htmlAnyContain ".summary .badge" "2 folders with untracked files"
-      htmlCount ".folder-tile .fa-triangle-exclamation" 2
+      htmlAnyContain ".summary .badge" "3 folders with untracked files"
+      htmlCount ".folder-tile .fa-triangle-exclamation" 3
       htmlCount ".folder-tile[data-name=2024-03-02 Hike] .fa-triangle-exclamation[role=img][aria-label=1 untracked file]" 1
       htmlCount ".folder-tile[data-name=2024-03-03 Walk] .fa-triangle-exclamation" 0
       htmlCount ".folder-tile[data-name=2024-03-04 Stroll] .fa-triangle-exclamation" 1
+      htmlCount ".folder-tile[data-name=2024-03-05 Climb] .fa-triangle-exclamation[aria-label=1 untracked file]" 1
+    it "tells the file that a scanned folder declares with from another one" $ do
+      ctx <- appContext <$> getTestYesod
+      -- One folder with the file in its output directory only, and
+      -- one with a second file in a source directory: the scan uses
+      -- that one, and the other is a file like any other.
+      once <- addScannedFolder "2020-06-01-once" ["a.jpg"]
+      twice <- addScannedFolder "2020-06-02-twice" ["a.jpg"]
+      let inSource = sourceDir ctx </> "2020" </> "2020-06-02-twice"
+          yaml = "kind: birthday\n" :: ByteString
+      liftIO $ do
+        createDirectoryIfMissing True inSource
+        forM_ [once, twice, inSource] $ \dir -> BS.writeFile (dir </> "corydalis.yaml") yaml
+        launchScanFileSystem ctx
+        void $ waitForScan ctx
+      login
+      checkRoute BrowseFoldersR
+      htmlCount ".folder-tile[data-kind=birthday]" 2
+      htmlCount ".folder-tile[data-name=2020-06-01-once] .fa-triangle-exclamation" 0
+      htmlCount ".folder-tile[data-name=2020-06-02-twice] .fa-triangle-exclamation[aria-label=1 untracked file]" 1
   describe "the list view of the folders" $ do
     it "shows the same summary and tabs as the covers view" $ do
       config <- ctxConfig . appContext <$> getTestYesod
