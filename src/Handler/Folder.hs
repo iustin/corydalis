@@ -326,7 +326,7 @@ showExposure :: Exif -> Text
 showExposure Exif{..} =
   intercalate " · " $ catMaybes
     [ (<> "s") . deSymbolizeItem <$> exifSSpeedDesc
-    , sformat ("f/" % shortest) <$> exifAperture
+    , sformat ("ƒ/" % shortest) <$> exifAperture
     , sformat ("ISO " % int) <$> exifISO
     ]
 
