@@ -136,7 +136,7 @@ spec = parallel $ withApp $ do
       htmlAnyContain "#m2024-03 .tile-name" "Hike"
       htmlNoneContain "#m2024-03 .tile-name" "2024-03-02"
       htmlAnyContain "#m2024-03 .tile-name" "2024-03-09"
-      htmlCount "#m2024-03 .folder-tile[data-name=2024-03-02 Hike][title=2024-03-02 Hike]" 1
+      htmlCount "#m2024-03 .folder-tile[data-name=2024-03-02 Hike] .tile-link[title=2024-03-02 Hike]" 1
       -- The date, and the number of pictures (said in full to the
       -- ones who can't see where it is); no days for a single one.
       htmlAnyContain "#m2024-03 .tile-info" "2 Mar"
@@ -146,6 +146,34 @@ spec = parallel $ withApp $ do
       -- Nothing is folded in a short year.
       htmlCount ".rest-tile" 0
       htmlCount ".folder-tile.folded" 0
+    it "links a cover by its picture and name, and says what its number counts" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let movie folder name d = (dated config folder name 2024 3 d) { imgType = MediaMovie }
+      injectImages
+        [ dated config "2024-03-02 Hike" "1" 2024 3 2
+        , dated config "2024-03-02 Hike" "2" 2024 3 2
+        , movie "2024-03-02 Hike" "3" 2
+        , movie "2024-03-09" "1" 9
+        , dated config "2024-03-10" "1" 2024 3 10
+        ]
+      login
+      checkRoute BrowseFoldersR
+      let tile name = ".folder-tile[data-name=" <> name <> "]"
+          hike = tile "2024-03-02 Hike"
+      -- The picture and the name are the link; the line below them
+      -- isn't.
+      htmlCount (hike <> " > a.tile-link[href*=/folder/][title=2024-03-02 Hike]") 1
+      htmlCount (hike <> " > a.tile-link .cover img") 1
+      htmlCount (hike <> " > a.tile-link .tile-name") 1
+      htmlCount (hike <> " > .tile-info") 1
+      htmlCount (hike <> " a .tile-info") 0
+      -- The number, with its icon, tells pictures and movies apart on
+      -- hover, and to the ones who can't see it.
+      htmlAllContain (hike <> " .tile-count[title=2 pictures, 1 movie]") "3"
+      htmlCount (hike <> " .tile-count .fa-images[aria-hidden=true]") 1
+      htmlAllContain (hike <> " .tile-count .visually-hidden") "2 pictures, 1 movie"
+      htmlCount (tile "2024-03-09" <> " .tile-count[title=1 movie]") 1
+      htmlCount (tile "2024-03-10" <> " .tile-count[title=1 picture]") 1
     it "keeps in a name the date that isn't of the folder's pictures" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [ dated config "2019-01-01 Scans" "1" 2024 3 20 ]
@@ -274,7 +302,7 @@ spec = parallel $ withApp $ do
       checkRouteIsWithParams BrowseFoldersR [("year", "2024")] 200
       htmlAnyContain ".summary" "taken in the year 2024"
       htmlCount ".toolbar .nav-link[href$=/search/folders/list?year=2024]" 1
-      htmlCount ".folder-tile[href$=?year=2024]" 1
+      htmlCount ".folder-tile a[href$=?year=2024]" 1
       htmlCount ".tools .dropdown-item" 3
       htmlCount ".tools .dropdown-item[href*=/search/images/grid/0?year=2024]" 1
       htmlCount ".tools .dropdown-item[href$=/search/images/view?year=2024]" 1

@@ -73,7 +73,10 @@ of equal height as in the [image
 grid](2026-11-28-image-grid-rows.md), but lower (a tenth of the
 window's width, at most 150 pixels), each with the folder's name, the
 icon of its kind if it is an event, the date and the number of
-pictures below it. A cover's shape is its picture's, limited to
+pictures below it. Only the picture and the name are the link: the
+line below them is text, so that its parts can say more when pointed
+at (the number says how many of the images are pictures and how many
+movies). A cover's shape is its picture's, limited to
 between 1:1 and 1.8:1, so that a name has room and a panorama doesn't
 take a row. On a narrow screen the month's name is above its covers,
 which are two per row, all of one shape (3:2).

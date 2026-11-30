@@ -92,7 +92,9 @@ remembers the view used last.
   as a picture with its name (without the date it starts with, if
   that is a day of its pictures), the icon of its kind if it is an
   [event](#folder-events) or looks like one, the date of its first picture, the days
-  it spans if more than one, and the number of its pictures. In a
+  it spans if more than one, and the number of its pictures
+  (pointing at it tells the pictures and the movies apart); the
+  picture and the name lead to the folder. In a
   year of many folders (120 or more), only the events are shown as
   covers; the other folders of a month, if more than one, are behind
   a single item ("27 day-to-day"), which leads to them in the list.
