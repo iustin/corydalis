@@ -1,0 +1,62 @@
+<h1>
+  Event of folder #
+  <small>#{folder}
+
+<div .row>
+  <div .col-12 .col-lg-5 .mb-4>
+    <div .card>
+      <div .card-header>What the folder is
+      <div .card-body>
+        <p #event-status>
+          $case pdEvent dir
+            $of Tagged _ _
+              Its #
+              <span .monolight>corydalis.yaml
+              \ declares an event; change it below.
+            $of DayToDay _
+              Its #
+              <span .monolight>corydalis.yaml
+              \ says it is day-to-day; change it below.
+            $of Unreviewed
+              $maybe h <- hint
+                #{hintDescription h} #
+              It has no #
+              <span .monolight>corydalis.yaml
+              \ yet.
+        <p>
+          See the <a href=@{FolderR name}>folder</a>.
+        <form #event-draft data-folder=#{folder}>
+          <div .mb-3>
+            <label .form-label for=event-kind>Kind
+            <select .form-select #event-kind name=kind>
+              $forall (keyword, label, selected) <- kinds
+                <option value=#{keyword} :selected:selected>#{label}
+          <div .mb-3>
+            <label .form-label for=event-name>Name
+            <input .form-control #event-name name=name type=text value=#{draftName draft} :isDayToDay:disabled>
+            <div .form-text>
+              Left empty, the event is named after the folder.
+          <fieldset .mb-3 #event-people :isDayToDay:disabled>
+            <legend .form-label .fs-6>People
+            $forall (i, person, checked) <- people
+              <div .form-check>
+                <input .form-check-input .event-person #event-person-#{i} type=checkbox value=#{person} :checked:checked>
+                <label .form-check-label for=event-person-#{i}>#{person}
+            <label .form-label .visually-hidden for=event-more-people>Other people
+            <input .form-control #event-more-people name=more-people type=text placeholder="Other people, separated by commas">
+
+  <div .col-12 .col-lg-7 .mb-4>
+    <div .card>
+      <div .card-header>corydalis.yaml
+      <div .card-body>
+        <p>
+          $if isJust (curationFile (pdEvent dir))
+            Replace #
+          $else
+            Save as #
+          <span .monolight #event-target>#{quoteMarkup target}
+          :
+        <pre .border .rounded .p-2 #event-yaml>#{yaml}
+        <button .btn .btn-primary #event-copy type=button>
+          <span .fa-regular .fa-copy aria-hidden=true>
+          \ Copy

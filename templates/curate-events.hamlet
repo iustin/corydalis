@@ -42,7 +42,7 @@
               $forall (dir, hint) <- rows
                 <tr>
                   <td>
-                    <a href=@{FolderR (pdName dir)}>#{pdName dir}
+                    <a href=@{CurateFolderEventR (pdName dir)}>#{pdName dir}
                   <td>#{folderDates dir}
                   <td .number>#{maybe "" tshow (folderDays dir)}
                   <td .number>#{Map.size (pdImages dir)}
@@ -72,7 +72,7 @@
               $forall (dir, file) <- rows
                 <tr>
                   <td>
-                    <a href=@{FolderR (pdName dir)}>#{pdName dir}
+                    <a href=@{CurateFolderEventR (pdName dir)}>#{pdName dir}
                   <td>#{folderDates dir}
                   <td .number>#{maybe "" tshow (folderDays dir)}
                   <td .number>#{Map.size (pdImages dir)}

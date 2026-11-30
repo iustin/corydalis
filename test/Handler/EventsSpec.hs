@@ -23,7 +23,12 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module Handler.EventsSpec (spec) where
 
 import qualified Data.Map.Strict               as Map
+import qualified Data.Set                      as Set
+import qualified Data.Text                     as Text
+import           Data.Text.Arbitrary           ()
 import qualified Data.Text.Short               as TS
+import qualified Data.YAML                     as HSY
+import           Test.QuickCheck               (elements, forAll, property)
 import           Data.Time                     (LocalTime (..), midnight)
 import           Text.Blaze.Html.Renderer.Text (renderHtml)
 
@@ -55,6 +60,49 @@ yearDir name year day =
     , pdTimestamp = (\d -> LocalTime (fromGregorian (fromMaybe 2000 year) 1 d) midnight) <$> day
     }
 
+-- | Reads a @corydalis.yaml@ as the scan does.
+readYaml :: Text -> Either String EventDecl
+readYaml = first show . HSY.decode1Strict . encodeUtf8
+
+-- | What the scan should read from a draft's file, for the folder
+-- @folder@: the name and people without the spaces around them, the
+-- name left out if empty or the folder's, and no empty people or
+-- repeats.
+expectedDecl :: EventDraft -> EventDecl
+expectedDecl (EventDraft Nothing _ _) = DeclDayToDay
+expectedDecl (EventDraft (Just kind) name people) =
+  DeclEvent kind expectedName expectedPeople
+  where
+    stripped = Text.strip name
+    expectedName = if Text.null stripped || stripped == "folder"
+                     then Nothing else Just (TS.fromText stripped)
+    expectedPeople = map TS.fromText . ordNub . filter (not . Text.null) $
+                       map Text.strip people
+
+-- | What the scan reads from a draft's file, for the folder @folder@.
+readDraft :: EventDraft -> Either String EventDecl
+readDraft = readYaml . draftYaml "folder"
+
+-- | A folder with pictures of the given people (each name as many
+-- times as given).
+peoplePics :: Config -> ShortText -> [Text] -> PicDir
+peoplePics config name people =
+  picDirWith name [ exifImage config (TS.toText name) ("pic-" <> tshow i)
+                      (\e -> e { exifPeople = Set.singleton (mkSym person) })
+                  | (i, person) <- zip [1 :: Int ..] people ]
+
+-- | Texts YAML could read as something else than themselves, as names
+-- and people.
+trickyTexts :: [Text]
+trickyTexts =
+  [ "Ann's 40th", "St. Moritz (2)", "Jean-Luc", "Z\252rich", "day-to-day", "birthday"
+  , "yes", "No", "NULL", "y", "True", "false", "on", "~", "2020", "1e3", ".inf"
+  , "a: b", "a, b", "[a]", "{a}", "a #b", "-a", "- a", "? a", "!a", "&a", "*a"
+  , "|", ">", "%a", "@a", "`a", "'a'", "\"a\"", "a ", " a"
+  , "e\x301", "a\"b\\c\nd\r\ne", "\x7f\x85\xFEFF\xFFFE\xFFFF\xFFFD", "a\x1f\x9f\xa0b"
+  , "\x1F600 party", "\x1D49Cnn", "\xa0Trip\t", "\x2003Ann", "\x2028a\x2029"
+  ]
+
 party :: Event
 party = Event { eventKind = BirthdayEvent, eventName = "Party", eventPeople = [] }
 
@@ -83,6 +131,39 @@ spec = parallel $ do
             repo = mkRepository (Map.fromList [ (pdName d, d) | d <- [hinted, tagged, daily] ])
         map (first pdName) (declaredFolders repo) `shouldMatchList`
           [("tagged", "/t/corydalis.yaml"), ("daily", "/d/corydalis.yaml")]
+    describe "peopleByCount" $
+      it "lists the people of the pictures, the most frequent first" $ \config ->
+        peopleByCount (peoplePics config "f" ["Bob", "Ann", "Cid", "Ann", "Cid", "Ann"])
+          `shouldBe` ["Ann", "Cid", "Bob"]
+    describe "folderDraft" $ do
+      it "starts from what a folder looks like, named after it" $ \config -> do
+        let dir = datedPics config "2020-06-01-lake-trip" 1 5
+        folderDraft dir `shouldBe` EventDraft (Just GetawayEvent) "lake trip" []
+        folderDraft (manyPics config "picnic" hintMinPics)
+          `shouldBe` EventDraft (Just GenericEvent) "picnic" []
+      it "makes a folder that looks like nothing a generic event" $ \config ->
+        folderDraft (manyPics config "f" 1) `shouldBe` EventDraft (Just GenericEvent) "f" []
+      it "prefills the people of the pictures" $ \config ->
+        draftPeople (folderDraft (peoplePics config "f" ["Bob", "Ann", "Ann"]))
+          `shouldBe` ["Ann", "Bob"]
+      it "starts from what a folder's file declares" $ \config -> do
+        let ev = Event { eventKind = WorkTripEvent, eventName = "Fair", eventPeople = ["Cid"] }
+            dir = (peoplePics config "2020-01-01-fair" ["Ann"]) { pdEvent = Tagged "/f/corydalis.yaml" ev }
+        folderDraft dir `shouldBe` EventDraft (Just WorkTripEvent) "Fair" ["Cid"]
+      it "keeps the name and people to suggest for a day-to-day folder" $ \config -> do
+        let dir = (peoplePics config "2020-01-01-home" ["Ann"]) { pdEvent = DayToDay "/f/corydalis.yaml" }
+        folderDraft dir `shouldBe` EventDraft Nothing "home" ["Ann"]
+    describe "yamlTarget" $ do
+      let config c = c { cfgSourceDirs = ["/src"], cfgOutputDirs = ["/out"] }
+      it "keeps the file a folder has" $ \c ->
+        yamlTarget (config c) (createTestPicDir "f") { pdEvent = DayToDay "/out/f/corydalis.yaml" }
+          `shouldBe` "/out/f/corydalis.yaml"
+      it "prefers a source directory for a new file" $ \c -> do
+        let dir = (createTestPicDir "f") { pdMainPath = "/out/f", pdSecPaths = ["/src/2020/f"] }
+        yamlTarget (config c) dir `shouldBe` "/src/2020/f/corydalis.yaml"
+      it "uses the main directory if none is a source one" $ \c -> do
+        let dir = (createTestPicDir "f") { pdMainPath = "/out/f", pdSecPaths = ["/other/f"] }
+        yamlTarget (config c) dir `shouldBe` "/out/f/corydalis.yaml"
     describe "folderDays" $
       it "counts the days of the pictures, the first and last included" $ \config -> do
         folderDays (createTestPicDir "none") `shouldBe` Nothing
@@ -107,6 +188,49 @@ spec = parallel $ do
         `shouldBe` [(Just 2020, ["a", "b"])]
     it "gives nothing for no folders" $ \_ ->
       null (byYear ([] :: [(PicDir, ())])) `shouldBe` True
+
+  describe "draftYaml" $ do
+    it "writes the kind, then the name and people, if any" $ \_ -> do
+      draftYaml "folder" (EventDraft (Just BirthdayEvent) " Ann's 40th " ["Ann", "Bob", "Ann"])
+        `shouldBe` "kind: birthday\nname: \"Ann's 40th\"\npeople:\n- Ann\n- Bob\n"
+      draftYaml "folder" (EventDraft (Just WorkTripEvent) "folder" [" "])
+        `shouldBe` "kind: work trip\n"
+      draftYaml "folder" (EventDraft Nothing "Party" ["Ann"]) `shouldBe` "kind: day-to-day\n"
+      -- People as tagged (last name first) stay plain.
+      draftYaml "folder" (EventDraft (Just GenericEvent) "" ["Doe/John"])
+        `shouldBe` "kind: generic\npeople:\n- Doe/John\n"
+    it "writes the kinds' words as text elsewhere" $ \_ ->
+      readDraft (EventDraft (Just GenericEvent) "day-to-day" ["birthday", "work trip"])
+        `shouldBe` Right (DeclEvent GenericEvent (Just "day-to-day") ["birthday", "work trip"])
+    it "spells the kinds as the manual does" $ \_ ->
+      map eventKindKeyword [minBound .. maxBound]
+        `shouldBe` ["generic", "birthday", "getaway", "grand vacation", "work trip"]
+    it "writes what the scan reads back" $ \_ ->
+      forAll (elements [minBound .. maxBound]) $ \kind -> property $ \name people ->
+        let draft = EventDraft (Just kind) name people
+        in readDraft draft `shouldBe` Right (expectedDecl draft)
+    it "writes names and people that YAML could misread so that the scan reads them back" $ \_ ->
+      forM_ trickyTexts $ \t ->
+        let draft = EventDraft (Just GenericEvent) t [t, "Ann"]
+        in (t, readDraft draft) `shouldBe` (t, Right (expectedDecl draft))
+    it "writes a day-to-day file the scan reads back" $ \_ ->
+      readDraft (EventDraft Nothing "x" []) `shouldBe` Right DeclDayToDay
+
+  describe "nameFromFolder" $ do
+    it "drops a leading date, and makes dashes and underscores spaces" $ \_ -> do
+      nameFromFolder "2020-05-17-lake-trip" `shouldBe` "lake trip"
+      nameFromFolder "2020-05-17 Lake trip" `shouldBe` "Lake trip"
+      nameFromFolder "2020-05_lake_trip" `shouldBe` "lake trip"
+      nameFromFolder "2020 lake" `shouldBe` "lake"
+      nameFromFolder "2020-5-7-lake" `shouldBe` "lake"
+    it "keeps names not starting with a date" $ \_ -> do
+      nameFromFolder "lake-trip" `shouldBe` "lake trip"
+      nameFromFolder "20200517-lake" `shouldBe` "20200517 lake"
+      nameFromFolder "2020lake" `shouldBe` "2020lake"
+      nameFromFolder "Lake 2020" `shouldBe` "Lake 2020"
+    it "gives the folder's name if nothing else is left" $ \_ -> do
+      nameFromFolder "2020-05-17" `shouldBe` "2020-05-17"
+      nameFromFolder "2020-05-17--" `shouldBe` "2020-05-17--"
 
   describe "hintReason" $
     it "says why for each hint" $ \_ -> do
@@ -150,6 +274,55 @@ spec = parallel $ do
     it "shows anonymous users only the relative path of the files" $ do
       dir <- addEventFolder "2020-08-08-party" "kind: birthday\n"
       page <- runAnonymousHandler [] getCurateEventsR
+      let body = either (const "") (toStrict . renderHtml) page
+      liftIO $ do
+        body `shouldSatisfy` isInfixOf "output: 2020/2020-08-08-party/corydalis.yaml"
+        body `shouldNotSatisfy` isInfixOf (pack dir)
+
+  withApp $ describe "the event page of a folder" $ do
+    it "suggests the file of a folder that looks like an event" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      ctx <- appContext <$> getTestYesod
+      _ <- liftIO $ waitForScan ctx
+      injectImages [ exifImage config "2020-07-07-picnic" ("pic-" <> tshow i)
+                       (\e -> e { exifPeople = Set.singleton (mkSym "Ann") })
+                   | i <- [1 .. hintMinPics] ]
+      login
+      get $ CurateFolderEventR "2020-07-07-picnic"
+      statusIs 200
+      bodyContains "It looks like an event, as it has at least 52 pictures."
+      htmlAnyContain "#event-yaml" "kind: generic\nname: picnic\npeople:\n- Ann\n"
+      htmlAnyContain "option[selected]" "Event"
+      htmlCount "option[selected]" 1
+      htmlCount ".event-person[checked]" 1
+      bodyContains "Save as"
+    it "starts from the file of a folder declaring an event" $ do
+      dir <- addEventFolder "2020-08-08-party" "name: The party\nkind: birthday\npeople: [Bob]\n"
+      login
+      get $ CurateFolderEventR "2020-08-08-party"
+      statusIs 200
+      htmlAnyContain "#event-yaml" "kind: birthday\nname: The party\npeople:\n- Bob\n"
+      htmlAnyContain "option[selected]" "Birthday"
+      bodyContains "value=\"The party\""
+      htmlCount ".event-person[checked][value=Bob]" 1
+      bodyContains "Replace"
+      htmlAnyContain "#event-target" (dir </> "corydalis.yaml")
+    it "starts from the file of a day-to-day folder" $ do
+      _ <- addEventFolder "2020-08-09-day" "kind: day-to-day\n"
+      login
+      get $ CurateFolderEventR "2020-08-09-day"
+      statusIs 200
+      htmlAnyContain "#event-yaml" "kind: day-to-day\n"
+      htmlAnyContain "option[selected]" "Day-to-day"
+      htmlCount "#event-name[disabled]" 1
+      htmlCount "#event-people[disabled]" 1
+    it "doesn't find a folder that doesn't exist" $ do
+      login
+      get $ CurateFolderEventR "no-such-folder"
+      statusIs 404
+    it "shows anonymous users only the relative path of the file" $ do
+      dir <- addEventFolder "2020-08-08-party" "kind: birthday\n"
+      page <- runAnonymousHandler [] (getCurateFolderEventR "2020-08-08-party")
       let body = either (const "") (toStrict . renderHtml) page
       liftIO $ do
         body `shouldSatisfy` isInfixOf "output: 2020/2020-08-08-party/corydalis.yaml"

@@ -29,6 +29,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- event but declare nothing, and the ones with a @corydalis.yaml@.
 module Handler.Events
   ( getCurateEventsR
+  , getCurateFolderEventR
+  , EventDraft (..)
+  , draftDecl
+  , draftYaml
+  , nameFromFolder
+  , peopleByCount
+  , folderDraft
+  , yamlTarget
   , suggestedFolders
   , declaredFolders
   , byYear
@@ -36,14 +44,18 @@ module Handler.Events
   , folderDays
   ) where
 
+import           Data.Char        (isDigit)
 import qualified Data.Map.Strict  as Map
+import qualified Data.Text        as Text
 import qualified Data.Text.Short  as TS
 import           Data.Time        (LocalTime (..), diffDays)
 
+import           Exif             (GroupExif (gExifPeople))
 import           Handler.Utils
 import           Import
 import           Repository
-import           Repository.Build (folderHint, hintMinPics)
+import           Repository.Build (folderHint, hintMinPics, isUnderSourceDir)
+import           Repository.Scan  (folderYamlName)
 
 -- | The folders that declare nothing, but look like an event, with
 -- why.
@@ -112,6 +124,111 @@ declaredLabel Unreviewed    = ""
 declaredName :: EventCuration -> Maybe Text
 declaredName = fmap (TS.toText . eventName) . taggedEvent
 
+-- | What a folder's @corydalis.yaml@ is to say, as edited on its
+-- page: the event's kind ('Nothing' for a day-to-day folder), name
+-- and people.
+data EventDraft = EventDraft
+  { draftKind   :: !(Maybe EventKind)
+  , draftName   :: !Text
+  , draftPeople :: ![Text]
+  } deriving (Show, Eq)
+
+-- | What a draft declares, for the folder of the given name: for a
+-- day-to-day folder, only that; for an event, its kind, its name
+-- unless empty or the folder's (the default), and its people; the name
+-- and people without the spaces around them, and the people without
+-- empty ones and repeats.
+draftDecl :: Text -> EventDraft -> EventDecl
+draftDecl _ (EventDraft Nothing _ _) = DeclDayToDay
+draftDecl folder (EventDraft (Just kind) name people) =
+  DeclEvent kind name' people'
+  where
+    stripped = Text.strip name
+    name' = if Text.null stripped || stripped == folder
+              then Nothing
+              else Just (TS.fromText stripped)
+    people' = map TS.fromText . ordNub . filter (not . Text.null) $
+                map Text.strip people
+
+-- | The @corydalis.yaml@ of a draft, for the folder of the given name
+-- (see 'draftDecl').
+draftYaml :: Text -> EventDraft -> Text
+draftYaml folder = eventDeclYaml . draftDecl folder
+
+-- | The event name a folder's name suggests: without the date it
+-- starts with (as in @2020-05-17-lake-trip@, @2020-5-7 lake trip@ or
+-- @2020_lake_trip@),
+-- and with dashes and underscores as spaces; the folder's name itself
+-- if that leaves nothing.
+nameFromFolder :: Text -> Text
+nameFromFolder folder =
+  case Text.words (Text.map toSpace (dropDate folder)) of
+    []    -> folder
+    ws -> Text.unwords ws
+  where
+    toSpace c = if c == '-' || c == '_' then ' ' else c
+    dropDate t =
+      let (year, rest) = Text.span isDigit t
+      in if Text.length year /= 4
+           then t
+           else case Text.uncons (datePart (datePart rest)) of
+                  Nothing -> ""
+                  Just (c, rest')
+                    | c `elem` ("-_ " :: String) -> rest'
+                    | otherwise -> t
+    datePart r = case Text.stripPrefix "-" r of
+      Just r' | (digits, rest) <- Text.span isDigit r'
+              , Text.length digits `elem` [1, 2] -> rest
+      _ -> r
+
+-- | The people in a folder's pictures, the most frequent first.
+peopleByCount :: PicDir -> [Text]
+peopleByCount dir =
+  map snd . sortOn fst $
+    [ (Down n, deSymbolizeItem person)
+    | (Just person, n) <- Map.toList (gExifPeople (pdExif dir)) ]
+
+-- | The draft a folder's page starts from: what its file says, if it
+-- has one; otherwise, what it looks like (a generic event if
+-- nothing), named after the folder, with the people of its pictures.
+folderDraft :: PicDir -> EventDraft
+folderDraft dir =
+  case pdEvent dir of
+    Tagged _ ev ->
+      EventDraft (Just (eventKind ev)) (TS.toText (eventName ev))
+                 (map TS.toText (eventPeople ev))
+    DayToDay _ -> EventDraft Nothing suggestedName people
+    Unreviewed ->
+      EventDraft (Just (maybe GenericEvent hintKind (folderHint dir)))
+                 suggestedName people
+  where
+    suggestedName = nameFromFolder (TS.toText (pdName dir))
+    people = peopleByCount dir
+
+-- | Where to save a folder's @corydalis.yaml@: where it is, if it has
+-- one; otherwise in its directory under a source directory (whose
+-- file wins over the others, see 'Repository.Build.mergeFolders'),
+-- or its main directory if it has none there.
+yamlTarget :: Config -> PicDir -> FilePath
+yamlTarget config dir =
+  case curationFile (pdEvent dir) of
+    Just file -> TS.toString file
+    Nothing ->
+      let dirs = map TS.toString (pdMainPath dir : pdSecPaths dir)
+          best = fromMaybe (TS.toString (pdMainPath dir)) $
+                   find (isUnderSourceDir config . (</> folderYamlName)) dirs
+      in best </> folderYamlName
+
+-- | The choices for a folder's kind: the event kinds, and day-to-day.
+kindChoices :: [(Maybe EventKind, Text)]
+kindChoices =
+  [ (Just kind, fst (eventKindInfo kind)) | kind <- [minBound .. maxBound] ] ++
+  [ (Nothing, "Day-to-day (not an event)") ]
+
+-- | The keyword of a kind choice.
+choiceKeyword :: Maybe EventKind -> Text
+choiceKeyword = maybe "day-to-day" eventKindKeyword
+
 getCurateEventsR :: Handler Html
 getCurateEventsR = do
   pics <- getPics
@@ -121,3 +238,23 @@ getCurateEventsR = do
   defaultLayout $ do
     setHtmlTitle "folder events"
     $(widgetFile "curate-events")
+
+getCurateFolderEventR :: ShortText -> Handler Html
+getCurateFolderEventR name = do
+  (_, dir) <- getPicsAndFolder name
+  config <- getConfig
+  showPath <- getStoragePathRenderer
+  let folder = TS.toText name
+      draft = folderDraft dir
+      yaml = draftYaml folder draft
+      target = showPath (yamlTarget config dir)
+      hint = folderHint dir
+      kinds = [ (choiceKeyword choice, label, choice == draftKind draft)
+              | (choice, label) <- kindChoices ]
+      people = [ (i, person, person `elem` draftPeople draft)
+               | (i, person) <- zip [1 :: Int ..]
+                                    (ordNub (draftPeople draft ++ peopleByCount dir)) ]
+      isDayToDay = isNothing (draftKind draft)
+  defaultLayout $ do
+    setHtmlTitle $ "event of folder " <> folder
+    $(widgetFile "curate-event")
