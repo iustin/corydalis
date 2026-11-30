@@ -22,31 +22,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Handler.FolderSpec (spec) where
 
-import qualified Data.Map.Strict               as Map
 import qualified Data.Text.Short               as TS
 import           Exif                          (Exif (..))
-import           Repository                    (Repository (..))
-import           Repository.Build              (folderHint, hintMinPics)
-import           Repository.Scan               (waitForScan)
+import           Repository.Build              (hintMinPics)
 import           Text.Blaze.Html.Renderer.Text (renderHtml)
 
 import           Handler.Folder                (getFolderR)
 import           Handler.Utils                 (getStoragePathRenderer)
 import           TestImport
-
--- | The files of a folder that looks like an event by its number of
--- pictures (their names make no ranges: @pic-1@ to @pic-9@ would be
--- parts of a @pic@ composite, making fewer pictures).
-manyFiles :: [FilePath]
-manyFiles = [ "img" <> show (1000 + i) <> ".jpg" | i <- [1 .. hintMinPics] ]
-
--- | Checks that a folder looks like an event, so that a test of what
--- hides it can fail.
-shouldLookLikeEvent :: ShortText -> YesodExample App ()
-shouldLookLikeEvent name = do
-  ctx <- appContext <$> getTestYesod
-  repo <- liftIO $ waitForScan ctx
-  liftIO $ (folderHint <$> Map.lookup name (repoDirs repo)) `shouldBe` Just (Just ManyPictures)
 
 spec :: Spec
 spec = parallel $ withApp $ do
@@ -128,7 +111,9 @@ spec = parallel $ withApp $ do
           , ("2020-09-11-party", Just "kind: birthday\n", "Change it")
           , ("2020-09-12-day", Just "kind: day-to-day\n", "Change it" :: Text) ] $
       \(name, yaml, text) -> it ("links to the event page: " <> unpack text) $ do
-        let files = if name == "2020-09-09-hinted" then manyFiles else ["a.jpg"]
+        -- Declared folders look like events too, so that the text
+        -- depends on the file first.
+        let files = if name == "2020-09-10-plain" then ["a.jpg"] else manyFiles
         _ <- maybe (addScannedFolder name files) (addEventFolderWith name files) yaml
         login
         get $ FolderR name

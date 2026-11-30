@@ -51,7 +51,8 @@ import           Repository                     (File (..), Image (..),
                                                  startupRepository)
 import           Repository.Build               (addDirToRepo,
                                                  buildFolderFromInodes,
-                                                 finishFolder)
+                                                 finishFolder, folderHint,
+                                                 hintMinPics)
 import           Repository.Scan                (launchScanFileSystem, scanAll,
                                                  waitForScan)
 import           Repository.State               (Ctx, getRepo,
@@ -683,6 +684,20 @@ addScannedFolder name files = do
       RepoError err -> expectationFailure $ "The scan failed: " ++ unpack err
       _             -> return ()
   return dir
+
+-- | The files of a folder that looks like an event by its number of
+-- pictures (their names make no ranges: @pic-1@ to @pic-9@ would be
+-- parts of a @pic@ composite, making fewer pictures).
+manyFiles :: [FilePath]
+manyFiles = [ "img" <> show (1000 + i) <> ".jpg" | i <- [1 .. hintMinPics] ]
+
+-- | Checks that a folder looks like an event, so that a test of what
+-- hides it can fail.
+shouldLookLikeEvent :: ShortText -> YesodExample App ()
+shouldLookLikeEvent name = do
+  ctx <- appContext <$> getTestYesod
+  repo <- liftIO $ waitForScan ctx
+  liftIO $ (folderHint <$> Map.lookup name (repoDirs repo)) `shouldBe` Just (Just ManyPictures)
 
 -- | Adds a folder with an image and the given @corydalis.yaml@.
 addEventFolder :: ShortText -> ByteString -> YesodExample App FilePath

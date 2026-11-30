@@ -32,10 +32,11 @@ import qualified Data.Text.Short               as TS
 import qualified Data.YAML                     as HSY
 import           Test.QuickCheck               (elements, forAll, property)
 import           Network.Wai.Test               (simpleBody)
-import           Data.Time                     (LocalTime (..), midnight)
+import           Data.Time                     (LocalTime (..), TimeOfDay (..),
+                                                ZonedTime (..), midnight, utc)
 import           Text.Blaze.Html.Renderer.Text (renderHtml)
 
-import           Exif                          (Exif (..))
+import           Exif                          (Exif (..), ExifTime (..))
 import           Handler.Events
 import           Repository
 import           Repository.Build              (hintMinPics)
@@ -47,12 +48,17 @@ manyPics :: Config -> ShortText -> Int -> PicDir
 manyPics config name n =
   picDirWith name [ exifImage config (TS.toText name) ("pic-" <> tshow i) id | i <- [1 .. n] ]
 
--- | A folder with two pictures, on the given days of June 2020.
+-- | A folder with two pictures, on the given days of June 2020: the
+-- first at midnight, the last in the evening (so that the two differ
+-- even on the same day).
 datedPics :: Config -> ShortText -> Int -> Int -> PicDir
 datedPics config name firstDay lastDay =
-  picDirWith name [ exifImage config (TS.toText name) "first" (dated firstDay)
-                  , exifImage config (TS.toText name) "last" (dated lastDay) ]
-  where dated day e = e { exifCreateDate = Just (exifDate 2020 6 day) }
+  picDirWith name [ exifImage config (TS.toText name) "first" (dated firstDay midnight)
+                  , exifImage config (TS.toText name) "last" (dated lastDay evening) ]
+  where
+    evening = TimeOfDay 18 0 0
+    dated day time e = e { exifCreateDate = Just (ExifTime (ZonedTime
+                             (LocalTime (fromGregorian 2020 6 day) time) utc)) }
 
 -- | A folder of the given year, with the given timestamp (day of
 -- January).
@@ -172,6 +178,17 @@ spec = parallel $ do
         folderDays (createTestPicDir "none") `shouldBe` Nothing
         folderDays (datedPics config "one" 3 3) `shouldBe` Just 1
         folderDays (datedPics config "four" 1 4) `shouldBe` Just 4
+    describe "folderDates" $
+      it "gives the first and the last day of the pictures" $ \config -> do
+        folderDates (createTestPicDir "none") `shouldBe` "unknown"
+        folderDates (datedPics config "one" 3 3) `shouldBe` "2020-06-03"
+        folderDates (datedPics config "two" 3 4) `shouldBe` "2020-06-03 to 2020-06-04"
+        folderDates (datedPics config "four" 1 4) `shouldBe` "2020-06-01 to 2020-06-04"
+    describe "personChoices" $
+      it "lists the draft's people, checked, then the pictures' others" $ \config ->
+        personChoices (EventDraft Nothing "" ["Cid", "Ann"])
+                      (peoplePics config "f" ["Ann", "Bob", "Bob"])
+          `shouldBe` [(1, "Cid", True), (2, "Ann", True), (3, "Bob", False)]
 
   describe "byYear" $ do
     it "groups by year, oldest first, unknown last, by date within a year" $ \_ -> do
@@ -243,9 +260,17 @@ spec = parallel $ do
       nameFromFolder "20200517-lake" `shouldBe` "20200517 lake"
       nameFromFolder "2020lake" `shouldBe` "2020lake"
       nameFromFolder "Lake 2020" `shouldBe` "Lake 2020"
+      nameFromFolder "12-days" `shouldBe` "12 days"
+      nameFromFolder "007 Bond" `shouldBe` "007 Bond"
+      nameFromFolder "2020-123-lake" `shouldBe` "123 lake"
     it "gives the folder's name if nothing else is left" $ \_ -> do
       nameFromFolder "2020-05-17" `shouldBe` "2020-05-17"
       nameFromFolder "2020-05-17--" `shouldBe` "2020-05-17--"
+
+  describe "yearLabel" $
+    it "names the year, or says it is unknown" $ \_ -> do
+      yearLabel (Just 2020) `shouldBe` "2020"
+      yearLabel Nothing `shouldBe` "Unknown year"
 
   describe "hintReason" $
     it "says why for each hint" $ \_ -> do
@@ -258,17 +283,34 @@ spec = parallel $ do
       config <- ctxConfig . appContext <$> getTestYesod
       ctx <- appContext <$> getTestYesod
       _ <- liftIO $ waitForScan ctx
-      injectImages [ exifImage config "2020-07-07-picnic" ("pic-" <> tshow i) id
-                   | i <- [1 .. hintMinPics] ]
+      injectImages $
+        [ exifImage config "2020-07-07-picnic" ("pic-" <> tshow i) id
+        | i <- [1 .. hintMinPics] ] ++
+        [ exifImage config "2020-06-01-trip" name
+            (\e -> e { exifCreateDate = Just (exifDate 2020 6 day) })
+        | (name, day) <- [("first", 1), ("last", 5)] ]
       login
       get CurateEventsR
       statusIs 200
-      htmlAnyContain "#suggested a" "2020-07-07-picnic"
-      htmlAnyContain "#suggested td" "It has at least 52 pictures."
+      htmlAllContain "#suggested-tab .badge" "2"
+      htmlAllContain "#declared-tab .badge" "0"
+      bodyContains "<h2 class=\"h4\">2020</h2>"
+      bodyContains "/curate/events/2020-06-01-trip\">2020-06-01-trip</a>\n</td>\n\
+                   \<td>2020-06-01 to 2020-06-05</td>\n<td class=\"number\">5</td>\n\
+                   \<td class=\"number\">2</td>\n<td>Getaway</td>\n\
+                   \<td>Its pictures span more than two days.</td>"
+      bodyContains "<h2 class=\"h4\">Unknown year</h2>"
+      bodyContains "/curate/events/2020-07-07-picnic\">2020-07-07-picnic</a>\n</td>\n\
+                   \<td>unknown</td>\n<td class=\"number\"></td>\n\
+                   \<td class=\"number\">52</td>\n<td>Event</td>\n\
+                   \<td>It has at least 52 pictures.</td>"
       htmlNoneContain "#declared a" "2020-07-07-picnic"
     it "lists the declared folders, with their file" $ do
-      dir <- addEventFolder "2020-08-08-party" "name: The party\nkind: birthday\n"
-      day <- addEventFolder "2020-08-09-day" "kind: day-to-day\n"
+      -- Looking like events, so that what declares them can hide it.
+      dir <- addEventFolderWith "2020-08-08-party" manyFiles "name: The party\nkind: birthday\n"
+      day <- addEventFolderWith "2020-08-09-day" manyFiles "kind: day-to-day\n"
+      shouldLookLikeEvent "2020-08-08-party"
+      shouldLookLikeEvent "2020-08-09-day"
       login
       get CurateEventsR
       statusIs 200
@@ -280,6 +322,8 @@ spec = parallel $ do
       htmlAnyContain "#declared td" "Day-to-day"
       htmlAnyContain "#declared td" (day </> "corydalis.yaml")
       htmlNoneContain "#suggested a" "2020-08-08-party"
+      htmlAllContain "#suggested-tab .badge" "0"
+      htmlAllContain "#declared-tab .badge" "2"
     it "says when there is nothing to list" $ do
       login
       get CurateEventsR
@@ -311,7 +355,9 @@ spec = parallel $ do
       htmlCount "option[selected]" 1
       htmlCount ".event-person[checked]" 1
       bodyContains "Save as"
+      bodyContains "It has no <span class=\"monolight\">corydalis.yaml</span>"
       bodyContains "/curate/events/2020-07-07-picnic/yaml\" autocomplete=\"off\""
+      bodyContains "/folder/2020-07-07-picnic>folder</a>"
     it "starts from the file of a folder declaring an event" $ do
       dir <- addEventFolder "2020-08-08-party" "name: The party\nkind: birthday\npeople: [Bob]\n"
       login
@@ -322,7 +368,15 @@ spec = parallel $ do
       bodyContains "value=\"The party\""
       htmlCount ".event-person[checked][value=Bob]" 1
       bodyContains "Replace"
-      htmlAnyContain "#event-target" (dir </> "corydalis.yaml")
+      htmlAnyContain "#event-target" ("'" <> dir </> "corydalis.yaml'")
+      htmlAnyContain "#event-status" "declares an event; change it below."
+    it "leaves out the name of an event named after its folder" $ do
+      _ <- addEventFolder "2020-08-10-fair" "kind: generic\n"
+      login
+      get $ CurateFolderEventR "2020-08-10-fair"
+      statusIs 200
+      htmlAnyContain "#event-yaml" "kind: generic\n"
+      htmlNoneContain "#event-yaml" "name:"
     it "starts from the file of a day-to-day folder" $ do
       _ <- addEventFolder "2020-08-09-day" "kind: day-to-day\n"
       login
@@ -330,6 +384,8 @@ spec = parallel $ do
       statusIs 200
       htmlAnyContain "#event-yaml" "kind: day-to-day\n"
       htmlAnyContain "option[selected]" "Day-to-day"
+      htmlCount "option[selected][value=day-to-day]" 1
+      htmlAnyContain "#event-status" "says it is day-to-day"
       htmlCount "#event-name[disabled]" 1
       htmlCount "#event-people[disabled]" 1
     it "gives the file of the page's fields" $ do

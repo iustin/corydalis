@@ -44,6 +44,9 @@ module Handler.Events
   , byYear
   , hintReason
   , folderDays
+  , folderDates
+  , yearLabel
+  , personChoices
   ) where
 
 import           Data.Char        (isDigit)
@@ -113,6 +116,7 @@ folderDates dir =
       | otherwise -> day start <> " to " <> day end
   where day = pack . formatTime defaultTimeLocale "%Y-%m-%d"
 
+-- | The heading of a year's folders.
 yearLabel :: Maybe Integer -> Text
 yearLabel = maybe "Unknown year" tshow
 
@@ -222,6 +226,14 @@ yamlTarget config dir =
                    find (isUnderSourceDir config . (</> folderYamlName)) dirs
       in best </> folderYamlName
 
+-- | The people to choose from on a folder's page, numbered (for the
+-- fields' ids), and whether the draft has them: the draft's, then the
+-- others tagged in the folder's pictures.
+personChoices :: EventDraft -> PicDir -> [(Int, Text, Bool)]
+personChoices draft dir =
+  [ (i, person, person `elem` draftPeople draft)
+  | (i, person) <- zip [1 ..] (ordNub (draftPeople draft ++ peopleByCount dir)) ]
+
 -- | The draft of a folder's page fields, as its script sends them (see
 -- js/event-draft.ts): the kind's keyword (see 'choiceKeyword'), the
 -- name, the checked people, and the other people, comma separated;
@@ -263,9 +275,7 @@ getCurateFolderEventR name = do
       hint = folderHint dir
       kinds = [ (choiceKeyword choice, label, choice == draftKind draft)
               | (choice, label) <- kindChoices ]
-      people = [ (i, person, person `elem` draftPeople draft)
-               | (i, person) <- zip [1 :: Int ..]
-                                    (ordNub (draftPeople draft ++ peopleByCount dir)) ]
+      people = personChoices draft dir
       isDayToDay = isNothing (draftKind draft)
   defaultLayout $ do
     setHtmlTitle $ "event of folder " <> folder
