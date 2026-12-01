@@ -343,6 +343,23 @@ withAppSettings :: (AppSettings -> AppSettings) -> SpecWith (TestApp App)
 withAppSettings change =
   around $ bracket (openTempAppWith change) (cleanupTempDir . fst) . (. snd)
 
+-- | Spec definition for with app, whose scans build no previews.
+--
+-- A scan builds the previews of all the pictures it finds, running
+-- ImageMagick for each preview size; the test pictures are empty
+-- files, so each of these runs fails, and the next scan tries again.
+-- For tests that scan folders of many pictures (e.g. 'manyFiles'),
+-- this takes most of their time, and they don't look at the previews.
+-- Only the automatic sizes are emptied: the pictures' grids then offer
+-- no choice of preview sizes, and previews are still built when
+-- requested. It isn't the default, as some tests check the previews a
+-- scan builds, or the sizes the grids offer.
+withAppWithoutPreviews :: SpecWith (TestApp App) -> Spec
+withAppWithoutPreviews =
+  withAppSettings $ \settings ->
+    let config = appConfig settings
+    in settings { appConfig = config { cfgAutoImageSizes = Set.empty } }
+
 -- Helper test functions
 
 -- | Fails the test if exiftool is not installed.
@@ -688,7 +705,9 @@ addScannedFolder name files = do
 
 -- | The files of a folder that looks like an event by its number of
 -- pictures (their names make no ranges: @pic-1@ to @pic-9@ would be
--- parts of a @pic@ composite, making fewer pictures).
+-- parts of a @pic@ composite, making fewer pictures). Each scan of them
+-- tries to build their previews, unless the test runs with
+-- 'withAppWithoutPreviews'.
 manyFiles :: [FilePath]
 manyFiles = [ "img" <> show (1000 + i) <> ".jpg" | i <- [1 .. hintMinPics] ]
 

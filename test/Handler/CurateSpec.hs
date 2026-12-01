@@ -42,7 +42,14 @@ getJson route = request $ do
   addRequestHeader ("Accept", "application/json")
 
 spec :: Spec
-spec = parallel $ withApp $ do
+spec = parallel $ do
+  withApp pageSpec
+  -- The tests of folder events scan folders of many pictures several
+  -- times, and don't need their previews.
+  withAppWithoutPreviews eventSpec
+
+pageSpec :: SpecWith (TestApp App)
+pageSpec = do
   it "escapes the names shown on the charts" $ do
     ctx <- appContext <$> getTestYesod
     injectImages [cameraWithMarkup (ctxConfig ctx)]
@@ -72,25 +79,6 @@ spec = parallel $ withApp $ do
     getJson CameraStatsR
     statusIs 200
     bodyContains "\"others\""
-  it "counts the folder events" $ do
-    config <- ctxConfig . appContext <$> getTestYesod
-    -- Looking like events, so that what declares them can hide it.
-    _ <- addEventFolderWith "2020-08-08-party" manyFiles "kind: birthday\n"
-    _ <- addEventFolderWith "2020-08-09-day" manyFiles "kind: day-to-day\n"
-    shouldLookLikeEvent "2020-08-08-party"
-    _ <- addEventFolder "2020-08-10-other" "kind: day-to-day\n"
-    _ <- addEventFolder "2020-08-11-more" "kind: day-to-day\n"
-    _ <- addEventFolder "2020-08-12-trip" "kind: getaway\n"
-    injectImages [ exifImage config "2020-07-07-picnic" ("img" <> tshow (1000 + i)) id
-                 | i <- [1 .. hintMinPics] ]
-    login
-    get CurateR
-    statusIs 200
-    htmlAnyContain "#events li" "1 folders look like an event, but declare nothing"
-    -- Different counts, so that none is shown for another.
-    htmlAnyContain "#events li" "2 folders declare an event"
-    htmlAnyContain "#events li" "3 folders are declared day-to-day"
-    bodyContains "/curate/events>folder events</a>"
   it "loads the empty curate page and checks it looks right" $ do
     login
     checkRoute CurateR
@@ -110,3 +98,25 @@ spec = parallel $ withApp $ do
       page `shouldNotSatisfy` ("/list/problems" `isInfixOf`)
       page `shouldNotSatisfy` ("No pictures with problems" `isInfixOf`)
       page `shouldSatisfy` ("Flash mode" `isInfixOf`)
+
+eventSpec :: SpecWith (TestApp App)
+eventSpec =
+  it "counts the folder events" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    -- Looking like events, so that what declares them can hide it.
+    _ <- addEventFolderWith "2020-08-08-party" manyFiles "kind: birthday\n"
+    _ <- addEventFolderWith "2020-08-09-day" manyFiles "kind: day-to-day\n"
+    shouldLookLikeEvent "2020-08-08-party"
+    _ <- addEventFolder "2020-08-10-other" "kind: day-to-day\n"
+    _ <- addEventFolder "2020-08-11-more" "kind: day-to-day\n"
+    _ <- addEventFolder "2020-08-12-trip" "kind: getaway\n"
+    injectImages [ exifImage config "2020-07-07-picnic" ("img" <> tshow (1000 + i)) id
+                 | i <- [1 .. hintMinPics] ]
+    login
+    get CurateR
+    statusIs 200
+    htmlAnyContain "#events li" "1 folders look like an event, but declare nothing"
+    -- Different counts, so that none is shown for another.
+    htmlAnyContain "#events li" "2 folders declare an event"
+    htmlAnyContain "#events li" "3 folders are declared day-to-day"
+    bodyContains "/curate/events>folder events</a>"

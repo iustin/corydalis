@@ -91,7 +91,14 @@ folderViews :: [(String, ShortText -> Route App)]
 folderViews = [("grid", FolderR), ("list", FolderListR), ("details", FolderDetailsR)]
 
 spec :: Spec
-spec = parallel $ withApp $ do
+spec = parallel $ do
+  -- Some tests of folder events scan folders of many pictures; none
+  -- needs their previews.
+  withAppWithoutPreviews eventSpec
+  withApp pageSpec
+
+eventSpec :: SpecWith (TestApp App)
+eventSpec =
   describe "folder events" $ do
     forM_ [ ("generic" :: Text, "Event", "generic-event")
           , ("birthday", "Birthday", "birthday"), ("getaway", "Getaway" :: Text, "getaway")
@@ -184,6 +191,9 @@ spec = parallel $ withApp $ do
       get $ FolderDetailsR "2020-03-03-day"
       statusIs 200
       bodyContains "This folder is not associated with an event."
+
+pageSpec :: SpecWith (TestApp App)
+pageSpec = do
   forM_ folderViews $ \(view, route) ->
     it ("doesn't find the " <> view <> " of a folder that doesn't exist") $ do
       login

@@ -301,7 +301,9 @@ spec = parallel $ do
       hintReason AWeekOrMore `shouldBe` "Its pictures span a week or more."
       hintReason ManyPictures `shouldBe` "It has at least 52 pictures."
 
-  withApp $ describe "the events page" $ do
+  -- The tests of both pages scan folders, some of many pictures, and
+  -- don't need their previews.
+  withAppWithoutPreviews $ describe "the events page" $ do
     it "lists the suggested folders, with why" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       ctx <- appContext <$> getTestYesod
@@ -361,7 +363,8 @@ spec = parallel $ do
         body `shouldSatisfy` isInfixOf "output: 2020/2020-08-08-party/corydalis.yaml"
         body `shouldNotSatisfy` isInfixOf (pack dir)
 
-  withApp $ describe "the event page of a folder" $ do
+  -- Without previews, as the events page above.
+  withAppWithoutPreviews $ describe "the event page of a folder" $ do
     it "suggests the file of a folder that looks like an event" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       ctx <- appContext <$> getTestYesod
