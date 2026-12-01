@@ -40,7 +40,7 @@ mkdir -p "$LIB/src" "$LIB/out" "$LIB/cache" "$LIB/db"
 # other image also has a processed version, so that statuses vary. One
 # folder ("2023-03-17 Zurich trip 10") has four of its images in two
 # sub-folders, in the order of their dates: two of its own, then two
-# in "walk", then two in "evening".
+# in "walk", then two in "evening" (which comes first by name).
 cameras=("NIKON CORPORATION|NIKON Z 6_2" "FUJIFILM|X-T5" "OLYMPUS CORPORATION|E-M1MarkIII")
 lenses=("NIKKOR Z 24-70mm f/4 S|24|4" "XF35mmF1.4 R|35|1.4" \
         "M.12-100mm F4.0|12|4" "XF18-55mmF2.8-4 R LM OIS|18|2.8")

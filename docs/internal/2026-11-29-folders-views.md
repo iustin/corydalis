@@ -347,9 +347,10 @@ cities, number of pictures); the folder's own pictures are "Top
 level", and a folder without sub-folders has no header at all. The
 pictures are in the viewer's order, and the sub-folders in the order
 of their first pictures (`groupBySubFolder`), so that the page reads
-in the order in which the viewer goes through it. It shows what the
-image grid shows: the hidden components of composite images are left
-out.
+in the order in which the viewer goes through it. (Changed on
+2026-12-01 to the order of their names; see "Sub-folders by name
+(2026-12-01)" below.) It shows what the image grid shows: the hidden
+components of composite images are left out.
 
 **The list is the table of the images**, in the folders list's
 style (`.dtable`): a picture (the browsing-size preview, shown
@@ -394,11 +395,12 @@ the counts want the whole folder in the page, and the page stays
 small without the pictures (see the measurements): what would be
 saved is markup, not pictures, which load only near the window.
 
-**Sub-folders by name.** Names sort well when they start with a
-number or a date, and badly otherwise ("evening" before "walk");
-the first picture's time always tells the order of the day. The
-list's column sorts them the same way, so that the two views and the
-menu agree, and the folder's own pictures aren't somewhere in the
+**Sub-folders by name.** (Chosen after all on 2026-12-01; see
+"Sub-folders by name (2026-12-01)" below.) Names sort well when they
+start with a number or a date, and badly otherwise ("evening" before
+"walk"); the first picture's time always tells the order of the day.
+The list's column sorts them the same way, so that the two views and
+the menu agree, and the folder's own pictures aren't somewhere in the
 alphabet.
 
 **Sub-folders as folded sections, or as tabs.** A folder is looked
@@ -454,3 +456,41 @@ grouped) about 0.6 s after asking for it, and the grid after 0.2 s.
 - The table's script takes a sort value apart from a cell's text
   (`data-sort`); other tables can use it for values whose order their
   text doesn't tell.
+
+## Sub-folders by name (2026-12-01)
+
+A change to the page of a folder: its sub-folders are now in the
+order of their names, after the folder's own pictures, instead of in
+the order of their first pictures.
+
+### Context
+
+The order of the first pictures holds only as long as the pictures'
+dates are right. Pictures without a good date of their own are
+common in some sub-folders: screenshots, and pictures received from
+others through messaging apps, which often lose their metadata and
+then carry the day they were saved, or no date, or a date at the
+start of the epoch. One such picture moves its whole sub-folder to
+the start or the end of the page, away from the place its name, and
+the rest of its pictures, give it. Names, on the other hand, are
+chosen, and those who make sub-folders tend to name them in the order
+they want (numbered, or dated).
+
+### Decision
+
+`groupBySubFolder` puts the folder's own pictures ("Top level")
+first, then the sub-folders by name, in a natural order: the numbers
+in a name compare as numbers ("day 2" before "day 10"), and the rest
+ignoring case, so that "Day 2" and "day 2" are next to each other.
+The pictures of each sub-folder keep the viewer's order. The grid,
+the menu of the sub-folders and the list's grouping all follow it, as
+before; the viewer and its slideshow don't, as they go through all
+the pictures of the folder by date.
+
+### Consequences
+
+- A folder whose sub-folders are named without an order ("evening",
+  "walk") shows them in the alphabet's order, not that of the day.
+  Naming them in order is the way to change it.
+- The slideshow, which starts at the first picture by date, may start
+  in a sub-folder other than the first one shown.

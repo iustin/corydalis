@@ -181,7 +181,8 @@
   rows filling the width of the page, like the image grid of the
   browse mode. In a folder with sub-folders, the pictures of each
   are under a header with its name, days, places and number of
-  pictures, and a "Jump to" menu scrolls to a sub-folder.
+  pictures (the folder's own pictures first, then the sub-folders by
+  name), and a "Jump to" menu scrolls to a sub-folder.
 
   The list is the table of the folder's pictures, with more in it:
   the exposure, the focal length, the rating if any picture has one,

@@ -30,7 +30,7 @@ import           Data.Time.Calendar   (addDays)
 import           Test.QuickCheck      (Gen, arbitrary, choose, conjoin,
                                        counterexample, elements, forAll,
                                        frequency, getNonNegative, listOf,
-                                       oneof, (===))
+                                       oneof, shuffle, (===))
 
 import           AtomTypes            (EventKindOp (..))
 import           Handler.FolderGroups
@@ -276,22 +276,34 @@ spec = parallel $ do
       bySub [] `shouldBe` []
     it "has one group, of no sub-folder, for a folder without them" $
       bySub ["b", "a"] `shouldBe` [("", ["b", "a"])]
-    it "keeps the order of the images, and orders the sub-folders by their first ones" $
+    it "keeps the order of the images, with the top level first and the sub-folders by name" $
       bySub ["z/1", "top", "a/1", "z/2", "a/2", "z/3", "later"] `shouldBe`
-        [ ("z", ["z/1", "z/2", "z/3"])
-        , ("", ["top", "later"])
+        [ ("", ["top", "later"])
         , ("a", ["a/1", "a/2"])
+        , ("z", ["z/1", "z/2", "z/3"])
         ]
+    it "orders the sub-folders' names by their numbers, and ignoring case" $
+      map fst (bySub ["day10/1", "Day2/1", "day1/1", "b/1", "A/1", "day2/1"]) `shouldBe`
+        ["A", "b", "day1", "Day2", "day2", "day10"]
     it "tells a sub-folder from the ones below it" $
       map fst (bySub ["a/1", "a/b/1", "a/2"]) `shouldBe` ["a", "a/b"]
+    it "keeps a sub-folder's own sub-folders right after it" $
+      map fst (bySub ["a-b/1", "a/b/1", "a1/1", "a b/1", "a/1", "a.x/1"])
+        `shouldBe` ["a", "a/b", "a1", "a b", "a-b", "a.x"]
     it "groups by the name that the given function finds" $
       groupBySubFolder fst [("x/1" , 'a'), ("2", 'b'), ("x/3", 'c')] `shouldBe`
-        [ ("x", [("x/1", 'a'), ("x/3", 'c')]), ("", [("2", 'b')]) ]
-    prop "has each sub-folder once, in the order of first use, with its images in order" $
+        [ ("", [("2", 'b')]), ("x", [("x/1", 'a'), ("x/3", 'c')]) ]
+    prop "has each sub-folder once, with its images in order" $
       forAll genNames $ \images ->
-        bySub images ===
+        sortOn fst (bySub images) ===
           [ (sub, filter ((== sub) . imageSubFolder) images)
-          | sub <- ordNub (map imageSubFolder images) ]
+          | sub <- sort (ordNub (map imageSubFolder images)) ]
+    prop "has the top level first, and the same sub-folders in the same order whatever the images' order" $
+      forAll genNames $ \images -> forAll (shuffle images) $ \shuffled ->
+        let subs = map fst . bySub
+        in conjoin [ subs shuffled === subs images
+                   , counterexample "the top level is not first" $
+                       not (any Text.null (drop 1 (subs images))) ]
     prop "splits a name into a sub-folder and a name without a path" $
       forAll (oneof [genPooledName, genAnyName]) $ \name ->
         let sub = imageSubFolder name
