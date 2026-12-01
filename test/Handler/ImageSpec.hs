@@ -25,6 +25,7 @@ module Handler.ImageSpec (spec) where
 import           TestImport
 
 import           Handler.Image (getImageR)
+import           System.FilePath (takeDirectory)
 
 spec :: Spec
 spec = parallel $ withApp $ do
@@ -36,8 +37,19 @@ spec = parallel $ withApp $ do
     login
     get $ ImageR "2020-01-01-trip" "a"
     statusIs 200
-    bodyContains $ dir </> "a.jpg"
+    bodyContains $ quotedPathHtml (dir </> "a.jpg")
     bodyContains "imgName"
+  it "shows paths quoted for a shell, with their spaces as they are" $ do
+    dir <- addScannedFolder "2020-01-02 it's  odd" ["a.jpg"]
+    login
+    get $ ImageR "2020-01-02 it's  odd" "a"
+    statusIs 200
+    -- The parent of the folder's directory has no quote in it.
+    bodyContains $ "<span class=\"shell-quoted\">&#39;" <> takeDirectory dir
+      </> "2020-01-02 it&#39;\\&#39;&#39;s  odd/a.jpg&#39;</span>"
+    get $ FolderDetailsR "2020-01-02 it's  odd"
+    statusIs 200
+    bodyContains $ quotedPathHtml dir
   it "shows the exif warnings to logged in users" $ do
     injectProblemImage
     login

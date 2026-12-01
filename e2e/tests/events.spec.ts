@@ -72,6 +72,11 @@ test('a triple click selects only the path, and its button copies it', async ({
   const target = page.locator('#event-target');
   const path = await target.textContent();
   expect(path).toMatch(/^'.*corydalis\.yaml'$/);
+  // Its spaces are copied as they are (several in a row too).
+  await expect(target.locator('.shell-quoted')).toHaveCSS(
+    'white-space',
+    'pre-wrap',
+  );
   await target.click({ clickCount: 3 });
   expect(await page.evaluate(() => getSelection()?.toString())).toBe(path);
 

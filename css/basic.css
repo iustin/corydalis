@@ -1041,3 +1041,9 @@ a.folder-tile:hover .tile-name {
     -webkit-user-select: text;
     user-select: text;
 }
+
+/* Text quoted for a shell (see quoteMarkup): its spaces, tabs and
+ * newlines are part of it, so they are shown, and copied, as they are. */
+.shell-quoted {
+    white-space: pre-wrap;
+}

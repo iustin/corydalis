@@ -663,6 +663,19 @@ createTestPicDir name =
          , pdEventErrors = []
          }
 
+-- | A path as the pages show it, quoted for a shell, in HTML: in single
+-- quotes, each single quote in it written as @'\\''@. Written out here
+-- independently of the pages' code (@quoteMarkup@), to check it.
+quotedPathHtml :: FilePath -> String
+quotedPathHtml path =
+  "<span class=\"shell-quoted\">&#39;" <> concatMap escape path <> "&#39;</span>"
+  where escape '\'' = "&#39;\\&#39;&#39;"
+        escape '<'  = "&lt;"
+        escape '>'  = "&gt;"
+        escape '&'  = "&amp;"
+        escape '"'  = "&quot;"
+        escape c    = [c]
+
 -- | Creates a folder with (empty) files in the first output directory,
 -- and rescans the repository. Returns the directory of the folder.
 addScannedFolder :: ShortText -> [FilePath] -> YesodExample App FilePath

@@ -34,3 +34,10 @@ spec = parallel $ withApp $ do
     login
     checkRoute SettingsR
     bodyContains "looking for matching directories down to depth"
+  it "shows the directories quoted for a shell" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    login
+    checkRoute SettingsR
+    bodyContains $ quotedPathHtml (cfgCacheDir config)
+    forM_ (cfgSourceDirs config ++ cfgOutputDirs config) $
+      bodyContains . quotedPathHtml
