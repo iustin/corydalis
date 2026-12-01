@@ -326,8 +326,17 @@ describe('enhanceTable', () => {
     );
     assert.deepEqual(firstColumn(table), ['a', 'b', 'c']);
     assert.deepEqual(groups(table), ['morning (2)', 'walk (1)']);
-    // And again, with the headers already there.
+    // And again, with the headers already there: only they are taken
+    // out and put in again.
     table.dispatchEvent(new view.Event(REFRESH_EVENT));
+    const removed = observer
+      .takeRecords()
+      .flatMap((r) => [...r.removedNodes]) as HTMLElement[];
+    assert.deepEqual(
+      removed.map((tr) => tr.classList.contains('group-header')),
+      [true, true],
+      'only the headers were taken out',
+    );
     assert.deepEqual(firstColumn(table), ['a', 'b', 'c']);
     assert.deepEqual(groups(table), ['morning (2)', 'walk (1)']);
     assert.equal(table.querySelectorAll('tr.group-header').length, 2);
