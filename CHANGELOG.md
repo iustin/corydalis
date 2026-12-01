@@ -323,6 +323,13 @@
 
 ### Fixed bugs
 
+- Paths and file names copied from the pages (by logged in users,
+  who see the full paths) are now always one correct shell word: they
+  are all shown in single quotes (also the ones that weren't, such as
+  a file's name on the image page, the untracked files of a folder and
+  the files of the Folder events pages), a single quote in a name is
+  escaped (as `'\''`), and several spaces in a row, tabs and newlines
+  are shown, and copied, as they are, instead of as one space.
 - The binary exif cache files (`*-bexif` in the cache directory) now
   have a format version, as the repository cache does. A file written
   with another format, which could be decoded into wrong values, is

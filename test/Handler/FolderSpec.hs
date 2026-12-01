@@ -342,6 +342,7 @@ spec = parallel $ withApp $ do
       checkRoute $ FolderDetailsR "trip"
       htmlCount "#untracked li" 2
       htmlAnyContain "#untracked li" "notes.txt"
+      bodyContains (quotedPathHtml "notes.txt")
       htmlNoneContain "#untracked li" "corydalis.yaml"
       checkRoute $ FolderDetailsR "plain"
       htmlCount ".summary .badge" 0

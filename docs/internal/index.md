@@ -55,6 +55,7 @@ each with these sections.
 - 2026-11-29: [Folder events and hints](2026-11-29-inferred-folder-events.md)
 - 2026-11-29: [Following a rescan without reloading pages](2026-11-29-live-rescan-status.md)
 - 2026-11-29: [Messages to the user as toasts, not in the session cookie](2026-11-29-notices-not-in-session.md)
+- 2026-12-01: [Paths quoted for a shell](2026-12-01-shell-quoted-paths.md)
 
 The records dated before 2026-11-28 were written on that day, after
 the fact, from the pull requests, commit messages and investigation

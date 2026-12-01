@@ -30,5 +30,6 @@ nav:
   - internal/2026-11-29-inferred-folder-events.md
   - internal/2026-11-29-live-rescan-status.md
   - internal/2026-11-29-notices-not-in-session.md
+  - internal/2026-12-01-shell-quoted-paths.md
 - TODOs: todo.md
 - Changelog: changelog.md

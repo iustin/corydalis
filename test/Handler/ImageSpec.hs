@@ -38,6 +38,8 @@ spec = parallel $ withApp $ do
     get $ ImageR "2020-01-01-trip" "a"
     statusIs 200
     bodyContains $ quotedPathHtml (dir </> "a.jpg")
+    -- The file's name in its folder.
+    bodyContains $ quotedPathHtml "a.jpg"
     bodyContains "imgName"
   it "shows paths quoted for a shell, with their spaces as they are" $ do
     dir <- addScannedFolder "2020-01-02 it's  odd" ["a.jpg"]

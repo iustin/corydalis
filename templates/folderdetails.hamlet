@@ -91,7 +91,7 @@
         <ul>
           $forall f <- untracked
             <li>
-              <span .monolight>#{Repository.fileRelPath f}
+              <span .monolight>#{quoteMarkup $ pack $ Repository.fileRelPath f}
               \ (#{showBinary $ Repository.fileSize f})
 
   <div .col-6 .col-md-3 .mb-4>
