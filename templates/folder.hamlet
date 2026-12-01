@@ -5,7 +5,7 @@ $if null groups
 $else
   <div #folder-grid .folder-grid>
     $forall sub <- groups
-      <section id="#{sfAnchor sub}">
+      <section id="#{sfAnchor sub}" style="--pictures: #{length (sfImages sub)}">
         $if withHeads
           <div .group-head>
             <span .group-name>
