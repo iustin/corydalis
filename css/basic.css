@@ -809,7 +809,7 @@ table.sortable tr.group-header .group-count {
  * back from the margin, leaves room for it. */
 .folder-grid section {
     content-visibility: auto;
-    contain-intrinsic-size: auto
+    contain-intrinsic-block-size: auto
         calc(var(--pictures, 1) * min(8.3vw, 150px) + 4rem + 10vw);
     padding-inline: 4px;
     margin-inline: -4px;
@@ -817,7 +817,8 @@ table.sortable tr.group-header .group-count {
 
 @media (max-width: 575.98px) {
     .folder-grid section {
-        contain-intrinsic-size: auto calc(var(--pictures, 1) * 75vw + 4rem);
+        contain-intrinsic-block-size: auto
+            calc(var(--pictures, 1) * 75vw + 4rem);
     }
 }
 
