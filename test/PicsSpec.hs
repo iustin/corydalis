@@ -135,6 +135,24 @@ writeFileWithPreview preview path = do
   unless (code == ExitSuccess) $
     expectationFailure ("Failed to create test file with preview: " ++ show err)
 
+-- | Sets the orientation of an image (an EXIF orientation value, from 1
+-- to 8).
+setOrientation :: Int -> FilePath -> IO ()
+setOrientation value path = do
+  (code, _, err) <- readProcess (proc "exiftool" ["-q", "-overwrite_original",
+                                                  "-Orientation#=" ++ show value, path])
+  unless (code == ExitSuccess) $
+    expectationFailure ("Failed to set the orientation: " ++ show err)
+
+-- | The orientation of an image, as exiftool reads it (a number, or
+-- nothing if it has none).
+readOrientation :: FilePath -> IO (Maybe Int)
+readOrientation path = do
+  (code, out, err) <- readProcess (proc "exiftool" ["-s3", "-n", "-Orientation", path])
+  unless (code == ExitSuccess) $
+    expectationFailure ("Failed to read the orientation: " ++ show err)
+  return . readMay . filter (/= '\n') . unpack . decodeUtf8 $ toStrict out
+
 -- | Creates a (non-empty) directory where an output file is expected,
 -- so that the file can't be written (moved) there.
 blockOutput :: FilePath -> IO ()
@@ -247,7 +265,7 @@ extractEmbeddedT :: Config -> FilePath -> Timestamp -> String
                  -> IO (Either Text (MimeType, FilePath))
 extractEmbeddedT config path mtime tag = do
   tools <- testToolLimits
-  extractEmbedded tools config path mtime tag
+  extractEmbedded tools config path def mtime tag
 
 -- | 'extractFirstFrame', with the default tool limits.
 extractFirstFrameT :: Config -> FilePath -> Timestamp
@@ -687,6 +705,22 @@ spec = parallel $ do
     it "passes the path to exiftool after the options" $ do
       embeddedArgs "PreviewImage" "-x.nef" `shouldBe`
         ["-b", "-PreviewImage", "--", "-x.nef"]
+    it "passes the extracted image to exiftool after the options" $
+      orientationArgs OrientationRightTop "-x.jpg" `shouldBe` Just
+        [ "-if", "not defined $IFD0:Orientation", "-IFD0:Orientation#=6"
+        , "-overwrite_original", "--", "-x.jpg" ]
+    it "writes the EXIF value of each orientation, but the normal one" $
+      -- The value after "-IFD0:Orientation#=", for each orientation.
+      map (\o -> mapMaybe (stripPrefix "-IFD0:Orientation#=") <$> orientationArgs o "x.jpg")
+          [minBound .. maxBound]
+        `shouldBe` Nothing : map (Just . (: []) . show) [2 .. 8 :: Int]
+    it "accepts a copied orientation, and an image keeping its own" $ do
+      checkOrientationCopy ExitSuccess "" `shouldBe` Right ()
+      checkOrientationCopy (ExitFailure 2) "1 files failed condition" `shouldBe` Right ()
+    it "returns the error of a failed orientation copy" $ do
+      let result = checkOrientationCopy (ExitFailure 1) "tool error"
+      result `shouldBeLeftWithMessage` "orientation"
+      result `shouldBeLeftWithMessage` "tool error"
     let largeEnough = BSL.replicate 1024 0
         -- Checks an image extracted as a whole.
         check code image = checkEmbeddedImage "PreviewImage" code
@@ -728,6 +762,60 @@ spec = parallel $ do
             mime `shouldBe` "image/jpeg"
             expected <- readFile preview
             readFile extracted `shouldReturn` asByteString expected
+    -- The preview's own orientation, the file's, and the one the
+    -- extracted preview should have.
+    forM_ [ ("gives the extracted image the orientation of its file",
+             Nothing, OrientationRightTop, Just 6)
+          , ("keeps the extracted image's own orientation",
+             Just 3, OrientationRightTop, Just 3)
+          , ("gives no orientation from a file with the normal one",
+             Nothing, OrientationTopLeft, Nothing)
+          ] $ \(what, own, file, expected) ->
+      it what $
+        withConfig' $ \config -> do
+          requireExifTool
+          requireConvert
+          let preview = cfgCacheDir config </> "preview.jpg"
+              path = cfgCacheDir config </> "photo.mie"
+          writePreviewJpeg preview
+          forM_ own (`setOrientation` preview)
+          writeFileWithPreview preview path
+          tools <- testToolLimits
+          extractEmbedded tools config path file (Timestamp 0) "PreviewImage" >>= \case
+            Left msg -> expectationFailure ("Failed to extract the preview: " ++ show msg)
+            Right (_, extracted) -> do
+              readOrientation extracted `shouldReturn` expected
+              -- Unchanged if nothing is written.
+              when (expected == own) $ do
+                original <- readFile preview
+                readFile extracted `shouldReturn` asByteString original
+              -- Nothing is left behind by exiftool's rewrite.
+              listDirectory (cacheTempDir config) `shouldReturn` []
+    it "gives the orientation to a preview whose thumbnail has one" $
+      withConfig' $ \config -> do
+        requireExifTool
+        requireConvert
+        let preview = cfgCacheDir config </> "preview.jpg"
+            thumbnail = cfgCacheDir config </> "thumbnail.jpg"
+            path = cfgCacheDir config </> "photo.mie"
+        writePreviewJpeg preview
+        convertTestImage ["-size", "8x8", "xc:red", "jpeg:" ++ thumbnail]
+        -- The orientation of the preview's own thumbnail (IFD1) only.
+        (code, _, err) <- readProcess (proc "exiftool" ["-q", "-overwrite_original",
+                                                        "-ThumbnailImage<=" ++ thumbnail,
+                                                        "-IFD1:Orientation#=1", preview])
+        unless (code == ExitSuccess) $
+          expectationFailure ("Failed to add the thumbnail: " ++ show err)
+        writeFileWithPreview preview path
+        tools <- testToolLimits
+        extractEmbedded tools config path OrientationRightTop (Timestamp 0) "PreviewImage" >>= \case
+          Left msg -> expectationFailure ("Failed to extract the preview: " ++ show msg)
+          Right (_, extracted) -> do
+            (code', out, err') <- readProcess (proc "exiftool" ["-s3", "-n", "-IFD0:Orientation",
+                                                                 extracted])
+            unless (code' == ExitSuccess) $
+              expectationFailure ("Failed to read the orientation: " ++ show err')
+            out `shouldBe` "6\n"
     it "returns an error if the image can't be written" $
       withConfig' $ \config -> do
         requireExifTool
@@ -759,7 +847,7 @@ spec = parallel $ do
         -- neither exiftool nor a real picture.
         let path = cfgCacheDir config </> "photo.mie"
         _ <- waitsForSlotFirst config (embeddedImagePath config path) $ \tools ->
-          extractEmbedded tools config path (Timestamp 0) "PreviewImage"
+          extractEmbedded tools config path def (Timestamp 0) "PreviewImage"
         return ()
     it "fails if there is no embedded image" $
       withConfig' $ \config -> do
@@ -1227,6 +1315,22 @@ spec = parallel $ do
               mime `shouldBe` "image/jpeg"
               path `shouldBe` epath
             Left err -> expectationFailure $ "unexpected error: " ++ show err
+      it "gives the extracted preview the orientation of the scanned file" $ \ctx -> do
+        requireExifTool
+        requireConvert
+        let config = ctxConfig ctx
+            -- The orientation comes from the scan's exif data only: the
+            -- file itself has none.
+            raw = (rawFile ctx) { fileExif = def { exifOrientation = OrientationRightTop } }
+            preview = cfgCacheDir config </> "preview.jpg"
+            written = cfgCacheDir config </> "written.mie"
+        writePreviewJpeg preview
+        -- Exiftool writes a file of the type its extension names.
+        writeFileWithPreview preview written
+        renameFile written (fileFullPath raw)
+        imageAtRes (ctxRenderToolLimits ctx) noLog config (rawImage ctx raw) Nothing >>= \case
+          Right (_, _, path) -> readOrientation path `shouldReturn` Just 6
+          Left err -> expectationFailure $ "unexpected error: " ++ show err
       it "counts a failed extraction as an error of the build" $ \ctx -> do
         repo <- getRepo ctx
         let movie = movieFile ctx
