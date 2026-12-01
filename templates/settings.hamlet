@@ -19,7 +19,7 @@
               <ul>
                 $forall dir <- sort $ cfgSourceDirs config
                   <li>
-                    <span .monolight>#{quoteMarkup dir}
+                    <span .monolight>#{quoteMarkup $ pack dir}
           $if null (cfgOutputDirs config)
             <li>no output directories defined!
           $else
@@ -27,7 +27,7 @@
               <ul>
                 $forall dir <- sort $ cfgOutputDirs config
                   <li>
-                    <span .monolight>#{quoteMarkup dir}
+                    <span .monolight>#{quoteMarkup $ pack dir}
           <li>directory match regex:
             <span .monolight>#{quoteMarkup $ reString $ cfgDirRegex config}
           <li>looking for matching directories down to depth
@@ -39,12 +39,12 @@
               <ul>
                 $forall dir <- sort $ cfgBlacklistedDirs config
                   <li>
-                    <span .monolight>#{quoteMarkup dir}
+                    <span .monolight>#{quoteMarkup $ pack dir}
           <li>extensions considered raw <span class="#{iconRaw}"></span> files (in priority order):
             <ol>
               $forall ext <- cfgRawExts config
                 <li>
-                  <span .monolight>#{quoteMarkup ext}
+                  <span .monolight>#{quoteMarkup $ pack ext}
           <li>extensions considered <span class="#{iconPlainFile}"></span> sidecar files:
             <ul>
               $forall ext <- Set.toAscList $ cfgSidecarExts config
@@ -69,7 +69,7 @@
           <li>Cache directory:
             <ul>
               <li>
-                <span .monolight>#{quoteMarkup $ cfgCacheDir config}
+                <span .monolight>#{quoteMarkup $ pack $ cfgCacheDir config}
           <li>Pre/auto-generated image sizes:
             <ul>
               $forall sz <- cfgAutoImageSizes config

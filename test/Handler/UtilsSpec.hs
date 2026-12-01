@@ -38,6 +38,11 @@ import           Text.Blaze.Html.Renderer.Text (renderHtml)
 
 import           Exif
 import           Handler.Utils
+import           Test.QuickCheck (Gen, arbitrary, counterexample, elements, forAll,
+                                  frequency, ioProperty, listOf, suchThat,
+                                  (===))
+import           System.Process.Typed (byteStringInput, proc, readProcess,
+                                       setStdin)
 import           Indexer       (Symbol (..))
 import           Repository    (File (..), Image (..), PicDir (..), RepoDirs,
                                 imageTimeKey)
@@ -135,8 +140,20 @@ labelsSpec = describe "labels" $ do
   it "formats unknown symbols" $ do
     formatMaybeSymbolUnknown Nothing `shouldBe` "unknown"
     formatMaybeSymbolUnknown (Just (mkSym "Nikon")) `shouldBe` "Nikon"
-  it "quotes markup" $
-    renderHtml (quoteMarkup ("a<b" :: Text)) `shouldBe` "&#39;a&lt;b&#39;"
+  it "quotes text for a shell" $ do
+    shellQuote "a b" `shouldBe` "'a b'"
+    shellQuote "" `shouldBe` "''"
+    shellQuote "it's" `shouldBe` "'it'\\''s'"
+    shellQuote "''" `shouldBe` "''\\'''\\'''"
+  it "shows text quoted for a shell, in a span keeping its spaces" $
+    unpack (renderHtml (quoteMarkup "it's  a<b")) `shouldBe` quotedPathHtml "it's  a<b"
+  prop "quotes any text so that a shell reads it back as it is" $
+    forAll shellText $ \t -> ioProperty $ do
+      let script = "printf '%s' " <> shellQuote t
+      (code, out, err) <- readProcess $
+        setStdin (byteStringInput (BSL.fromStrict (encodeUtf8 script))) (proc "sh" [])
+      return $ counterexample (show (code, err)) $
+        out === BSL.fromStrict (encodeUtf8 t)
 
 timeSpec :: Spec
 timeSpec = describe "time formatting" $ do
@@ -270,3 +287,12 @@ statsSpec = describe "statistics" $ do
     atomAsParam TCamera Nothing `shouldBe` ("no-camera", "")
   it "has the camera info default" $
     ciName (def :: CameraInfo) `shouldBe` mkSym "unknown"
+
+-- | Text with what a shell treats specially (quotes, escapes, expansions,
+-- separators, spaces), and any other character but NUL (which no path, and
+-- no argument, can have).
+shellText :: Gen Text
+shellText = pack <$> listOf (frequency
+  [ (3, elements "'\"\\$`!*?[]{}()<>|&;#~= \t\n")
+  , (1, arbitrary `suchThat` (/= '\0'))
+  ])

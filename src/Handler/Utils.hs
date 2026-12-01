@@ -49,7 +49,9 @@ import qualified Data.Text.Short       as TS
 import           Data.Time
 import           Data.Time.Clock.POSIX
 import           System.Random         (getStdRandom, randomR)
-import           Text.Blaze            (Markup, ToMarkup, string, toMarkup)
+import           Text.Blaze            (Markup, toMarkup, (!))
+import qualified Text.Blaze.Html5      as H
+import qualified Text.Blaze.Html5.Attributes as A
 import           Text.Blaze.Html.Renderer.Text (renderHtml)
 
 
@@ -275,10 +277,21 @@ getStoragePathRenderer = do
   config <- getConfig
   return $ if access then pack else relativeStoragePath config
 
--- | Quotes content such that copy-paste is easier if within a span.
-quoteMarkup :: (ToMarkup a) => a -> Markup
-quoteMarkup element = toMarkup [quote, toMarkup element, quote]
-  where quote = Text.Blaze.string "'"
+-- | Quotes text for a POSIX shell: always in single quotes, inside which
+-- nothing is special but the single quote itself, written as @'\\''@ (end
+-- the quotes, an escaped quote, quote again). Unlike quoting only when
+-- needed, every path then looks the same, and selecting it whole gives
+-- one shell word.
+shellQuote :: Text -> Text
+shellQuote t = "'" <> Text.replace "'" "'\\''" t <> "'"
+
+-- | Shows a path (or other text the user may paste in a shell) quoted
+-- for a shell (see 'shellQuote'), keeping its spaces as they are:
+-- HTML would show (and copy) several spaces as one, a tab as a space
+-- and a newline as a space.
+quoteMarkup :: Text -> Markup
+quoteMarkup =
+  (H.span ! A.class_ "shell-quoted") . toMarkup . shellQuote
 
 folderLocations :: PicDir -> Text
 folderLocations =
