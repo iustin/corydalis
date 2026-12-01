@@ -791,6 +791,36 @@ table.sortable tr.group-header .group-count {
     padding-bottom: 0;
 }
 
+/* The browser can skip laying out the sub-folders off screen: in a
+ * folder of thousands of pictures, laying them all out takes long, and
+ * some browsers do that again for things as small as opening a menu.
+ * Until a sub-folder was shown once, its height is a guess from its
+ * number of pictures (--pictures, set by the server): in a generated
+ * folder of 3:2 pictures, each took about 8.3vw of height, as long as
+ * the target row height grows with the width (20vw, see gridRowHeight
+ * in src/Handler/Widgets.hs), and less above that (the guess too, but
+ * not as fast); on phones, where they are one below the other, about
+ * three quarters of the width. Added to that: the header, the grid's
+ * margins and about half a row, as the last row is seldom full. Once
+ * shown, the browser remembers a sub-folder's real height.
+ *
+ * The section doesn't paint outside itself either, which would cut the
+ * focus ring of the pictures at its sides; a bit of padding, taken
+ * back from the margin, leaves room for it. */
+.folder-grid section {
+    content-visibility: auto;
+    contain-intrinsic-size: auto
+        calc(var(--pictures, 1) * min(8.3vw, 150px) + 4rem + 10vw);
+    padding-inline: 4px;
+    margin-inline: -4px;
+}
+
+@media (max-width: 575.98px) {
+    .folder-grid section {
+        contain-intrinsic-size: auto calc(var(--pictures, 1) * 75vw + 4rem);
+    }
+}
+
 /* The covers view of the folders list: year by year, a row per month,
  * with the month at the side and the covers of its folders in rows of
  * equal height, as the pictures of the image grid (see .grid above),

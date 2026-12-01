@@ -441,6 +441,9 @@ pageSpec = do
       htmlCount "#folder-grid a.grid-item" 1
       htmlCount "#folder-grid a.grid-item[href$=/view/f/d_01-03]" 1
       htmlAnyContain ".summary" "4 pictures"
+      -- The size the browser guesses for the grid counts the pictures
+      -- shown.
+      bodyContains "<section id=\"sub-1\" style=\"--pictures: 1\">"
       -- The list has them all.
       checkRoute $ FolderListR "f"
       htmlCount "table#imagelist tbody tr" 4
