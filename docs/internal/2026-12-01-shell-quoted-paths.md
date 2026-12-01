@@ -52,10 +52,14 @@ rare, and are shown with the plain escape.
 
 ## Measurements
 
-None. A property test feeds `shellQuote`'s output for generated text
-(with quotes, backslashes, expansions, separators, spaces, tabs,
-newlines and other characters) to `sh`, and checks that it reads back
-the text.
+None. A property test reads back `shellQuote`'s output for generated
+text (with quotes, backslashes, expansions, separators, spaces, tabs,
+newlines and other characters) with a small unquoter of single-quoted
+words, and checks that it gives the text. One more test gives `sh` a
+fixed list of such texts, quoted, in a single run (in an empty
+directory, which it checks stays empty), and checks that it prints
+them back: the shell itself, without starting a process for each
+QuickCheck case.
 
 ## Consequences
 

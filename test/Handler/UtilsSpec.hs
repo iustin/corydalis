@@ -38,11 +38,12 @@ import           Text.Blaze.Html.Renderer.Text (renderHtml)
 
 import           Exif
 import           Handler.Utils
-import           Test.QuickCheck (Gen, arbitrary, counterexample, elements, forAll,
-                                  frequency, ioProperty, listOf, suchThat,
-                                  (===))
+import           Test.QuickCheck (Gen, arbitrary, elements, forAll, frequency,
+                                  listOf, suchThat, (===))
+import           System.Directory (listDirectory)
+import           System.Exit (ExitCode (..))
 import           System.Process.Typed (byteStringInput, proc, readProcess,
-                                       setStdin)
+                                       setStdin, setWorkingDir)
 import           Indexer       (Symbol (..))
 import           Repository    (File (..), Image (..), PicDir (..), RepoDirs,
                                 imageTimeKey)
@@ -147,13 +148,27 @@ labelsSpec = describe "labels" $ do
     shellQuote "''" `shouldBe` "''\\'''\\'''"
   it "shows text quoted for a shell, in a span keeping its spaces" $
     unpack (renderHtml (quoteMarkup "it's  a<b")) `shouldBe` quotedPathHtml "it's  a<b"
-  prop "quotes any text so that a shell reads it back as it is" $
-    forAll shellText $ \t -> ioProperty $ do
-      let script = "printf '%s' " <> shellQuote t
+  it "quotes text so that a shell reads it back as it is" $
+    -- All the cases in one run of the shell, in a directory of its own
+    -- (should the quoting break, a case could run a command): printf
+    -- writes each argument followed by a NUL, which no case has.
+    withSystemTempDirectory "corydalis-shell" $ \dir -> do
+      let script = "printf '%s\\0'" <> concatMap ((" " <>) . shellQuote) shellCases
       (code, out, err) <- readProcess $
+        setWorkingDir dir $
         setStdin (byteStringInput (BSL.fromStrict (encodeUtf8 script))) (proc "sh" [])
-      return $ counterexample (show (code, err)) $
-        out === BSL.fromStrict (encodeUtf8 t)
+      (code, err) `shouldBe` (ExitSuccess, "")
+      BSL.split 0 out `shouldBe` map (BSL.fromStrict . encodeUtf8) shellCases ++ [""]
+      listDirectory dir `shouldReturn` []
+  prop "quotes any text so that unquoting it gives it back" $
+    forAll shellText $ \t ->
+      unquoteWord (unpack (shellQuote t)) === Just (unpack t)
+  it "unquotes only what the shell would read as quoted" $ do
+    -- So that the property above can fail.
+    unquoteWord "'it's'" `shouldBe` Nothing
+    unquoteWord "'a" `shouldBe` Nothing
+    unquoteWord "a" `shouldBe` Nothing
+    unquoteWord "'a'\\''b'" `shouldBe` Just "a'b"
 
 timeSpec :: Spec
 timeSpec = describe "time formatting" $ do
@@ -287,6 +302,29 @@ statsSpec = describe "statistics" $ do
     atomAsParam TCamera Nothing `shouldBe` ("no-camera", "")
   it "has the camera info default" $
     ciName (def :: CameraInfo) `shouldBe` mkSym "unknown"
+
+-- | Texts that a shell treats specially (quotes, escapes, expansions,
+-- globs, separators, redirections, white space), the empty one, and
+-- other characters.
+shellCases :: [Text]
+shellCases =
+  [ "", "a", "a b", "a  b", " a ", "'", "''", "it's", "'a'", "\\", "\\'"
+  , "\"a\"", "$HOME", "$(touch made)", "`touch made`", "${a:-b}", "*", "?"
+  , "[a]", "~", "a;touch made", "a&", "a|b", "> made", "< in", "# no"
+  , "!a", "a\tb", "a\nb", "\n", "-n", "%s", "\233t\233", "\26085\26412"
+  , "\128512"
+  ]
+
+-- | Reads a word made of single-quoted parts and backslash-escaped
+-- single quotes, as a POSIX shell does; Nothing for anything else (which
+-- 'shellQuote' never writes).
+unquoteWord :: String -> Maybe String
+unquoteWord [] = Just []
+unquoteWord ('\'' : rest) = case break (== '\'') rest of
+  (inside, '\'' : rest') -> (inside ++) <$> unquoteWord rest'
+  _                      -> Nothing
+unquoteWord ('\\' : '\'' : rest) = ('\'' :) <$> unquoteWord rest
+unquoteWord _ = Nothing
 
 -- | Text with what a shell treats specially (quotes, escapes, expansions,
 -- separators, spaces), and any other character but NUL (which no path, and
