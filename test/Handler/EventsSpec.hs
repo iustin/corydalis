@@ -343,6 +343,7 @@ spec = parallel $ do
       htmlAnyContain "#declared td" "Birthday"
       htmlAnyContain "#declared td" "The party"
       htmlAnyContain "#declared td" (dir </> "corydalis.yaml")
+      bodyContains (quotedPathHtml (dir </> "corydalis.yaml"))
       htmlAnyContain "#declared a" "2020-08-09-day"
       htmlAnyContain "#declared td" "Day-to-day"
       htmlAnyContain "#declared td" (day </> "corydalis.yaml")
@@ -433,8 +434,8 @@ spec = parallel $ do
       statusIs 200
       htmlAnyContain "#event-status" "was ignored by the last scan"
       htmlCount "#event-ignored li" 1
-      -- The file (not in quotes, as the target is).
-      bodyContains ("<li><span class=\"monolight\">" <> file <> "</span>")
+      -- The file, quoted for a shell (as the target is).
+      bodyContains ("<li><span class=\"monolight\">" <> quotedPathHtml file <> "</span>")
       htmlAnyContain "#event-ignored li" "nope"
       htmlNoneContain "#event-ignored li" "ignored:"
       htmlAnyContain "#event-ignored p" "Ignored by the last scan"
@@ -466,7 +467,7 @@ spec = parallel $ do
       statusIs 200
       htmlAnyContain "#event-status" "declares an event"
       htmlAnyContain "#event-ignored p" "Ignored by the last scan"
-      bodyContains ("<li><span class=\"monolight\">" <> src </> "corydalis.yaml</span>")
+      bodyContains ("<li><span class=\"monolight\">" <> quotedPathHtml (src </> "corydalis.yaml") <> "</span>")
       htmlCount "#event-unused" 0
       htmlCount "#event-conflict" 1
       htmlAnyContain "#event-target" ("'" <> dir </> "corydalis.yaml'")
@@ -518,7 +519,7 @@ spec = parallel $ do
       htmlAnyContain "#event-conflict" "more than one"
       htmlAnyContain "#event-unused p" "Not used"
       htmlCount "#event-unused li" 1
-      bodyContains ("<li><span class=\"monolight\">" <> dir </> "corydalis.yaml</span>")
+      bodyContains ("<li><span class=\"monolight\">" <> quotedPathHtml (dir </> "corydalis.yaml") <> "</span>")
       htmlCount "#event-ignored" 0
       htmlAnyContain "#event-target" ("'" <> src </> "corydalis.yaml'")
     it "gives the file of the page's fields" $ do

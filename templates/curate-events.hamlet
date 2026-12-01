@@ -79,4 +79,4 @@
                   <td>#{declaredLabel (pdEvent dir)}
                   <td>#{fromMaybe "" (declaredName (pdEvent dir))}
                   <td>
-                    <span .monolight>#{showPath (TS.toString file)}
+                    <span .monolight>#{quoteMarkup $ showPath $ TS.toString file}

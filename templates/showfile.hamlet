@@ -1,7 +1,7 @@
 <table .table .m-0>
   <tr>
     <td>Name
-    <td><span class="monolight">#{Repository.fileRelPath f}</span>
+    <td><span class="monolight">#{quoteMarkup $ pack $ Repository.fileRelPath f}</span>
   <tr>
     <td>Path
     <td><span class="monolight">#{quoteMarkup $ showPath $ Repository.fileFullPath f}

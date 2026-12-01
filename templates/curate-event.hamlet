@@ -33,13 +33,13 @@
             <p .mb-1>Ignored by the last scan:
             <ul>
               $forall (file, reason) <- ignored
-                <li><span class="monolight">#{file}</span>: #{reason}
+                <li><span class="monolight">#{quoteMarkup file}</span>: #{reason}
         $if not (null unused)
           <div #event-unused>
             <p .mb-1>Not used, as the folder has another:
             <ul>
               $forall file <- unused
-                <li><span class="monolight">#{file}</span>
+                <li><span class="monolight">#{quoteMarkup file}</span>
         $if ytConflict trouble
           <p .text-warning #event-conflict>
             It has more than one #

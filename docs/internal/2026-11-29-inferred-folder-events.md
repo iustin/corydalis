@@ -360,4 +360,5 @@ still adds the line's end).
 
 The quotes are not escaped: a path with a `'` is shown, and copied,
 as a string a shell can't read. That was already so for the text, and
-such folder names are rare.
+such folder names are rare. (Since then, the quotes are escaped: see
+[Paths quoted for a shell](2026-12-01-shell-quoted-paths.md).)
