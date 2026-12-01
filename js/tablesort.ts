@@ -208,11 +208,12 @@ export function enhanceTable(table: HTMLTableElement): void {
       b.th.setAttribute('aria-sort', state);
     });
 
-    const frag = doc.createDocumentFragment();
+    // The rows in their order, in blocks under their group headers.
+    const blocks: { header: HTMLTableRowElement | null; rows: Row[] }[] = [];
     const primary = sortList[0]?.[0];
     const grouper = primary === undefined ? 'none' : specs[primary].grouper;
     if (primary === undefined || grouper === 'none') {
-      for (const { row } of shown) frag.append(row.tr);
+      blocks.push({ header: null, rows: shown.map(({ row }) => row) });
     } else {
       const groups = groupRows(shown, ({ i }) =>
         groupLabel(grouper, groupTexts[i][primary]),
@@ -228,11 +229,38 @@ export function enhanceTable(table: HTMLTableElement): void {
         count.textContent = `(${group.rows.length})`;
         th.append(group.label, ' ', count);
         tr.append(th);
-        frag.append(tr);
-        for (const { row } of group.rows) frag.append(row.tr);
+        blocks.push({ header: tr, rows: group.rows.map(({ row }) => row) });
       }
     }
-    body.replaceChildren(frag);
+
+    // Rows already in their order (as the server sends them) stay in
+    // place, and only the headers change: moving every row of a long
+    // table costs much more.
+    const current = [...body.rows];
+    const currentRows = current.filter(
+      (tr) => !tr.classList.contains('group-header'),
+    );
+    const wanted = blocks.flatMap((block) => block.rows);
+    if (
+      currentRows.length === wanted.length &&
+      currentRows.every((tr, n) => tr === wanted[n].tr)
+    ) {
+      for (const tr of current) {
+        if (tr.classList.contains('group-header')) tr.remove();
+      }
+      for (const { header, rows } of blocks) {
+        if (header !== null && rows.length > 0) {
+          body.insertBefore(header, rows[0].tr);
+        }
+      }
+    } else {
+      const frag = doc.createDocumentFragment();
+      for (const { header, rows } of blocks) {
+        if (header !== null) frag.append(header);
+        for (const row of rows) frag.append(row.tr);
+      }
+      body.replaceChildren(frag);
+    }
     const view = doc.defaultView;
     if (view !== null) table.dispatchEvent(new view.Event(RENDERED_EVENT));
   }

@@ -303,6 +303,36 @@ describe('enhanceTable', () => {
     assert.deepEqual(firstColumn(table), ['b']);
   });
 
+  it('leaves the rows in place when they come in the order shown', () => {
+    // Moving every row costs much in a long table: rows already in
+    // order only get their group headers.
+    const table = page(`
+      <table class="sortable" data-sortlist="[[1,0]]"><thead><tr>
+        <th>Name</th><th class="group-text">Part</th>
+      </tr></thead><tbody>
+        <tr><td>a</td><td>morning</td></tr>
+        <tr><td>b</td><td>morning</td></tr>
+        <tr><td>c</td><td>walk</td></tr>
+      </tbody></table>`).querySelector('table') as HTMLTableElement;
+    const view = table.ownerDocument.defaultView!;
+    const observer = new view.MutationObserver(() => {});
+    observer.observe(table.tBodies[0], { childList: true });
+    enhanceTable(table);
+    const records = observer.takeRecords();
+    assert.deepEqual(
+      records.flatMap((r) => [...r.removedNodes]),
+      [],
+      'no row was taken out',
+    );
+    assert.deepEqual(firstColumn(table), ['a', 'b', 'c']);
+    assert.deepEqual(groups(table), ['morning (2)', 'walk (1)']);
+    // And again, with the headers already there.
+    table.dispatchEvent(new view.Event(REFRESH_EVENT));
+    assert.deepEqual(firstColumn(table), ['a', 'b', 'c']);
+    assert.deepEqual(groups(table), ['morning (2)', 'walk (1)']);
+    assert.equal(table.querySelectorAll('tr.group-header').length, 2);
+  });
+
   it('leaves out the rows that another script excluded, on refresh', () => {
     const table = enhanced();
     const view = table.ownerDocument.defaultView!;
