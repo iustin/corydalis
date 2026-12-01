@@ -5,6 +5,12 @@ alternatives were considered and why they weren't chosen, and what was
 measured to decide. The development notes say how to work with the
 code as it is; these say how it got there.
 
+Records are for designs: a data format, the structure of the code, or
+an approach that later work has to follow (such as how strictness is
+tested). A bug fix, test change or speed-up that sets no such rule is
+explained by a code comment and its commit message, even when it was
+measured and had alternatives; it gets no record of its own.
+
 Each record is one file, named after the date of the decision and a
 short name (`YYYY-MM-DD-short-name.md`), so that the files sort in
 order and records written at the same time don't compete for a

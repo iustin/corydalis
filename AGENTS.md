@@ -91,6 +91,12 @@ not per change: a follow-up change on the same topic, even a small
 one, extends the existing record instead of adding a file. List a new
 record in `docs/internal/index.md` and in the `nav` of `mkdocs.yml`.
 
+Records are for designs: a data format, the structure of the code, or
+an approach that later work has to follow (such as how strictness is
+tested). A bug fix, test change or speed-up that sets no such rule is
+explained by a code comment and its commit message, even when it was
+measured and had alternatives; it gets no record of its own.
+
 The semi-user important change log is in `CHANGELOG.md` at the root of
 the repository. Usually this has a `vNext` section, if the code change you
 are generating is meaningful, update the appropriate section (see the file
