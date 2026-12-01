@@ -69,11 +69,12 @@ test.describe('grid view', () => {
     );
     await expect(summary.locator('.badge')).toHaveCount(0);
 
-    // In the order in which their pictures start.
+    // The folder's own pictures, then the sub-folders by name (not in
+    // the order of their pictures' dates, which is the other way round).
     await expect(page.locator('#folder-grid .group-name')).toHaveText([
       'Top level',
-      'walk',
       'evening',
+      'walk',
     ]);
     const sections = page.locator('#folder-grid section');
     await expect(sections).toHaveCount(3);
@@ -116,12 +117,12 @@ test.describe('grid view', () => {
   test('jumps to a sub-folder', async ({ page }) => {
     await page.setViewportSize({ width: 1280, height: 400 });
     await page.goto(SUBS_URL);
-    const evening = page.locator('#folder-grid section', {
-      has: page.locator('.group-name', { hasText: 'evening' }),
+    const walk = page.locator('#folder-grid section', {
+      has: page.locator('.group-name', { hasText: 'walk' }),
     });
-    await expect(evening.locator('.group-head')).not.toBeInViewport();
-    await jumpTo(page, 'evening');
-    await expect(evening.locator('.group-head')).toBeInViewport();
+    await expect(walk.locator('.group-head')).not.toBeInViewport();
+    await jumpTo(page, 'walk');
+    await expect(walk.locator('.group-head')).toBeInViewport();
     await expect(page).toHaveURL(/#sub-3$/);
   });
 
@@ -142,7 +143,7 @@ test.describe('grid view', () => {
       .first()
       .click();
     await expect(page).toHaveURL(
-      new RegExp(`/view/${encodeURIComponent(SUBS)}/evening/IMG_0065(\\?.*)?$`),
+      new RegExp(`/view/${encodeURIComponent(SUBS)}/walk/IMG_0063(\\?.*)?$`),
     );
   });
 
@@ -174,20 +175,19 @@ test.describe('list view', () => {
     await expect(page.locator(`${I} thead .sort-button`).first()).toBeVisible();
     const rows = await dataRows(page, I);
     expect(rows).toHaveLength(6);
-    // By sub-folder, in the grid's order (not that of their names),
-    // then by date.
+    // By sub-folder, in the grid's order (by name), then by date.
     expect(await groups(page, I)).toEqual([
       'Top level (2)',
-      'walk (2)',
       'evening (2)',
+      'walk (2)',
     ]);
     expect(rows.map((r) => r[1].split('\n')[0])).toEqual([
       'IMG_0061',
       'IMG_0062',
-      'IMG_0063',
-      'IMG_0064',
       'IMG_0065',
       'IMG_0066',
+      'IMG_0063',
+      'IMG_0064',
     ]);
     // A row: when and how the picture was taken.
     const row = page.locator(`${I} tbody tr`, { hasText: 'IMG_0063' });
@@ -217,15 +217,15 @@ test.describe('list view', () => {
     await gotoTable(page, `${SUBS_URL}/list`, I);
     const header = (label: string) =>
       page.locator(`${I} tr.group-header`, { hasText: label });
-    await expect(header('evening')).not.toBeInViewport();
-    await jumpTo(page, 'evening');
-    await expect(header('evening')).toBeInViewport();
+    await expect(header('walk')).not.toBeInViewport();
+    await jumpTo(page, 'walk');
+    await expect(header('walk')).toBeInViewport();
 
     // By the address: the page loaded without it doesn't show the
     // sub-folder, as checked above.
     await page.goto('/about');
     await gotoTable(page, `${SUBS_URL}/list#sub-3`, I);
-    await expect(header('evening')).toBeInViewport();
+    await expect(header('walk')).toBeInViewport();
   });
 
   test('shows a row as the picture, the name with its details, and the time on a phone', async ({

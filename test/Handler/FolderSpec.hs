@@ -57,8 +57,8 @@ withPerson person e = e { exifPeople = setFromList [mkSym person] }
 -- | Adds the folder @trip@: two pictures of its own, and two in each
 -- of its sub-folders @coast@ and @hills@. The first picture is the
 -- folder's own, then one of @hills@, then one of @coast@: not the
--- order of the names. Three pictures are from Zenda and two from
--- Strelsau: not the order of the names either.
+-- order of the names, which the page follows. Three pictures are from
+-- Zenda and two from Strelsau: not the order of the names either.
 addTrip :: YesodExample App ()
 addTrip = do
   config <- ctxConfig . appContext <$> getTestYesod
@@ -365,43 +365,45 @@ pageSpec = do
       checkRoute $ FolderDetailsR "trip"
       htmlCount ".page-head a[href$=/folder/plain/details]" 1
   describe "the grid of a folder" $ do
-    it "shows the pictures sub-folder by sub-folder, in the order their pictures start" $ do
+    it "shows the pictures sub-folder by sub-folder, the top level first, then by name" $ do
       addTrip
       login
       checkRoute $ FolderR "trip"
       htmlCount "#folder-grid section" 3
       htmlCount "#folder-grid .group-head" 3
       htmlAllContain "#sub-1 .group-name" "Top level"
-      htmlAllContain "#sub-2 .group-name" "hills"
-      htmlAllContain "#sub-3 .group-name" "coast"
+      htmlAllContain "#sub-2 .group-name" "coast"
+      htmlAllContain "#sub-3 .group-name" "hills"
       forM_ ["#sub-1", "#sub-2", "#sub-3"] $ \sub ->
         htmlCount (sub <> " a.grid-item") 2
       -- What a header says: the days, the places and the number.
       htmlAllContain "#sub-1 .group-meta" "Thu 11 – Sun 14 Jul · Zenda · 2 pictures"
-      htmlAllContain "#sub-2 .group-meta" "Thu 11 – Fri 12 Jul · Strelsau · 2 pictures"
-      htmlAllContain "#sub-3 .group-meta" "Fri 12 – Sat 13 Jul · Strelsau, Zenda · 2 pictures"
+      htmlAllContain "#sub-2 .group-meta" "Fri 12 – Sat 13 Jul · Strelsau, Zenda · 2 pictures"
+      htmlAllContain "#sub-3 .group-meta" "Thu 11 – Fri 12 Jul · Strelsau · 2 pictures"
       -- The pictures lead to the viewer.
-      htmlCount "#sub-2 a.grid-item[href$=/view/trip/hills/h1]" 1
-      htmlCount "#sub-2 a.grid-item[href$=/view/trip/hills/h2]" 1
+      htmlCount "#sub-3 a.grid-item[href$=/view/trip/hills/h1]" 1
+      htmlCount "#sub-3 a.grid-item[href$=/view/trip/hills/h2]" 1
     it "has a menu of the sub-folders, and starts the slideshow at the first picture" $ do
       addTrip
       login
       checkRoute $ FolderR "trip"
       htmlCount ".jump-menu a" 3
       htmlAllContain ".jump-menu a[href=#sub-1]" "Top level"
-      htmlAllContain ".jump-menu a[href=#sub-2]" "hills"
-      htmlAllContain ".jump-menu a[href=#sub-3]" "coast"
+      htmlAllContain ".jump-menu a[href=#sub-2]" "coast"
+      htmlAllContain ".jump-menu a[href=#sub-3]" "hills"
       htmlCount "a.slideshow[href$=/view/trip/arrival]" 1
-    it "has the pictures without a date first, and nothing about days for them" $ do
+    it "says nothing about days for pictures without a date" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [ taken config "mixed" "dated" 11 8 id
                    , exifImage config "mixed" "scans/undated" id ]
       login
       checkRoute $ FolderR "mixed"
-      htmlAllContain "#sub-1 .group-name" "scans"
-      htmlAllContain "#sub-1 .group-meta" "1 picture"
-      htmlNoneContain "#sub-1 .group-meta" "·"
-      htmlAllContain "#sub-2 .group-name" "Top level"
+      htmlAllContain "#sub-1 .group-name" "Top level"
+      htmlAllContain "#sub-2 .group-name" "scans"
+      htmlAllContain "#sub-2 .group-meta" "1 picture"
+      htmlNoneContain "#sub-2 .group-meta" "·"
+      -- The slideshow goes in the viewer's order, by date: the
+      -- picture without one first.
       htmlCount "a.slideshow[href$=/view/mixed/scans/undated]" 1
     it "shows a folder without sub-folders as one grid, without headers or a menu" $ do
       addPlain
@@ -494,20 +496,20 @@ pageSpec = do
       -- The sub-folders sort in the grid's order, by their places in
       -- it, and are grouped by their names.
       htmlAllContain "tr[data-sub=sub-1] td[data-sort=1]" "Top level"
-      htmlAllContain "tr[data-sub=sub-2] td[data-sort=2]" "hills"
-      htmlAllContain "tr[data-sub=sub-3] td[data-sort=3]" "coast"
+      htmlAllContain "tr[data-sub=sub-2] td[data-sort=2]" "coast"
+      htmlAllContain "tr[data-sub=sub-3] td[data-sort=3]" "hills"
       htmlCount "td[data-sort]" 6
       -- The name without the sub-folder, leading to the image's page,
       -- and the picture leading to the viewer.
       htmlAllContain "td[data-text=h1] a[href$=/folder/trip/images/hills/h1][title=hills/h1]" "h1"
-      htmlCount "tr[data-sub=sub-2] td a[href$=/view/trip/hills/h1] img[loading=lazy][alt=h1]" 1
+      htmlCount "tr[data-sub=sub-3] td a[href$=/view/trip/hills/h1] img[loading=lazy][alt=h1]" 1
       -- When it was taken, as the table sorts it.
       htmlCount "td[data-text=2024-07-12 09:00:00]" 1
       -- Sorted by sub-folder, then date, then name; the table's script
       -- groups by the first.
       bodyContains "data-sortlist=\"[[2,0],[3,0],[1,0]]\""
       htmlCount ".jump-menu a" 3
-      htmlAllContain ".jump-menu a[href=#sub-2]" "hills"
+      htmlAllContain ".jump-menu a[href=#sub-2]" "coast"
     it "has no column of sub-folders for a folder without them" $ do
       addPlain
       login

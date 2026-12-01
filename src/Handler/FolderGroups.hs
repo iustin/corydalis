@@ -231,17 +231,35 @@ imageBaseName :: ImageName -> Text
 imageBaseName = snd . Text.breakOnEnd "/" . TS.toText . unImageName
 
 -- | The images of a folder by sub-folder (see 'imageSubFolder'), each
--- sub-folder's in the order given, and the sub-folders in the order
--- of their first images. So the images in the order of their dates
--- give the sub-folders in the order in which their pictures start.
+-- sub-folder's in the order given: the folder's own images first, then
+-- the sub-folders by name (see 'naturalKey'), part by part, so that a
+-- sub-folder's own sub-folders follow it. Not by the dates of their
+-- pictures: pictures without good dates (screenshots, pictures
+-- received from others) would move a sub-folder anywhere, while the
+-- names are what one chooses.
 groupBySubFolder :: (a -> ImageName) -> [a] -> [(Text, [a])]
 groupBySubFolder name images =
-  map (\(sub, (_, ofSub)) -> (sub, reverse ofSub)) .
-  sortOn (fst . snd) . Map.toList $
-  Map.fromListWith (\(_, new) (start, old) -> (start, new ++ old))
-    [ (imageSubFolder (name image), (position, [image]))
-    | (position, image) <- zip [0 :: Int ..] images
-    ]
+  map (second reverse) . sortOn (byName . fst) . Map.toList $
+  Map.fromListWith (++) [ (imageSubFolder (name image), [image]) | image <- images ]
+  where byName sub =
+          (not (Text.null sub), map naturalKey (Text.splitOn "/" sub), sub)
+
+-- | A part of a name, for ordering names (see 'naturalKey').
+data NamePart = NameNumber !Integer | NameText !Text
+  deriving (Eq, Ord, Show)
+
+-- | What orders names as people do: the numbers in them by their
+-- values (@day2@ before @day10@), the rest ignoring case. Names equal
+-- this way need another order after it.
+naturalKey :: Text -> [NamePart]
+naturalKey name
+  | Text.null name = []
+  | otherwise =
+      let (part, rest) = Text.span isDigit name
+      in if Text.null part
+           then let (letters, rest') = Text.break isDigit name
+                in NameText (Text.toCaseFold letters) : naturalKey rest'
+           else NameNumber (fromMaybe 0 (readMay part)) : naturalKey rest
 
 -- | The days from a first to a last one, with their weekdays, saying
 -- once what they share: @Thu 11 Jul 2024@, @Thu 11 – Sun 14 Jul

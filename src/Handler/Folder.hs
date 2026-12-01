@@ -127,8 +127,8 @@ data FolderPage = FolderPage
   , pgImages    :: ![Image]
     -- ^ All the images of the folder, in the viewer's order.
   , pgSubs      :: ![SubFolder]
-    -- ^ The same images by sub-folder, in the order in which the
-    -- sub-folders' images start (see 'groupBySubFolder').
+    -- ^ The same images by sub-folder: the folder's own first, then
+    -- the sub-folders by name (see 'groupBySubFolder').
   }
 
 -- | A sub-folder of the page's folder that has images, or the folder

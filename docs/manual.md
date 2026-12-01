@@ -150,9 +150,11 @@ one of three views:
   in which the viewer shows them. In a folder with sub-folders, the
   pictures of each are under a header with its name, the days of its
   pictures, their most frequent cities and their number, with the
-  folder's own pictures under "Top level"; the sub-folders are in the
-  order of their first pictures. The whole folder is on one page,
-  and a picture is only loaded when it comes near the window.
+  folder's own pictures under "Top level", first; the sub-folders
+  follow by name, with the numbers in them in their order ("day 2"
+  before "day 10"), whatever the dates of their pictures. The whole
+  folder is on one page, and a picture is only loaded when it comes
+  near the window.
 - **List**: a [table](#tables) of the pictures, with a small picture
   (which opens the viewer), the name (which leads to the image's
   page), when it was taken, the camera, the lens, the exposure, the
