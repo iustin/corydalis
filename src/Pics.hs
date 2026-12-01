@@ -60,6 +60,8 @@ module Pics
   , pngMagic
   , checkEmbeddedImage
   , embeddedArgs
+  , orientationArgs
+  , checkOrientationCopy
   , extractEmbedded
   , viewableAsIs
   , firstFrameArgs
@@ -135,7 +137,7 @@ filePathLastTouch p = statusLastTouch <$> getSymbolicLinkStatus p
 cacheFileEndings :: Config -> [Text]
 cacheFileEndings config =
   map ("-" <>) $
-    "embedded" :
+    Text.pack embeddedSuffix :
     map (Text.pack . show) (Set.toList (cfgAllImageSizes config)) ++
     ["exif", "bexif"]
 
@@ -148,9 +150,22 @@ cacheFileEndings config =
 findBestSize :: ImageSize -> Set Int -> Maybe Int
 findBestSize (ImageSize i) = Set.lookupLE i
 
+-- | The suffix of the cache files holding the images extracted from a
+-- file (see 'embeddedImagePath').
+--
+-- Changed (from @embedded@) when the extracted previews started to get
+-- the orientation of their file (see 'copyOrientation'), so that the
+-- ones extracted before are extracted again, and the previews scaled
+-- from them built again (as they are older than the new extracted
+-- file); the cache cleanup removes the old files. The first frames of
+-- movies, which use the same name (see 'extractFirstFrame'), were not
+-- affected, but are extracted again too.
+embeddedSuffix :: String
+embeddedSuffix = "embedded2"
+
 embeddedImagePath :: Config -> FilePath -> String
 embeddedImagePath config path =
-  cachedBasename config path "embedded"
+  cachedBasename config path embeddedSuffix
 
 scaledImagePath :: Config -> FilePath -> Int -> String
 scaledImagePath config path res =
@@ -579,15 +594,91 @@ checkEmbeddedImage tag exitCode size start err
 embeddedArgs :: String -> FilePath -> [String]
 embeddedArgs tag path = ["-b", "-" ++ tag, "--", path]
 
+-- | The exiftool arguments for giving an image extracted from a file
+-- the orientation of that file, if it has none of its own; nothing for
+-- the normal orientation, which an image without one already has.
+--
+-- Cameras usually write the orientation of a raw picture only in the
+-- raw file, not in the preview embedded in it, whose pixels are as the
+-- sensor saw them. Browsers rotate an image by its own orientation
+-- only, so without this the previews of pictures taken upright were
+-- shown on their side. A preview with an orientation of its own is
+-- left as it is (exiftool's exit code is then 2, see
+-- 'checkOrientationCopy').
+--
+-- The orientation is the one the scan read from the file (see
+-- 'copyOrientation'), written as a value: the file is not given to
+-- exiftool's @-TagsFromFile@, which takes its argument as a pattern if
+-- it holds anything like a format code (e.g. the @%d@ of a folder
+-- named @100%d@), with no way to escape it, and then fails to read the
+-- file while still exiting with success.
+--
+-- Only the orientation of the main image (in the @IFD0@ group) is
+-- checked and written: the one browsers use. A preview can hold a
+-- thumbnail of its own, with an orientation (in @IFD1@) that plain
+-- @Orientation@ would also match.
+--
+-- The image is overwritten in place: it is the temporary file of the
+-- extraction (see 'extractEmbedded'), not yet in the cache. It comes
+-- after @--@, as in 'embeddedArgs'.
+orientationArgs :: Orientation  -- ^ The orientation of the file.
+                -> FilePath     -- ^ The extracted image.
+                -> Maybe [String]
+orientationArgs OrientationTopLeft _ = Nothing
+orientationArgs orientation image = Just
+  [ "-if", "not defined $IFD0:Orientation"
+    -- The constructors are in the order of the EXIF values, from 1.
+  , "-IFD0:Orientation#=" ++ show (fromEnum orientation + 1)
+  , "-overwrite_original"
+  , "--", image
+  ]
+
+-- | Checks the result of 'orientationArgs': success, or exit code 2,
+-- which exiftool uses when the file didn't meet the @-if@ condition
+-- (the image already had an orientation).
+checkOrientationCopy :: ExitCode
+                     -> LByteString  -- ^ Exiftool's output (both streams).
+                     -> Either Text ()
+checkOrientationCopy exitCode output
+  | exitCode == ExitSuccess || exitCode == ExitFailure 2 = Right ()
+  | otherwise =
+      Left $ sformat ("Failed to set the orientation of the embedded image (" %
+                      shown % "): " % stext) exitCode (decodeToolOutput output)
+
+-- | Gives an extracted image the orientation of its file, if it has
+-- none (see 'orientationArgs').
+--
+-- The orientation is the one in the file's exif data, as read by the
+-- scan: the file isn't read again for it. (If the scan couldn't parse
+-- the file's exif data, it has the normal orientation, as everywhere
+-- else in the application.)
+--
+-- Exiftool rewrites the image through a file of its own, named after
+-- it, which is removed here if exiftool didn't (e.g. if it was killed
+-- on a timeout), as 'writeViaTempFile' only removes the image itself.
+copyOrientation :: ToolSlot
+                -> ([String] -> ProcessConfig () () ())  -- ^ Runs exiftool.
+                -> Orientation  -- ^ The orientation of the file.
+                -> FilePath     -- ^ The extracted image.
+                -> IO ()
+copyOrientation slot exiftool orientation image =
+  forM_ (orientationArgs orientation image) $ \args -> do
+    ran <- runTool slot (exiftool args)
+             `finally` void (tryIO (removeFile (image ++ "_exiftool_tmp")))
+    (exitCode, out, err) <- either (throwIO . ImageError) return ran
+    either (throwIO . ImageError) return $
+      checkOrientationCopy exitCode (err `BSL.append` out)
+
 -- | Extracts and saves an embedded thumbnail from an image.
 --
 -- The extracted image is required to be a JPEG, otherwise it is not
 -- saved, and an error is returned. A previously extracted image is
 -- reused, unless it is older than the given modification time of the
--- source file.
-extractEmbedded :: ToolLimits -> Config -> FilePath -> Timestamp -> String
+-- source file. The image gets the given orientation of the file, if it
+-- has none (see 'copyOrientation').
+extractEmbedded :: ToolLimits -> Config -> FilePath -> Orientation -> Timestamp -> String
                 -> IO (Either Text (MimeType, FilePath))
-extractEmbedded tools config path mtime tag = do
+extractEmbedded tools config path orientation mtime tag = do
   let outputPath = embeddedImagePath config path
       args = embeddedArgs tag path
       mime = "image/jpeg"
@@ -596,31 +687,31 @@ extractEmbedded tools config path mtime tag = do
   if needsBuild
     then do
       -- Exiftool writes the image straight to a temporary file, moved
-      -- in place only if it is a valid image; otherwise, or if the
-      -- extraction is interrupted, it is removed, so that no partial
-      -- or invalid image is served as the preview.
-      let pconfig =
-            setStdin closed
-            . setCloseFds True
-            $ proc "exiftool" args
+      -- in place only if it is a valid image, with the orientation of
+      -- the file (see 'copyOrientation'); otherwise, or if the
+      -- extraction is interrupted, it is removed, so that no partial,
+      -- invalid or unrotated image is served as the preview.
+      let exiftool = setStdin closed . setCloseFds True . proc "exiftool"
       result <- tryImageError . withToolSlot tools $ \slot ->
         writeViaTempFile config outputPath $ \tmpPath -> do
-          ran <- runToolToFile slot tmpPath pconfig
+          ran <- runToolToFile slot tmpPath (exiftool args)
           (exitCode, err) <- either (throwIO . ImageError) return ran
           (size, start) <- readFileStart tmpPath (BSL.length jpegMagic)
           either (throwIO . ImageError) return $
             checkEmbeddedImage tag exitCode (fromIntegral size) start err
+          copyOrientation slot exiftool orientation tmpPath
       return (const goodRet =<< result)
     else
       return goodRet
 
 -- | Extract the first valid thumbnail from an image.
-bestEmbedded :: ToolLimits -> Config -> FilePath -> Timestamp -> IO (Either Text (MimeType, FilePath))
-bestEmbedded tools config path mtime =
+bestEmbedded :: ToolLimits -> Config -> FilePath -> Orientation -> Timestamp
+             -> IO (Either Text (MimeType, FilePath))
+bestEmbedded tools config path orientation mtime =
   go config path previewTags
   where go _ _ [] = return $ Left "No tags available"
         go c p (x:xs) = do
-          r <- extractEmbedded tools c p mtime x
+          r <- extractEmbedded tools c p orientation mtime x
           case r of
             Left _ -> case xs of
               [] -> return r
@@ -798,6 +889,7 @@ getViewableVersion tools logfn config img = do
   (f, kind) <- maybe (throwIO ImageNotViewable) return $ imageViewSource config img
   ensureStorageFile logfn config f
   let path = fileFullPath f
+      orientation = exifOrientation (fileExif f)
       extracted = either (throwIO . ImageError) $ \(mime, epath) -> do
         -- The file can disappear meanwhile (e.g. removed from the cache
         -- directory by hand): a failure for this image only.
@@ -808,9 +900,9 @@ getViewableVersion tools logfn config img = do
     ViewAsIs ->
       return (f, path, imageDecoder config path, jpegMimeType f, fileLastTouch f)
     ViewEmbedded ->
-      extracted =<< bestEmbedded tools config path (fileLastTouch f)
+      extracted =<< bestEmbedded tools config path orientation (fileLastTouch f)
     ViewMovie -> do
-      embedded <- bestEmbedded tools config path (fileLastTouch f)
+      embedded <- bestEmbedded tools config path orientation (fileLastTouch f)
       extracted =<< case embedded of
         Left _  -> extractFirstFrame tools config path (fileLastTouch f)
         Right e -> return (Right e)

@@ -417,6 +417,16 @@
 - A message without a kind of its own (e.g. after logging in) took the
   colour of the previous message; messages no longer have this state
   (see above).
+- The previews of raw pictures taken upright were shown on their side
+  in the browse grid and the folder pages: cameras usually record the
+  orientation only in the raw file, not in the preview embedded in it,
+  and browsers turn an image only by its own orientation. Extracted
+  previews without an orientation now get the one of their file.
+  After upgrading, all previews (and movies' first frames) are
+  extracted again, and their scaled versions rebuilt, on the next
+  rescan (or as they are viewed before then); the old extracted files
+  (`*-embedded` in the cache directory) are removed by the cache
+  cleanup.
 
 ### Internal changes
 

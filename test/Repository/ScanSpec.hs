@@ -161,8 +161,11 @@ spec = parallel $ do
       it "accepts a file's path, a dash, and a suffix in use" $ \config -> do
         forM_ (Set.toList (cfgAllImageSizes config)) $ \size ->
           live config ("/p/a.nef-" <> tshow size) `shouldBe` True
-        forM_ ["embedded", "exif", "bexif"] $ \suffix ->
+        forM_ ["embedded2", "exif", "bexif"] $ \suffix ->
           live config ("/p/a.nef-" <> suffix) `shouldBe` True
+      it "refuses the images extracted before they got an orientation" $ \config ->
+        -- So that the cleanup removes them (see 'embeddedSuffix').
+        live config "/p/a.nef-embedded" `shouldBe` False
       it "accepts the files of a picture another's name starts with" $ \config -> do
         -- "a.nef copy.jpg" sorts between "a.nef" and "a.nef-exif", which
         -- defeated the earlier check (the largest repository path not
