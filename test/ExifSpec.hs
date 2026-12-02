@@ -251,27 +251,11 @@ spec = parallel $ do
         _ -> expectationFailure "Failed to decode as Value"
 
   describe "Orientation helpers" $ do
-    it "maps orientations to transforms" $ do
-      transformParams (affineTransform OrientationTopLeft)  `shouldBe` (0, False, False)
-      transformParams (affineTransform OrientationTopRight) `shouldBe` (0, True, False)
-      transformParams (affineTransform OrientationBotRight) `shouldBe` (0, True, True)
-      transformParams (affineTransform OrientationBotLeft)  `shouldBe` (0, False, True)
-      transformParams (affineTransform OrientationLeftTop)  `shouldBe` (-1, False, True)
-      transformParams (affineTransform OrientationRightTop) `shouldBe` (1, False, False)
-      transformParams (affineTransform OrientationRightBot) `shouldBe` (1, False, True)
-      transformParams (affineTransform OrientationLeftBot)  `shouldBe` (-1, False, False)
-
-    it "formats transform parameters and matrices" $ do
-      let approx (a, b, c, d) (x, y, z, w) =
-            and [ abs (a - x) < 1e-9
-                , abs (b - y) < 1e-9
-                , abs (c - z) < 1e-9
-                , abs (d - w) < 1e-9
-                ]
-      transformParams (Transform RLeft True False) `shouldBe` (-1, True, False)
-      transformMatrix (Transform RCenter False False) `shouldBe` (1, 0, 0, 1)
-      transformMatrix (Transform RLeft False False) `shouldSatisfy` approx (0, -1, 1, 0)
-      transformMatrix (Transform RRight False False) `shouldSatisfy` approx (0, 1, -1, 0)
+    it "tells the orientations that turn a picture on its side" $
+      -- Orientations 5 to 8: a quarter turn, possibly mirrored.
+      filter orientationTurnsSideways [minBound..maxBound] `shouldBe`
+        [ OrientationLeftTop, OrientationRightTop
+        , OrientationRightBot, OrientationLeftBot ]
 
   describe "Lens helpers" $ do
     let unknownNamedLens = LensInfo

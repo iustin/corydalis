@@ -37,8 +37,6 @@ module Pics
   , ensureStorageFile
   , imageAtRes
   , movieToServe
-  , transformForFile
-  , transformForImage
   , displaySizeForImage
 #ifdef TEST
   , filePathLastTouch
@@ -960,13 +958,6 @@ movieToServe logfn config img = try $
     Just f  -> f <$ ensureStorageFile logfn config f
     Nothing -> throwIO ImageNotViewable
 
-transformForFile :: File -> Transform
-transformForFile  = affineTransform . exifOrientation . fileExif
-
-transformForImage :: Image -> Transform
-transformForImage =
-  maybe def transformForFile . fileToView
-
 -- | The width and height at which a browser shows an image, if
 -- known: the dimensions of the file to view, swapped if its
 -- orientation turns it on its side. The image grid shows the previews
@@ -987,10 +978,9 @@ displaySizeForImage img = do
   width <- exifWidth exif
   height <- exifHeight exif
   guard $ width > 0 && height > 0
-  return $ case affineTransform (exifOrientation exif) of
-    Transform RCenter _ _ -> (width, height)
-    Transform RLeft _ _   -> (height, width)
-    Transform RRight _ _  -> (height, width)
+  return $ if orientationTurnsSideways (exifOrientation exif)
+             then (height, width)
+             else (width, height)
 
 fileToView :: Image -> Maybe File
 fileToView img =

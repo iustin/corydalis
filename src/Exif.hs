@@ -27,8 +27,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Exif ( Exif(..)
             , GroupExif(..)
-            , Rotate(..)
-            , Transform(..)
             , LensInfo(..)
             , LensFocalLength(..)
             , LensAperture(..)
@@ -50,7 +48,6 @@ module Exif ( Exif(..)
             , promoteFileExif
             , fillCompositeExif
             , addExifToGroup
-            , affineTransform
             , unknown
             , unknownLens
             , lensDisplayName
@@ -58,10 +55,8 @@ module Exif ( Exif(..)
             , lensShortName
             , lensType
             , formatPerson
-            , rotateToJSON
-            , transformParams
-            , transformMatrix
             , Orientation(..)
+            , orientationTurnsSideways
 #ifdef DEVELOPMENT
             , parseFlashSource
 #endif
@@ -840,39 +835,6 @@ unknown = "unknown"
 unknownItem :: SymbolizedItem
 unknownItem = mkSymbolizedItem unknown
 
-data Rotate = RCenter
-            | RLeft
-            | RRight
-
-rotateToJSON :: Rotate -> Int
-rotateToJSON RCenter =  0
-rotateToJSON RLeft   = -1
-rotateToJSON RRight  =  1
-
-data Transform = Transform
-                   !Rotate
-                   !Bool -- Flip X.
-                   !Bool -- Flip Y.
-
-instance Default Transform where
-  def = Transform RCenter False False
-
-transformParams :: Transform -> (Int, Bool, Bool)
-transformParams (Transform r fx fy) =
-  (rotateToJSON r, fx, fy)
-
-transformMatrix :: Transform -> (Double, Double, Double, Double)
-transformMatrix (Transform r fx fy) =
-  let radians = case r of
-        RCenter -> 0
-        RLeft   -> pi * 3 /2
-        RRight  -> pi / 2
-      r_cos = cos radians
-      r_sin = sin radians
-      scale_x = if fx then -1 else 1
-      scale_y = if fy then -1 else 1
-  in (r_cos * scale_x, r_sin, -r_sin, r_cos * scale_y)
-
 -- | Parses the (Lightroom-specific?) hierarchical keywords.
 parseHierSubject :: Text -> [Text]
 parseHierSubject = Text.splitOn "|"
@@ -896,16 +858,18 @@ formatPerson abbrev name =
         (if abbrev then Text.head lastn `Text.cons` "." else lastn)
     _ -> TS.toText name
 
--- | Returns the (partial) affine matrix for the given orientation.
-affineTransform :: Orientation -> Transform
-affineTransform OrientationTopLeft  = Transform RCenter False False
-affineTransform OrientationTopRight = Transform RCenter True  False
-affineTransform OrientationBotRight = Transform RCenter True  True
-affineTransform OrientationBotLeft  = Transform RCenter False True
-affineTransform OrientationLeftTop  = Transform RLeft   False True
-affineTransform OrientationRightTop = Transform RRight  False False
-affineTransform OrientationRightBot = Transform RRight  False True
-affineTransform OrientationLeftBot  = Transform RLeft   False False
+-- | Whether an orientation turns the picture on its side (a quarter
+-- turn, possibly mirrored), so that it is shown with its width and
+-- height swapped.
+orientationTurnsSideways :: Orientation -> Bool
+orientationTurnsSideways OrientationTopLeft  = False
+orientationTurnsSideways OrientationTopRight = False
+orientationTurnsSideways OrientationBotRight = False
+orientationTurnsSideways OrientationBotLeft  = False
+orientationTurnsSideways OrientationLeftTop  = True
+orientationTurnsSideways OrientationRightTop = True
+orientationTurnsSideways OrientationRightBot = True
+orientationTurnsSideways OrientationLeftBot  = True
 
 -- | Tries to parse a value as is, or as a list with single element.
 parseValOrList :: Value -> Parser Integer

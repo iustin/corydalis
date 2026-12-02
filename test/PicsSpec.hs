@@ -1216,14 +1216,6 @@ spec = parallel $ do
         readFile one `shouldReturn` ("first" :: ByteString)
         readFile two `shouldReturn` ("second" :: ByteString)
 
-    describe "transformForImage" $ do
-      it "uses default orientation when the view file has none" $ \config ->
-        transformParams (transformForImage (simpleRawImage config)) `shouldBe` transformParams def
-      it "uses the jpeg orientation when present" $ \config -> do
-        let f = (simpleFile "a.jpg") { fileExif = def { exifOrientation = OrientationRightTop } }
-            img = mkImage config "a" "test" Nothing Nothing [f] Nothing [] [] Nothing MediaImage def
-        transformParams (transformForImage img) `shouldBe` transformParams (affineTransform OrientationRightTop)
-
     describe "fileLastTouch" $ do
       it "is the later of the modification and change times" $ \_ ->
         property $ \m c ->
@@ -1257,7 +1249,7 @@ spec = parallel $ do
       it "is the size of the file to view" $ \config -> do
         let rawFile = raw $ sized 600 400 OrientationTopLeft
         displaySizeForImage (image config (Just rawFile) []) `shouldBe` Just (600, 400)
-        -- The jpeg is the one shown, as for 'transformForImage'.
+        -- The jpeg is the one shown, as in the viewer.
         displaySizeForImage
           (image config (Just rawFile) [jpeg $ sized 300 200 OrientationTopLeft])
           `shouldBe` Just (300, 200)
