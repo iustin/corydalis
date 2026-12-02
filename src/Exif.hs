@@ -61,8 +61,8 @@ module Exif ( Exif(..)
             , rotateToJSON
             , transformParams
             , transformMatrix
-#ifdef DEVELOPMENT
             , Orientation(..)
+#ifdef DEVELOPMENT
             , parseFlashSource
 #endif
 #ifdef TEST
