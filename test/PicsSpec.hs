@@ -574,6 +574,28 @@ spec = parallel $ do
       -- numbered file (/dev/fd/1-0, …), and fail.
       void $ shouldBeOnlyPreview result thumb
       isRedImage thumb `shouldReturn` True
+    it "turns thumbnails as their picture's orientation says" $ \config -> do
+      requireConvert
+      requireExifTool
+      let path = cfgCacheDir config </> "photo.jpg"
+          thumb = scaledImagePath config path (cfgThumbnailSize config)
+      -- A wide picture, taken upright: its thumbnail is tall, so padded
+      -- at the sides, not at the top.
+      convertTestImage ["-size", "128x64", "xc:red", "jpeg:" ++ path]
+      setOrientation 6 path
+      result <- buildThumbnail config path (Right "jpeg")
+      void $ shouldBeOnlyPreview result thumb
+      imageProperty thumb "%[fx:p{w/2,2}.a]" `shouldReturn` "1"
+      imageProperty thumb "%[fx:p{2,h/2}.a]" `shouldReturn` "0"
+    it "keeps the orientation of the picture in its scaled preview" $ \config -> do
+      requireConvert
+      requireExifTool
+      -- Browsers turn the preview as this says.
+      let path = cfgCacheDir config </> "photo.jpg"
+      writePreviewJpeg path
+      setOrientation 6 path
+      preview <- buildPreview config path >>= shouldBeOnlyPreviewOf config path
+      readOrientation preview `shouldReturn` Just 6
     it "doesn't record the path of the picture in its thumbnail" $ \config -> do
       requireConvert
       let path = cfgCacheDir config </> "photo.jpg"
