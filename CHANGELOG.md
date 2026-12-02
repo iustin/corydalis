@@ -441,6 +441,14 @@
   extracted preview, see above): removing the thumbnail files (those
   of the sizes up to the `thumbnailsize` setting, e.g. `*-64` in the
   cache directory) rebuilds them all.
+- Pictures with an orientation (e.g. taken upright with a phone, and now
+  also raw pictures, whose previews get their file's orientation, see
+  above) were turned twice in the image viewer, so shown on their side,
+  upside down or mirrored: browsers turn an image by its orientation
+  themselves, also when it is drawn on a canvas, and the viewer turned
+  it again. The viewer's own rotation, from before browsers did this, is
+  retired: it now shows the images as the browser turns them, which all
+  current browsers do.
 - Exiftool no longer loads a configuration file (`.ExifTool_config`,
   Perl code it runs) from the home directory, or, if the application
   runs without `HOME` set, from its working directory, which is a

@@ -245,8 +245,6 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
       centreAt = null,
     } = options || {};
     const url = info.view;
-    const transform = info.transform;
-    const matrix = info.matrix;
     if (!isImageReady(img)) {
       LOG('Image not ready, re-schedule late loading draw of %s', url);
       showWaitingState(true);
@@ -266,7 +264,6 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
     context!.setTransform(1, 0, 0, 1, 0, 0);
     context!.clearRect(0, 0, canvas.width, canvas.height);
 
-    LOG('transform information: %o matrix information: %o', transform, matrix);
     LOG(
       'context %o, image %d×%d, natural %d×%d',
       state.canvasSize,
@@ -276,21 +273,15 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
       img.naturalHeight,
     );
     T_START('drawImage');
+    // The image is drawn as the browser shows it: turned by its
+    // orientation, if any, both in its size and when drawn.
     const layout = layoutImage(
       state,
       new Dimensions(img.width, img.height),
-      transform[0],
       centreAt,
       LOG,
     );
-    context!.transform(
-      matrix[0],
-      matrix[1],
-      matrix[2],
-      matrix[3],
-      layout.origin.x,
-      layout.origin.y,
-    );
+    context!.translate(layout.origin.x, layout.origin.y);
     LOG(
       'Cory state: limits %o, offsets %o',
       cory.state.panLimits,
@@ -319,8 +310,6 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
     }
     cory.state.img = img;
     cory.state.url = url;
-    cory.state.transform = transform;
-    cory.state.matrix = matrix;
     if (showName) {
       writeMessage(info.name);
     }

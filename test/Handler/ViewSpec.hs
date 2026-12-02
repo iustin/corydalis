@@ -204,11 +204,12 @@ spec = parallel $ do
               , iiListUrl = "/list"
               , iiBrowseUrl = "/browse"
               , iiName = ImageName "test.jpg"
-              , iiTransform = (0, False, False)
-              , iiMatrix = (1.0, 0.0, 0.0, 1.0)
               , iiExifHtml = "<p>Exif data</p>"
               }
         toJSON imgInfo `shouldNotBe` Null
+        -- The browser turns the images by their orientation itself.
+        jsonAt ["transform"] (toJSON imgInfo) `shouldBe` Nothing
+        jsonAt ["matrix"] (toJSON imgInfo) `shouldBe` Nothing
 
   describe "imageErrorText" $ do
     let details = "convert: unable to open image `/srv/pics/a.jpg'"

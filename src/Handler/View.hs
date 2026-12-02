@@ -72,8 +72,6 @@ data ImageInfo = ImageInfo
   , iiListUrl   :: Text
   , iiBrowseUrl :: Text
   , iiName      :: ImageName
-  , iiTransform :: (Int, Bool, Bool)
-  , iiMatrix    :: (Double, Double, Double, Double)
   , iiExifHtml  :: Text
   }
 
@@ -87,8 +85,6 @@ instance ToJSON ImageInfo where
            , "list"      .= iiListUrl
            , "browse"    .= iiBrowseUrl
            , "name"      .= iiName
-           , "transform" .= iiTransform
-           , "matrix"    .= iiMatrix
            , "exifhtml"  .= iiExifHtml
            ]
 
@@ -154,12 +150,10 @@ mkImageInfo img render params =
             (render (ImageFlagR folder iname) [])
             (render ListImagesR params)
             (render (BrowseImagesR 0) params)
-            iname (transformParams t) (transformMatrix t)
-            (renderExifHTML img)
+            iname (renderExifHTML img)
     where folder = imgParent img
           iname = imgName img
           movie = isJust $ bestMovie img
-          t = transformForImage img
 
 data ViewInfo = ViewInfo
   { viYear       :: Text

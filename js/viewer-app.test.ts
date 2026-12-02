@@ -49,8 +49,6 @@ function image(name: string, extra: Partial<ImageInfo> = {}): ImageInfo {
     list: url('list'),
     browse: url('browse'),
     name,
-    transform: [0, false, false],
-    matrix: [1, 0, 0, 1],
     fullres: false,
     exifhtml: `<b>${name}</b>`,
     ...extra,
@@ -133,8 +131,8 @@ class FakeContext {
   clearRect(...args: unknown[]) {
     this.record('clearRect', args);
   }
-  transform(...args: unknown[]) {
-    this.record('transform', args);
+  translate(...args: unknown[]) {
+    this.record('translate', args);
   }
   drawImage(...args: unknown[]) {
     this.record('drawImage', args);
@@ -563,9 +561,7 @@ describe('startViewer setup', () => {
     assert.deepEqual(draw.slice(1), [-400, -300, 800, 600]);
     assert.ok(
       v.ctx.calls.some(
-        (c) =>
-          c.name === 'transform' &&
-          JSON.stringify(c.args) === '[1,0,0,1,400,300]',
+        (c) => c.name === 'translate' && JSON.stringify(c.args) === '[400,300]',
       ),
     );
     assert.equal(v.byId('imageInfoText').innerHTML, '<b>a</b>');
@@ -578,21 +574,13 @@ describe('startViewer setup', () => {
     assert.equal(v.byId('persistBox').textContent, '');
   });
 
-  it('draws rotated images', () => {
-    const v = setup({
-      info: viewInfo(
-        image('a', { transform: [90, true, false], matrix: [0, 1, -1, 0] }),
-      ),
-    });
-    v.load(v.imageFor(`${BASE}/bytes/a?`));
-    // Rotated, the 1600×1200 image is 1200×1600: fitting in 800×600 is
-    // 3/8 of its size; the draw size is in the image's own coordinates.
-    assert.deepEqual(v.ctx.lastDraw().slice(3), [600, 450]);
-    const transforms = v.ctx.calls.filter((c) => c.name === 'transform');
-    assert.deepEqual(
-      transforms[transforms.length - 1].args,
-      [0, 1, -1, 0, 400, 300],
-    );
+  it('draws upright images as the browser shows them', () => {
+    const v = setup();
+    // An image the browser turned upright by its orientation: 1200×1600
+    // fits 800×600 at 3/8 of its size, drawn upright.
+    v.load(v.imageFor(`${BASE}/bytes/a?`), 1200, 1600);
+    assert.deepEqual(v.ctx.lastDraw().slice(1), [-225, -300, 450, 600]);
+    assert.equal(v.cory!.state.scale11, 8 / 3);
   });
 
   it('pre-renders the neighbours off-screen', () => {

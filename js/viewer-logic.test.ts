@@ -67,8 +67,7 @@ describe('Dimensions', () => {
     assert.equal(d(-3, 4).absMagnitude(), 7);
     assert.equal(d(0, 0).absMagnitude(), 0);
   });
-  it('swaps, negates and scales (rounding)', () => {
-    assertDims(d(1, 2).swapped(), 2, 1);
+  it('negates and scales (rounding)', () => {
     assertDims(d(1, -2).negated(), -1, 2);
     assertDims(d(3, 5).scaled(0.5), 2, 3);
     assertDims(d(10, 20).scaled(2), 20, 40);
@@ -128,8 +127,6 @@ function image(name: string, extra: Partial<ImageInfo> = {}): ImageInfo {
     list: url('list'),
     browse: url('browse'),
     name,
-    transform: [0, false, false],
-    matrix: [1, 0, 0, 1],
     fullres: false,
     exifhtml: '',
     ...extra,
@@ -146,10 +143,7 @@ function viewInfo(): ViewInfo {
     image: 'a',
     imageurl: '/a',
     first: image('first'),
-    current: image('a', {
-      transform: [90, true, false],
-      matrix: [0, 1, -1, 0],
-    }),
+    current: image('a'),
     last: image('last'),
   };
 }
@@ -167,8 +161,6 @@ describe('Cory', () => {
   it('starts from the boot info and environment', () => {
     const cory = newCory(2);
     assert.equal(cory.info.image, 'a');
-    assert.deepEqual(cory.state.transform, [90, true, false]);
-    assert.deepEqual(cory.state.matrix, [0, 1, -1, 0]);
     assert.equal(cory.state.url, 'https://cory.example/view/a');
     assert.equal(cory.state.devicePixelRatio, 2);
     assert.equal(cory.state.scale, 1);
@@ -242,7 +234,7 @@ function layoutState(
 describe('layoutImage', () => {
   it('fits and centres an image in the canvas', () => {
     const state = layoutState(d(800, 600));
-    const layout = layoutImage(state, d(1600, 1000), 0, null);
+    const layout = layoutImage(state, d(1600, 1000), null);
     assertDims(layout.origin, 400, 300);
     assertDims(layout.size, 800, 500);
     assertDims(layout.offsets, -400, -250);
@@ -252,19 +244,18 @@ describe('layoutImage', () => {
     assertDims(state.panOffsets, 0, 0);
   });
 
-  it('swaps the sides of rotated images', () => {
+  it('fits an upright image by its height', () => {
     const state = layoutState(d(800, 600));
-    const layout = layoutImage(state, d(1200, 600), 90, null);
+    const layout = layoutImage(state, d(600, 1200), null);
     assertDims(state.imageSize, 600, 1200);
     assert.equal(state.scale11, 2);
-    // The drawn size is still in the image's own coordinates.
-    assertDims(layout.size, 600, 300);
-    assertDims(layout.offsets, -300, -150);
+    assertDims(layout.size, 300, 600);
+    assertDims(layout.offsets, -150, -300);
   });
 
   it('computes the pan limits when zoomed in', () => {
     const state = layoutState(d(800, 600), { scale: 2 });
-    const layout = layoutImage(state, d(800, 600), 0, null);
+    const layout = layoutImage(state, d(800, 600), null);
     assertDims(layout.size, 1600, 1200);
     assertDims(state.panLimits, 400, 300);
     assertDims(layout.offsets, -800, -600);
@@ -278,7 +269,7 @@ describe('layoutImage', () => {
       panLimits: d(400, 300),
       panOffsets: d(200, -100),
     });
-    const layout = layoutImage(state, d(800, 600), 0, null);
+    const layout = layoutImage(state, d(800, 600), null);
     assertDims(state.panLimits, 800, 600);
     assertDims(state.panOffsets, 400, -200);
     assertDims(layout.offsets, -1200 + 400, -900 - 200);
@@ -288,7 +279,7 @@ describe('layoutImage', () => {
     const state = layoutState(d(800, 600), {
       panOffsets: d(50, -50),
     });
-    layoutImage(state, d(800, 600), 0, null);
+    layoutImage(state, d(800, 600), null);
     assertDims(state.panOffsets, 0, 0);
   });
 
@@ -296,14 +287,12 @@ describe('layoutImage', () => {
     const state = layoutState(d(800, 600), { scale: 2, lastScale: 1 });
     const log: unknown[][] = [];
     // Zooming around the centre keeps the centre.
-    layoutImage(state, d(800, 600), 0, d(400, 300), (...args) =>
-      log.push(args),
-    );
+    layoutImage(state, d(800, 600), d(400, 300), (...args) => log.push(args));
     assertDims(state.panOffsets, 0, 0);
     assert.ok(log.length > 0);
     // Zooming around the top left corner keeps that corner in place.
     const corner = layoutState(d(800, 600), { scale: 2, lastScale: 1 });
-    layoutImage(corner, d(800, 600), 0, d(0, 0));
+    layoutImage(corner, d(800, 600), d(0, 0));
     assertDims(corner.panOffsets, 400, 300);
   });
 
@@ -313,7 +302,7 @@ describe('layoutImage', () => {
       lastScale: 1,
       devicePixelRatio: 2,
     });
-    layoutImage(state, d(800, 600), 0, d(100, 50));
+    layoutImage(state, d(800, 600), d(100, 50));
     // (100, 50) is (200, 100) in canvas pixels, i.e. (-200, -200) from
     // the centre, which moves out twice as far.
     assertDims(state.panOffsets, 200, 200);

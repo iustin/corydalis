@@ -24,10 +24,6 @@ import type { LiveUpdate } from './live-update.ts';
 
 // The Haskell types.
 
-export type Transform = [number, boolean, boolean];
-
-export type AffineMatrix = [number, number, number, number];
-
 type Url = string;
 
 export type ImageInfo = {
@@ -39,8 +35,6 @@ export type ImageInfo = {
   list: Url;
   browse: Url;
   name: string;
-  transform: Transform;
-  matrix: AffineMatrix;
   fullres: boolean;
   exifhtml: string;
 };
@@ -111,11 +105,6 @@ export class Dimensions {
   /** Return the absolute magnitude */
   public absMagnitude(): number {
     return Math.abs(this.x) + Math.abs(this.y);
-  }
-
-  /** Returns a copy with the dimensions swapped */
-  public swapped(): Dimensions {
-    return new Dimensions(this.y, this.x);
   }
 
   /** Returns a copy with dimensions scaled by a given number */
@@ -217,8 +206,6 @@ export type State = {
   video: HTMLVideoElement | null;
   lastX: number;
   msgTimeId: number;
-  transform: Transform;
-  matrix: AffineMatrix;
   url: string;
   /** Cache for {@link window.devicePixelRatio} */
   devicePixelRatio: number;
@@ -277,8 +264,6 @@ export class Cory {
       video: null,
       lastX: 0,
       msgTimeId: 0,
-      transform: bootinfo.current.transform,
-      matrix: bootinfo.current.matrix,
       url: env.url,
       devicePixelRatio: env.devicePixelRatio,
       scale: 1.0,
@@ -357,7 +342,7 @@ export type ImageLayout = {
   origin: Dimensions;
   /** The draw offsets, relative to the origin. */
   offsets: Dimensions;
-  /** The size of the drawn image (before any rotation). */
+  /** The size of the drawn image. */
   size: Dimensions;
 };
 
@@ -367,51 +352,39 @@ export type ImageLayout = {
  * size, the 1:1 scale, and the new pan limits, offsets (kept within the
  * limits) and last drawn scale.
  *
- * @param imgSize the image size, before any rotation
- * @param rotation the image rotation (0 if not rotated)
+ * @param imgSize the image size, as the browser shows it (turned by
+ *   its orientation, if any)
  * @param centreAt if given, the point (in CSS pixels) to zoom around
  */
 export function layoutImage(
   state: LayoutState,
   imgSize: Dimensions,
-  rotation: number,
   centreAt: Dimensions | null,
   log: Logger = () => {},
 ): ImageLayout {
   // Here begin the computations for the image placement.
   /// This is the real canvas size, in bitmap pixels.
   const contextSize = state.canvasSize;
-  /** Image size, taking rotation into account */
-  const imgRotated = rotation == 0 ? imgSize : imgSize.swapped();
-  // And record the image native size.
-  state.imageSize = imgRotated.clone();
+  // Record the image size (as shown).
+  state.imageSize = imgSize.clone();
   // Compute the absolute (unzoomed) 1:1 scale.
-  state.scale11 = imgRotated.dividedBy(contextSize).longest();
+  state.scale11 = imgSize.dividedBy(contextSize).longest();
   /** The image scale, taking into account any zooming */
   const scale = state.scale11 / state.scale;
-  // Note: the target size must be in the original coordinate system,
-  // not rotated! So using imgSize, not imgRotated. This is because from
-  // the point of view of the image, it's drawn straight, not
-  // rotated. Sigh, head hurts.
   /** The image target size, after scaling */
   const targetSize = imgSize.scaled(1 / scale);
 
   log(
-    'Pre-draw, contextSize: %o imgSize(R=%i): %o imgscaling: %f zoom: %f oldzoom: %f targetSize: %o',
+    'Pre-draw, contextSize: %o imgSize: %o imgscaling: %f zoom: %f oldzoom: %f targetSize: %o',
     contextSize,
-    rotation,
-    imgRotated,
+    imgSize,
     scale,
     state.scale,
     state.lastScale,
     targetSize,
   );
-  // The halved context size in transform then doing the opposite in
-  // drawOffsets is required for rotated images. For straight images,
-  // this could be skipped, for rotated, it's needed to center the image
-  // rotation point, so that rotation is around the center of the
-  // screen, not the top-left corner. Otherwise, rotation (e.g. CCW 90)
-  // would move the image "on top" of the actual screen.
+  // The image is drawn relative to the canvas centre (the origin), as
+  // the zoom and pan offsets below are computed from it.
   const halvedContext = contextSize.scaled(0.5);
   /** The centered draw offsets (numerical) for the image, whether
    * smaller or bigger than the canvas, in a positive axis system. If
