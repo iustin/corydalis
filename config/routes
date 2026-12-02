@@ -21,6 +21,7 @@
 /search/folders/by-year/#Text SearchFoldersByYearR GET
 /search/folders/no-year SearchFoldersNoYearR GET
 /search/images/grid/#Int BrowseImagesR GET
+/search/images/grid-page/#Int GridPageR GET
 /search/images/list ListImagesR GET
 /search/images/view SearchViewR GET
 /search SearchR GET

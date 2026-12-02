@@ -90,6 +90,9 @@ async function expectEvenSpace(page: Page, gap: number) {
 
 const items = (page: Page) => page.locator('.grid > .grid-item');
 
+/** The address of the pages the script asks for, each alone. */
+const PAGE_PATH = /\/search\/images\/grid-page\/(\d+)$/;
+
 /**
  * Leaves the grid with its first page, for the tests about the layout
  * of a page: the grid asks for further pages ahead of the scrolling, so
@@ -97,10 +100,10 @@ const items = (page: Page) => page.locator('.grid > .grid-item');
  * a page without pictures, which the grid takes as the end.
  */
 async function noFurtherPages(page: Page): Promise<void> {
-  await page.route(/\/search\/images\/grid\/\d+/, async (route) => {
-    if (route.request().resourceType() === 'document') await route.fallback();
-    else await route.fulfill({ contentType: 'text/html', body: '<html>' });
-  });
+  await page.route(
+    (url) => PAGE_PATH.test(url.pathname),
+    (route) => route.fulfill({ contentType: 'text/html', body: '<html>' }),
+  );
 }
 
 /** How far the grid ends below the window, in window heights. */
@@ -208,9 +211,7 @@ async function holdPictures(page: Page): Promise<() => Promise<void>> {
 function furtherPages(page: Page): number[] {
   const pages: number[] = [];
   page.on('request', (request) => {
-    if (request.resourceType() === 'document') return;
-    const { pathname } = new URL(request.url());
-    const match = /\/search\/images\/grid\/(\d+)$/.exec(pathname);
+    const match = PAGE_PATH.exec(new URL(request.url()).pathname);
     if (match) pages.push(Number(match[1]));
   });
   return pages;
@@ -432,6 +433,35 @@ test('further pages are loaded ahead of the scrolling', async ({ page }) => {
   await expect(page).toHaveURL(/\/search\/images\/grid\/[1-9]/);
 });
 
+test('the script asks for pages only at their own address', async ({
+  page,
+}) => {
+  // The grid's address has all the pages up to the one in it, for the
+  // browser: a browser could answer the script's request for it with
+  // what it kept for that address, which the grid would add again.
+  const atGridAddress: string[] = [];
+  page.on('request', (request) => {
+    if (request.resourceType() === 'document') return;
+    if (/\/search\/images\/grid\//.test(new URL(request.url()).pathname))
+      atGridAddress.push(request.url());
+  });
+  const further = furtherPages(page);
+  await page.goto(GRID_URL);
+  await expect(async () => {
+    await page.mouse.wheel(0, 30_000);
+    await expect(items(page)).toHaveCount(120, { timeout: 300 });
+  }).toPass();
+  await page.waitForLoadState('networkidle');
+  expect(further).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  expect(atGridAddress).toEqual([]);
+  // Each picture once, and the address is still the grid's.
+  const names = await items(page)
+    .locator('img')
+    .evaluateAll((imgs) => imgs.map((img) => (img as HTMLImageElement).alt));
+  expect(new Set(names).size).toBe(120);
+  await expect(page).toHaveURL(/\/search\/images\/grid\/7\?/);
+});
+
 test.describe('in a tall window', () => {
   test.use({ viewport: { width: 1280, height: 3000 } });
 
@@ -460,7 +490,7 @@ test.describe('in a tall window', () => {
     // loading it.
     let release = () => {};
     const held = new Promise<void>((resolve) => (release = resolve));
-    await page.route(/\/search\/images\/grid\/1\b/, async (route) => {
+    await page.route(/\/search\/images\/grid-page\/1\b/, async (route) => {
       await held;
       await route.continue();
     });

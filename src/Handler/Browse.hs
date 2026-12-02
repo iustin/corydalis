@@ -23,10 +23,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE TemplateHaskell   #-}
 
 module Handler.Browse ( getBrowseImagesR
+                      , getGridPageR
                       ) where
 
 import           Data.Aeson.Text (encodeToLazyText)
-import qualified Data.CaseInsensitive as CI
 import qualified Data.Map.Strict as Map
 
 import           Handler.Utils
@@ -34,39 +34,35 @@ import           Handler.Widgets
 import           Import
 import           Indexer
 
--- | The request header, and its value, with which the image grid's
--- script asks for the images of one page only: the usual ones for
--- requests made by scripts. Only this value counts, as some browsers
--- embedded in applications send the header with every request, with
--- the name of the application.
-onlyPageHeader :: CI.CI ByteString
-onlyPageHeader = "X-Requested-With"
-
-onlyPageValue :: ByteString
-onlyPageValue = "XMLHttpRequest"
-
--- | The image grid of a search.
+-- | The image grid of a search, as loaded by a browser.
 --
--- A page loaded by a browser has all the images up to the end of the
--- requested page, so that reloading the grid, or coming back to it,
--- after scrolling shows what was there before, at the same place: the
--- address follows the scrolling (see @js/grid.ts@), and the rows of
--- the grid have their place before the pictures load. The script
--- itself asks only for the images of one page, to add to the ones it
--- has, which it says with the header in 'onlyPageHeader'.
+-- The page has all the images up to the end of the requested page, so
+-- that reloading the grid, or coming back to it, after scrolling shows
+-- what was there before, at the same place: the address follows the
+-- scrolling (see @js/grid.ts@), and the rows of the grid have their
+-- place before the pictures load.
 getBrowseImagesR :: Int -> Handler Html
-getBrowseImagesR page = do
+getBrowseImagesR = browseImages False
+
+-- | One page of the image grid of a search, which the grid's script
+-- adds to the ones it has (see 'getBrowseImagesR').
+--
+-- It has an address of its own, which a browser never loads as a
+-- document, and the script never asks for the grid's: the answer
+-- depends on the address alone, not on a request header that a
+-- browser, cache or proxy could leave out, add or mix up (see the
+-- design record of the image grid).
+getGridPageR :: Int -> Handler Html
+getGridPageR = browseImages True
+
+-- | The image grid of a search: all the images up to the end of the
+-- requested page, or (for the script) that page alone.
+browseImages :: Bool -> Int -> Handler Html
+browseImages onlyPage page = do
   when (page < 0) $
     invalidArgs ["Negative page index"]
   (ctx, config, params, atom, search_string, _) <- searchContext
   foldersR <- getFoldersRoute
-  onlyPage <- (== Just onlyPageValue) <$> lookupHeader onlyPageHeader
-  -- The two answers have the same address, so a cache must not give
-  -- one for the other (e.g. the script's page when going back in the
-  -- history). A precaution: pages are sent as not to be reused without
-  -- asking (see Application), and Chromium asks again for this one
-  -- when going back, also without this header.
-  addHeader "Vary" (decodeUtf8 $ CI.original onlyPageHeader)
   elems' <- liftIO $ Map.elems . fst <$> searchImages ctx atom
   let pageSize = cfgPageSize config
       -- Computed as Integers, as page times page size can be past the

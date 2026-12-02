@@ -102,14 +102,21 @@ rows), laid out by the style sheet alone:
   address, so a reload, or coming back, has what was there, and the
   browser puts it where it was: the rows have their place without the
   pictures, which are only loaded near the window. The script still
-  gets one page per request, to add to the ones it has; it says so
-  with a request header (`X-Requested-With: XMLHttpRequest`; only that
-  value counts, as some browsers embedded in applications send the
-  header with every request). The two answers share an address, so
-  the answer names the header in `Vary`, as a precaution: the pages
-  are already sent as not to be reused without asking, and Chromium
-  asked the server again when going back to the grid, also without
-  it. The document says which page it starts with, so that the script
+  gets one page per request, to add to the ones it has, from an
+  address of its own (`/search/images/grid-page/N`, the same handler
+  with the same search, told to send that page alone), which the
+  document gives it next to the grid's. A first version used the
+  grid's address for both, with a request header (`X-Requested-With:
+  XMLHttpRequest`) for the script's, named in `Vary`: an answer that
+  depends on a header is easy to get wrong (some browsers embedded in
+  applications send that header with every request, with their own
+  value; a cache or proxy could give one answer for the other), and a
+  page whose script didn't send it (an old one, kept by a development
+  server) got all the pages each time, and added the first ones again
+  and again. With two addresses, the browser never loads the script's
+  as a document, and the script never asks for the grid's. The script
+  keeps the grid's address in the address bar, for the pages it adds
+  too. The document says which page it starts with, so that the script
   doesn't have to assume the first;
 - the script keeps the address itself, at the last page that has
   reached the window (replacing the entry in the history, 150 ms

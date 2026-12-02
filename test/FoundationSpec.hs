@@ -64,7 +64,7 @@ getWithReferer route referer = request $ do
 htmlPages :: [Route App]
 htmlPages = [ HomeR, CurateR, FlaggedImagesR, CameraStatsR, LensStatsR
             , SettingsR, AboutR, StatusR, ListFoldersR, ListImagesR
-            , BrowseFoldersR, BrowseImagesR 0, AuthR LoginR
+            , BrowseFoldersR, BrowseImagesR 0, GridPageR 0, AuthR LoginR
             ]
 
 -- | Returns the directives of the security policy of the last response.

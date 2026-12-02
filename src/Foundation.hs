@@ -159,6 +159,7 @@ routeStyle AboutR                 = PageBasic
 routeStyle AuthR{}                = PageBasic
 routeStyle BrowseFoldersR         = PageBasic
 routeStyle BrowseImagesR{}        = PageGrid
+routeStyle GridPageR{}            = PageGrid
 routeStyle CameraInfoR{}          = PagePlot
 routeStyle CameraStatsR           = PagePlot
 routeStyle CurateR                = PagePlot
@@ -461,6 +462,7 @@ instance YesodBreadcrumbs App where
   breadcrumb ListFoldersR = return ("Folders", Nothing)
   breadcrumb ListImagesR  = return ("Listing images", Nothing)
   breadcrumb (BrowseImagesR _)   = return ("Search images",     Nothing)
+  breadcrumb (GridPageR _)       = return ("Search images",     Nothing)
   breadcrumb QuickSearchR        = return ("Quick search",      Nothing)
   breadcrumb SearchR             = return ("Search redirector", Nothing)
   breadcrumb SearchViewR         = return ("View images by search", Nothing)
