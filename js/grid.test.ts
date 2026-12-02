@@ -491,8 +491,8 @@ describe('setupImageGrid', () => {
   describe('the address', () => {
     // Pages of two items; the address of the test pages is page 3's.
     const PAGED =
-      'data-path-url="/browse/0?q=x" data-page-index="3" ' +
-      'data-initial-count="8" data-page-size="2"';
+      'data-path-url="/browse/0?q=x" data-one-page-url="/page/0?q=x" ' +
+      'data-page-index="3" data-initial-count="8" data-page-size="2"';
     /**
      * Sets up the grid, with a page for each of the given tops, starting
      * there.
