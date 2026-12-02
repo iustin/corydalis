@@ -390,12 +390,19 @@ previewMagic PreviewScaled    = jpegMagic
 -- is removed anyway, as it would disclose the picture's path to anyone
 -- who can see the thumbnails if a path were ever given.
 --
--- @-thumbnail@ also drops the picture's EXIF data, orientation included,
--- by which browsers turn an image, so thumbnails are turned by
--- @-auto-orient@; scaled previews keep it, and are turned by the
--- browser. Thumbnails are turned once scaled down, which is much
+-- Thumbnails are also written without the PNG chunks holding text
+-- (where ImageMagick writes the picture's exif data, and properties
+-- such as @Thumb::URI@) or a time: they are shown many at a time, e.g.
+-- in the image lists, so they should be small, and the text can be a
+-- large part of such a small image. The chunks describing the colours
+-- are kept, unlike with @-strip@.
+--
+-- @-thumbnail@ also drops the picture's EXIF profile, the binary data
+-- with the orientation by which browsers turn an image, so thumbnails
+-- are turned by @-auto-orient@; scaled previews keep it, and are turned
+-- by the browser. Thumbnails are turned once scaled down, which is much
 -- faster than turning the whole picture: ImageMagick keeps the image's
--- orientation (read from the EXIF data) after dropping the data.
+-- orientation (read from the profile) after dropping the profile.
 previewArgs :: PreviewFormat  -- ^ The kind of preview.
             -> String         -- ^ The decoder for the input.
             -> Int            -- ^ The size to scale down to (if larger).
@@ -406,7 +413,8 @@ previewArgs kind decoder size =
         operators = case kind of
           PreviewThumbnail -> ["-thumbnail", geom, "-auto-orient", "-background", "none",
                                "-gravity", "center", "-extent", geom,
-                               "+set", "Thumb::URI"]
+                               "+set", "Thumb::URI",
+                               "-define", "png:exclude-chunk=tEXt,zTXt,iTXt,tIME"]
           PreviewScaled    -> ["-resize", geom]
 
 -- | Checks a preview written by convert, from its first bytes.

@@ -154,6 +154,22 @@ readOrientation path = do
     expectationFailure ("Failed to read the orientation: " ++ show err)
   return . readMay . filter (/= '\n') . unpack . decodeUtf8 $ toStrict out
 
+-- | The types of the chunks of a PNG image, in order (empty if it isn't
+-- a PNG image).
+pngChunkTypes :: ByteString -> [ByteString]
+pngChunkTypes contents
+  | pngSignature `isPrefixOf` contents = go (drop (length pngSignature) contents)
+  | otherwise = []
+  where pngSignature = "\x89PNG\r\n\x1a\n"
+        -- Each chunk: its data's length (4 bytes, big endian), its type
+        -- (4 bytes), its data, and a checksum (4 bytes).
+        go :: ByteString -> [ByteString]
+        go rest
+          | length rest < 8 = []
+          | otherwise =
+              let size = foldl' (\acc b -> acc * 256 + fromIntegral b) 0 (unpack (take 4 rest)) :: Int
+              in take 4 (drop 4 rest) : go (drop (12 + size) rest)
+
 -- | Creates a (non-empty) directory where an output file is expected,
 -- so that the file can't be written (moved) there.
 blockOutput :: FilePath -> IO ()
@@ -609,6 +625,22 @@ spec = parallel $ do
       -- path wouldn't be found as such); its key never is.
       contents `shouldSatisfy` not . ("Thumb::URI" `isInfixOf`)
       contents `shouldSatisfy` not . (encodeUtf8 (pack (cfgCacheDir config)) `isInfixOf`)
+    it "writes no metadata text in thumbnails" $ \config -> do
+      requireConvert
+      requireExifTool
+      let path = cfgCacheDir config </> "photo.jpg"
+          thumb = scaledImagePath config path (cfgThumbnailSize config)
+      writePreviewJpeg path
+      -- Exif data, which ImageMagick writes as text chunks otherwise.
+      (code, _, err) <- readProcess (exifToolProcess ["-q", "-overwrite_original",
+                                                       "-Artist=Someone", "-Make=Maker",
+                                                       "-Comment=A comment", path])
+      unless (code == ExitSuccess) $
+        expectationFailure ("Failed to set the exif data: " ++ show err)
+      result <- buildThumbnail config path (Right "jpeg")
+      chunks <- pngChunkTypes . toStrict <$> shouldBeOnlyPreview result thumb
+      chunks `shouldSatisfy` elem "IDAT"
+      filter (`elem` ["tEXt", "zTXt", "iTXt", "tIME"]) chunks `shouldBe` []
     it "reads the given file, and names the preview after the picture" $ \config -> do
       requireConvert
       -- As for a raw file, whose preview is built from its extracted
