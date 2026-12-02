@@ -326,6 +326,12 @@
   length's symbol), e.g. *f*/2.8, in the image viewer and a folder's
   list (which used a ƒ), the exif table and the lens page.
 
+- Thumbnails are written without the text chunks where ImageMagick
+  wrote the picture's exif data, and a time, making them smaller; they
+  are shown many at a time, e.g. in the image lists. Thumbnails already
+  in the cache keep them until they are rebuilt (see the orientation
+  of thumbnails, below).
+
 ### Fixed bugs
 
 - Paths and file names copied from the pages (by logged in users,
