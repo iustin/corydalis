@@ -555,9 +555,10 @@ security policy, ffmpeg only the demuxer configured for the extension
 (see [Movie demuxers](#movie-demuxers)) and only local files, and
 embedded previews are only used if they are JPEG images. Building a
 preview is also stopped (and fails) if a tool runs for more than five
-minutes, and at most as many tools run at once as the application uses
-processors (all of them, unless limited with `+RTS -N`); further
-previews wait. Both limits can be changed with the
+minutes (shared by the two exiftool runs extracting a raw file's
+preview, then writing its orientation), and at most as many tools run
+at once as the application uses processors (all of them, unless
+limited with `+RTS -N`); further previews wait. Both limits can be changed with the
 `render-tool-timeout` (in seconds) and `render-tool-slots` settings,
 e.g. to allow more time on a slow machine, or to leave processors free
 for other services. The scan's exiftool runs, which read the metadata
