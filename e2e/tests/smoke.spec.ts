@@ -113,6 +113,12 @@ for (const width of [375, 600, 900, 1280, 1920]) {
   }) => {
     await page.setViewportSize({ width, height: 800 });
     await loads(page, '/');
+    // From 576px up, the idle rescan button shows, and is among them.
+    if (width >= 576) {
+      await expect(
+        page.locator('#rescan-status button[form=rescan-form]'),
+      ).toBeVisible();
+    }
     const items = page.locator(
       '#nav .navbar-nav:not(#nav-breadcrumbs) :is(.nav-link, .btn):visible',
     );
