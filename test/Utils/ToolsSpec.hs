@@ -25,6 +25,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module Utils.ToolsSpec (spec) where
 
 import           Control.Concurrent.STM.TSem (signalTSem, waitTSem)
+import           System.Directory            (doesFileExist, removeFile)
+import           System.Environment          (lookupEnv)
 import           GHC.Conc                    (BlockReason (..),
                                               ThreadStatus (..), threadStatus,
                                               yield)
@@ -36,7 +38,8 @@ import           System.Posix.Signals        (nullSignal, sigKILL,
 import           System.Posix.Types          (CPid (..))
 import           System.Process.Typed        (ProcessConfig, StreamSpec,
                                               StreamType (..),
-                                              mkPipeStreamSpec, proc, setStdout)
+                                              mkPipeStreamSpec, proc, setEnv,
+                                              setStdout, setWorkingDir)
 
 import           TestImport
 import           Utils.Tools
@@ -216,6 +219,28 @@ spec = do
                     timeout lastResort (wait c1) `shouldReturn` Just ())
                 `finally` void (tryIO $ signalProcess sigKILL bgPid)
       takeFreeSlots tools `shouldReturn` 1
+  describe "exifToolProcess" $
+    it "doesn't run a configuration file from its working directory" $
+      bracket setTempDir cleanupTempDir $ \dir -> do
+        requireExifTool
+        path <- fromMaybe "/usr/bin:/bin" <$> lookupEnv "PATH"
+        -- A configuration file that leaves a mark when run.
+        writeFile (dir </> ".ExifTool_config")
+          ("open(my $f, '>', 'ran') or die; close($f); 1;\n" :: ByteString)
+        let marker = dir </> "ran"
+            -- Without HOME (nor EXIFTOOL_HOME), exiftool looks for its
+            -- configuration in its working directory.
+            inDir = setWorkingDir dir . setEnv [("PATH", path)]
+            check pconfig = readToolProcess (inDir pconfig) >>= \case
+              Right (ExitSuccess, _, _) -> return ()
+              other -> expectationFailure ("exiftool failed: " ++ show other)
+        -- A plain run does run it, so the test can tell.
+        check (proc "exiftool" ["-ver"])
+        doesFileExist marker `shouldReturn` True
+        removeFile marker
+        check (exifToolProcess ["-ver"])
+        doesFileExist marker `shouldReturn` False
+
   describe "withToolSlot" $ do
     it "frees the slot when the action fails" $ do
       tools <- atomically $ newToolLimits 1 defaultRenderToolTimeout

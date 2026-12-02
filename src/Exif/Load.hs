@@ -58,7 +58,8 @@ import           Cache
 import           Exif
 import           Import.NoFoundation       hiding (path)
 import           Utils.Timestamp           (Timestamp)
-import           Utils.Tools               (decodeToolOutput, runToolToFile,
+import           Utils.Tools               (decodeToolOutput, exifToolProcess,
+                                            runToolToFile,
                                             withToolSlot)
 
 -- TODO: make this saner/ensure it's canonical path.
@@ -282,11 +283,7 @@ extractExifs logfn tools config dir paths =
     withTempFile tmpDir (tmpName dir) $ \fpath fhandle -> do
       hClose fhandle
       let args = exifToolArgs paths
-          pconfig =
-            setStdin closed
-            . setCloseFds True
-            . setWorkingDir dir
-            $ proc "exiftool" args
+          pconfig = setWorkingDir dir $ exifToolProcess args
       logfn LevelDebug $ "extractExifs: spawning exiftool on " <>
         toLogStr (show (length paths)) <> " files in " <> toLogStr dir <>
         " -> " <> toLogStr fpath

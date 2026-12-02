@@ -435,6 +435,10 @@
   extracted preview, see above): removing the thumbnail files (those
   of the sizes up to the `thumbnailsize` setting, e.g. `*-64` in the
   cache directory) rebuilds them all.
+- Exiftool no longer loads a configuration file (`.ExifTool_config`,
+  Perl code it runs) from the home directory, or, if the application
+  runs without `HOME` set, from its working directory, which is a
+  picture folder when reading the exif data.
 
 ### Internal changes
 

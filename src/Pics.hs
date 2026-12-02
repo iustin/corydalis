@@ -664,13 +664,12 @@ checkOrientationCopy exitCode output
 -- it, which is removed here if exiftool didn't (e.g. if it was killed
 -- on a timeout), as 'writeViaTempFile' only removes the image itself.
 copyOrientation :: ToolSlot
-                -> ([String] -> ProcessConfig () () ())  -- ^ Runs exiftool.
                 -> Orientation  -- ^ The orientation of the file.
                 -> FilePath     -- ^ The extracted image.
                 -> IO ()
-copyOrientation slot exiftool orientation image =
+copyOrientation slot orientation image =
   forM_ (orientationArgs orientation image) $ \args -> do
-    ran <- runTool slot (exiftool args)
+    ran <- runTool slot (exifToolProcess args)
              `finally` void (tryIO (removeFile (image ++ "_exiftool_tmp")))
     (exitCode, out, err) <- either (throwIO . ImageError) return ran
     either (throwIO . ImageError) return $
@@ -698,15 +697,14 @@ extractEmbedded tools config path orientation mtime tag = do
       -- the file (see 'copyOrientation'); otherwise, or if the
       -- extraction is interrupted, it is removed, so that no partial,
       -- invalid or unrotated image is served as the preview.
-      let exiftool = setStdin closed . setCloseFds True . proc "exiftool"
       result <- tryImageError . withToolSlot tools $ \slot ->
         writeViaTempFile config outputPath $ \tmpPath -> do
-          ran <- runToolToFile slot tmpPath (exiftool args)
+          ran <- runToolToFile slot tmpPath (exifToolProcess args)
           (exitCode, err) <- either (throwIO . ImageError) return ran
           (size, start) <- readFileStart tmpPath (BSL.length jpegMagic)
           either (throwIO . ImageError) return $
             checkEmbeddedImage tag exitCode (fromIntegral size) start err
-          copyOrientation slot exiftool orientation tmpPath
+          copyOrientation slot orientation tmpPath
       return (const goodRet =<< result)
     else
       return goodRet
