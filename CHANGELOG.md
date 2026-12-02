@@ -451,6 +451,10 @@
   file's preview, then writing its orientation) now share the slot's
   time limit (the `render-tool-timeout` and `scan-tool-timeout`
   settings), instead of each getting the whole limit.
+- When none of a raw file's embedded images could be extracted, only
+  the error of the last one tried was shown; now those of all of them
+  are. A preview extracted by another request while a request waited
+  for a tool slot is now used, instead of being extracted again.
 
 ### Internal changes
 

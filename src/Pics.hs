@@ -682,53 +682,67 @@ copyOrientation slot orientation image =
     either (throwIO . ImageError) return $
       checkOrientationCopy exitCode (err `BSL.append` out)
 
--- | Extracts and saves an embedded thumbnail from an image.
+-- | Extracts and saves the first valid image embedded in a file, of
+-- the given tags, tried in order.
 --
 -- The extracted image is required to be a JPEG, otherwise it is not
--- saved, and an error is returned. A previously extracted image is
--- reused, unless it is older than the given modification time of the
--- source file. The image gets the given orientation of the file, if it
--- has none (see 'copyOrientation').
-extractEmbedded :: ToolLimits -> Config -> FilePath -> Orientation -> Timestamp -> String
+-- saved, and the next tag is tried; if none gives one, the errors of
+-- all of them are returned. A previously extracted image is reused,
+-- unless it is older than the given modification time of the source
+-- file. The image gets the given orientation of the file, if it has
+-- none (see 'copyOrientation').
+--
+-- All the tags are tried in one tool slot, so that they share its time
+-- limit (see 'withToolSlot'): after a tag's extraction was stopped at
+-- the end of the limit, the next ones aren't tried. Once the slot is
+-- taken, the extracted image is checked again: another request may
+-- have extracted it while this one waited for the slot, and it would
+-- otherwise be extracted again, also making the previews just built
+-- from it look older than it (see 'loadCachedOrBuild').
+extractEmbedded :: ToolLimits -> Config -> FilePath -> Orientation -> Timestamp
+                -> [String]  -- ^ The tags of the embedded images.
                 -> IO (Either Text (MimeType, FilePath))
-extractEmbedded tools config path orientation mtime tag = do
+extractEmbedded tools config path orientation mtime tags = do
   let outputPath = embeddedImagePath config path
-      args = embeddedArgs tag path
-      mime = "image/jpeg"
-      goodRet = Right (mime, outputPath)
+      goodRet = ("image/jpeg", outputPath)
   needsBuild <- cacheFileNeedsBuild outputPath mtime
   if needsBuild
-    then do
-      -- Exiftool writes the image straight to a temporary file, moved
-      -- in place only if it is a valid image, with the orientation of
-      -- the file (see 'copyOrientation'); otherwise, or if the
-      -- extraction is interrupted, it is removed, so that no partial,
-      -- invalid or unrotated image is served as the preview.
-      result <- tryImageError . withToolSlot tools $ \slot ->
-        writeViaTempFile config outputPath $ \tmpPath -> do
-          ran <- runToolToFile slot tmpPath (exifToolProcess args)
-          (exitCode, err) <- either (throwIO . ImageError) return ran
-          (size, start) <- readFileStart tmpPath (BSL.length jpegMagic)
-          either (throwIO . ImageError) return $
-            checkEmbeddedImage tag exitCode (fromIntegral size) start err
-          copyOrientation slot orientation tmpPath
-      return (const goodRet =<< result)
+    then fmap (const goodRet) <$> withToolSlot tools (\slot -> do
+      stillNeeded <- cacheFileNeedsBuild outputPath mtime
+      if stillNeeded
+        then tryTags slot outputPath tags []
+        else return $ Right ())
     else
-      return goodRet
+      return $ Right goodRet
+  where
+    tryTags _ _ [] errors = return . Left $ case reverse errors of
+      []        -> "No tags available"
+      [(_, e)]  -> e
+      errors'   -> Text.intercalate "; " [ pack tag <> ": " <> e | (tag, e) <- errors' ]
+    tryTags slot outputPath (tag:rest) errors =
+      extractTag slot outputPath tag >>=
+        either (\e -> tryTags slot outputPath rest ((tag, e):errors))
+               (return . Right)
+    -- Exiftool writes the image straight to a temporary file, moved in
+    -- place only if it is a valid image, with the orientation of the
+    -- file (see 'copyOrientation'); otherwise, or if the extraction is
+    -- interrupted, it is removed, so that no partial, invalid or
+    -- unrotated image is served as the preview.
+    extractTag slot outputPath tag = tryImageError .
+      writeViaTempFile config outputPath $ \tmpPath -> do
+        ran <- runToolToFile slot tmpPath (exifToolProcess (embeddedArgs tag path))
+        (exitCode, err) <- either (throwIO . ImageError) return ran
+        (size, start) <- readFileStart tmpPath (BSL.length jpegMagic)
+        either (throwIO . ImageError) return $
+          checkEmbeddedImage tag exitCode (fromIntegral size) start err
+        copyOrientation slot orientation tmpPath
 
--- | Extract the first valid thumbnail from an image.
+-- | Extract the first valid thumbnail from an image (see
+-- 'extractEmbedded').
 bestEmbedded :: ToolLimits -> Config -> FilePath -> Orientation -> Timestamp
              -> IO (Either Text (MimeType, FilePath))
 bestEmbedded tools config path orientation mtime =
-  go config path previewTags
-  where go _ _ [] = return $ Left "No tags available"
-        go c p (x:xs) = do
-          r <- extractEmbedded tools c p orientation mtime x
-          case r of
-            Left _ -> case xs of
-              [] -> return r
-              _  -> go c p xs
-            Right _ -> return r
+  extractEmbedded tools config path orientation mtime previewTags
 
 -- | Checks is a file is directly viewable.
 viewableAsIs :: ShortText -> Config -> Bool
