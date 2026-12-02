@@ -89,12 +89,22 @@ resetCacheTempDir config = do
 -- protection of the cache directory, which must be writable only by the
 -- application (see the installation documentation): whoever can write
 -- there can replace this directory. An existing directory is left as it
--- is ('resetCacheTempDir' recreates it at startup).
+-- is ('resetCacheTempDir' recreates it at startup); anything else there,
+-- including a symbolic link, is an error.
 createCacheTempDir :: Config -> IO FilePath
 createCacheTempDir config = do
   let dir = cacheTempDir config
   createDirectoryIfMissing True (cfgCacheDir config)
-  void . tryJust (guard . isAlreadyExistsError) $ createDirectory dir ownerModes
+  created <- tryJust (guard . isAlreadyExistsError) $
+               createDirectory dir ownerModes
+  case created of
+    Right () -> return ()
+    Left () -> do
+      status <- getSymbolicLinkStatus dir
+      unless (isDirectory status) . ioError $
+        mkIOError alreadyExistsErrorType
+          "Cache temporary directory exists but is not a directory"
+          Nothing (Just dir)
   return dir
 
 -- | Types that can be written as cache file contents.

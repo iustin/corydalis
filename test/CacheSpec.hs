@@ -266,6 +266,17 @@ spec = parallel $ withConfig $ do
       writeSome (tmpDir </> "a.tmp")
       createCacheTempDir config `shouldReturn` tmpDir
       listDirectory tmpDir `shouldReturn` ["a.tmp"]
+    it "fails if a file is in its place" $ \config -> do
+      let tmpDir = cacheTempDir config
+      createDirectoryIfMissing True (cfgCacheDir config)
+      writeSome tmpDir
+      createCacheTempDir config `shouldThrow` isAlreadyExistsError
+    it "fails if a symbolic link to a directory is in its place" $ \config -> do
+      let tmpDir = cacheTempDir config
+          other = cfgCacheDir config </> "other"
+      createDirectoryIfMissing True other
+      createDirectoryLink other tmpDir
+      createCacheTempDir config `shouldThrow` isAlreadyExistsError
 
   describe "resetCacheTempDir" $ do
     it "creates the cache's temporary directory" $ \config -> do
