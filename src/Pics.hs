@@ -493,9 +493,8 @@ readFileStart path n =
 writeViaTempFile :: Config -> FilePath -> (FilePath -> IO ()) -> IO ()
 writeViaTempFile config path write = do
   let (dir, name) = splitFileName path
-      tmpDir = cacheTempDir config
   createDirectoryIfMissing True dir
-  createDirectoryIfMissing True tmpDir
+  tmpDir <- createCacheTempDir config
   bracketOnError
     (do (tmpPath, h) <- System.IO.openTempFileWithDefaultPermissions tmpDir
                           (take 50 name ++ ".tmp")

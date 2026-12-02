@@ -445,6 +445,9 @@
   Perl code it runs) from the home directory, or, if the application
   runs without `HOME` set, from its working directory, which is a
   picture folder when reading the exif data.
+- The cache's temporary directory (`.tmp` in the cache directory) is
+  now created accessible to its owner only, as exiftool rewrites the
+  extracted previews there through files it opens by name.
 
 ### Internal changes
 

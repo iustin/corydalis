@@ -50,7 +50,6 @@ import           Data.Store.Core           (unsafeEncodeWith)
 import           Data.Store.Version        (decodeWithVersionQ,
                                             encodeWithVersionQ)
 import qualified Data.Text                 as Text
-import           System.Directory          (createDirectoryIfMissing)
 import           System.Log.FastLogger     (toLogStr)
 import           System.Process.Typed
 
@@ -278,8 +277,7 @@ extractExifs :: LogFn -> ToolLimits -> Config -> FilePath -> [FilePath]
              -> IO (Either Text BS.ByteString)
 extractExifs logfn tools config dir paths =
   withToolSlot tools $ \slot -> do
-    let tmpDir = cacheTempDir config
-    createDirectoryIfMissing True tmpDir
+    tmpDir <- createCacheTempDir config
     withTempFile tmpDir (tmpName dir) $ \fpath fhandle -> do
       hClose fhandle
       let args = exifToolArgs paths

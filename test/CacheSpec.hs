@@ -24,10 +24,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module CacheSpec (spec) where
 
 import qualified Data.ByteString.Char8 as BS8
+import           Data.Bits          ((.&.))
 import           Data.Time.Clock.POSIX (POSIXTime, getPOSIXTime)
 import           System.Directory
 import           System.FilePath    (takeDirectory)
-import           System.Posix.Files (createNamedPipe, setFileTimesHiRes)
+import           System.Posix.Files (accessModes, createNamedPipe, fileMode,
+                                     getFileStatus, ownerModes, setFileMode,
+                                     setFileTimesHiRes)
+import           System.Posix.Types (FileMode)
 
 import           Cache
 import           TestImport
@@ -54,6 +58,10 @@ setMtimeOffset path delta = do
   now <- getPOSIXTime
   let stamp = now + delta
   setFileTimesHiRes path stamp stamp
+
+-- | The permissions of a directory (or file).
+dirMode :: FilePath -> IO FileMode
+dirMode path = (.&. accessModes) . fileMode <$> getFileStatus path
 
 spec :: Spec
 spec = parallel $ withConfig $ do
@@ -248,10 +256,28 @@ spec = parallel $ withConfig $ do
         deleteCacheFile cache "x.txt" `shouldReturn` Nothing
         pathShouldNotExist fp
 
+  describe "createCacheTempDir" $ do
+    it "creates the cache's temporary directory for its owner only" $ \config -> do
+      createCacheTempDir config `shouldReturn` cacheTempDir config
+      dirMode (cacheTempDir config) `shouldReturn` ownerModes
+    it "keeps an existing one, and its files" $ \config -> do
+      let tmpDir = cacheTempDir config
+      createDirectoryIfMissing True tmpDir
+      writeSome (tmpDir </> "a.tmp")
+      createCacheTempDir config `shouldReturn` tmpDir
+      listDirectory tmpDir `shouldReturn` ["a.tmp"]
+
   describe "resetCacheTempDir" $ do
     it "creates the cache's temporary directory" $ \config -> do
       resetCacheTempDir config
       listDirectory (cacheTempDir config) `shouldReturn` []
+      dirMode (cacheTempDir config) `shouldReturn` ownerModes
+    it "recreates one accessible to others for its owner only" $ \config -> do
+      let tmpDir = cacheTempDir config
+      createDirectoryIfMissing True tmpDir
+      setFileMode tmpDir accessModes
+      resetCacheTempDir config
+      dirMode tmpDir `shouldReturn` ownerModes
     it "empties it, leaving the rest of the cache alone" $ \config -> do
       let tmpDir = cacheTempDir config
           cached = cfgCacheDir config </> "pics" </> "a.jpg-1024"

@@ -23,6 +23,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module Cache ( cachedBasename
              , cacheTempDir
              , resetCacheTempDir
+             , createCacheTempDir
              , CachePathTransformer
              , writeCacheFile
              , readCacheFile
@@ -39,6 +40,7 @@ import           System.Directory      (canonicalizePath,
                                         removeFile, removePathForcibly)
 import           System.FilePath       (splitFileName)
 import           System.IO.Error
+import           System.Posix.Directory (createDirectory)
 import           System.Posix.Files
 
 import           Import.NoFoundation   hiding (path, tail, toList)
@@ -68,15 +70,32 @@ cacheTempDir :: Config -> FilePath
 cacheTempDir config = cfgCacheDir config </> ".tmp"
 
 -- | Empties the directory holding the cache files being written,
--- creating it if needed (see 'cacheTempDir').
+-- creating it if needed (see 'cacheTempDir', and
+-- 'createCacheTempDir').
 --
 -- This must be done at startup, before anything writes a cache file
 -- through it; no other instance may use the same cache directory.
 resetCacheTempDir :: Config -> IO ()
 resetCacheTempDir config = do
+  removePathForcibly (cacheTempDir config)
+  void $ createCacheTempDir config
+
+-- | Creates the directory holding the cache files being written, if
+-- needed (see 'cacheTempDir'), returning its path.
+--
+-- It is created accessible to its owner only: what exiftool writes
+-- there (see "Pics") is opened by name, following symbolic links, so
+-- no other user must be able to add files to it. This only adds to the
+-- protection of the cache directory, which must be writable only by the
+-- application (see the installation documentation): whoever can write
+-- there can replace this directory. An existing directory is left as it
+-- is ('resetCacheTempDir' recreates it at startup).
+createCacheTempDir :: Config -> IO FilePath
+createCacheTempDir config = do
   let dir = cacheTempDir config
-  removePathForcibly dir
-  createDirectoryIfMissing True dir
+  createDirectoryIfMissing True (cfgCacheDir config)
+  void . tryJust (guard . isAlreadyExistsError) $ createDirectory dir ownerModes
+  return dir
 
 -- | Types that can be written as cache file contents.
 class WritableContent a where
