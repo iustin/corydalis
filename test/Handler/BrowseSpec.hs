@@ -24,9 +24,6 @@ module Handler.BrowseSpec (spec) where
 
 import           TestImport
 
-import qualified Data.Text        as Text
-import           Network.Wai.Test (simpleHeaders)
-
 import           Indexer
 
 spec :: Spec
@@ -39,6 +36,7 @@ spec = parallel $ withApp $ do
     it "checks invalid page request" $ do
       login
       checkRouteIs (BrowseImagesR (-1)) 400
+      checkRouteIs (GridPageR (-1)) 400
     it "checks empty search on page 0" $ do
       login
       checkRoute $ BrowseImagesR 0
@@ -68,8 +66,6 @@ spec = parallel $ withApp $ do
       htmlCount ".grid > .grid-item" pageSize
       htmlCount ".pagination-next" 1
       bodyContains $ "data-page-size=\"" <> show pageSize <> "\""
-      -- The script's request for a page has the same address.
-      variesByScript
       checkRoute $ BrowseImagesR 1
       htmlCount ".grid > .grid-item" total
       bodyContains "data-page-index=\"1\""
@@ -85,7 +81,6 @@ spec = parallel $ withApp $ do
       htmlCount ".pagination-next" 1
       bodyContains $ imageNamed pageSize
       bodyNotContains $ imageNamed (pageSize + 1)
-      variesByScript
       scriptPage 1
       bodyContains "data-first-page=\"1\""
       htmlCount ".grid > .grid-item" (total - pageSize)
@@ -94,15 +89,24 @@ spec = parallel $ withApp $ do
       bodyContains $ imageNamed (pageSize + 1)
       scriptPage 2
       htmlCount ".grid-item" 0
-    it "takes other requests with the script's header as a browser's" $ do
+    it "gives the script the pages at an address of their own" $ do
+      _ <- injectPageAndABit
+      login
+      checkRoute $ BrowseImagesR 0
+      -- Not the grid's address, which has all the pages up to the one in
+      -- it: a browser could answer a request for it with what it kept
+      -- for that address.
+      bodyContains "data-path-url=\"http://localhost:3000/search/images/grid/0?all=0\""
+      bodyContains "data-one-page-url=\"http://localhost:3000/search/images/grid-page/0?all=0\""
+    it "answers the grid's address with all its pages, whatever the headers" $ do
       (_, total) <- injectPageAndABit
       login
-      -- As from a browser embedded in an application, which sends the
-      -- name of the application with every request.
+      -- As the script's requests used to say that they wanted a page
+      -- alone.
       request $ do
         setMethod "GET"
         setUrl $ BrowseImagesR 1
-        addRequestHeader ("X-Requested-With", "com.example.app")
+        addRequestHeader ("X-Requested-With", "XMLHttpRequest")
       statusIs 200
       htmlCount ".grid > .grid-item" total
     it "sends all the images for a page past the end, even a huge one" $ do
@@ -149,19 +153,6 @@ imageNamed :: Int -> String
 imageNamed n = "pic-" <> replicate (3 - length digits) '0' <> digits
   where digits = show n
 
--- | Checks that the response says that it depends on the header the
--- script sends (among the others it depends on).
-variesByScript :: YesodExample App ()
-variesByScript = withResponse $ \response -> liftIO $
-  [ Text.strip v | (name, values) <- simpleHeaders response, name == "Vary"
-                 , v <- Text.splitOn "," (decodeUtf8 values) ]
-    `shouldSatisfy` elem "X-Requested-With"
-
 -- | Requests a page of the image grid as its script does.
 scriptPage :: Int -> YesodExample App ()
-scriptPage page = do
-  request $ do
-    setMethod "GET"
-    setUrl $ BrowseImagesR page
-    addRequestHeader ("X-Requested-With", "XMLHttpRequest")
-  statusIs 200
+scriptPage page = checkRoute $ GridPageR page

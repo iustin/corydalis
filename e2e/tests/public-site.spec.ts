@@ -131,6 +131,7 @@ test.describe('anonymous visitor', () => {
         '/search/folders/list',
         '/search/folders/covers',
         '/search/images/grid/0',
+        '/search/images/grid-page/0',
         '/search/images/view',
         '/search',
         '/image/random',

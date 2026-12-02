@@ -38,6 +38,13 @@ export type GridSettings = {
   /** The URL of the first page. */
   pathUrl: string;
   /**
+   * The URL of the first page alone, for the script: an address of its
+   * own, which a browser never loads as a document, so that it can't
+   * answer the script's request with a document it kept (with all the
+   * pages up to that one).
+   */
+  onePageUrl: string;
+  /**
    * The index of the page in the address: the last page the document
    * has (unless it is past the last page of the search).
    */
@@ -55,6 +62,7 @@ export type GridSettings = {
 export function gridSettings(boot: HTMLElement): GridSettings {
   return {
     pathUrl: boot.dataset.pathUrl || '',
+    onePageUrl: boot.dataset.onePageUrl || '',
     pageIndex: parseInt(boot.dataset.pageIndex || '0', 10),
     firstPage: parseInt(boot.dataset.firstPage || '0', 10),
     initialCount: parseInt(boot.dataset.initialCount || '0', 10),
@@ -64,11 +72,16 @@ export function gridSettings(boot: HTMLElement): GridSettings {
 }
 
 /**
- * Returns the path template of the pages, for Infinite Scroll: the URL of
- * the first page, with `{{#}}` for the page number.
+ * Returns the path template of the pages: the URL of the first page,
+ * with `{{#}}` for the page number.
  */
 export function pagePathTemplate(pathUrl: string): string {
   return pathUrl.replace('/0?', '/{{#}}?');
+}
+
+/** The address of the grid up to the page with the given index. */
+export function pageAddress(pathUrl: string, index: number): string {
+  return pagePathTemplate(pathUrl).replace('{{#}}', `${index}`);
 }
 
 /**
@@ -84,8 +97,7 @@ export type PageStart = { item: Element; path: string };
  * order. Without a page size, the grid counts as one page.
  */
 export function pageStarts(grid: Element, settings: GridSettings): PageStart[] {
-  const template = pagePathTemplate(settings.pathUrl);
-  const pathOf = (index: number) => template.replace('{{#}}', `${index}`);
+  const pathOf = (index: number) => pageAddress(settings.pathUrl, index);
   const items = grid.querySelectorAll('.grid-item');
   const size = settings.pageSize;
   if (size <= 0) {
@@ -251,12 +263,11 @@ export function setupImageGrid(libs: GridLibs, doc: Document = document): void {
   if (!doc.querySelector(NEXT_PAGE)) return;
 
   const infScroll = libs.infiniteScroll(gridElement, {
-    path: pagePathTemplate(settings.pathUrl),
+    // The pages alone: the address in pathUrl has all the pages up to
+    // the one asked for.
+    path: pagePathTemplate(settings.onePageUrl),
     append: '.grid-item',
     fetchOptions: {
-      // The server sends a browser all the pages up to the one asked
-      // for; this says that only that page is wanted.
-      headers: { 'X-Requested-With': 'XMLHttpRequest' },
       // A page is only answered with a redirect to the login page (the
       // session has ended), which has no images: followed, it would
       // count as the last page, and the grid would say "no more images".
@@ -320,7 +331,14 @@ export function setupImageGrid(libs: GridLibs, doc: Document = document): void {
       howmany.textContent = count.toString();
     }
     console.log('now viewing', count);
-    if (items[0]) starts.push({ item: items[0] as Element, path });
+    // The grid's address up to that page, not the one the page came
+    // from (see onePageUrl); the library has counted the page by now.
+    if (items[0]) {
+      starts.push({
+        item: items[0] as Element,
+        path: pageAddress(settings.pathUrl, infScroll.pageIndex),
+      });
+    }
     loadAhead();
   });
   // Now that the handlers above are in place.

@@ -84,10 +84,11 @@
   Reloading the grid after scrolling, or coming back to it (e.g. from
   a picture), now shows it as it was, at the same place: the address
   still follows the scrolling, and the server answers it with all the
-  pictures up to that page. Before, the grid started at that page,
-  with no way to scroll up. And when the session ends while the grid
-  is open, scrolling further says that loading more images failed,
-  instead of "no more images".
+  pictures up to that page (the script loads further pages, each
+  alone, from an address of their own, `/search/images/grid-page/…`).
+  Before, the grid started at that page, with no way to scroll up. And
+  when the session ends while the grid is open, scrolling further says
+  that loading more images failed, instead of "no more images".
 
 - Folder events are now only what folders declare in their
   `corydalis.yaml`: folders without one no longer get an inferred

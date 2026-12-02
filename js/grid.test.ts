@@ -182,13 +182,14 @@ describe('gridSettings', () => {
     assert.deepEqual(
       gridSettings(
         boot(
-          'data-path-url="/browse/0?q=x" data-page-index="2" ' +
-            'data-first-page="1" data-initial-count="30" ' +
+          'data-path-url="/browse/0?q=x" data-one-page-url="/page/0?q=x" ' +
+            'data-page-index="2" data-first-page="1" data-initial-count="30" ' +
             'data-page-size="16" data-debug="true"',
         ),
       ),
       {
         pathUrl: '/browse/0?q=x',
+        onePageUrl: '/page/0?q=x',
         pageIndex: 2,
         firstPage: 1,
         initialCount: 30,
@@ -201,6 +202,7 @@ describe('gridSettings', () => {
   it('has defaults', () => {
     assert.deepEqual(gridSettings(boot('')), {
       pathUrl: '',
+      onePageUrl: '',
       pageIndex: 0,
       firstPage: 0,
       initialCount: 0,
@@ -223,6 +225,7 @@ describe('pagePathTemplate', () => {
 describe('pageStarts', () => {
   const settings = {
     pathUrl: '/browse/0?q=x',
+    onePageUrl: '/page/0?q=x',
     pageIndex: 2,
     firstPage: 0,
     initialCount: 5,
@@ -290,8 +293,8 @@ describe('pageInView', () => {
 
 describe('setupImageGrid', () => {
   const BOOT =
-    'data-path-url="/browse/0?q=x" data-page-index="3" ' +
-    'data-initial-count="10" data-debug="false"';
+    'data-path-url="/browse/0?q=x" data-one-page-url="/page/0?q=x" ' +
+    'data-page-index="3" data-initial-count="10" data-debug="false"';
 
   it('does nothing without a boot element or grid', () => {
     for (const doc of [page(null), page(BOOT, '')]) {
@@ -466,18 +469,17 @@ describe('setupImageGrid', () => {
     assert.equal(calls.scroll.length, 1);
     const { element, options } = calls.scroll[0];
     assert.equal(element, doc.querySelector('.grid'));
-    assert.equal(options.path, '/browse/{{#}}?q=x');
+    // The pages alone, from their own address: the grid's address has
+    // all the pages up to the one in it, and a browser could answer a
+    // request for it with what it kept for that address.
+    assert.equal(options.path, '/page/{{#}}?q=x');
     assert.equal(options.append, '.grid-item');
     // Infinite Scroll gets no layout library to notify.
     assert.equal(options.outlayer, undefined);
     assert.equal(options.debug, false);
     // The script keeps the address itself.
     assert.equal(options.history, false);
-    // Only the page asked for, not the ones before it too.
-    assert.deepEqual(options.fetchOptions, {
-      headers: { 'X-Requested-With': 'XMLHttpRequest' },
-      redirect: 'error',
-    });
+    assert.deepEqual(options.fetchOptions, { redirect: 'error' });
     assert.equal(options.checkLastPage, '.pagination-next');
     // The script asks for the pages itself.
     assert.equal(options.loadOnScroll, false);
@@ -517,6 +519,7 @@ describe('setupImageGrid', () => {
         timers,
         replaced,
         calls: libs.calls,
+        lib: libs.scroll,
         address: () => view.location.href,
         scroll: () => view.dispatchEvent(new view.Event('scroll')),
       };
@@ -620,7 +623,7 @@ describe('setupImageGrid', () => {
 
     it('follows the pages added later', (t) => {
       t.mock.method(console, 'log', () => {});
-      const { doc, timers, calls, address, scroll } = setup([
+      const { doc, timers, calls, lib, address, scroll } = setup([
         -3000, -2000, -900, -300,
       ]);
       const append = calls.handlers.append as (
@@ -630,9 +633,13 @@ describe('setupImageGrid', () => {
       ) => void;
       const added = doc.createElement('a');
       setTop(added, 500);
-      append(null, '/browse/4?q=x', [added, doc.createElement('a')]);
+      // The library counts a page before adding it. The address is the
+      // grid's up to that page, not the one the page came from.
+      lib.pageIndex = 4;
+      append(null, '/page/4?q=x', [added, doc.createElement('a')]);
       // A page without items changes nothing.
-      append(null, '/browse/5?q=x', []);
+      lib.pageIndex = 5;
+      append(null, '/page/5?q=x', []);
       scroll();
       timers.run();
       assert.equal(address(), 'http://localhost/browse/4?q=x');
