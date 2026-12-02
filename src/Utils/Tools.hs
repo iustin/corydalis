@@ -29,6 +29,7 @@ module Utils.Tools ( ToolSlot
                    , runToolToFile
                    , runToolWith
                    , decodeToolOutput
+                   , exifToolProcess
                    ) where
 
 import           Control.Concurrent.STM.TSem (signalTSem, waitTSem)
@@ -181,6 +182,22 @@ runToolWith (ToolSlot limit) output pconfig =
     secs = (limit + 999999) `div` 1000000
     describe :: IOException -> Text
     describe = sformat ("Failed to run external tool: " % shown)
+
+-- | The process configuration for running exiftool with the given
+-- arguments, with no standard input and none of the application's
+-- other open files.
+--
+-- Exiftool loads a configuration file (@.ExifTool_config@), which is
+-- Perl code that it runs, from the directory named by the
+-- @EXIFTOOL_HOME@ or @HOME@ environment variables, or, if neither is
+-- set, from its working directory: when reading the exif data, a
+-- picture folder (see "Exif.Load"), where a file put among the pictures
+-- would then be run. @-config ""@, which must be exiftool's first
+-- argument, disables that, so that exiftool also reads and writes the
+-- tags the same way however it is run.
+exifToolProcess :: [String] -> ProcessConfig () () ()
+exifToolProcess args =
+  setStdin closed . setCloseFds True . proc "exiftool" $ "-config" : "" : args
 
 -- | Decodes the output of an external tool, for error messages.
 --

@@ -51,7 +51,8 @@ import           Repository.Scan
 import           Repository.State
 import           Utils.Storage      (resolveStorageDirs)
 import           Utils.Timestamp    (Timestamp (..), timestampFromPOSIX)
-import           Utils.Tools        (decodeToolOutput, readToolProcess)
+import           Utils.Tools        (decodeToolOutput, exifToolProcess,
+                                     readToolProcess)
 import           TestImport
 
 -- | A modification time far in the future (in 2096), newer than any test
@@ -130,8 +131,8 @@ isRedImage path =
 -- 'checkEmbeddedImage'.
 writeFileWithPreview :: FilePath -> FilePath -> IO ()
 writeFileWithPreview preview path = do
-  (code, _, err) <- readProcess (proc "exiftool" ["-q", "-o", path,
-                                                  "-PreviewImage<=" ++ preview, preview])
+  (code, _, err) <- readProcess (exifToolProcess ["-q", "-o", path,
+                                                   "-PreviewImage<=" ++ preview, preview])
   unless (code == ExitSuccess) $
     expectationFailure ("Failed to create test file with preview: " ++ show err)
 
@@ -139,8 +140,8 @@ writeFileWithPreview preview path = do
 -- to 8).
 setOrientation :: Int -> FilePath -> IO ()
 setOrientation value path = do
-  (code, _, err) <- readProcess (proc "exiftool" ["-q", "-overwrite_original",
-                                                  "-Orientation#=" ++ show value, path])
+  (code, _, err) <- readProcess (exifToolProcess ["-q", "-overwrite_original",
+                                                   "-Orientation#=" ++ show value, path])
   unless (code == ExitSuccess) $
     expectationFailure ("Failed to set the orientation: " ++ show err)
 
@@ -148,7 +149,7 @@ setOrientation value path = do
 -- nothing if it has none).
 readOrientation :: FilePath -> IO (Maybe Int)
 readOrientation path = do
-  (code, out, err) <- readProcess (proc "exiftool" ["-s3", "-n", "-Orientation", path])
+  (code, out, err) <- readProcess (exifToolProcess ["-s3", "-n", "-Orientation", path])
   unless (code == ExitSuccess) $
     expectationFailure ("Failed to read the orientation: " ++ show err)
   return . readMay . filter (/= '\n') . unpack . decodeUtf8 $ toStrict out
@@ -823,9 +824,9 @@ spec = parallel $ do
         writePreviewJpeg preview
         convertTestImage ["-size", "8x8", "xc:red", "jpeg:" ++ thumbnail]
         -- The orientation of the preview's own thumbnail (IFD1) only.
-        (code, _, err) <- readProcess (proc "exiftool" ["-q", "-overwrite_original",
-                                                        "-ThumbnailImage<=" ++ thumbnail,
-                                                        "-IFD1:Orientation#=1", preview])
+        (code, _, err) <- readProcess (exifToolProcess ["-q", "-overwrite_original",
+                                                         "-ThumbnailImage<=" ++ thumbnail,
+                                                         "-IFD1:Orientation#=1", preview])
         unless (code == ExitSuccess) $
           expectationFailure ("Failed to add the thumbnail: " ++ show err)
         writeFileWithPreview preview path
@@ -833,8 +834,8 @@ spec = parallel $ do
         extractEmbedded tools config path OrientationRightTop (Timestamp 0) "PreviewImage" >>= \case
           Left msg -> expectationFailure ("Failed to extract the preview: " ++ show msg)
           Right (_, extracted) -> do
-            (code', out, err') <- readProcess (proc "exiftool" ["-s3", "-n", "-IFD0:Orientation",
-                                                                 extracted])
+            (code', out, err') <- readProcess (exifToolProcess ["-s3", "-n", "-IFD0:Orientation",
+                                                                  extracted])
             unless (code' == ExitSuccess) $
               expectationFailure ("Failed to read the orientation: " ++ show err')
             out `shouldBe` "6\n"
