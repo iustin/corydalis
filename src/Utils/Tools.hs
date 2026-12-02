@@ -140,8 +140,9 @@ runToolWith (ToolSlot limit deadline) output pconfig = do
   if deadline <= now
     then return $ Left notRun
     else do
-      -- In microseconds, rounded up; at most the limit.
-      let remaining = fromIntegral ((deadline - now + 999) `div` 1000) :: Int
+      -- In microseconds, rounded up (without overflowing, as
+      -- deadline > now); at most the limit.
+      let remaining = fromIntegral ((deadline - now - 1) `div` 1000 + 1) :: Int
       either (Left . describe) id <$> try (run remaining)
   where
     pconfig' = setCreateGroup True
