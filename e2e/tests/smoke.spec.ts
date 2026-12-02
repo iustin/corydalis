@@ -17,7 +17,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // Smoke test: every page of the application loads for a logged in
 // user, with a success status, its navigation bar, and no console
-// errors (checked by the fixture).
+// errors (checked by the fixture); and the navigation bar keeps its
+// items on one line.
 
 import { test, expect, FOLDER_URL, type Page } from './fixtures';
 
@@ -100,5 +101,38 @@ for (const [list, prefix] of [
       .getAttribute('href');
     expect(href).toBeTruthy();
     await loads(page, href!);
+  });
+}
+
+// The navigation bar's items on the right (the rescan button, and the
+// links and buttons after it) stay on one line, in order, from phones
+// (where some are hidden) to wide screens (where they have labels).
+for (const width of [375, 600, 900, 1280, 1920]) {
+  test(`the navigation bar's items stay on one line at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await loads(page, '/');
+    const items = page.locator(
+      '#nav .navbar-nav:not(#nav-breadcrumbs) :is(.nav-link, .btn):visible',
+    );
+    const boxes = await items.evaluateAll((els) =>
+      els.map((el) => {
+        const r = el.getBoundingClientRect();
+        return { left: r.left, right: r.right, middle: (r.top + r.bottom) / 2 };
+      }),
+    );
+    // At least the status link and an item after it (the idle rescan
+    // button is hidden on phones).
+    expect(boxes.length, 'items').toBeGreaterThanOrEqual(2);
+    for (let i = 1; i < boxes.length; i++) {
+      const [prev, cur] = [boxes[i - 1], boxes[i]];
+      expect(Math.abs(cur.middle - prev.middle), `item ${i} line`).toBeLessThan(
+        2,
+      );
+      expect(cur.left, `item ${i} after the previous`).toBeGreaterThanOrEqual(
+        prev.right - 1,
+      );
+    }
   });
 }

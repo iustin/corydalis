@@ -502,12 +502,6 @@ table.sortable tr.group-header .group-count {
     font-weight: normal;
 }
 
-/* The navigation bar's rescan button and status link, updated together
-   in place (see js/live-update.ts): laid out as if not wrapped. */
-#rescan-status {
-    display: contents;
-}
-
 /* The top of the folders list and of a folder's page: the title, a
  * line summing up what the page shows, and a bar with the tabs of the
  * page's views on the left and its tools on the right. */
