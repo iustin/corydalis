@@ -282,7 +282,7 @@ extractEmbeddedT :: Config -> FilePath -> Timestamp -> String
                  -> IO (Either Text (MimeType, FilePath))
 extractEmbeddedT config path mtime tag = do
   tools <- testToolLimits
-  extractEmbedded tools config path def mtime tag
+  extractEmbedded tools config path def mtime [tag]
 
 -- | 'extractFirstFrame', with the default tool limits.
 extractFirstFrameT :: Config -> FilePath -> Timestamp
@@ -836,7 +836,7 @@ spec = parallel $ do
           forM_ own (`setOrientation` preview)
           writeFileWithPreview preview path
           tools <- testToolLimits
-          extractEmbedded tools config path file (Timestamp 0) "PreviewImage" >>= \case
+          extractEmbedded tools config path file (Timestamp 0) ["PreviewImage"] >>= \case
             Left msg -> expectationFailure ("Failed to extract the preview: " ++ show msg)
             Right (_, extracted) -> do
               readOrientation extracted `shouldReturn` expected
@@ -863,7 +863,7 @@ spec = parallel $ do
           expectationFailure ("Failed to add the thumbnail: " ++ show err)
         writeFileWithPreview preview path
         tools <- testToolLimits
-        extractEmbedded tools config path OrientationRightTop (Timestamp 0) "PreviewImage" >>= \case
+        extractEmbedded tools config path OrientationRightTop (Timestamp 0) ["PreviewImage"] >>= \case
           Left msg -> expectationFailure ("Failed to extract the preview: " ++ show msg)
           Right (_, extracted) -> do
             (code', out, err') <- readProcess (exifToolProcess ["-s3", "-n", "-IFD0:Orientation",
@@ -902,7 +902,7 @@ spec = parallel $ do
         -- neither exiftool nor a real picture.
         let path = cfgCacheDir config </> "photo.mie"
         _ <- waitsForSlotFirst config (embeddedImagePath config path) $ \tools ->
-          extractEmbedded tools config path def (Timestamp 0) "PreviewImage"
+          extractEmbedded tools config path def (Timestamp 0) ["PreviewImage"]
         return ()
     it "fails if there is no embedded image" $
       withConfig' $ \config -> do
@@ -918,6 +918,51 @@ spec = parallel $ do
         let output = embeddedImagePath config path
         doesFileExist output `shouldReturn` False
         listDirectory (takeDirectory output) `shouldReturn` []
+    it "tries the next tag if a tag gives no image" $
+      withConfig' $ \config -> do
+        requireExifTool
+        requireConvert
+        let preview = cfgCacheDir config </> "preview.jpg"
+            path = cfgCacheDir config </> "photo.mie"
+        writePreviewJpeg preview
+        writeFileWithPreview preview path
+        tools <- testToolLimits
+        -- The file has no JpgFromRaw, but has a PreviewImage.
+        extractEmbedded tools config path def (Timestamp 0) ["JpgFromRaw", "PreviewImage"] >>= \case
+          Left msg -> expectationFailure ("Failed to extract the preview: " ++ show msg)
+          Right (_, extracted) -> do
+            expected <- readFile preview
+            readFile extracted `shouldReturn` asByteString expected
+    it "returns the errors of all the tags if none gives an image" $
+      withConfig' $ \config -> do
+        requireExifTool
+        requireConvert
+        let preview = cfgCacheDir config </> "preview.jpg"
+            path = cfgCacheDir config </> "photo.mie"
+        writePreviewJpeg preview
+        writeFileWithPreview preview path
+        tools <- testToolLimits
+        result <- extractEmbedded tools config path def (Timestamp 0) ["JpgFromRaw", "OtherImage"]
+        result `shouldBeLeftWithMessage` "JpgFromRaw: No embedded image JpgFromRaw found"
+        result `shouldBeLeftWithMessage` "OtherImage: No embedded image OtherImage found"
+    it "uses an image extracted while it waited for the slot" $
+      withConfig' $ \config -> do
+        let path = cfgCacheDir config </> "photo.mie"
+            output = embeddedImagePath config path
+        tools <- atomically $ newToolLimits 1 defaultRenderToolTimeout
+        -- Taking the only slot, as another extraction would.
+        atomically . waitTSem $ tlSlots tools
+        withAsync (extractEmbedded tools config path def (Timestamp 0) ["PreviewImage"]) $
+          \running -> do
+            -- It does nothing else in STM, so it is then waiting for the slot.
+            waitUntilBlockedInSTM (asyncThreadId running)
+            -- The other extraction: the file doesn't even exist, so this
+            -- one would fail if it ran.
+            createDirectoryIfMissing True (takeDirectory output)
+            writeFile output ("extracted" :: ByteString)
+            atomically . signalTSem $ tlSlots tools
+            timeout lastResort (wait running) `shouldReturn` Just (Right ("image/jpeg", output))
+            readFile output `shouldReturn` ("extracted" :: ByteString)
     forM_ [(False, "reuses an up to date", Timestamp 0), (True, "rebuilds an outdated", farFutureTime)] $
       \(rebuilt, what, mtime) ->
         it (what ++ " embedded image") $
