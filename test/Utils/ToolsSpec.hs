@@ -105,6 +105,39 @@ spec = do
       result `shouldBeLeftWithMessage` "timed out"
       found <- readToolProcess (proc "pgrep" ["-x", "-f", "sleep " ++ marker])
       fmap (\(code, _, _) -> code) found `shouldBe` Right (ExitFailure 1)
+    it "shares the time limit between the tools run in a slot" $
+      bracket setTempDir cleanupTempDir $ \dir -> do
+        tools <- atomically $ newToolLimits 1 200000
+        let marker = dir </> "ran"
+        (first', second') <- withToolSlot tools $ \slot -> do
+          -- Runs for the whole limit, so it is stopped.
+          a <- runTool slot (proc "sleep" ["86419"])
+          -- Then nothing is left for the next one, which isn't run.
+          b <- runTool slot (proc "touch" [marker])
+          return (a, b)
+        first' `shouldSatisfy` either ("timed out" `isInfixOf`) (const False)
+        second' `shouldSatisfy` either ("timed out before starting" `isInfixOf`) (const False)
+        doesFileExist marker `shouldReturn` False
+    it "stops a tool at the end of the limit its slot started with" $ do
+      tools <- atomically $ newToolLimits 1 1000000
+      start <- getMonotonicTime
+      result <- withToolSlot tools $ \slot -> do
+        -- Uses most of the limit, and finishes.
+        void $ runTool slot (proc "sleep" ["0.7"])
+        -- Stopped when the slot's limit ends, about 0.3 s later, not
+        -- after a whole limit of its own (another second).
+        runTool slot (proc "sleep" ["86421"])
+      end <- getMonotonicTime
+      result `shouldSatisfy` either ("timed out" `isInfixOf`) (const False)
+      end - start `shouldSatisfy` (< 1.5)
+    it "gives each slot the whole time limit" $ do
+      tools <- atomically $ newToolLimits 1 200000
+      -- Uses up the whole limit of its slot.
+      runIn tools (proc "sleep" ["86420"]) >>=
+        (`shouldSatisfy` either ("timed out" `isInfixOf`) (const False))
+      runIn tools (proc "true" []) >>= \case
+        Right (ExitSuccess, _, _) -> return ()
+        other -> expectationFailure ("Unexpected result: " ++ show other)
     it "allows at least one tool to run" $ do
       tools <- atomically $ newToolLimits 0 defaultRenderToolTimeout
       runIn tools (proc "true" []) >>= (`shouldBe` Right (ExitSuccess, "", ""))

@@ -33,6 +33,7 @@ module Utils.Tools ( ToolSlot
                    ) where
 
 import           Control.Concurrent.STM.TSem (signalTSem, waitTSem)
+import           GHC.Clock               (getMonotonicTimeNSec)
 import qualified Control.Exception       as E (bracket, finally)
 import qualified Data.Text               as Text (strip)
 import qualified Data.Text.Lazy          as TextL
@@ -62,26 +63,38 @@ readToolProcess pconfig =
 -- taken from (see 'withToolSlot'). The runners within limits
 -- ('runTool', 'runToolToFile' and 'runToolWith') need one, so that such
 -- a tool can't run without taking a slot first.
-newtype ToolSlot = ToolSlot Int  -- ^ The time limit, in microseconds.
+data ToolSlot = ToolSlot
+  !Int     -- ^ The time limit, in microseconds.
+  !Word64  -- ^ When the time limit ends, as a 'getMonotonicTimeNSec' time.
 
 -- | Runs an action with a slot for running an external tool (see
 -- 'ToolLimits'): it first waits for a free slot, if as many tools as
 -- allowed are running, and frees it afterwards.
 --
--- The action should run a single tool, and do there all the work for
--- it that holds resources (e.g. creating its output file, or opening
--- its input), so that the runs waiting for a slot don't hold them. The
--- slot must not be used once the action has returned.
+-- The action should run the tool, and do there all the work for it
+-- that holds resources (e.g. creating its output file, or opening its
+-- input), so that the runs waiting for a slot don't hold them. It can
+-- run several tools one after the other (e.g. extracting an image, then
+-- changing it), which then share the time limit, counted from when the
+-- slot was taken: a slot is never held for longer than the limit, plus
+-- the time to stop a tool. The slot must not be used once the action
+-- has returned.
 withToolSlot :: ToolLimits -> (ToolSlot -> IO a) -> IO a
 withToolSlot limits action =
   bracket_ (atomically . waitTSem $ tlSlots limits)
-           (atomically . signalTSem $ tlSlots limits) $
-    action (ToolSlot (tlTimeout limits))
+           (atomically . signalTSem $ tlSlots limits) $ do
+    now <- getMonotonicTimeNSec
+    let limit = tlTimeout limits
+        -- Capped, for the largest limits (see 'ToolLimits').
+        deadline = min (toInteger (maxBound :: Word64))
+                       (toInteger now + toInteger limit * 1000)
+    action . ToolSlot limit $ fromInteger deadline
 
 -- | Runs an external tool, as 'readToolProcess' does, but in the given
--- slot (see 'withToolSlot'): a tool running for longer than the
--- slot's time limit is killed, and its run returned as an error, with
--- what it wrote to its error output until then.
+-- slot (see 'withToolSlot'): a tool running past the end of the slot's
+-- time limit is killed, and its run returned as an error, with what it
+-- wrote to its error output until then; once the limit has ended, no
+-- tool is started, and a time-out is returned too.
 --
 -- The tool is also killed if the run is interrupted otherwise (e.g.
 -- the request is cancelled). This is needed as typed-process, when the
@@ -122,8 +135,14 @@ runToolToFile slot path pconfig =
 runToolWith :: ToolSlot -> (stdout -> STM a)
             -> ProcessConfig stdin stdout stderr
             -> IO (Either Text (ExitCode, a, LByteString))
-runToolWith (ToolSlot limit) output pconfig =
-  either (Left . describe) id <$> try run
+runToolWith (ToolSlot limit deadline) output pconfig = do
+  now <- getMonotonicTimeNSec
+  if deadline <= now
+    then return $ Left notRun
+    else do
+      -- In microseconds, rounded up; at most the limit.
+      let remaining = fromIntegral ((deadline - now + 999) `div` 1000) :: Int
+      either (Left . describe) id <$> try (run remaining)
   where
     pconfig' = setCreateGroup True
                . setStderr byteStringOutput
@@ -137,8 +156,8 @@ runToolWith (ToolSlot limit) output pconfig =
     -- bracket/finally are used (as withProcessTerm does), not
     -- UnliftIO's, so stopProcess stays interruptible if a background
     -- child outlives the leader and keeps stderr open.
-    run = E.bracket (startProcess pconfig') cleanup $ \p -> do
-      result <- timeout limit
+    run remaining = E.bracket (startProcess pconfig') cleanup $ \p -> do
+      result <- timeout remaining
                   (atomically $ (,,) <$> waitExitCodeSTM p
                                      <*> output (getStdout p)
                                      <*> getStderr p)
@@ -173,7 +192,10 @@ runToolWith (ToolSlot limit) output pconfig =
       void . atomically $ waitExitCodeSTM p
     cleanup p = stop p `E.finally` stopProcess p
     timedOut = sformat ("External tool timed out after " % int % " second" % string)
-                 secs (if secs == 1 then "" else "s")
+                 secs secsSuffix
+    notRun = sformat ("External tool timed out before starting, the time limit (" % int %
+                      " second" % string % ") being used up") secs secsSuffix
+    secsSuffix = if secs == 1 then "" else "s" :: String
     withOutput err msg =
       let written = Text.strip (decodeToolOutput err)
       in if null written then msg else msg <> ": " <> written

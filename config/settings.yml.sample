@@ -51,7 +51,9 @@ ip-from-header: "_env:IP_FROM_HEADER:false"
 # of processors the application uses.
 # render-tool-slots: 4
 # How long, in seconds, such a tool may run before it is stopped, and
-# the preview fails. Defaults to five minutes.
+# the preview fails (the two exiftool runs extracting a raw file's
+# preview, then writing its orientation, share it). Defaults to five
+# minutes.
 # render-tool-timeout: 300
 
 # The same limits, separately, for the scan's exiftool runs, which read

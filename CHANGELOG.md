@@ -447,6 +447,10 @@
 - The cache's temporary directory (`.tmp` in the cache directory) is
   now created accessible to its owner only, as exiftool rewrites the
   extracted previews there through files it opens by name.
+- The tools run one after the other in a tool slot (extracting a raw
+  file's preview, then writing its orientation) now share the slot's
+  time limit (the `render-tool-timeout` and `scan-tool-timeout`
+  settings), instead of each getting the whole limit.
 
 ### Internal changes
 

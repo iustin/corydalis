@@ -639,7 +639,9 @@ data ToolLimits = ToolLimits
   { tlSlots   :: !TSem
     -- ^ How many tools may run at once; further runs wait.
   , tlTimeout :: !Int
-    -- ^ How long a tool may run, in microseconds, before it is killed.
+    -- ^ How long a tool may run, in microseconds, before it is killed;
+    -- the tools run one after the other in one slot share it (see
+    -- 'Utils.Tools.withToolSlot').
   }
 
 -- | The default number of tools which may run at once (see the

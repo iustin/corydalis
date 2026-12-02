@@ -120,7 +120,8 @@ data AppSettings = AppSettings
     -- run at once to build previews; further previews wait.
     , appRenderToolTimeout :: Int
     -- ^ How long such a tool may run, in microseconds, before it is
-    -- stopped, and the preview fails.
+    -- stopped, and the preview fails (shared by the exiftool runs
+    -- extracting a raw file's preview, then writing its orientation).
     , appScanToolSlots :: Int
     -- ^ How many exiftool runs the scan may have at once; further runs
     -- wait.
