@@ -57,9 +57,13 @@ $doctype 5
                 <!-- This unused input is needed to avoid Chrome's SPDY protocol error. Sigh… -->
                 <input type="hidden" name="unused" value="unused">
             $# The rescan button and the status link, updated in place
-            $# while a rescan is in progress, see js/live-update.ts.
+            $# while a rescan is in progress, see js/live-update.ts, which
+            $# replaces only the wrapper's contents. The wrapper is a flex
+            $# row, so that the two stay side by side like the other items
+            $# of the .navbar-nav row: as a plain span, it would stack
+            $# them, the link (a .nav-link) being a block.
             $if is_auth
-              <span #rescan-status data-live-url=@{StatusRescanR} data-active=#{rescanActive}>
+              <span #rescan-status .d-flex data-live-url=@{StatusRescanR} data-active=#{rescanActive}>
                 ^{rescanStatus (Just repoState) rescan}
             $else
               ^{rescanStatus Nothing Nothing}

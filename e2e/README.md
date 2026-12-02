@@ -35,7 +35,8 @@ cases belong in a unit test.
   - `fixtures.ts`: shared helpers. Every test runs logged in (unless it
     uses `anonymous`), and fails on any browser console error or
     warning, except for the ones it allows (`consoleErrors.allow`);
-  - `smoke.spec.ts`: every page loads, with its navigation bar;
+  - `smoke.spec.ts`: every page loads, with its navigation bar, whose
+    items stay on one line at all widths;
   - `tables.spec.ts`: the sortable tables (sorting, groups, filters,
     keyboard use);
   - `flagging.spec.ts`: flagging from the image page (the CSRF token,
