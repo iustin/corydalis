@@ -25,7 +25,7 @@ module Handler.SearchSpec (spec) where
 import qualified Data.Map        as Map
 import qualified Data.Text       as Text
 import           Formatting
-import           Handler.Browse   (getBrowseImagesR)
+import           Handler.Browse   (getBrowseImagesR, getGridPageR)
 import           Handler.Cookies
 import           Handler.List     (getBrowseFoldersR, getListFoldersR,
                                    getListImagesR)
@@ -273,6 +273,7 @@ handlerSpec = parallel $ withApp $ do
         , void <$> runAnonymousHandler params getBrowseFoldersR
         , void <$> runAnonymousHandler params getListImagesR
         , void <$> runAnonymousHandler params (getBrowseImagesR 0)
+        , void <$> runAnonymousHandler params (getGridPageR 0)
         , void <$> runAnonymousHandler params getSearchR
         , void <$> runAnonymousHandler params getSearchViewR
         , void <$> runAnonymousHandler params getRandomImageInfoR
