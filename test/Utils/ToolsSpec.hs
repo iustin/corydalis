@@ -119,17 +119,24 @@ spec = do
         second' `shouldSatisfy` either ("timed out before starting" `isInfixOf`) (const False)
         doesFileExist marker `shouldReturn` False
     it "stops a tool at the end of the limit its slot started with" $ do
-      tools <- atomically $ newToolLimits 1 1000000
+      tools <- atomically $ newToolLimits 1 2000000
       start <- getMonotonicTime
-      result <- withToolSlot tools $ \slot -> do
-        -- Uses most of the limit, and finishes.
-        void $ runTool slot (proc "sleep" ["0.7"])
-        -- Stopped when the slot's limit ends, about 0.3 s later, not
-        -- after a whole limit of its own (another second).
-        runTool slot (proc "sleep" ["86421"])
+      (finished, stopped) <- withToolSlot tools $ \slot ->
+        (,) <$> -- Uses most of the limit, and finishes.
+                runTool slot (proc "sleep" ["1.2"])
+            <*> -- Started, and stopped when the slot's limit ends, about
+                -- 0.8 s later, not after a whole limit of its own
+                -- (another 2 s).
+                runTool slot (proc "sleep" ["86421"])
       end <- getMonotonicTime
-      result `shouldSatisfy` either ("timed out" `isInfixOf`) (const False)
-      end - start `shouldSatisfy` (< 1.5)
+      case finished of
+        Right (ExitSuccess, _, _) -> return ()
+        other -> expectationFailure ("Unexpected first result: " ++ show other)
+      stopped `shouldSatisfy`
+        either (\e -> "timed out" `isInfixOf` e
+                      && not ("before starting" `isInfixOf` e))
+               (const False)
+      end - start `shouldSatisfy` (< 2.8)
     it "gives each slot the whole time limit" $ do
       tools <- atomically $ newToolLimits 1 200000
       -- Uses up the whole limit of its slot.
