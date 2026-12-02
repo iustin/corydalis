@@ -389,6 +389,13 @@ previewMagic PreviewScaled    = jpegMagic
 -- @Thumb::URI@ property); here, it only names @\/dev\/fd\/0@, but it
 -- is removed anyway, as it would disclose the picture's path to anyone
 -- who can see the thumbnails if a path were ever given.
+--
+-- @-thumbnail@ also drops the picture's EXIF data, orientation included,
+-- by which browsers turn an image, so thumbnails are turned by
+-- @-auto-orient@; scaled previews keep it, and are turned by the
+-- browser. Thumbnails are turned once scaled down, which is much
+-- faster than turning the whole picture: ImageMagick keeps the image's
+-- orientation (read from the EXIF data) after dropping the data.
 previewArgs :: PreviewFormat  -- ^ The kind of preview.
             -> String         -- ^ The decoder for the input.
             -> Int            -- ^ The size to scale down to (if larger).
@@ -397,7 +404,7 @@ previewArgs kind decoder size =
   [decoder ++ ":/dev/fd/0[0]"] ++ operators ++ [previewCoder kind ++ ":/dev/fd/1"]
   where geom = show size ++ "x" ++ show size ++ ">"
         operators = case kind of
-          PreviewThumbnail -> ["-thumbnail", geom, "-background", "none",
+          PreviewThumbnail -> ["-thumbnail", geom, "-auto-orient", "-background", "none",
                                "-gravity", "center", "-extent", geom,
                                "+set", "Thumb::URI"]
           PreviewScaled    -> ["-resize", geom]

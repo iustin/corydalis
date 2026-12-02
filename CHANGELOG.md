@@ -427,6 +427,13 @@
   rescan (or as they are viewed before then); the old extracted files
   (`*-embedded` in the cache directory) are removed by the cache
   cleanup.
+- The thumbnails of pictures taken upright (in the image lists) were
+  shown on their side, as building them dropped the orientation; they
+  are now turned when built. Thumbnails already in the cache are only
+  rebuilt when their picture changes (or, for raw files, with their
+  extracted preview, see above): removing the thumbnail files (those
+  of the sizes up to the `thumbnailsize` setting, e.g. `*-64` in the
+  cache directory) rebuilds them all.
 
 ### Internal changes
 
