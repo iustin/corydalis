@@ -40,7 +40,10 @@ mkdir -p "$LIB/src" "$LIB/out" "$LIB/cache" "$LIB/db"
 # other image also has a processed version, so that statuses vary. One
 # folder ("2023-03-17 Zurich trip 10") has four of its images in two
 # sub-folders, in the order of their dates: two of its own, then two
-# in "walk", then two in "evening" (which comes first by name).
+# in "walk", then two in "evening" (which comes first by name). One
+# image (IMG_0057, in the middle of the library by date) was taken
+# upright: it is stored on its side, with an orientation (6, a quarter
+# turn clockwise) to show it upright.
 cameras=("NIKON CORPORATION|NIKON Z 6_2" "FUJIFILM|X-T5" "OLYMPUS CORPORATION|E-M1MarkIII")
 lenses=("NIKKOR Z 24-70mm f/4 S|24|4" "XF35mmF1.4 R|35|1.4" \
         "M.12-100mm F4.0|12|4" "XF18-55mmF2.8-4 R LM OIS|18|2.8")
@@ -79,6 +82,9 @@ for f in $(seq 0 19); do
       -XMP-iptcExt:PersonInImage="${people[$((n % 4))]}" \
       -XMP-dc:Subject="${keywords[$((f % 5))]}" \
       -Rating=$((n % 6)) "$src"
+    if (( n == 57 )); then
+      exiftool -q -overwrite_original -Orientation#=6 "$src"
+    fi
     if (( i % 2 == 0 )); then
       cp -p "$src" "$LIB/out/$year/$folder/$sub$name.jpg"
     fi

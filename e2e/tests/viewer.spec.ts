@@ -160,6 +160,38 @@ test.describe('layout', () => {
     await zoomedIn(page).toHaveClass(/fa-magnifying-glass-plus/);
   });
 
+  test('shows a picture taken upright upright', async ({ page }) => {
+    // Stored on its side (320×240), with an orientation turning it
+    // upright: the browser applies it, and the viewer mustn't again.
+    await page.goto(
+      `/view/${encodeURIComponent('2022-10-10 Rome trip 9')}/IMG_0057`,
+    );
+    await expect(page.locator('#navtext3')).toHaveText('IMG_0057');
+    await expect(page.locator('#waiting-bar')).toBeHidden();
+    await drawn(page);
+    await settled(page);
+    // The box of what is drawn on the (otherwise transparent) canvas.
+    const [width, height] = await page.$eval(CANVAS, (c) => {
+      const canvas = c as HTMLCanvasElement;
+      const { data } = canvas
+        .getContext('2d')!
+        .getImageData(0, 0, canvas.width, canvas.height);
+      let [left, top, right, bottom] = [canvas.width, canvas.height, -1, -1];
+      for (let y = 0; y < canvas.height; y++) {
+        for (let x = 0; x < canvas.width; x++) {
+          if (data[(y * canvas.width + x) * 4 + 3] > 0) {
+            left = Math.min(left, x);
+            right = Math.max(right, x);
+            top = Math.min(top, y);
+            bottom = Math.max(bottom, y);
+          }
+        }
+      }
+      return [right - left + 1, bottom - top + 1];
+    });
+    expect(height / width).toBeCloseTo(4 / 3, 1);
+  });
+
   test('the canvas follows the window size, and is redrawn', async ({
     page,
   }) => {
