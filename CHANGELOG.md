@@ -464,6 +464,11 @@
   the error of the last one tried was shown; now those of all of them
   are. A preview extracted by another request while a request waited
   for a tool slot is now used, instead of being extracted again.
+- Logging in after following the Login link on the login page itself
+  no longer shows the login page again, and logging in after following
+  it from the page of a failed login no longer fails with "not found":
+  both now go on to the home page (or to the page that led to the
+  login).
 
 ### Internal changes
 

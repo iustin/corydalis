@@ -650,6 +650,20 @@ appSpec = parallel $ withApp $ do
         statusIs 303
         location <- responseLocation
         liftIO $ location `shouldBe` Just "http://localhost:3000/"
+    -- E.g. after following the navigation bar's links to it from the
+    -- login page itself: back to it would only show its form again; or
+    -- from the page of a failed login, at the password plugin's
+    -- address, which only takes posts.
+    forM_ [ "http://localhost:3000/auth/login"
+          , "http://localhost:3000/auth/page/hashdb/login"
+          ] $ \referer ->
+      it ("ignores the login page as the referer, at " ++ show referer) $ do
+        userEntity <- createUser "foo"
+        getWithReferer (AuthR LoginR) referer
+        authenticateAs userEntity
+        statusIs 303
+        location <- responseLocation
+        liftIO $ location `shouldBe` Just "http://localhost:3000/"
     it "ignores the referer when logging out" $ do
       login
       getWithReferer (AuthR LogoutR) "https://evil.example/fake-login"
