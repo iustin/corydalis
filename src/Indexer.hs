@@ -247,6 +247,16 @@ data Atom = Country  StrOp
           | ConstTrue
           deriving (Show, Eq)
 
+-- | How the atoms of a symbol are built from the text of a value.
+data AtomBuilder where
+  -- | From a text operation: the value itself, or text containing it.
+  TextAtoms :: (StrOp -> Atom) -> AtomBuilder
+  -- | From a comparison with a number, given the comparison's parser.
+  NumberAtoms :: (Text -> Maybe (NumOp a)) -> (NumOp a -> Atom)
+              -> AtomBuilder
+  -- | From one of a fixed set of values, given their parser.
+  ChoiceAtoms :: (Text -> Maybe Atom) -> AtomBuilder
+
 -- | What defines a symbol, apart from the code that evaluates,
 -- describes and lists its atoms. Each symbol has one definition
 -- ('symbolDef'), and the functions answering questions about a symbol
@@ -264,6 +274,11 @@ data SymbolDef = SymbolDef
   , sdFindsFiles :: !Bool
     -- ^ Whether a search by the symbol can find pictures, and not only
     -- folders.
+  , sdAtoms      :: !AtomBuilder
+    -- ^ How the symbol's atoms are built from the text of a value.
+  , sdMissing    :: !(Maybe Atom)
+    -- ^ The atom for a missing value of the symbol; none if the
+    -- symbol always has a value (e.g. the folder of a picture).
   }
 
 -- | The definition of each symbol. A function with one equation per
@@ -276,6 +291,8 @@ symbolDef TCountry = SymbolDef
   , sdPlural     = "countries"
   , sdHeading    = "Countries"
   , sdFindsFiles = True
+  , sdAtoms      = TextAtoms Country
+  , sdMissing    = Just (Country OpMissing)
   }
 symbolDef TProvince = SymbolDef
   { sdName       = "province"
@@ -283,6 +300,8 @@ symbolDef TProvince = SymbolDef
   , sdPlural     = "provinces"
   , sdHeading    = "Provinces"
   , sdFindsFiles = True
+  , sdAtoms      = TextAtoms Province
+  , sdMissing    = Just (Province OpMissing)
   }
 symbolDef TCity = SymbolDef
   { sdName       = "city"
@@ -290,6 +309,8 @@ symbolDef TCity = SymbolDef
   , sdPlural     = "cities"
   , sdHeading    = "Cities"
   , sdFindsFiles = True
+  , sdAtoms      = TextAtoms City
+  , sdMissing    = Just (City OpMissing)
   }
 symbolDef TLocation = SymbolDef
   { sdName       = "location"
@@ -297,6 +318,8 @@ symbolDef TLocation = SymbolDef
   , sdPlural     = "locations"
   , sdHeading    = "Locations"
   , sdFindsFiles = True
+  , sdAtoms      = TextAtoms Location
+  , sdMissing    = Just (Location OpMissing)
   }
 symbolDef TPerson = SymbolDef
   { sdName       = "person"
@@ -304,6 +327,8 @@ symbolDef TPerson = SymbolDef
   , sdPlural     = "people"
   , sdHeading    = "People"
   , sdFindsFiles = True
+  , sdAtoms      = TextAtoms Person
+  , sdMissing    = Just (Person OpMissing)
   }
 symbolDef TKeyword = SymbolDef
   { sdName       = "keyword"
@@ -311,6 +336,8 @@ symbolDef TKeyword = SymbolDef
   , sdPlural     = "keywords"
   , sdHeading    = "Keywords"
   , sdFindsFiles = True
+  , sdAtoms      = TextAtoms Keyword
+  , sdMissing    = Just (Keyword OpMissing)
   }
 symbolDef TTitle = SymbolDef
   { sdName       = "title"
@@ -318,6 +345,8 @@ symbolDef TTitle = SymbolDef
   , sdPlural     = "image titles"
   , sdHeading    = "Image titles"
   , sdFindsFiles = True
+  , sdAtoms      = TextAtoms Title
+  , sdMissing    = Just (Title OpMissing)
   }
 symbolDef TCaption = SymbolDef
   { sdName       = "caption"
@@ -325,6 +354,8 @@ symbolDef TCaption = SymbolDef
   , sdPlural     = "image captions"
   , sdHeading    = "Image captions"
   , sdFindsFiles = True
+  , sdAtoms      = TextAtoms Caption
+  , sdMissing    = Just (Caption OpMissing)
   }
 symbolDef TYear = SymbolDef
   { sdName       = "year"
@@ -332,6 +363,8 @@ symbolDef TYear = SymbolDef
   , sdPlural     = "years"
   , sdHeading    = "Years"
   , sdFindsFiles = True
+  , sdAtoms      = NumberAtoms parseNumDecimal Year
+  , sdMissing    = Just (Year OpNa)
   }
 symbolDef TSeason = SymbolDef
   { sdName       = "season"
@@ -339,6 +372,8 @@ symbolDef TSeason = SymbolDef
   , sdPlural     = "seasons"
   , sdHeading    = "Seasons"
   , sdFindsFiles = True
+  , sdAtoms      = ChoiceAtoms (fmap Season . parseSeason)
+  , sdMissing    = Just (Season SeasonUnknown)
   }
 symbolDef TMonth = SymbolDef
   { sdName       = "month"
@@ -346,6 +381,8 @@ symbolDef TMonth = SymbolDef
   , sdPlural     = "months"
   , sdHeading    = "Months"
   , sdFindsFiles = True
+  , sdAtoms      = ChoiceAtoms (fmap Month . parseMonth)
+  , sdMissing    = Just (Month MonthUnknown)
   }
 symbolDef TDay = SymbolDef
   { sdName       = "day"
@@ -353,6 +390,8 @@ symbolDef TDay = SymbolDef
   , sdPlural     = "days"
   , sdHeading    = "Days"
   , sdFindsFiles = True
+  , sdAtoms      = ChoiceAtoms (fmap Day . parseDay)
+  , sdMissing    = Just (Day DayUnknown)
   }
 symbolDef TCamera = SymbolDef
   { sdName       = "camera"
@@ -360,6 +399,8 @@ symbolDef TCamera = SymbolDef
   , sdPlural     = "cameras"
   , sdHeading    = "Cameras"
   , sdFindsFiles = True
+  , sdAtoms      = TextAtoms Camera
+  , sdMissing    = Just (Camera OpMissing)
   }
 symbolDef TLens = SymbolDef
   { sdName       = "lens"
@@ -367,6 +408,8 @@ symbolDef TLens = SymbolDef
   , sdPlural     = "lenses"
   , sdHeading    = "Lenses"
   , sdFindsFiles = True
+  , sdAtoms      = TextAtoms Lens
+  , sdMissing    = Just (Lens OpMissing)
   }
 symbolDef TFStop = SymbolDef
   { sdName       = "f-stop"
@@ -374,6 +417,8 @@ symbolDef TFStop = SymbolDef
   , sdPlural     = "f-stops"
   , sdHeading    = "F-stops"
   , sdFindsFiles = True
+  , sdAtoms      = NumberAtoms parseNumReal FStop
+  , sdMissing    = Just (FStop OpNa)
   }
 symbolDef TShutterSpeed = SymbolDef
   { sdName       = "shutter-speed"
@@ -381,6 +426,8 @@ symbolDef TShutterSpeed = SymbolDef
   , sdPlural     = "shutter speeds"
   , sdHeading    = "Shutter speeds"
   , sdFindsFiles = True
+  , sdAtoms      = NumberAtoms parseShutterSpeed ShutterSpeed
+  , sdMissing    = Just (ShutterSpeed OpNa)
   }
 symbolDef TIso = SymbolDef
   { sdName       = "iso"
@@ -388,6 +435,8 @@ symbolDef TIso = SymbolDef
   , sdPlural     = "ISO values"
   , sdHeading    = "ISO values"
   , sdFindsFiles = True
+  , sdAtoms      = NumberAtoms parseNumDecimal Iso
+  , sdMissing    = Just (Iso OpNa)
   }
 symbolDef TFocalLength = SymbolDef
   { sdName       = "focal-length"
@@ -395,6 +444,8 @@ symbolDef TFocalLength = SymbolDef
   , sdPlural     = "focal lengths"
   , sdHeading    = "Focal lengths"
   , sdFindsFiles = True
+  , sdAtoms      = NumberAtoms parseNumReal FocalLength
+  , sdMissing    = Just (FocalLength OpNa)
   }
 symbolDef TProblem = SymbolDef
   { sdName       = "problem"
@@ -402,6 +453,8 @@ symbolDef TProblem = SymbolDef
   , sdPlural     = "problems"
   , sdHeading    = "Problems"
   , sdFindsFiles = True
+  , sdAtoms      = TextAtoms Problem
+  , sdMissing    = Just (Problem OpMissing)
   }
 symbolDef TType = SymbolDef
   { sdName       = "type"
@@ -409,6 +462,8 @@ symbolDef TType = SymbolDef
   , sdPlural     = "types"
   , sdHeading    = "Types"
   , sdFindsFiles = True
+  , sdAtoms      = ChoiceAtoms (fmap Type . parseType)
+  , sdMissing    = Just (Type MediaUnknown)
   }
 symbolDef TFolder = SymbolDef
   { sdName       = "folder"
@@ -416,6 +471,8 @@ symbolDef TFolder = SymbolDef
   , sdPlural     = "folders"
   , sdHeading    = "Folders"
   , sdFindsFiles = True
+  , sdAtoms      = TextAtoms Folder
+  , sdMissing    = Nothing
   }
 symbolDef TFileName = SymbolDef
   { sdName       = "filename"
@@ -423,6 +480,8 @@ symbolDef TFileName = SymbolDef
   , sdPlural     = "filenames"
   , sdHeading    = "File names"
   , sdFindsFiles = True
+  , sdAtoms      = TextAtoms FileName
+  , sdMissing    = Nothing
   }
 symbolDef TStatus = SymbolDef
   { sdName       = "status"
@@ -430,6 +489,8 @@ symbolDef TStatus = SymbolDef
   , sdPlural     = "image statuses"
   , sdHeading    = "Image status"
   , sdFindsFiles = True
+  , sdAtoms      = ChoiceAtoms (fmap Status . parseImageStatus)
+  , sdMissing    = Nothing
   }
 symbolDef TFClass = SymbolDef
   { sdName       = "folder-class"
@@ -437,6 +498,8 @@ symbolDef TFClass = SymbolDef
   , sdPlural     = "folder classes"
   , sdHeading    = "Folder class"
   , sdFindsFiles = False
+  , sdAtoms      = ChoiceAtoms (fmap FClass . parseFolderClass)
+  , sdMissing    = Nothing
   }
 symbolDef TRating = SymbolDef
   { sdName       = "rating"
@@ -444,6 +507,8 @@ symbolDef TRating = SymbolDef
   , sdPlural     = "ratings"
   , sdHeading    = "Image ratings"
   , sdFindsFiles = True
+  , sdAtoms      = NumberAtoms parseNumDecimal Rating
+  , sdMissing    = Just (Rating OpNa)
   }
 symbolDef TPplCnt = SymbolDef
   { sdName       = "people-count"
@@ -451,6 +516,8 @@ symbolDef TPplCnt = SymbolDef
   , sdPlural     = "people count"
   , sdHeading    = "People count"
   , sdFindsFiles = True
+  , sdAtoms      = NumberAtoms parseNumDecimal PplCnt
+  , sdMissing    = Nothing
   }
 symbolDef TKwdCnt = SymbolDef
   { sdName       = "keyword-count"
@@ -458,6 +525,8 @@ symbolDef TKwdCnt = SymbolDef
   , sdPlural     = "keyword count"
   , sdHeading    = "Keyword count"
   , sdFindsFiles = True
+  , sdAtoms      = NumberAtoms parseNumDecimal KwdCnt
+  , sdMissing    = Nothing
   }
 symbolDef TFlashSrc = SymbolDef
   { sdName       = "flash-source"
@@ -465,6 +534,8 @@ symbolDef TFlashSrc = SymbolDef
   , sdPlural     = "flash source"
   , sdHeading    = "Flash source"
   , sdFindsFiles = True
+  , sdAtoms      = ChoiceAtoms (fmap FlashSrc . parseFlash)
+  , sdMissing    = Just (FlashSrc FlashUnknown)
   }
 symbolDef TFlashMode = SymbolDef
   { sdName       = "flash-mode"
@@ -472,6 +543,8 @@ symbolDef TFlashMode = SymbolDef
   , sdPlural     = "flash mode"
   , sdHeading    = "Flash information"
   , sdFindsFiles = True
+  , sdAtoms      = TextAtoms FlashMode
+  , sdMissing    = Just (FlashMode OpMissing)
   }
 symbolDef TMegapixels = SymbolDef
   { sdName       = "megapixels"
@@ -479,6 +552,8 @@ symbolDef TMegapixels = SymbolDef
   , sdPlural     = "image megapixels"
   , sdHeading    = "Megapixels"
   , sdFindsFiles = True
+  , sdAtoms      = NumberAtoms parseNumReal Megapixels
+  , sdMissing    = Just (Megapixels OpNa)
   }
 symbolDef TEvent = SymbolDef
   { sdName       = "event"
@@ -486,6 +561,8 @@ symbolDef TEvent = SymbolDef
   , sdPlural     = "events"
   , sdHeading    = "Events"
   , sdFindsFiles = False
+  , sdAtoms      = TextAtoms Event
+  , sdMissing    = Just (Event OpMissing)
   }
 symbolDef TGenericEvent = SymbolDef
   { sdName       = "generic-event"
@@ -493,6 +570,8 @@ symbolDef TGenericEvent = SymbolDef
   , sdPlural     = "generic events"
   , sdHeading    = "Events"
   , sdFindsFiles = False
+  , sdAtoms      = TextAtoms Indexer.GenericEvent
+  , sdMissing    = Just (Indexer.GenericEvent OpMissing)
   }
 symbolDef TBirthday = SymbolDef
   { sdName       = "birthday"
@@ -500,6 +579,8 @@ symbolDef TBirthday = SymbolDef
   , sdPlural     = "birthdays"
   , sdHeading    = "Birthdays"
   , sdFindsFiles = False
+  , sdAtoms      = TextAtoms Birthday
+  , sdMissing    = Just (Birthday OpMissing)
   }
 symbolDef TGetaway = SymbolDef
   { sdName       = "getaway"
@@ -507,6 +588,8 @@ symbolDef TGetaway = SymbolDef
   , sdPlural     = "getaways"
   , sdHeading    = "Getaways"
   , sdFindsFiles = False
+  , sdAtoms      = TextAtoms Getaway
+  , sdMissing    = Just (Getaway OpMissing)
   }
 symbolDef TGrandVacation = SymbolDef
   { sdName       = "grand-vacation"
@@ -514,6 +597,8 @@ symbolDef TGrandVacation = SymbolDef
   , sdPlural     = "grand vacations"
   , sdHeading    = "Grand vacations"
   , sdFindsFiles = False
+  , sdAtoms      = TextAtoms GrandVacation
+  , sdMissing    = Just (GrandVacation OpMissing)
   }
 symbolDef TVacation = SymbolDef
   { sdName       = "vacation"
@@ -521,6 +606,8 @@ symbolDef TVacation = SymbolDef
   , sdPlural     = "vacations"
   , sdHeading    = "All vacations"
   , sdFindsFiles = False
+  , sdAtoms      = TextAtoms Vacation
+  , sdMissing    = Just (Vacation OpMissing)
   }
 symbolDef TWorkTrip = SymbolDef
   { sdName       = "work-trip"
@@ -528,6 +615,8 @@ symbolDef TWorkTrip = SymbolDef
   , sdPlural     = "work trips"
   , sdHeading    = "Work trips"
   , sdFindsFiles = False
+  , sdAtoms      = TextAtoms WorkTrip
+  , sdMissing    = Just (WorkTrip OpMissing)
   }
 symbolDef TEventKind = SymbolDef
   { sdName       = "event-kind"
@@ -535,6 +624,8 @@ symbolDef TEventKind = SymbolDef
   , sdPlural     = "event types"
   , sdHeading    = "Event types"
   , sdFindsFiles = False
+  , sdAtoms      = ChoiceAtoms (fmap EventKind . parseEventKind)
+  , sdMissing    = Just (EventKind EKNoEvent)
   }
 
 -- | The symbols by one of the texts of their definitions. The text
@@ -577,146 +668,30 @@ symbolFindsFiles = sdFindsFiles . symbolDef
 -- Some symbols (e.g. a folder) always have a value, so they have no
 -- such atom, and a search for them (e.g. with @no-folder@) is invalid.
 buildMissingAtom :: Symbol -> Maybe Atom
-buildMissingAtom s =
-  case s of
-    TCountry       -> Just $ Country   OpMissing
-    TProvince      -> Just $ Province  OpMissing
-    TCity          -> Just $ City      OpMissing
-    TLocation      -> Just $ Location  OpMissing
-    TPerson        -> Just $ Person    OpMissing
-    TKeyword       -> Just $ Keyword   OpMissing
-    TTitle         -> Just $ Title     OpMissing
-    TCaption       -> Just $ Caption   OpMissing
-    TYear          -> Just $ Year      OpNa
-    TSeason        -> Just $ Season    SeasonUnknown
-    TMonth         -> Just $ Month     MonthUnknown
-    TDay           -> Just $ Day       DayUnknown
-    TCamera        -> Just $ Camera    OpMissing
-    TLens          -> Just $ Lens      OpMissing
-    TFStop         -> Just $ FStop     OpNa
-    TShutterSpeed  -> Just $ ShutterSpeed OpNa
-    TIso           -> Just $ Iso       OpNa
-    TFocalLength   -> Just $ FocalLength OpNa
-    TProblem       -> Just $ Problem   OpMissing
-    TType          -> Just $ Type      MediaUnknown
-    TRating        -> Just $ Rating    OpNa
-    TFlashSrc      -> Just $ FlashSrc  FlashUnknown
-    TFlashMode     -> Just $ FlashMode OpMissing
-    TMegapixels    -> Just $ Megapixels OpNa
-    TEvent         -> Just $ Event OpMissing
-    TGenericEvent  -> Just $ Indexer.GenericEvent OpMissing
-    TBirthday      -> Just $ Birthday OpMissing
-    TGetaway       -> Just $ Getaway OpMissing
-    TGrandVacation -> Just $ GrandVacation OpMissing
-    TVacation      -> Just $ Vacation OpMissing
-    TWorkTrip      -> Just $ WorkTrip OpMissing
-    TEventKind     -> Just $ EventKind EKNoEvent
-    -- These always have a value.
-    TFolder        -> Nothing
-    TFileName      -> Nothing
-    TStatus        -> Nothing
-    TFClass        -> Nothing
-    TPplCnt        -> Nothing
-    TKwdCnt        -> Nothing
+buildMissingAtom = sdMissing . symbolDef
 
+-- | Builds the atom of a symbol for the text of a value; the given
+-- function reads the values of text symbols.
+buildAtom :: (Text -> Maybe StrOp) -> Symbol -> Text -> Maybe Atom
+buildAtom str s v =
+  case sdAtoms (symbolDef s) of
+    TextAtoms atom          -> atom <$> str v
+    NumberAtoms number atom -> atom <$> number v
+    ChoiceAtoms choice      -> choice v
+
+-- | Parses a search parameter into an atom: the name of a symbol (or
+-- its @no-@ form, for a missing value) and a value. A text value is
+-- matched as it is, or as a part if it starts with @~@ (see
+-- 'parseString').
 parseAtom :: Text -> Text -> Maybe Atom
 parseAtom (Text.splitAt 3 -> ("no-", v)) _ =
   parseSymbol v >>= buildMissingAtom
+parseAtom a v = parseSymbol a >>= \s -> buildAtom parseString s v
 
-parseAtom a v = do
-  s <- parseSymbol a
-  let dec = parseNumDecimal v
-      intDec = parseNumDecimal v
-      double = parseNumReal v
-      str = parseString v
-      typ = parseType v
-      sta = parseImageStatus v
-      ekind = parseEventKind v
-  case s of
-    TCountry       -> Country      <$> str
-    TProvince      -> Province     <$> str
-    TCity          -> City         <$> str
-    TLocation      -> Location     <$> str
-    TPerson        -> Person       <$> str
-    TKeyword       -> Keyword      <$> str
-    TTitle         -> Title        <$> str
-    TCaption       -> Caption      <$> str
-    TYear          -> Year         <$> dec
-    TSeason        -> Season       <$> parseSeason v
-    TMonth         -> Month        <$> parseMonth v
-    TDay           -> Day          <$> parseDay v
-    TCamera        -> Camera       <$> str
-    TLens          -> Lens         <$> str
-    TFStop         -> FStop        <$> double
-    TShutterSpeed  -> ShutterSpeed <$> parseShutterSpeed v
-    TIso           -> Iso          <$> parseNumDecimal v
-    TFocalLength   -> FocalLength  <$> double
-    TProblem       -> Problem      <$> str
-    TType          -> Type         <$> typ
-    TFolder        -> Folder       <$> str
-    TFileName      -> FileName     <$> str
-    TStatus        -> Status       <$> sta
-    TFClass        -> FClass       <$> parseFolderClass v
-    TRating        -> Rating       <$> intDec
-    TPplCnt        -> PplCnt       <$> intDec
-    TKwdCnt        -> KwdCnt       <$> intDec
-    TFlashSrc      -> FlashSrc     <$> parseFlash v
-    TFlashMode     -> FlashMode    <$> str
-    TMegapixels    -> Megapixels   <$> double
-    TEvent         -> Event        <$> str
-    TGenericEvent  -> Indexer.GenericEvent <$> str
-    TBirthday      -> Birthday     <$> str
-    TGetaway       -> Getaway      <$> str
-    TGrandVacation -> GrandVacation <$> str
-    TVacation      -> Vacation     <$> str
-    TWorkTrip      -> WorkTrip     <$> str
-    TEventKind     -> EventKind    <$> ekind
-
+-- | Builds the atom a quick search uses for a value of a symbol: as
+-- 'parseAtom', but a text value is always matched as a part.
 quickSearch :: Symbol -> Text -> Maybe Atom
-quickSearch s v =
-  case s of
-    TCountry       -> fuzzer Country
-    TProvince      -> fuzzer Province
-    TCity          -> fuzzer City
-    TLocation      -> fuzzer Location
-    TPerson        -> fuzzer Person
-    TKeyword       -> fuzzer Keyword
-    TTitle         -> fuzzer Title
-    TCaption       -> fuzzer Caption
-    TCamera        -> fuzzer Camera
-    TLens          -> fuzzer Lens
-    TFStop         -> FStop  <$> real
-    TShutterSpeed  -> ShutterSpeed  <$> parseShutterSpeed v
-    TIso           -> Iso    <$> parseNumDecimal v
-    TFocalLength   -> FocalLength <$> real
-    TProblem       -> fuzzer Problem
-    TYear          -> Year   <$> parseNumDecimal v
-    TSeason        -> Season <$> parseSeason v
-    TMonth         -> Month  <$> parseMonth v
-    TDay           -> Day    <$> parseDay v
-    TType          -> Type   <$> parseType v
-    TFolder        -> fuzzer Folder
-    TFileName      -> fuzzer FileName
-    TStatus        -> Status <$> parseImageStatus v
-    TFClass        -> FClass <$> parseFolderClass v
-    TRating        -> Rating <$> dec
-    TPplCnt        -> PplCnt <$> dec
-    TKwdCnt        -> KwdCnt <$> dec
-    TFlashSrc      -> FlashSrc <$> parseFlash v
-    TFlashMode     -> fuzzer FlashMode
-    TMegapixels    -> Megapixels <$> real
-    TEvent         -> fuzzer Event
-    TGenericEvent  -> fuzzer Indexer.GenericEvent
-    TBirthday      -> fuzzer Birthday
-    TGetaway       -> fuzzer Getaway
-    TGrandVacation -> fuzzer GrandVacation
-    TVacation      -> fuzzer Vacation
-    TWorkTrip      -> fuzzer WorkTrip
-    TEventKind     -> EventKind <$> parseEventKind v
-  where f = makeFuzzy v
-        fuzzer c = Just . c . OpFuzzy $ f
-        dec = parseNumDecimal v
-        real = parseNumReal v
+quickSearch = buildAtom (Just . OpFuzzy . makeFuzzy)
 
 -- | What the values of a symbol are called, within a sentence (e.g.
 -- "countries").

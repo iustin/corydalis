@@ -218,6 +218,23 @@ spec = parallel $ do
         buildMissingAtom s `shouldBe` Nothing
         parseAtom ("no-" <> symbolName s) "" `shouldBe` Nothing
 
+    it "builds, for each symbol, atoms of that symbol" $ do
+      -- Each symbol reads at least one of these values.
+      let values = [ "x", "1", "winter", "movie", "processed", "raw"
+                   , "none", "birthday" ]
+          repo = testRepo []
+      forM_ [minBound .. maxBound] $ \s -> do
+        let name = symbolName s
+            parsed = [ (v, a) | v <- values, Just a <- [parseAtom name v] ]
+        parsed `shouldSatisfy` (not . null)
+        forM_ parsed $ \(v, a) -> do
+          atomSymbols a `shouldBe` [s]
+          -- A quick search for the symbol reads the same values.
+          case genQuickSearchParams allSymbols repo (name <> ":" <> v) of
+            Right (_, Just q) -> atomSymbols q `shouldBe` [s]
+            other -> expectationFailure $
+                     "no atom for " <> show (name, v) <> ": " <> show other
+
     it "parses numeric atoms" $ do
       parseAtom "year" "2020" `shouldBe` Just (Year (OpEq 2020))
       parseAtom "year" "<2020" `shouldBe` Just (Year (OpLt 2020))
@@ -476,6 +493,13 @@ spec = parallel $ do
       forM_ missingAtomSymbols $ \s -> do
         buildMissingAtom s `shouldSatisfy` isJust
         parseAtom ("no-" <> symbolName s) "" `shouldBe` buildMissingAtom s
+
+    it "writes the atom of a missing value as a no- parameter" $
+      forM_ missingAtomSymbols $ \s ->
+        (atomToParams <$> buildMissingAtom s) `shouldBe`
+          -- A missing type is a value of its own.
+          Just [if s == TType then ("type", "unknown")
+                else (negSymbolName s, "")]
 
     it "rejects unknown symbols and invalid values" $ do
       parseAtom "nonesuch" "x" `shouldBe` Nothing
