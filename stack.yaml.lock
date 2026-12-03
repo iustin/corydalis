@@ -25,6 +25,17 @@ packages:
       size: 814
   original:
     hackage: vector-hashtables-0.1.2.2@sha256:1e740eb67503a1e58e26f411fed45811137583ccdc378c1cff985110b5cd8a8a,2731
+- completed:
+    commit: bf4b418b93203b39776b975bd89bf6133a5c7bd8
+    git: https://github.com/iustin/haskell-symbolize.git
+    name: symbolize
+    pantry-tree:
+      sha256: 1d1111ad3c20a77f76e6117264fca51d341d159d5c7033fc70c097cec3d1f36a
+      size: 1364
+    version: 1.0.3.1
+  original:
+    commit: bf4b418b93203b39776b975bd89bf6133a5c7bd8
+    git: https://github.com/iustin/haskell-symbolize.git
 snapshots:
 - completed:
     sha256: 28449a09208357da94e1976558ede508780271a076375ce89b9fdfd463fabb69

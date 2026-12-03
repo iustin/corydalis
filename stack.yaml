@@ -47,6 +47,15 @@ extra-deps:
   # a symbol is finalized, equal texts can intern to different symbols. Drop
   # this once the Stackage LTS has it.
   - vector-hashtables-0.1.2.2@sha256:1e740eb67503a1e58e26f411fed45811137583ccdc378c1cff985110b5cd8a8a,2731
+  # symbolize 1.0.3.1 plus a fix for its global table being broken when a
+  # thread is killed while interning a name (it was updated with asynchronous
+  # exceptions unmasked): e.g. a cancelled scan could leave it writing past
+  # its arrays, after which equal texts could intern to different symbols, or
+  # the program crash. Kept on a fork (tag corydalis-pin-mask-fix) so the
+  # commit can't disappear; drop this once a fixed release is in the Stackage
+  # LTS.
+  - git: https://github.com/iustin/haskell-symbolize.git
+    commit: bf4b418b93203b39776b975bd89bf6133a5c7bd8
 # Override default flag values for local packages and extra-deps
 flags: {}
 

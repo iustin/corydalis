@@ -406,6 +406,11 @@
   pictures. This was a bug in the `vector-hashtables` library, used for
   interning names; Corydalis now builds with a fixed version of it (see
   Dependencies).
+- The same kind of split names, and rarely a crash, could also follow
+  a thread being stopped while it added a name (e.g. a scan cancelled
+  by starting a new one): the `symbolize` library, which interns the
+  names, could leave its table of names broken. Corydalis now builds
+  with a fixed version of it (see Dependencies).
 - A composite image's components could stay unprocessed when the
   folder also had files in a directory read after the composite
   image's (e.g. a TIFF composite in the source directory, with an
@@ -558,6 +563,13 @@
   [#43](https://github.com/klapaucius/vector-hashtables/issues/43)
   (`alter` losing keys), released in 0.1.2.2, which is not yet in the
   Stackage LTS; `stack.yaml` adds it as an extra-dep.
+- symbolize needs a fix for its global table being broken when a thread
+  is killed while it interns a name (the table was updated with
+  asynchronous exceptions unmasked), not yet released; `stack.yaml` pins
+  it from git (the fork
+  [iustin/haskell-symbolize](https://github.com/iustin/haskell-symbolize),
+  commit `bf4b418`, which uses `withMVarMasked` for the table), and
+  builds without Stack need to apply that fix themselves.
 
 ## v2026.48.0 - "Security hardening"
 
