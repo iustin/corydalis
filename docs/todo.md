@@ -135,6 +135,12 @@ Maybe generic (1 val, 2 val, 3 val, N val) auto-compute?
 - vector-hashtables 0.1.2.2 (the fix for
   [#43](https://github.com/klapaucius/vector-hashtables/issues/43)) is an
   extra-dep in `stack.yaml`; drop it once the Stackage LTS has it.
+- symbolize is pinned from git in `stack.yaml` (a fork,
+  iustin/haskell-symbolize) for its table being updated with
+  asynchronous exceptions unmasked (a killed interning thread leaves it
+  broken); the fix still has to be offered upstream
+  ([Qqwy/haskell-symbolize](https://github.com/Qqwy/haskell-symbolize));
+  drop the pin once a fixed release is in the Stackage LTS.
 
 Workarounds for upstream bugs, to drop once fixed there:
 
