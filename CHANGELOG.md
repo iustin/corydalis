@@ -556,10 +556,8 @@
   libraries: the image grid is laid out by the style sheet.
 - vector-hashtables needs the fix for
   [#43](https://github.com/klapaucius/vector-hashtables/issues/43)
-  (`alter` losing keys), not yet released; `stack.yaml` pins it from
-  git (the fix from
-  [PR #46](https://github.com/klapaucius/vector-hashtables/pull/46)),
-  and builds without Stack need to apply that fix themselves.
+  (`alter` losing keys), released in 0.1.2.2, which is not yet in the
+  Stackage LTS; `stack.yaml` adds it as an extra-dep.
 
 ## v2026.48.0 - "Security hardening"
 
