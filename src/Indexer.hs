@@ -1294,53 +1294,70 @@ imageSearchFunction (Any as) = \img ->
 
 imageSearchFunction ConstTrue = const True
 
+-- | What an atom is made of.
+data AtomParts where
+  -- | A symbol, with the value searched for.
+  SymbolValue :: (OpParam v) => Symbol -> v -> AtomParts
+  -- | Other atoms, with the search parameter that combines them.
+  SubAtoms :: [Atom] -> (Text, Text) -> AtomParts
+
+-- | What each atom is made of, with an equation for every atom and no
+-- catch-all, so that the compiler asks for a new atom's. 'atomSymbols'
+-- (read by the check of a user's access) and 'atomToParams' are
+-- written in its terms, so that neither can skip an atom.
+atomParts :: Atom -> AtomParts
+atomParts (Country v)              = SymbolValue TCountry v
+atomParts (Province v)             = SymbolValue TProvince v
+atomParts (City v)                 = SymbolValue TCity v
+atomParts (Location v)             = SymbolValue TLocation v
+atomParts (Person v)               = SymbolValue TPerson v
+atomParts (Keyword v)              = SymbolValue TKeyword v
+atomParts (Title v)                = SymbolValue TTitle v
+atomParts (Caption v)              = SymbolValue TCaption v
+atomParts (Year v)                 = SymbolValue TYear v
+atomParts (Season v)               = SymbolValue TSeason v
+atomParts (Month v)                = SymbolValue TMonth v
+atomParts (Day v)                  = SymbolValue TDay v
+atomParts (Camera v)               = SymbolValue TCamera v
+atomParts (Lens v)                 = SymbolValue TLens v
+atomParts (FStop v)                = SymbolValue TFStop v
+atomParts (ShutterSpeed v)         = SymbolValue TShutterSpeed v
+atomParts (Iso v)                  = SymbolValue TIso v
+atomParts (FocalLength v)          = SymbolValue TFocalLength v
+atomParts (Problem v)              = SymbolValue TProblem v
+atomParts (Type v)                 = SymbolValue TType v
+atomParts (Folder v)               = SymbolValue TFolder v
+atomParts (FileName v)             = SymbolValue TFileName v
+atomParts (Status v)               = SymbolValue TStatus v
+atomParts (FClass v)               = SymbolValue TFClass v
+atomParts (Rating v)               = SymbolValue TRating v
+atomParts (PplCnt v)               = SymbolValue TPplCnt v
+atomParts (KwdCnt v)               = SymbolValue TKwdCnt v
+atomParts (FlashSrc v)             = SymbolValue TFlashSrc v
+atomParts (FlashMode v)            = SymbolValue TFlashMode v
+atomParts (Megapixels v)           = SymbolValue TMegapixels v
+atomParts (Event v)                = SymbolValue TEvent v
+atomParts (Indexer.GenericEvent v) = SymbolValue TGenericEvent v
+atomParts (Birthday v)             = SymbolValue TBirthday v
+atomParts (Getaway v)              = SymbolValue TGetaway v
+atomParts (GrandVacation v)        = SymbolValue TGrandVacation v
+atomParts (Vacation v)             = SymbolValue TVacation v
+atomParts (WorkTrip v)             = SymbolValue TWorkTrip v
+atomParts (EventKind v)            = SymbolValue TEventKind v
+atomParts (And a b) = SubAtoms [a, b] ("and", "")
+atomParts (Or a b)  = SubAtoms [a, b] ("or", "")
+atomParts (Not a)   = SubAtoms [a] ("not", "")
+atomParts (All as)  = SubAtoms as ("all", sformat int $ length as)
+atomParts (Any as)  = SubAtoms as ("any", sformat int $ length as)
+atomParts ConstTrue = atomParts (All [])
+
 -- | The symbols that an atom searches by, including those of its
 -- sub-atoms, in order and possibly repeated.
 atomSymbols :: Atom -> [Symbol]
-atomSymbols (Country _)      = [TCountry]
-atomSymbols (Province _)     = [TProvince]
-atomSymbols (City _)         = [TCity]
-atomSymbols (Location _)     = [TLocation]
-atomSymbols (Person _)       = [TPerson]
-atomSymbols (Keyword _)      = [TKeyword]
-atomSymbols (Title _)        = [TTitle]
-atomSymbols (Caption _)      = [TCaption]
-atomSymbols (Year _)         = [TYear]
-atomSymbols (Season _)       = [TSeason]
-atomSymbols (Month _)        = [TMonth]
-atomSymbols (Day _)          = [TDay]
-atomSymbols (Camera _)       = [TCamera]
-atomSymbols (Lens _)         = [TLens]
-atomSymbols (FStop _)        = [TFStop]
-atomSymbols (ShutterSpeed _) = [TShutterSpeed]
-atomSymbols (Iso _)          = [TIso]
-atomSymbols (FocalLength _)  = [TFocalLength]
-atomSymbols (Problem _)      = [TProblem]
-atomSymbols (Type _)         = [TType]
-atomSymbols (Folder _)       = [TFolder]
-atomSymbols (FileName _)     = [TFileName]
-atomSymbols (Status _)       = [TStatus]
-atomSymbols (FClass _)       = [TFClass]
-atomSymbols (Rating _)       = [TRating]
-atomSymbols (PplCnt _)       = [TPplCnt]
-atomSymbols (KwdCnt _)       = [TKwdCnt]
-atomSymbols (FlashSrc _)     = [TFlashSrc]
-atomSymbols (FlashMode _)    = [TFlashMode]
-atomSymbols (Megapixels _)   = [TMegapixels]
-atomSymbols (Event _)        = [TEvent]
-atomSymbols (Indexer.GenericEvent _) = [TGenericEvent]
-atomSymbols (Birthday _)     = [TBirthday]
-atomSymbols (Getaway _)      = [TGetaway]
-atomSymbols (GrandVacation _) = [TGrandVacation]
-atomSymbols (Vacation _)     = [TVacation]
-atomSymbols (WorkTrip _)     = [TWorkTrip]
-atomSymbols (EventKind _)    = [TEventKind]
-atomSymbols (And a b)        = atomSymbols a ++ atomSymbols b
-atomSymbols (Or a b)         = atomSymbols a ++ atomSymbols b
-atomSymbols (Not a)          = atomSymbols a
-atomSymbols (All as)         = concatMap atomSymbols as
-atomSymbols (Any as)         = concatMap atomSymbols as
-atomSymbols ConstTrue        = []
+atomSymbols a =
+  case atomParts a of
+    SymbolValue s _ -> [s]
+    SubAtoms as _   -> concatMap atomSymbols as
 
 -- | Computes whether a given atom can ever find files.
 atomFindsFiles :: Atom -> Bool
@@ -1753,56 +1770,13 @@ instance OpParam EventKindOp where
 formatParam :: (OpParam a) => Symbol -> a -> (Text, Text)
 formatParam s = opToParam (symbolName s)
 
+-- | The search parameters of an atom: those of its sub-atoms first,
+-- then the one that combines them, as 'parseAtomParams' reads them.
 atomToParams :: Atom -> [(Text, Text)]
-atomToParams (Country  v)     = [formatParam TCountry      v]
-atomToParams (Province v)     = [formatParam TProvince     v]
-atomToParams (City     v)     = [formatParam TCity         v]
-atomToParams (Location v)     = [formatParam TLocation     v]
-atomToParams (Person   v)     = [formatParam TPerson       v]
-atomToParams (Keyword  v)     = [formatParam TKeyword      v]
-atomToParams (Title    v)     = [formatParam TTitle        v]
-atomToParams (Caption  v)     = [formatParam TCaption      v]
-atomToParams (Year     n)     = [formatParam TYear         n]
-atomToParams (Season   s)     = [formatParam TSeason       s]
-atomToParams (Month    m)     = [formatParam TMonth        m]
-atomToParams (Day      d)     = [formatParam TDay          d]
-atomToParams (Camera   v)     = [formatParam TCamera       v]
-atomToParams (Lens     v)     = [formatParam TLens         v]
-atomToParams (FStop    v)     = [formatParam TFStop        v]
-atomToParams (ShutterSpeed v) = [formatParam TShutterSpeed v]
-atomToParams (Iso      v)     = [formatParam TIso          v]
-atomToParams (FocalLength v)  = [formatParam TFocalLength  v]
-atomToParams (Problem  v)     = [formatParam TProblem      v]
-atomToParams (Type     v)     = [formatParam TType         v]
-atomToParams (Folder   v)     = [formatParam TFolder       v]
-atomToParams (FileName v)     = [formatParam TFileName     v]
-atomToParams (Status   v)     = [formatParam TStatus       v]
-atomToParams (FClass   v)     = [formatParam TFClass       v]
-atomToParams (Rating   v)     = [formatParam TRating       v]
-atomToParams (PplCnt   v)     = [formatParam TPplCnt       v]
-atomToParams (KwdCnt   v)     = [formatParam TKwdCnt       v]
-atomToParams (FlashSrc v)     = [formatParam TFlashSrc     v]
-atomToParams (FlashMode v)    = [formatParam TFlashMode    v]
-atomToParams (Megapixels v)   = [formatParam TMegapixels   v]
-atomToParams (Event v)        = [formatParam TEvent        v]
-atomToParams (Indexer.GenericEvent v) = [formatParam TGenericEvent v]
-atomToParams (Birthday v)     = [formatParam TBirthday     v]
-atomToParams (Getaway  v)     = [formatParam TGetaway      v]
-atomToParams (GrandVacation v) = [formatParam TGrandVacation v]
-atomToParams (Vacation v)     = [formatParam TVacation     v]
-atomToParams (WorkTrip v)     = [formatParam TWorkTrip     v]
-atomToParams (EventKind v)    = [formatParam TEventKind    v]
-atomToParams (And a b)        =
-  concat [atomToParams a, atomToParams b, [("and", "")]]
-atomToParams (Or a b)         =
-  concat [atomToParams a, atomToParams b, [("or", "")]]
-atomToParams (Not a)          =
-  atomToParams a ++ [("not", "")]
-atomToParams (All xs)         =
-  concatMap atomToParams xs ++ [("all", sformat int $ length xs)]
-atomToParams (Any xs)         =
-  concatMap atomToParams xs ++ [("any", sformat int $ length xs)]
-atomToParams ConstTrue        = atomToParams (All [])
+atomToParams a =
+  case atomParts a of
+    SymbolValue s v -> [formatParam s v]
+    SubAtoms as p   -> concatMap atomToParams as ++ [p]
 
 earliestImage :: Image -> Image -> Image
 earliestImage a b =
