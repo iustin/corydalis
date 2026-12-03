@@ -469,6 +469,10 @@
   it from the page of a failed login no longer fails with "not found":
   both now go on to the home page (or to the page that led to the
   login).
+- For anonymous visitors, the Rescan button is now a link to the login
+  page (as the links to the pages needing a login lead to it), which
+  then goes back to the page they were on, instead of trying to start
+  a rescan, which was refused.
 
 ### Internal changes
 

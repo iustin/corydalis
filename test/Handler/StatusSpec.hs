@@ -339,10 +339,18 @@ rescanSpec = parallel $ withApp $ describe "the rescan button" $ do
     get $ AuthR LoginR
     statusIs 200
     htmlCount "#rescan-status" 0
-    htmlCount "form#rescan-form[action$=reload]" 1
-    htmlCount "button[form=rescan-form] .fa-arrows-rotate" 1
+    htmlCount ".fa-arrows-rotate" 1
     htmlCount "a .fa-server" 1
     htmlCount ".fa-spin" 0
+  it "leads anonymous visitors to the login page" $ do
+    -- Like the links to the pages needing a login, rather than posting
+    -- a rescan that would be refused (with scripts, as if the session
+    -- had expired).
+    get $ AuthR LoginR
+    statusIs 200
+    htmlCount "a[href$=/auth/login] .fa-arrows-rotate" 1
+    htmlCount "form[action$=reload]" 0
+    htmlCount "[form=rescan-form]" 0
   it "follows the rescan" $ do
     login
     ctx <- appContext <$> getTestYesod

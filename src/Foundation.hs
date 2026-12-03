@@ -826,8 +826,9 @@ rescanProgress repo = do
 
 -- | The navigation bar's rescan button and status link, given the
 -- repository's status (Nothing for anonymous visitors, who don't see
--- it) and the rescan in progress, if any: the button then spins, and
--- says how far the rescan is.
+-- it, and get a link to the login page instead of the button) and the
+-- rescan in progress, if any: the button then spins, and says how far
+-- the rescan is.
 rescanStatus :: Maybe RepoStatus -> Maybe RescanProgress -> HtmlUrl (Route App)
 rescanStatus status rescan = $(hamletFile "templates/rescan-status.hamlet")
 
