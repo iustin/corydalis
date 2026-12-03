@@ -46,6 +46,7 @@ each with these sections.
 - 2026-11-24: [The memory and cost of a rescan](2026-11-24-rescan-memory.md)
 - 2026-11-24: [Static files bundled by esbuild and embedded in the binary](2026-11-24-static-files.md)
 - 2026-11-24: [Pinning a fixed vector-hashtables](2026-11-24-vector-hashtables-pin.md)
+  (extended on 2026-12-03 with the release and a fixed symbolize)
 - 2026-11-25: [Composite images: links between images instead of shadow copies](2026-11-25-composite-images.md)
 - 2026-11-25: [A format version for the repository cache](2026-11-25-repository-cache-format-version.md)
 - 2026-11-25: [Splitting Pics into Repository modules](2026-11-25-repository-modules.md)
