@@ -203,7 +203,7 @@ writeMovie path = do
 buildThumbnail :: Config -> FilePath -> Either Text String
                -> IO (Either ImageError (Bool, MimeType, FilePath))
 buildThumbnail config path decoder =
-  try $ testToolLimits >>= \tools -> loadCachedOrBuild tools config path path decoder "image/jpeg" (Timestamp 0)
+  try $ testToolLimits >>= \tools -> loadCachedOrBuild tools config path path decoder def "image/jpeg" (Timestamp 0)
           (ImageSize (cfgThumbnailSize config))
 
 -- | Checks that building the thumbnail failed without creating it.
@@ -227,8 +227,17 @@ buildPreview config path = buildPreviewOf config path "jpeg"
 -- returning the result.
 buildPreviewOf :: Config -> FilePath -> String
                -> IO (Either ImageError (Bool, MimeType, FilePath))
-buildPreviewOf config path decoder =
-  try $ testToolLimits >>= \tools -> loadCachedOrBuild tools config path path (Right decoder) "image/jpeg" (Timestamp 0) previewSize
+buildPreviewOf config path decoder = buildPreviewOriented config path decoder def
+
+-- | Builds a (non-thumbnail) preview of a file, with the given decoder,
+-- for a picture with the given (scanned) orientation, returning the
+-- result.
+buildPreviewOriented :: Config -> FilePath -> String -> Orientation
+                     -> IO (Either ImageError (Bool, MimeType, FilePath))
+buildPreviewOriented config path decoder orientation =
+  try $ testToolLimits >>= \tools ->
+    loadCachedOrBuild tools config path path (Right decoder) orientation "image/jpeg"
+                      (Timestamp 0) previewSize
 
 -- | Checks that a preview was built, as the only file in its directory
 -- (so with no other output or temporary files next to it), and returns
@@ -371,6 +380,13 @@ spec = parallel $ do
       case result of
         Left (ImageError msg) -> msg `shouldBe` "no decoder"
         _                     -> expectationFailure ("Unexpected result: " ++ show result)
+    it "writes the orientation only into the scaled previews of TIFF pictures" $ \_ -> do
+      forM_ ["tiff", "TIFF", "tif", "tiff64", "ptif"] $ \decoder -> do
+        previewNeedsOrientation PreviewScaled decoder `shouldBe` True
+        previewNeedsOrientation PreviewThumbnail decoder `shouldBe` False
+      forM_ ["jpeg", "jpg", "png", "webp", "heic", "avif", "jxl"] $ \decoder ->
+        forM_ [PreviewScaled, PreviewThumbnail] $ \kind ->
+          previewNeedsOrientation kind decoder `shouldBe` False
     it "reads the first image from the standard input, and writes to the standard output" $ \_ ->
       forM_ [(PreviewScaled, "jpeg:"), (PreviewThumbnail, "png:")] $ \(kind, coder) -> do
         let args = previewArgs kind "tiff" 800
@@ -411,16 +427,18 @@ spec = parallel $ do
     describe "with a stand-in for convert" $ do
       -- A shell script, which gets the picture as its standard input,
       -- and writes the preview to its standard output.
-      let build config script = do
+      -- The orientation to write, if any, is given too.
+      let buildTagged config tag script = do
             tools <- testToolLimits
             let target = cfgCacheDir config </> "dir" </> "preview"
                 picture = cfgCacheDir config </> "picture"
             writeFile picture ("the picture" :: ByteString)
-            result <- try . buildPreviewFile tools config PreviewScaled target picture $
+            result <- try . buildPreviewFile tools config PreviewScaled target picture tag $
                         proc "sh" ["-c", script]
             return (target, result :: Either ImageError ())
-          failsWith config script check = do
-            (target, result) <- build config script
+          build config = buildTagged config Nothing
+          failsWithTagged config tag script check = do
+            (target, result) <- buildTagged config tag script
             case result of
               Left (ImageError msg) -> msg `shouldSatisfy` check
               _ -> expectationFailure ("Unexpected result: " ++ show result)
@@ -428,6 +446,7 @@ spec = parallel $ do
             -- the temporary one.
             listDirectory (takeDirectory target) `shouldReturn` []
             listDirectory (cacheTempDir config) `shouldReturn` []
+          failsWith config = failsWithTagged config Nothing
       it "caches the preview, if it is of the expected format" $ \config -> do
         (target, result) <- build config "printf '\\377\\330\\377rest'"
         result `shouldSatisfy` isRight
@@ -440,6 +459,11 @@ spec = parallel $ do
       it "refuses to cache an empty preview, with the tool's messages" $ \config ->
         failsWith config "echo 'wrote it elsewhere' >&2"
           (\msg -> "wrote it elsewhere" `isInfixOf` msg && not ("\n" `isSuffixOf` msg))
+      it "refuses to cache a preview whose orientation can't be written" $ \config -> do
+        requireExifTool
+        -- A JPEG by its signature only, which exiftool can't rewrite.
+        failsWithTagged config (Just OrientationRightTop) "printf '\\377\\330\\377rest'"
+          ("orientation" `isInfixOf`)
       it "refuses to cache a preview of another format" $ \config ->
         failsWith config "printf GIF89a" ("JPEG" `isInfixOf`)
       it "names the exit code of a failed tool" $ \config ->
@@ -455,7 +479,7 @@ spec = parallel $ do
         createNamedPipe picture 0o600
         -- The time limit is only a last resort, so that a regression
         -- fails the test instead of blocking the whole test suite.
-        result <- timeout lastResort . try . buildPreviewFile tools config PreviewScaled target picture $
+        result <- timeout lastResort . try . buildPreviewFile tools config PreviewScaled target picture Nothing $
                     proc "sh" ["-c", "cat"]
         case result of
           Just (Left (ImageError msg)) -> msg `shouldSatisfy` (pack picture `isInfixOf`)
@@ -474,7 +498,7 @@ spec = parallel $ do
         createNamedPipe started 0o600
         withBinaryFile started ReadWriteMode $ \h -> do
           -- Also stopped if the test fails before cancelling it.
-          withAsync (buildPreviewFile tools config PreviewScaled target picture $
+          withAsync (buildPreviewFile tools config PreviewScaled target picture Nothing $
                        proc "sh" ["-c", "echo started > \"$0\"; exec sleep 1000", started]) $
             \running -> do
               -- With a last resort time limit, in case the tool never runs.
@@ -492,7 +516,7 @@ spec = parallel $ do
             picture = cfgCacheDir config </> "picture"
         writeFile picture ("the picture" :: ByteString)
         result <- waitsForSlotFirst config target $ \tools ->
-          buildPreviewFile tools config PreviewScaled target picture $
+          buildPreviewFile tools config PreviewScaled target picture Nothing $
             proc "sh" ["-c", "printf '\\377\\330\\377rest'"]
         result `shouldSatisfy` isRight
         readFile target `shouldReturn` "\255\216\255rest"
@@ -500,7 +524,7 @@ spec = parallel $ do
         tools <- testToolLimits
         let target = cfgCacheDir config </> "dir" </> "preview"
             picture = cfgCacheDir config </> "missing"
-        result <- try . buildPreviewFile tools config PreviewScaled target picture $
+        result <- try . buildPreviewFile tools config PreviewScaled target picture Nothing $
                     proc "sh" ["-c", "cat"]
         case result of
           Left (ImageError msg) -> msg `shouldSatisfy` (pack picture `isInfixOf`)
@@ -613,6 +637,27 @@ spec = parallel $ do
       setOrientation 6 path
       preview <- buildPreview config path >>= shouldBeOnlyPreviewOf config path
       readOrientation preview `shouldReturn` Just 6
+    it "writes the orientation of a TIFF picture into its scaled preview" $ \config -> do
+      requireConvert
+      requireExifTool
+      -- ImageMagick doesn't copy the TIFF tag into the JPEG: the preview
+      -- would have none.
+      let path = cfgCacheDir config </> "photo.tif"
+      convertTestImage ["-size", "128x64", "xc:red", "tiff:" ++ path]
+      setOrientation 6 path
+      preview <- buildPreviewOriented config path "tiff" OrientationRightTop
+                   >>= shouldBeOnlyPreviewOf config path
+      readOrientation preview `shouldReturn` Just 6
+    it "writes no orientation into the scaled previews of other pictures" $ \config -> do
+      requireConvert
+      requireExifTool
+      -- The picture has none, as if the scan's was wrong: the preview
+      -- is left as convert wrote it.
+      let path = cfgCacheDir config </> "photo.jpg"
+      writePreviewJpeg path
+      preview <- buildPreviewOriented config path "jpeg" OrientationRightTop
+                   >>= shouldBeOnlyPreviewOf config path
+      readOrientation preview `shouldReturn` Nothing
     it "doesn't record the path of the picture in its thumbnail" $ \config -> do
       requireConvert
       let path = cfgCacheDir config </> "photo.jpg"
@@ -651,7 +696,7 @@ spec = parallel $ do
       writePreviewJpeg extracted
       tools <- testToolLimits
       result <- try $ loadCachedOrBuild tools config picture extracted (Right "jpeg")
-                        "image/jpeg" (Timestamp 0) previewSize
+                        def "image/jpeg" (Timestamp 0) previewSize
       void $ shouldBeOnlyPreviewOf config picture result
     it "fails if the picture can't be read, naming it" $ \config -> do
       requireConvert
@@ -1422,6 +1467,20 @@ spec = parallel $ do
         renameFile written (fileFullPath raw)
         imageAtRes (ctxRenderToolLimits ctx) noLog config (rawImage ctx raw) Nothing >>= \case
           Right (_, _, path) -> readOrientation path `shouldReturn` Just 6
+          Left err -> expectationFailure $ "unexpected error: " ++ show err
+      it "writes the orientation of the scanned TIFF file into its scaled preview" $ \ctx -> do
+        requireExifTool
+        requireConvert
+        let config = ctxConfig ctx
+            -- The orientation comes from the scan's exif data only: the
+            -- file itself has none.
+            tif = (simpleFile "r.tif") { fileParent = mkSym (pack $ sourceDir ctx)
+                                       , fileExif = def { exifOrientation = OrientationRightTop } }
+        convertTestImage ["-size", "128x64", "xc:red", "tiff:" ++ fileFullPath tif]
+        imageAtRes (ctxRenderToolLimits ctx) noLog config (rawImage ctx tif) (Just previewSize) >>= \case
+          Right (_, mime, path) -> do
+            mime `shouldBe` "image/jpeg"
+            readOrientation path `shouldReturn` Just 6
           Left err -> expectationFailure $ "unexpected error: " ++ show err
       it "counts a failed extraction as an error of the build" $ \ctx -> do
         repo <- getRepo ctx
