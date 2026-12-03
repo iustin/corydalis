@@ -47,6 +47,7 @@ module Pics
   , upToDateCacheFile
   , scaledCacheNeedsBuild
   , buildPreviewFile
+  , previewNeedsOrientation
   , PreviewFormat(..)
   , previewArgs
   , checkPreviewImage
@@ -246,10 +247,14 @@ imagePendingSizes logfn config storageDirs img sizes = try $ do
 -- ImageMagick picks it based on the file contents, e.g. running a
 -- PostScript or SVG document named @photo.jpg@ as such. If no decoder
 -- is known for the file (the 'Left' case), the preview can't be built.
+--
+-- The orientation is the one of the picture, as read by the scan; it is
+-- written into the previews that would lose it (see
+-- 'previewNeedsOrientation').
 loadCachedOrBuild :: ToolLimits -> Config -> FilePath -> FilePath -> Either Text String
-                  -> MimeType -> Timestamp -> ImageSize
+                  -> Orientation -> MimeType -> Timestamp -> ImageSize
                   -> IO (Bool, MimeType, FilePath)
-loadCachedOrBuild tools config origPath bytesPath decoder mime mtime size = do
+loadCachedOrBuild tools config origPath bytesPath decoder orientation mime mtime size = do
   let res = findBestSize size (cfgAllImageSizes config)
   case res of
     Nothing -> return (False, mime, bytesPath)
@@ -265,7 +270,10 @@ loadCachedOrBuild tools config origPath bytesPath decoder mime mtime size = do
       needsGen <- cacheFileNeedsBuild fpath mtime
       when needsGen $ do
         decoder' <- either (throwIO . ImageError) return decoder
-        buildPreviewFile tools config kind fpath bytesPath
+        let tag = if previewNeedsOrientation kind decoder'
+                    then Just orientation
+                    else Nothing
+        buildPreviewFile tools config kind fpath bytesPath tag
           =<< convertProcess config (previewArgs kind decoder' res')
       return (needsGen, previewMimeType kind, fpath)
 
@@ -283,6 +291,10 @@ loadCachedOrBuild tools config origPath bytesPath decoder mime mtime size = do
 -- served. If the tool fails, or its preview is refused, its error
 -- output is added to the error.
 --
+-- If an orientation is given, it is then written into the preview, if
+-- it has none, by exiftool, in the same slot (see 'copyOrientation'
+-- and 'previewNeedsOrientation').
+--
 -- All failures are thrown as an 'ImageError', which is what the
 -- callers expect: any other exception (e.g. if the temporary file
 -- can't be created, as the picture's name is too long once the cache
@@ -291,9 +303,10 @@ loadCachedOrBuild tools config origPath bytesPath decoder mime mtime size = do
 buildPreviewFile :: ToolLimits -> Config -> PreviewFormat
                  -> FilePath  -- ^ The cache file to build.
                  -> FilePath  -- ^ The picture.
+                 -> Maybe Orientation  -- ^ The orientation to write, if any.
                  -> ProcessConfig stdin stdout stderr  -- ^ The tool.
                  -> IO ()
-buildPreviewFile tools config kind fpath input pconfig =
+buildPreviewFile tools config kind fpath input tag pconfig =
   either (throwIO . toImageError) return =<<
   tryAny (withToolSlot tools $ \slot -> writeViaTempFile config fpath $ \tmpPath -> do
     let openInput = openRegularFile input `catchIO`
@@ -306,7 +319,30 @@ buildPreviewFile tools config kind fpath input pconfig =
                        | otherwise = msg <> ": " <> output
     unless (exitCode == ExitSuccess) . throwIO . ImageError . withOutput $
       sformat ("convert failed (" % shown % ")") exitCode
-    checkPreviewFile kind tmpPath >>= either (throwIO . ImageError . withOutput) return)
+    checkPreviewFile kind tmpPath >>= either (throwIO . ImageError . withOutput) return
+    forM_ tag $ \orientation -> copyOrientation slot orientation tmpPath)
+
+-- | Whether a preview must get the orientation of its picture written
+-- into it, as it would otherwise lose it.
+--
+-- Only scaled previews of TIFF files do: their orientation is a tag of
+-- the TIFF file itself, not EXIF data, and ImageMagick doesn't write it
+-- into the JPEG, nor apply it to the pixels, so browsers would show the
+-- preview on its side. The other pictures keep theirs: ImageMagick 7
+-- copies the EXIF data of JPEG, PNG and WebP files (with its
+-- orientation) into their previews (ImageMagick 6 doesn't for PNG and
+-- WebP files, which isn't worked around), and HEIF decoders turn the
+-- pixels; the previews extracted from raw files already got the
+-- orientation (see 'extractEmbedded'). Thumbnails aren't tagged, as
+-- they are turned instead (see 'previewArgs'), which works for TIFF
+-- files too.
+--
+-- The decoder is the ImageMagick one used for the picture (see
+-- 'imageDecoder'), named in any case.
+previewNeedsOrientation :: PreviewFormat -> String -> Bool
+previewNeedsOrientation PreviewScaled decoder =
+  toLower decoder `elem` ["tiff", "tif", "tiff64", "ptif"]
+previewNeedsOrientation PreviewThumbnail _ = False
 
 -- | Opens a regular file for reading, refusing anything else.
 --
@@ -398,9 +434,12 @@ previewMagic PreviewScaled    = jpegMagic
 -- @-thumbnail@ also drops the picture's EXIF profile, the binary data
 -- with the orientation by which browsers turn an image, so thumbnails
 -- are turned by @-auto-orient@; scaled previews keep it, and are turned
--- by the browser. Thumbnails are turned once scaled down, which is much
--- faster than turning the whole picture: ImageMagick keeps the image's
--- orientation (read from the profile) after dropping the profile.
+-- by the browser (those of TIFF files, whose orientation ImageMagick
+-- doesn't carry over, get it written once built, see
+-- 'previewNeedsOrientation'). Thumbnails are turned once scaled down,
+-- which is much faster than turning the whole picture: ImageMagick
+-- keeps the image's orientation (read from the profile, or the TIFF
+-- tag) after dropping the profile.
 previewArgs :: PreviewFormat  -- ^ The kind of preview.
             -> String         -- ^ The decoder for the input.
             -> Int            -- ^ The size to scale down to (if larger).
@@ -606,16 +645,18 @@ checkEmbeddedImage tag exitCode size start err
 embeddedArgs :: String -> FilePath -> [String]
 embeddedArgs tag path = ["-b", "-" ++ tag, "--", path]
 
--- | The exiftool arguments for giving an image extracted from a file
--- the orientation of that file, if it has none of its own; nothing for
--- the normal orientation, which an image without one already has.
+-- | The exiftool arguments for giving an image extracted from a file,
+-- or a preview of it, the orientation of that file, if it has none of
+-- its own; nothing for the normal orientation, which an image without
+-- one already has.
 --
 -- Cameras usually write the orientation of a raw picture only in the
 -- raw file, not in the preview embedded in it, whose pixels are as the
 -- sensor saw them. Browsers rotate an image by its own orientation
 -- only, so without this the previews of pictures taken upright were
--- shown on their side. A preview with an orientation of its own is
--- left as it is (exiftool's exit code is then 2, see
+-- shown on their side; the same goes for the scaled previews of TIFF
+-- files (see 'previewNeedsOrientation'). A preview with an orientation
+-- of its own is left as it is (exiftool's exit code is then 2, see
 -- 'checkOrientationCopy').
 --
 -- The orientation is the one the scan read from the file (see
@@ -631,10 +672,11 @@ embeddedArgs tag path = ["-b", "-" ++ tag, "--", path]
 -- @Orientation@ would also match.
 --
 -- The image is overwritten in place: it is the temporary file of the
--- extraction (see 'extractEmbedded'), not yet in the cache. It comes
--- after @--@, as in 'embeddedArgs'.
+-- extraction (see 'extractEmbedded') or of the preview (see
+-- 'buildPreviewFile'), not yet in the cache. It comes after @--@, as in
+-- 'embeddedArgs'.
 orientationArgs :: Orientation  -- ^ The orientation of the file.
-                -> FilePath     -- ^ The extracted image.
+                -> FilePath     -- ^ The extracted image, or preview.
                 -> Maybe [String]
 orientationArgs OrientationTopLeft _ = Nothing
 orientationArgs orientation image = Just
@@ -654,11 +696,11 @@ checkOrientationCopy :: ExitCode
 checkOrientationCopy exitCode output
   | exitCode == ExitSuccess || exitCode == ExitFailure 2 = Right ()
   | otherwise =
-      Left $ sformat ("Failed to set the orientation of the embedded image (" %
+      Left $ sformat ("Failed to set the orientation of the image (" %
                       shown % "): " % stext) exitCode (decodeToolOutput output)
 
--- | Gives an extracted image the orientation of its file, if it has
--- none (see 'orientationArgs').
+-- | Gives an extracted image, or a preview, the orientation of its
+-- file, if it has none (see 'orientationArgs').
 --
 -- The orientation is the one in the file's exif data, as read by the
 -- scan: the file isn't read again for it. (If the scan couldn't parse
@@ -670,7 +712,7 @@ checkOrientationCopy exitCode output
 -- on a timeout), as 'writeViaTempFile' only removes the image itself.
 copyOrientation :: ToolSlot
                 -> Orientation  -- ^ The orientation of the file.
-                -> FilePath     -- ^ The extracted image.
+                -> FilePath     -- ^ The extracted image, or preview.
                 -> IO ()
 copyOrientation slot orientation image =
   forM_ (orientationArgs orientation image) $ \args -> do
@@ -948,7 +990,8 @@ imageAtRes tools logfn config img size = try $ do
   (origFile, path, decoder, mime, mtime) <- getViewableVersion tools logfn config img
   case size of
     Nothing -> return (False, mime, path)
-    Just s  -> loadCachedOrBuild tools config (fileFullPath origFile) path decoder mime mtime s
+    Just s  -> loadCachedOrBuild tools config (fileFullPath origFile) path decoder
+                 (exifOrientation (fileExif origFile)) mime mtime s
 
 -- | Returns the movie file to serve for an image, after checking that
 -- it can be read (see 'ensureStorageFile').

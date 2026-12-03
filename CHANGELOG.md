@@ -449,6 +449,18 @@
   it again. The viewer's own rotation, from before browsers did this, is
   retired: it now shows the images as the browser turns them, which all
   current browsers do.
+- The scaled previews of TIFF pictures taken upright were shown on
+  their side in the browse grid and the folder pages (and would have
+  been in the image viewer too, now that it shows them as the browser
+  turns them, see above): their orientation is a TIFF tag, not EXIF
+  data, which ImageMagick doesn't copy into the JPEG previews. The
+  orientation the scan read is now written into them once built.
+  Previews already in the cache are only rebuilt when their picture
+  changes: removing the scaled previews of TIFF pictures (those of the
+  sizes above the `thumbnailsize` setting, e.g. `*-1920` in the cache
+  directory) rebuilds them. With ImageMagick 6, the previews of PNG and
+  WebP pictures taken upright are still shown on their side: use
+  ImageMagick 7, which keeps their orientation.
 - Exiftool no longer loads a configuration file (`.ExifTool_config`,
   Perl code it runs) from the home directory, or, if the application
   runs without `HOME` set, from its working directory, which is a
