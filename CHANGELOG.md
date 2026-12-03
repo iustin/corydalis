@@ -472,7 +472,8 @@
 - For anonymous visitors, the Rescan button is now a link to the login
   page (as the links to the pages needing a login lead to it), which
   then goes back to the page they were on, instead of trying to start
-  a rescan, which was refused.
+  a rescan, which was refused; on public sites, so is the curate page's
+  "reload the cache" button.
 
 ### Internal changes
 
