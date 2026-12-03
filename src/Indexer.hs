@@ -34,6 +34,7 @@ module Indexer ( Symbol(..)
                , negSymbolName
                , symbolFindsFiles
                , atomTypeDescriptions
+               , symbolPlCap
                , atomDescription
                , parseAtom
                , atomToParams
@@ -268,6 +269,10 @@ data SymbolDef = SymbolDef
     -- ^ The symbol's name in search parameters and in quick searches.
   , sdPathPiece  :: !Text
     -- ^ The symbol's name in the path of the page listing its values.
+  , sdPlural     :: !Text
+    -- ^ What the symbol's values are called, within a sentence.
+  , sdHeading    :: !Text
+    -- ^ The heading of the card showing the symbol's values.
   }
 
 -- | The definition of each symbol. A function with one equation per
@@ -277,154 +282,230 @@ symbolDef :: Symbol -> SymbolDef
 symbolDef TCountry = SymbolDef
   { sdName       = "country"
   , sdPathPiece  = "countries"
+  , sdPlural     = "countries"
+  , sdHeading    = "Countries"
   }
 symbolDef TProvince = SymbolDef
   { sdName       = "province"
   , sdPathPiece  = "provinces"
+  , sdPlural     = "provinces"
+  , sdHeading    = "Provinces"
   }
 symbolDef TCity = SymbolDef
   { sdName       = "city"
   , sdPathPiece  = "cities"
+  , sdPlural     = "cities"
+  , sdHeading    = "Cities"
   }
 symbolDef TLocation = SymbolDef
   { sdName       = "location"
   , sdPathPiece  = "locations"
+  , sdPlural     = "locations"
+  , sdHeading    = "Locations"
   }
 symbolDef TPerson = SymbolDef
   { sdName       = "person"
   , sdPathPiece  = "people"
+  , sdPlural     = "people"
+  , sdHeading    = "People"
   }
 symbolDef TKeyword = SymbolDef
   { sdName       = "keyword"
   , sdPathPiece  = "keywords"
+  , sdPlural     = "keywords"
+  , sdHeading    = "Keywords"
   }
 symbolDef TTitle = SymbolDef
   { sdName       = "title"
   , sdPathPiece  = "title"
+  , sdPlural     = "image titles"
+  , sdHeading    = "Image titles"
   }
 symbolDef TCaption = SymbolDef
   { sdName       = "caption"
   , sdPathPiece  = "caption"
+  , sdPlural     = "image captions"
+  , sdHeading    = "Image captions"
   }
 symbolDef TYear = SymbolDef
   { sdName       = "year"
   , sdPathPiece  = "years"
+  , sdPlural     = "years"
+  , sdHeading    = "Years"
   }
 symbolDef TSeason = SymbolDef
   { sdName       = "season"
   , sdPathPiece  = "seasons"
+  , sdPlural     = "seasons"
+  , sdHeading    = "Seasons"
   }
 symbolDef TMonth = SymbolDef
   { sdName       = "month"
   , sdPathPiece  = "months"
+  , sdPlural     = "months"
+  , sdHeading    = "Months"
   }
 symbolDef TDay = SymbolDef
   { sdName       = "day"
   , sdPathPiece  = "days"
+  , sdPlural     = "days"
+  , sdHeading    = "Days"
   }
 symbolDef TCamera = SymbolDef
   { sdName       = "camera"
   , sdPathPiece  = "cameras"
+  , sdPlural     = "cameras"
+  , sdHeading    = "Cameras"
   }
 symbolDef TLens = SymbolDef
   { sdName       = "lens"
   , sdPathPiece  = "lenses"
+  , sdPlural     = "lenses"
+  , sdHeading    = "Lenses"
   }
 symbolDef TFStop = SymbolDef
   { sdName       = "f-stop"
   , sdPathPiece  = "f-stops"
+  , sdPlural     = "f-stops"
+  , sdHeading    = "F-stops"
   }
 symbolDef TShutterSpeed = SymbolDef
   { sdName       = "shutter-speed"
   , sdPathPiece  = "shutter-speed"
+  , sdPlural     = "shutter speeds"
+  , sdHeading    = "Shutter speeds"
   }
 symbolDef TIso = SymbolDef
   { sdName       = "iso"
   , sdPathPiece  = "iso"
+  , sdPlural     = "ISO values"
+  , sdHeading    = "ISO values"
   }
 symbolDef TFocalLength = SymbolDef
   { sdName       = "focal-length"
   , sdPathPiece  = "focal-length"
+  , sdPlural     = "focal lengths"
+  , sdHeading    = "Focal lengths"
   }
 symbolDef TProblem = SymbolDef
   { sdName       = "problem"
   , sdPathPiece  = "problems"
+  , sdPlural     = "problems"
+  , sdHeading    = "Problems"
   }
 symbolDef TType = SymbolDef
   { sdName       = "type"
   , sdPathPiece  = "types"
+  , sdPlural     = "types"
+  , sdHeading    = "Types"
   }
 symbolDef TFolder = SymbolDef
   { sdName       = "folder"
   , sdPathPiece  = "folders"
+  , sdPlural     = "folders"
+  , sdHeading    = "Folders"
   }
 symbolDef TFileName = SymbolDef
   { sdName       = "filename"
   , sdPathPiece  = "filenames"
+  , sdPlural     = "filenames"
+  , sdHeading    = "File names"
   }
 symbolDef TStatus = SymbolDef
   { sdName       = "status"
   , sdPathPiece  = "image-status"
+  , sdPlural     = "image statuses"
+  , sdHeading    = "Image status"
   }
 symbolDef TFClass = SymbolDef
   { sdName       = "folder-class"
   , sdPathPiece  = "folder-class"
+  , sdPlural     = "folder classes"
+  , sdHeading    = "Folder class"
   }
 symbolDef TRating = SymbolDef
   { sdName       = "rating"
   , sdPathPiece  = "rating"
+  , sdPlural     = "ratings"
+  , sdHeading    = "Image ratings"
   }
 symbolDef TPplCnt = SymbolDef
   { sdName       = "people-count"
   , sdPathPiece  = "people-count"
+  , sdPlural     = "people count"
+  , sdHeading    = "People count"
   }
 symbolDef TKwdCnt = SymbolDef
   { sdName       = "keyword-count"
   , sdPathPiece  = "keyword-count"
+  , sdPlural     = "keyword count"
+  , sdHeading    = "Keyword count"
   }
 symbolDef TFlashSrc = SymbolDef
   { sdName       = "flash-source"
   , sdPathPiece  = "flash-source"
+  , sdPlural     = "flash source"
+  , sdHeading    = "Flash source"
   }
 symbolDef TFlashMode = SymbolDef
   { sdName       = "flash-mode"
   , sdPathPiece  = "flash-mode"
+  , sdPlural     = "flash mode"
+  , sdHeading    = "Flash information"
   }
 symbolDef TMegapixels = SymbolDef
   { sdName       = "megapixels"
   , sdPathPiece  = "megapixels"
+  , sdPlural     = "image megapixels"
+  , sdHeading    = "Megapixels"
   }
 symbolDef TEvent = SymbolDef
   { sdName       = "event"
   , sdPathPiece  = "event"
+  , sdPlural     = "events"
+  , sdHeading    = "Events"
   }
 symbolDef TGenericEvent = SymbolDef
   { sdName       = "generic-event"
   , sdPathPiece  = "generic-event"
+  , sdPlural     = "generic events"
+  , sdHeading    = "Events"
   }
 symbolDef TBirthday = SymbolDef
   { sdName       = "birthday"
   , sdPathPiece  = "birthday"
+  , sdPlural     = "birthdays"
+  , sdHeading    = "Birthdays"
   }
 symbolDef TGetaway = SymbolDef
   { sdName       = "getaway"
   , sdPathPiece  = "getaway"
+  , sdPlural     = "getaways"
+  , sdHeading    = "Getaways"
   }
 symbolDef TGrandVacation = SymbolDef
   { sdName       = "grand-vacation"
   , sdPathPiece  = "grandvacation"
+  , sdPlural     = "grand vacations"
+  , sdHeading    = "Grand vacations"
   }
 symbolDef TVacation = SymbolDef
   { sdName       = "vacation"
   , sdPathPiece  = "vacation"
+  , sdPlural     = "vacations"
+  , sdHeading    = "All vacations"
   }
 symbolDef TWorkTrip = SymbolDef
   { sdName       = "work-trip"
   , sdPathPiece  = "worktrip"
+  , sdPlural     = "work trips"
+  , sdHeading    = "Work trips"
   }
 symbolDef TEventKind = SymbolDef
   { sdName       = "event-kind"
   , sdPathPiece  = "event-kind"
+  , sdPlural     = "event types"
+  , sdHeading    = "Event types"
   }
 
 -- | The symbols by one of the texts of their definitions. The text
@@ -602,45 +683,14 @@ quickSearch s v =
         dec = parseNumDecimal v
         real = parseNumReal v
 
+-- | What the values of a symbol are called, within a sentence (e.g.
+-- "countries").
 atomTypeDescriptions :: Symbol -> Text
-atomTypeDescriptions TCountry       = "countries"
-atomTypeDescriptions TProvince      = "provinces"
-atomTypeDescriptions TCity          = "cities"
-atomTypeDescriptions TLocation      = "locations"
-atomTypeDescriptions TPerson        = "people"
-atomTypeDescriptions TKeyword       = "keywords"
-atomTypeDescriptions TTitle         = "image titles"
-atomTypeDescriptions TCaption       = "image captions"
-atomTypeDescriptions TYear          = "years"
-atomTypeDescriptions TSeason        = "seasons"
-atomTypeDescriptions TMonth         = "months"
-atomTypeDescriptions TDay           = "days"
-atomTypeDescriptions TCamera        = "cameras"
-atomTypeDescriptions TLens          = "lenses"
-atomTypeDescriptions TFStop         = "f-stops"
-atomTypeDescriptions TShutterSpeed  = "shutter speeds"
-atomTypeDescriptions TIso           = "ISO values"
-atomTypeDescriptions TFocalLength   = "focal lengths"
-atomTypeDescriptions TProblem       = "problems"
-atomTypeDescriptions TType          = "types"
-atomTypeDescriptions TFolder        = "folders"
-atomTypeDescriptions TFileName      = "filenames"
-atomTypeDescriptions TStatus        = "image statuses"
-atomTypeDescriptions TFClass        = "folder classes"
-atomTypeDescriptions TRating        = "ratings"
-atomTypeDescriptions TPplCnt        = "people count"
-atomTypeDescriptions TKwdCnt        = "keyword count"
-atomTypeDescriptions TFlashSrc      = "flash source"
-atomTypeDescriptions TFlashMode     = "flash mode"
-atomTypeDescriptions TMegapixels    = "image megapixels"
-atomTypeDescriptions TEvent         = "events"
-atomTypeDescriptions TGenericEvent  = "generic events"
-atomTypeDescriptions TBirthday      = "birthdays"
-atomTypeDescriptions TGetaway       = "getaways"
-atomTypeDescriptions TGrandVacation = "grand vacations"
-atomTypeDescriptions TVacation      = "vacations"
-atomTypeDescriptions TWorkTrip      = "work trips"
-atomTypeDescriptions TEventKind     = "event types"
+atomTypeDescriptions = sdPlural . symbolDef
+
+-- | The heading of the values of a symbol (e.g. "Countries").
+symbolPlCap :: Symbol -> Text
+symbolPlCap = sdHeading . symbolDef
 
 class (Show a) => ToText a where
   toText :: a -> Text

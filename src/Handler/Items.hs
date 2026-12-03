@@ -31,7 +31,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module Handler.Items
   ( itemDiv
   , allPicsDiv
-  , symbolPlCap
   ) where
 
 import qualified Data.Text.Short     as TS
@@ -44,46 +43,6 @@ import           Handler.Utils
 import           Import
 import           Indexer
 import           Repository          (Image (..))
-
-symbolPlCap :: Symbol -> Text
-symbolPlCap TCountry       = "Countries"
-symbolPlCap TProvince      = "Provinces"
-symbolPlCap TCity          = "Cities"
-symbolPlCap TLocation      = "Locations"
-symbolPlCap TPerson        = "People"
-symbolPlCap TKeyword       = "Keywords"
-symbolPlCap TTitle         = "Image titles"
-symbolPlCap TCaption       = "Image captions"
-symbolPlCap TProblem       = "Problems"
-symbolPlCap TYear          = "Years"
-symbolPlCap TSeason        = "Seasons"
-symbolPlCap TMonth         = "Months"
-symbolPlCap TDay           = "Days"
-symbolPlCap TCamera        = "Cameras"
-symbolPlCap TLens          = "Lenses"
-symbolPlCap TFStop         = "F-stops"
-symbolPlCap TShutterSpeed  = "Shutter speeds"
-symbolPlCap TIso           = "ISO values"
-symbolPlCap TFocalLength   = "Focal lengths"
-symbolPlCap TType          = "Types"
-symbolPlCap TFolder        = "Folders"
-symbolPlCap TFileName      = "File names"
-symbolPlCap TStatus        = "Image status"
-symbolPlCap TFClass        = "Folder class"
-symbolPlCap TRating        = "Image ratings"
-symbolPlCap TPplCnt        = "People count"
-symbolPlCap TKwdCnt        = "Keyword count"
-symbolPlCap TFlashSrc      = "Flash source"
-symbolPlCap TFlashMode     = "Flash information"
-symbolPlCap TMegapixels    = "Megapixels"
-symbolPlCap TEvent         = "Events"
-symbolPlCap TGenericEvent  = "Events"
-symbolPlCap TBirthday      = "Birthdays"
-symbolPlCap TGetaway       = "Getaways"
-symbolPlCap TGrandVacation = "Grand vacations"
-symbolPlCap TVacation      = "All vacations"
-symbolPlCap TWorkTrip      = "Work trips"
-symbolPlCap TEventKind     = "Event types"
 
 divClassForNoAtom :: Symbol -> Text
 divClassForNoAtom TProblem = "border-info"
