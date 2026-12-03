@@ -56,6 +56,11 @@ missingAtomSymbols =
   filter (`notElem` [TFolder, TFileName, TStatus, TFClass, TPplCnt, TKwdCnt])
          [minBound .. maxBound]
 
+-- | Values to build atoms from: each symbol reads at least one.
+symbolValues :: [Text]
+symbolValues = [ "x", "1", "winter", "movie", "processed", "raw", "none"
+               , "birthday" ]
+
 roundTripAtom :: HasCallStack => Atom -> Expectation
 roundTripAtom atom =
   parseAtomParams (atomToParams atom) `shouldBe` Right atom
@@ -219,13 +224,11 @@ spec = parallel $ do
         parseAtom ("no-" <> symbolName s) "" `shouldBe` Nothing
 
     it "builds, for each symbol, atoms of that symbol" $ do
-      -- Each symbol reads at least one of these values.
-      let values = [ "x", "1", "winter", "movie", "processed", "raw"
-                   , "none", "birthday" ]
-          repo = testRepo []
+      let repo = testRepo []
       forM_ [minBound .. maxBound] $ \s -> do
         let name = symbolName s
-            parsed = [ (v, a) | v <- values, Just a <- [parseAtom name v] ]
+            parsed = [ (v, a) | v <- symbolValues
+                              , Just a <- [parseAtom name v] ]
         parsed `shouldSatisfy` (not . null)
         forM_ parsed $ \(v, a) -> do
           atomSymbols a `shouldBe` [s]
@@ -333,6 +336,13 @@ spec = parallel $ do
 
     prop "returns False for folder class atoms" $ \fclass ->
       atomFindsFiles (FClass fclass) `shouldBe` False
+
+    it "answers as the symbol, for the atoms of a symbol" $
+      forM_ [minBound .. maxBound] $ \s -> do
+        let atoms = mapMaybe (parseAtom (symbolName s)) symbolValues
+        atoms `shouldSatisfy` (not . null)
+        forM_ atoms $ \a -> (s, atomFindsFiles a) `shouldBe`
+                            (s, symbolFindsFiles s)
 
     it "properly handles combined atoms" $ do
       atomFindsFiles (And (Country (OpEqual "Spain")) (Year (OpEq 2020))) `shouldBe` True
@@ -624,7 +634,7 @@ spec = parallel $ do
 
     it "reports atomFindsFiles for events and combinators" $ do
       atomFindsFiles (Event (OpEqual "x")) `shouldBe` False
-      atomFindsFiles (Indexer.GenericEvent (OpEqual "x")) `shouldBe` True
+      atomFindsFiles (Indexer.GenericEvent (OpEqual "x")) `shouldBe` False
       atomFindsFiles (Birthday (OpEqual "x")) `shouldBe` False
       atomFindsFiles (Getaway (OpEqual "x")) `shouldBe` False
       atomFindsFiles (GrandVacation (OpEqual "x")) `shouldBe` False

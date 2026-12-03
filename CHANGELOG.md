@@ -335,6 +335,11 @@
 
 ### Fixed bugs
 
+- A search by a generic event (`generic-event`) was taken for one that
+  can find pictures, although only folders can match it: it led to the
+  picture pages, which had nothing to show, and its folders offered
+  their pictures. It is now handled as the searches by the other kinds
+  of events: it leads to the list of folders.
 - Paths and file names copied from the pages (by logged in users,
   who see the full paths) are now always one correct shell word: they
   are all shown in single quotes (also the ones that weren't, such as
@@ -500,7 +505,8 @@
   from a value. The functions answering these (`symbolName`,
   `parseAtom` and others) read the definition, instead of each having
   an equation per symbol; `symbolPlCap` moved there from
-  `Handler.Items`. See the internal notes.
+  `Handler.Items`. Whether a whole search finds pictures
+  (`atomFindsFiles`) is read from there too. See the internal notes.
 
 - The image flag handlers (`PUT`/`DELETE` on `/image/flag/…`) only
   reply with JSON: their HTML reply, which only a client explicitly

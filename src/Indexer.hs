@@ -658,8 +658,7 @@ parseSymbol :: Text -> Maybe Symbol
 parseSymbol = (`Map.lookup` nameToSymbol)
 
 -- | Whether a search by a symbol can find pictures, and not only
--- folders. 'atomFindsFiles', which answers this for a whole search,
--- doesn't read it from here: it has its own list of atoms.
+-- folders (see 'atomFindsFiles' for a whole search).
 symbolFindsFiles :: Symbol -> Bool
 symbolFindsFiles = sdFindsFiles . symbolDef
 
@@ -1359,24 +1358,19 @@ atomSymbols a =
     SymbolValue s _ -> [s]
     SubAtoms as _   -> concatMap atomSymbols as
 
--- | Computes whether a given atom can ever find files.
+-- | Whether a search by an atom can find pictures, and not only
+-- folders. For an atom of a symbol, the symbol says ('symbolFindsFiles');
+-- an atom combining others can if one of them can (for alternatives),
+-- or if all of them can (for the rest, also for an atom added later).
 atomFindsFiles :: Atom -> Bool
-atomFindsFiles (Event _)           = False
-atomFindsFiles (Birthday _)        = False
-atomFindsFiles (Getaway _)         = False
-atomFindsFiles (GrandVacation _)   = False
-atomFindsFiles (Vacation _)        = False
-atomFindsFiles (WorkTrip _)        = False
-atomFindsFiles (EventKind _)       = False
-atomFindsFiles (FClass _)          = False
+-- No picture has an unknown type.
 atomFindsFiles (Type MediaUnknown) = False
-atomFindsFiles (And a b)           = atomFindsFiles a && atomFindsFiles b
 atomFindsFiles (Or a b)            = atomFindsFiles a || atomFindsFiles b
-atomFindsFiles (Not a)             = atomFindsFiles a
-atomFindsFiles (All as)            = all atomFindsFiles as
 atomFindsFiles (Any as)            = any atomFindsFiles as
-atomFindsFiles ConstTrue           = True
-atomFindsFiles _                   = True
+atomFindsFiles a                   =
+  case atomParts a of
+    SymbolValue s _ -> symbolFindsFiles s
+    SubAtoms as _   -> all atomFindsFiles as
 
 -- Actual key value, representation for display, and count.
 type AtomStats = [(Maybe Text, Maybe Text, Integer)]

@@ -65,6 +65,13 @@ equation of a new atom, of either kind, as it did before in both
 functions. That matters for `atomSymbols`, which the check of a
 user's access reads: an atom it skipped would not be checked.
 
+Whether a whole search can find pictures (`atomFindsFiles`) is read
+from the definitions as well, through `atomParts`. It had a list of
+its own, of the atoms that only folders match, with "yes" for any
+other, and the two lists disagreed for one atom: a search by a generic
+event was said to find pictures, which no picture can match. That
+answer is now "no", the one change in behaviour here.
+
 Not in the definition:
 
 - how an atom is evaluated for a picture and for a folder
@@ -76,13 +83,7 @@ Not in the definition:
 - the icon of a symbol (`atomIcon`, in `Handler.Utils`), which is a
   style sheet class and belongs with the pages;
 - who may search by a symbol (`getSymbolAccess`), which depends on the
-  user;
-- whether a whole search can find pictures (`atomFindsFiles`). It
-  still lists the atoms that only folders match and answers "yes" for
-  the rest, and doesn't agree with the definitions for one atom (the
-  one of `TGenericEvent`). Reading it from the definitions would
-  change what that search shows, so it is left for a change of its
-  own.
+  user.
 
 ## Alternatives
 
@@ -123,25 +124,26 @@ None for speed: each changed function is a match on a constructor
 and the read of a field, or a lookup in a map of 38 entries, and runs
 a few times per request or per listed value.
 
-That nothing changed was checked beyond the tests, with a program
-written for this and not kept. It printed, for every symbol, the
-results of all the functions above, with 57 values each (valid and
-invalid, for every kind of symbol) as a search parameter and as a
+That nothing else changed was checked beyond the tests, with a
+program written for this and not kept. It printed, for every symbol,
+the results of all the functions above, with 57 values each (valid
+and invalid, for every kind of symbol) as a search parameter and as a
 quick search, and for the atoms built, their symbols, their
 parameters and the parameters read back. Its output (2313 lines) was
-the same before the change and after each of its commits. What stays
-is in `IndexerSpec`: tests that each symbol is found by its name and
-its path piece, that the atoms built for a symbol are atoms of that
-symbol, and that the atom of a missing value is written as the
-symbol's `no-` parameter.
+the same before the change and after each of its commits, but for
+the answer on generic events in the last one. What stays is in
+`IndexerSpec`: tests that each symbol is found by its name and its
+path piece, that the atoms built for a symbol are atoms of that
+symbol, that the atom of a missing value is written as the symbol's
+`no-` parameter, and that an atom and its symbol agree on finding
+pictures.
 
 ## Consequences
 
 - A new symbol needs a constructor in `Symbol` and in `Atom`, a
   definition, an equation in `atomParts`, its icon, and its equations
   in the functions that evaluate, describe and list it. The compiler
-  points at each of them. It doesn't point at `atomFindsFiles`, which
-  needs an equation if only folders match the new atom.
+  points at each of them.
 - The definition is where further attributes of a symbol go (e.g.
   other names it could be searched by).
 - The code isn't shorter: the definitions take about as many lines as
