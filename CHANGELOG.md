@@ -494,6 +494,14 @@
 
 ### Internal changes
 
+- Each search symbol (the country, the year, the rating and so on) is
+  now defined in one place, `symbolDef` in `Indexer`: its names, its
+  captions, whether it finds pictures, and how its atoms are built
+  from a value. The functions answering these (`symbolName`,
+  `parseAtom` and others) read the definition, instead of each having
+  an equation per symbol; `symbolPlCap` moved there from
+  `Handler.Items`. See the internal notes.
+
 - The image flag handlers (`PUT`/`DELETE` on `/image/flag/…`) only
   reply with JSON: their HTML reply, which only a client explicitly
   asking for HTML got (browsers can't send these requests from forms),
