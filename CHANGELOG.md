@@ -464,6 +464,16 @@
   the error of the last one tried was shown; now those of all of them
   are. A preview extracted by another request while a request waited
   for a tool slot is now used, instead of being extracted again.
+- Logging in after following the Login link on the login page itself
+  no longer shows the login page again, and logging in after following
+  it from the page of a failed login no longer fails with "not found":
+  both now go on to the home page (or to the page that led to the
+  login).
+- For anonymous visitors, the Rescan button is now a link to the login
+  page (as the links to the pages needing a login lead to it), which
+  then goes back to the page they were on, instead of trying to start
+  a rescan, which was refused; on public sites, so is the curate page's
+  "reload the cache" button.
 
 ### Internal changes
 

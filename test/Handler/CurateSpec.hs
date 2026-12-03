@@ -28,6 +28,7 @@ import           Exif       (Exif (..))
 import           Handler.Curate (getCurateR)
 import           Repository (Image (..))
 import           Repository.Build (hintMinPics)
+import           Yesod.Test.TransversingCSS (findBySelector)
 
 -- | A picture taken with a camera whose name contains markup.
 cameraWithMarkup :: Config -> Image
@@ -98,6 +99,15 @@ pageSpec = do
       page `shouldNotSatisfy` ("/list/problems" `isInfixOf`)
       page `shouldNotSatisfy` ("No pictures with problems" `isInfixOf`)
       page `shouldSatisfy` ("Flash mode" `isInfixOf`)
+  it "leads anonymous users from reload to the login page" $ do
+    -- On public sites, where they can see the page: like the navigation
+    -- bar's Rescan, rather than posting a rescan that would be refused.
+    page <- anonymousPage [] getCurateR
+    let matching sel = either (const (-1)) length $
+          findBySelector (encodeUtf8 $ fromStrict page) sel
+    liftIO $ do
+      matching "a.no-padding[href$=/auth/login]" `shouldBe` 1
+      matching "form[action$=/reload]" `shouldBe` 0
 
 eventSpec :: SpecWith (TestApp App)
 eventSpec =

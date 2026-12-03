@@ -660,16 +660,30 @@ checkLoginAge = do
 isWithinRoot :: Text -> Text -> Bool
 isWithinRoot root url = url == root || (root <> "/") `isPrefixOf` url
 
--- | Sets the destination after login to the referring page, if it is part
--- of this site, and no destination is already set.
+-- | Sets the ultimate destination (after the login, or after a rescan
+-- started without scripts, see 'Handler.Reload.postReloadR') to the
+-- referring page, if it is part of this site (other than the
+-- authentication pages), and no destination is already set.
 setSameOriginUltDestReferer :: Handler ()
 setSameOriginUltDestReferer = do
-  referer <- lookupHeader "Referer"
+  referer <- fmap decodeUtf8 <$> lookupHeader "Referer"
   render <- getUrlRender
   let home = render HomeR
       root = fromMaybe home $ stripSuffix "/" home
+      usable url =
+        isWithinRoot root url && not (isAuthPage $ drop (length root) url)
+      -- The login page refers to itself when its navigation bar's
+      -- links to it are followed (e.g. Login), also when it is shown at
+      -- the password plugin's address, after a failed login; back to
+      -- the former after the login would only show its form again, and
+      -- the latter only takes posts.
+      isAuthPage urlPath =
+        case parseRoute (filter (not . null) . splitElem '/' $
+                           takeWhile (/= '?') urlPath, []) of
+          Just (AuthR _) -> True
+          _              -> False
   -- setUltDestReferer re-reads the same header.
-  when (maybe False (isWithinRoot root . decodeUtf8) referer)
+  when (maybe False usable referer)
     setUltDestReferer
 
 -- | The username and password authentication plugin.
@@ -812,8 +826,9 @@ rescanProgress repo = do
 
 -- | The navigation bar's rescan button and status link, given the
 -- repository's status (Nothing for anonymous visitors, who don't see
--- it) and the rescan in progress, if any: the button then spins, and
--- says how far the rescan is.
+-- it, and get a link to the login page instead of the button) and the
+-- rescan in progress, if any: the button then spins, and says how far
+-- the rescan is.
 rescanStatus :: Maybe RepoStatus -> Maybe RescanProgress -> HtmlUrl (Route App)
 rescanStatus status rescan = $(hamletFile "templates/rescan-status.hamlet")
 

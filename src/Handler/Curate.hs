@@ -249,6 +249,7 @@ getCurateR = do
       imageFilter s = (ListImagesR, atomToParams (Status s))
       folderFilter cs = (foldersR, atomToParams (Any (map FClass cs)))
   allowed <- getSymbolAccess
+  isAuth <- isJust <$> maybeAuthId
   let html = do
         setTitle "Corydalis: curate"
         mtok <- reqToken <$> getRequest

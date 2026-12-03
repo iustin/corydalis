@@ -1,5 +1,6 @@
 $# The rescan button (submitting the navigation bar's #rescan-form), then
-$# the status link; `status` is Nothing for anonymous visitors.
+$# the status link; `status` is Nothing for anonymous visitors, who get
+$# a link to the login page instead of the button.
 $maybe r <- rescan
   $# Also shown on small screens, unlike the idle button, as the only
   $# sign of the rescan there.
@@ -8,10 +9,21 @@ $maybe r <- rescan
     <span .d-none .d-xl-inline>
       #{rpPhase r} #{rpPercent r}%
 $nothing
-  <button .btn .btn-light type="submit" form="rescan-form" title="Rescan directories and image information" .d-none .d-sm-inline>
-    <span .fa-solid .fa-arrows-rotate>
-    <span .d-none .d-xl-inline>
-      Rescan
+  $maybe _ <- status
+    <button .btn .btn-light type="submit" form="rescan-form" title="Rescan directories and image information" .d-none .d-sm-inline>
+      <span .fa-solid .fa-arrows-rotate>
+      <span .d-none .d-xl-inline>
+        Rescan
+  $nothing
+    $# Anonymous visitors can't rescan: like the links to the pages
+    $# needing a login, the button leads to the login page, rather
+    $# than posting a rescan that would be refused. After the login,
+    $# they are back on this page (see setSameOriginUltDestReferer in
+    $# Foundation.hs), without a rescan started.
+    <a .btn .btn-light href=@{AuthR LoginR} title="Log in to rescan" .d-none .d-sm-inline>
+      <span .fa-solid .fa-arrows-rotate>
+      <span .d-none .d-xl-inline>
+        Rescan
 <a .nav-item .nav-link href=@{StatusR}>
   $# As for the repository status in the page, don't show the state
   $# (e.g. a failed scan) to anonymous visitors.
