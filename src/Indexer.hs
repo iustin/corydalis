@@ -145,86 +145,6 @@ data Symbol = TCountry
             | TEventKind
             deriving (Enum, Bounded, Show, Read, Eq)
 
-instance PathPiece Symbol where
-  toPathPiece TCountry       = "countries"
-  toPathPiece TProvince      = "provinces"
-  toPathPiece TCity          = "cities"
-  toPathPiece TLocation      = "locations"
-  toPathPiece TPerson        = "people"
-  toPathPiece TKeyword       = "keywords"
-  toPathPiece TTitle         = "title"
-  toPathPiece TCaption       = "caption"
-  toPathPiece TYear          = "years"
-  toPathPiece TSeason        = "seasons"
-  toPathPiece TMonth         = "months"
-  toPathPiece TDay           = "days"
-  toPathPiece TCamera        = "cameras"
-  toPathPiece TLens          = "lenses"
-  toPathPiece TFStop         = "f-stops"
-  toPathPiece TShutterSpeed  = "shutter-speed"
-  toPathPiece TIso           = "iso"
-  toPathPiece TFocalLength   = "focal-length"
-  toPathPiece TProblem       = "problems"
-  toPathPiece TType          = "types"
-  toPathPiece TFolder        = "folders"
-  toPathPiece TFileName      = "filenames"
-  toPathPiece TStatus        = "image-status"
-  toPathPiece TFClass        = "folder-class"
-  toPathPiece TRating        = "rating"
-  toPathPiece TPplCnt        = "people-count"
-  toPathPiece TKwdCnt        = "keyword-count"
-  toPathPiece TFlashSrc      = "flash-source"
-  toPathPiece TFlashMode     = "flash-mode"
-  toPathPiece TMegapixels    = "megapixels"
-  toPathPiece TEvent         = "event"
-  toPathPiece TGenericEvent  = "generic-event"
-  toPathPiece TBirthday      = "birthday"
-  toPathPiece TGetaway       = "getaway"
-  toPathPiece TGrandVacation = "grandvacation"
-  toPathPiece TVacation      = "vacation"
-  toPathPiece TWorkTrip      = "worktrip"
-  toPathPiece TEventKind     = "event-kind"
-
-  fromPathPiece "countries"     = Just TCountry
-  fromPathPiece "provinces"     = Just TProvince
-  fromPathPiece "cities"        = Just TCity
-  fromPathPiece "locations"     = Just TLocation
-  fromPathPiece "people"        = Just TPerson
-  fromPathPiece "keywords"      = Just TKeyword
-  fromPathPiece "title"         = Just TTitle
-  fromPathPiece "caption"       = Just TCaption
-  fromPathPiece "years"         = Just TYear
-  fromPathPiece "seasons"       = Just TSeason
-  fromPathPiece "months"        = Just TMonth
-  fromPathPiece "days"          = Just TDay
-  fromPathPiece "cameras"       = Just TCamera
-  fromPathPiece "lenses"        = Just TLens
-  fromPathPiece "f-stops"       = Just TFStop
-  fromPathPiece "shutter-speed" = Just TShutterSpeed
-  fromPathPiece "iso"           = Just TIso
-  fromPathPiece "focal-length"  = Just TFocalLength
-  fromPathPiece "problems"      = Just TProblem
-  fromPathPiece "types"         = Just TType
-  fromPathPiece "folders"       = Just TFolder
-  fromPathPiece "filenames"     = Just TFileName
-  fromPathPiece "image-status"  = Just TStatus
-  fromPathPiece "folder-class"  = Just TFClass
-  fromPathPiece "rating"        = Just TRating
-  fromPathPiece "people-count"  = Just TPplCnt
-  fromPathPiece "keyword-count" = Just TKwdCnt
-  fromPathPiece "flash-source"  = Just TFlashSrc
-  fromPathPiece "flash-mode"    = Just TFlashMode
-  fromPathPiece "megapixels"    = Just TMegapixels
-  fromPathPiece "event"         = Just TEvent
-  fromPathPiece "generic-event" = Just TGenericEvent
-  fromPathPiece "birthday"      = Just TBirthday
-  fromPathPiece "getaway"       = Just TGetaway
-  fromPathPiece "grandvacation" = Just TGrandVacation
-  fromPathPiece "vacation"      = Just TVacation
-  fromPathPiece "worktrip"      = Just TWorkTrip
-  fromPathPiece "event-kind"    = Just TEventKind
-  fromPathPiece _               = Nothing
-
 symbolFindsFiles :: Symbol -> Bool
 symbolFindsFiles TFClass        = False
 symbolFindsFiles TEvent         = False
@@ -338,92 +258,203 @@ data Atom = Country  StrOp
           | ConstTrue
           deriving (Show, Eq)
 
+-- | What defines a symbol, apart from the code that evaluates,
+-- describes and lists its atoms. Each symbol has one definition
+-- ('symbolDef'), and the functions answering questions about a symbol
+-- read it from there, so that a new symbol states all of these in one
+-- place.
+data SymbolDef = SymbolDef
+  { sdName       :: !Text
+    -- ^ The symbol's name in search parameters and in quick searches.
+  , sdPathPiece  :: !Text
+    -- ^ The symbol's name in the path of the page listing its values.
+  }
+
+-- | The definition of each symbol. A function with one equation per
+-- symbol, not a list or a map, so that the compiler reports a symbol
+-- without a definition.
+symbolDef :: Symbol -> SymbolDef
+symbolDef TCountry = SymbolDef
+  { sdName       = "country"
+  , sdPathPiece  = "countries"
+  }
+symbolDef TProvince = SymbolDef
+  { sdName       = "province"
+  , sdPathPiece  = "provinces"
+  }
+symbolDef TCity = SymbolDef
+  { sdName       = "city"
+  , sdPathPiece  = "cities"
+  }
+symbolDef TLocation = SymbolDef
+  { sdName       = "location"
+  , sdPathPiece  = "locations"
+  }
+symbolDef TPerson = SymbolDef
+  { sdName       = "person"
+  , sdPathPiece  = "people"
+  }
+symbolDef TKeyword = SymbolDef
+  { sdName       = "keyword"
+  , sdPathPiece  = "keywords"
+  }
+symbolDef TTitle = SymbolDef
+  { sdName       = "title"
+  , sdPathPiece  = "title"
+  }
+symbolDef TCaption = SymbolDef
+  { sdName       = "caption"
+  , sdPathPiece  = "caption"
+  }
+symbolDef TYear = SymbolDef
+  { sdName       = "year"
+  , sdPathPiece  = "years"
+  }
+symbolDef TSeason = SymbolDef
+  { sdName       = "season"
+  , sdPathPiece  = "seasons"
+  }
+symbolDef TMonth = SymbolDef
+  { sdName       = "month"
+  , sdPathPiece  = "months"
+  }
+symbolDef TDay = SymbolDef
+  { sdName       = "day"
+  , sdPathPiece  = "days"
+  }
+symbolDef TCamera = SymbolDef
+  { sdName       = "camera"
+  , sdPathPiece  = "cameras"
+  }
+symbolDef TLens = SymbolDef
+  { sdName       = "lens"
+  , sdPathPiece  = "lenses"
+  }
+symbolDef TFStop = SymbolDef
+  { sdName       = "f-stop"
+  , sdPathPiece  = "f-stops"
+  }
+symbolDef TShutterSpeed = SymbolDef
+  { sdName       = "shutter-speed"
+  , sdPathPiece  = "shutter-speed"
+  }
+symbolDef TIso = SymbolDef
+  { sdName       = "iso"
+  , sdPathPiece  = "iso"
+  }
+symbolDef TFocalLength = SymbolDef
+  { sdName       = "focal-length"
+  , sdPathPiece  = "focal-length"
+  }
+symbolDef TProblem = SymbolDef
+  { sdName       = "problem"
+  , sdPathPiece  = "problems"
+  }
+symbolDef TType = SymbolDef
+  { sdName       = "type"
+  , sdPathPiece  = "types"
+  }
+symbolDef TFolder = SymbolDef
+  { sdName       = "folder"
+  , sdPathPiece  = "folders"
+  }
+symbolDef TFileName = SymbolDef
+  { sdName       = "filename"
+  , sdPathPiece  = "filenames"
+  }
+symbolDef TStatus = SymbolDef
+  { sdName       = "status"
+  , sdPathPiece  = "image-status"
+  }
+symbolDef TFClass = SymbolDef
+  { sdName       = "folder-class"
+  , sdPathPiece  = "folder-class"
+  }
+symbolDef TRating = SymbolDef
+  { sdName       = "rating"
+  , sdPathPiece  = "rating"
+  }
+symbolDef TPplCnt = SymbolDef
+  { sdName       = "people-count"
+  , sdPathPiece  = "people-count"
+  }
+symbolDef TKwdCnt = SymbolDef
+  { sdName       = "keyword-count"
+  , sdPathPiece  = "keyword-count"
+  }
+symbolDef TFlashSrc = SymbolDef
+  { sdName       = "flash-source"
+  , sdPathPiece  = "flash-source"
+  }
+symbolDef TFlashMode = SymbolDef
+  { sdName       = "flash-mode"
+  , sdPathPiece  = "flash-mode"
+  }
+symbolDef TMegapixels = SymbolDef
+  { sdName       = "megapixels"
+  , sdPathPiece  = "megapixels"
+  }
+symbolDef TEvent = SymbolDef
+  { sdName       = "event"
+  , sdPathPiece  = "event"
+  }
+symbolDef TGenericEvent = SymbolDef
+  { sdName       = "generic-event"
+  , sdPathPiece  = "generic-event"
+  }
+symbolDef TBirthday = SymbolDef
+  { sdName       = "birthday"
+  , sdPathPiece  = "birthday"
+  }
+symbolDef TGetaway = SymbolDef
+  { sdName       = "getaway"
+  , sdPathPiece  = "getaway"
+  }
+symbolDef TGrandVacation = SymbolDef
+  { sdName       = "grand-vacation"
+  , sdPathPiece  = "grandvacation"
+  }
+symbolDef TVacation = SymbolDef
+  { sdName       = "vacation"
+  , sdPathPiece  = "vacation"
+  }
+symbolDef TWorkTrip = SymbolDef
+  { sdName       = "work-trip"
+  , sdPathPiece  = "worktrip"
+  }
+symbolDef TEventKind = SymbolDef
+  { sdName       = "event-kind"
+  , sdPathPiece  = "event-kind"
+  }
+
+-- | The symbols by one of the texts of their definitions. The text
+-- must be different for each symbol, or the map finds only the last
+-- of them; the tests check that each symbol is found by its texts.
+symbolsBy :: (SymbolDef -> Text) -> Map.Map Text Symbol
+symbolsBy key =
+  Map.fromList [(key (symbolDef s), s) | s <- [minBound..maxBound]]
+
+nameToSymbol :: Map.Map Text Symbol
+nameToSymbol = symbolsBy sdName
+
+pathPieceToSymbol :: Map.Map Text Symbol
+pathPieceToSymbol = symbolsBy sdPathPiece
+
+instance PathPiece Symbol where
+  toPathPiece = sdPathPiece . symbolDef
+  fromPathPiece = (`Map.lookup` pathPieceToSymbol)
+
 symbolNames :: [(Symbol, Text)]
 symbolNames = map (\t -> (t, symbolName t)) [minBound..maxBound]
 
 symbolName :: Symbol -> Text
-symbolName TCountry       = "country"
-symbolName TProvince      = "province"
-symbolName TCity          = "city"
-symbolName TLocation      = "location"
-symbolName TPerson        = "person"
-symbolName TKeyword       = "keyword"
-symbolName TTitle         = "title"
-symbolName TCaption       = "caption"
-symbolName TYear          = "year"
-symbolName TSeason        = "season"
-symbolName TMonth         = "month"
-symbolName TDay           = "day"
-symbolName TCamera        = "camera"
-symbolName TLens          = "lens"
-symbolName TFStop         = "f-stop"
-symbolName TShutterSpeed  = "shutter-speed"
-symbolName TIso           = "iso"
-symbolName TFocalLength   = "focal-length"
-symbolName TProblem       = "problem"
-symbolName TType          = "type"
-symbolName TFolder        = "folder"
-symbolName TFileName      = "filename"
-symbolName TStatus        = "status"
-symbolName TFClass        = "folder-class"
-symbolName TRating        = "rating"
-symbolName TPplCnt        = "people-count"
-symbolName TKwdCnt        = "keyword-count"
-symbolName TFlashSrc      = "flash-source"
-symbolName TFlashMode     = "flash-mode"
-symbolName TMegapixels    = "megapixels"
-symbolName TEvent         = "event"
-symbolName TGenericEvent  = "generic-event"
-symbolName TBirthday      = "birthday"
-symbolName TGetaway       = "getaway"
-symbolName TGrandVacation = "grand-vacation"
-symbolName TVacation      = "vacation"
-symbolName TWorkTrip      = "work-trip"
-symbolName TEventKind     = "event-kind"
+symbolName = sdName . symbolDef
 
 negSymbolName :: Symbol -> Text
 negSymbolName atom = "no-" <> symbolName atom
 
 parseSymbol :: Text -> Maybe Symbol
-parseSymbol "country"        = Just TCountry
-parseSymbol "province"       = Just TProvince
-parseSymbol "city"           = Just TCity
-parseSymbol "location"       = Just TLocation
-parseSymbol "person"         = Just TPerson
-parseSymbol "keyword"        = Just TKeyword
-parseSymbol "title"          = Just TTitle
-parseSymbol "caption"        = Just TCaption
-parseSymbol "year"           = Just TYear
-parseSymbol "season"         = Just TSeason
-parseSymbol "month"          = Just TMonth
-parseSymbol "day"            = Just TDay
-parseSymbol "camera"         = Just TCamera
-parseSymbol "lens"           = Just TLens
-parseSymbol "f-stop"         = Just TFStop
-parseSymbol "shutter-speed"  = Just TShutterSpeed
-parseSymbol "iso"            = Just TIso
-parseSymbol "focal-length"   = Just TFocalLength
-parseSymbol "problem"        = Just TProblem
-parseSymbol "type"           = Just TType
-parseSymbol "folder"         = Just TFolder
-parseSymbol "filename"       = Just TFileName
-parseSymbol "status"         = Just TStatus
-parseSymbol "folder-class"   = Just TFClass
-parseSymbol "rating"         = Just TRating
-parseSymbol "people-count"   = Just TPplCnt
-parseSymbol "keyword-count"  = Just TKwdCnt
-parseSymbol "flash-source"   = Just TFlashSrc
-parseSymbol "flash-mode"     = Just TFlashMode
-parseSymbol "megapixels"     = Just TMegapixels
-parseSymbol "event"          = Just TEvent
-parseSymbol "generic-event"  = Just TGenericEvent
-parseSymbol "birthday"       = Just TBirthday
-parseSymbol "getaway"        = Just TGetaway
-parseSymbol "grand-vacation" = Just TGrandVacation
-parseSymbol "vacation"       = Just TVacation
-parseSymbol "work-trip"      = Just TWorkTrip
-parseSymbol "event-kind"     = Just TEventKind
-parseSymbol _                = Nothing
+parseSymbol = (`Map.lookup` nameToSymbol)
 
 -- | Builds the atom for a missing value of the given symbol, if any.
 --
