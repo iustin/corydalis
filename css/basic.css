@@ -78,7 +78,9 @@ td.date {
     padding: 0px;
 }
 
-button.no-padding {
+/* For both the button and the link standing in for it (for anonymous
+ * visitors) on the curate page; two classes, to win over .btn. */
+.btn.no-padding {
     padding: 0px 3px 0px 3px;
 }
 
