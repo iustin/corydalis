@@ -594,16 +594,9 @@ spec = parallel $ do
       let symbols = [minBound .. maxBound] :: [Symbol]
       symbolNames `shouldBe` map (\t -> (t, symbolName t)) symbols
       map atomTypeDescriptions symbols `shouldSatisfy` (not . any Text.null)
-      symbolFindsFiles TCountry `shouldBe` True
-      symbolFindsFiles TFClass `shouldBe` False
-      symbolFindsFiles TEvent `shouldBe` False
-      symbolFindsFiles TGenericEvent `shouldBe` False
-      symbolFindsFiles TBirthday `shouldBe` False
-      symbolFindsFiles TGetaway `shouldBe` False
-      symbolFindsFiles TGrandVacation `shouldBe` False
-      symbolFindsFiles TVacation `shouldBe` False
-      symbolFindsFiles TWorkTrip `shouldBe` False
-      symbolFindsFiles TEventKind `shouldBe` False
+      filter (not . symbolFindsFiles) symbols `shouldBe`
+        [ TFClass, TEvent, TGenericEvent, TBirthday, TGetaway
+        , TGrandVacation, TVacation, TWorkTrip, TEventKind ]
 
     it "reports atomFindsFiles for events and combinators" $ do
       atomFindsFiles (Event (OpEqual "x")) `shouldBe` False

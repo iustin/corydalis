@@ -146,18 +146,6 @@ data Symbol = TCountry
             | TEventKind
             deriving (Enum, Bounded, Show, Read, Eq)
 
-symbolFindsFiles :: Symbol -> Bool
-symbolFindsFiles TFClass        = False
-symbolFindsFiles TEvent         = False
-symbolFindsFiles TGenericEvent  = False
-symbolFindsFiles TBirthday      = False
-symbolFindsFiles TVacation      = False
-symbolFindsFiles TGetaway       = False
-symbolFindsFiles TGrandVacation = False
-symbolFindsFiles TWorkTrip      = False
-symbolFindsFiles TEventKind     = False
-symbolFindsFiles _              = True
-
 -- TODO: Replace this with Data.CaseInsensitive from case-insensitive
 -- package, once the actual image metadata uses it too.
 newtype FuzzyText = FuzzyText { unFuzzy :: ShortText }
@@ -273,6 +261,9 @@ data SymbolDef = SymbolDef
     -- ^ What the symbol's values are called, within a sentence.
   , sdHeading    :: !Text
     -- ^ The heading of the card showing the symbol's values.
+  , sdFindsFiles :: !Bool
+    -- ^ Whether a search by the symbol can find pictures, and not only
+    -- folders.
   }
 
 -- | The definition of each symbol. A function with one equation per
@@ -284,228 +275,266 @@ symbolDef TCountry = SymbolDef
   , sdPathPiece  = "countries"
   , sdPlural     = "countries"
   , sdHeading    = "Countries"
+  , sdFindsFiles = True
   }
 symbolDef TProvince = SymbolDef
   { sdName       = "province"
   , sdPathPiece  = "provinces"
   , sdPlural     = "provinces"
   , sdHeading    = "Provinces"
+  , sdFindsFiles = True
   }
 symbolDef TCity = SymbolDef
   { sdName       = "city"
   , sdPathPiece  = "cities"
   , sdPlural     = "cities"
   , sdHeading    = "Cities"
+  , sdFindsFiles = True
   }
 symbolDef TLocation = SymbolDef
   { sdName       = "location"
   , sdPathPiece  = "locations"
   , sdPlural     = "locations"
   , sdHeading    = "Locations"
+  , sdFindsFiles = True
   }
 symbolDef TPerson = SymbolDef
   { sdName       = "person"
   , sdPathPiece  = "people"
   , sdPlural     = "people"
   , sdHeading    = "People"
+  , sdFindsFiles = True
   }
 symbolDef TKeyword = SymbolDef
   { sdName       = "keyword"
   , sdPathPiece  = "keywords"
   , sdPlural     = "keywords"
   , sdHeading    = "Keywords"
+  , sdFindsFiles = True
   }
 symbolDef TTitle = SymbolDef
   { sdName       = "title"
   , sdPathPiece  = "title"
   , sdPlural     = "image titles"
   , sdHeading    = "Image titles"
+  , sdFindsFiles = True
   }
 symbolDef TCaption = SymbolDef
   { sdName       = "caption"
   , sdPathPiece  = "caption"
   , sdPlural     = "image captions"
   , sdHeading    = "Image captions"
+  , sdFindsFiles = True
   }
 symbolDef TYear = SymbolDef
   { sdName       = "year"
   , sdPathPiece  = "years"
   , sdPlural     = "years"
   , sdHeading    = "Years"
+  , sdFindsFiles = True
   }
 symbolDef TSeason = SymbolDef
   { sdName       = "season"
   , sdPathPiece  = "seasons"
   , sdPlural     = "seasons"
   , sdHeading    = "Seasons"
+  , sdFindsFiles = True
   }
 symbolDef TMonth = SymbolDef
   { sdName       = "month"
   , sdPathPiece  = "months"
   , sdPlural     = "months"
   , sdHeading    = "Months"
+  , sdFindsFiles = True
   }
 symbolDef TDay = SymbolDef
   { sdName       = "day"
   , sdPathPiece  = "days"
   , sdPlural     = "days"
   , sdHeading    = "Days"
+  , sdFindsFiles = True
   }
 symbolDef TCamera = SymbolDef
   { sdName       = "camera"
   , sdPathPiece  = "cameras"
   , sdPlural     = "cameras"
   , sdHeading    = "Cameras"
+  , sdFindsFiles = True
   }
 symbolDef TLens = SymbolDef
   { sdName       = "lens"
   , sdPathPiece  = "lenses"
   , sdPlural     = "lenses"
   , sdHeading    = "Lenses"
+  , sdFindsFiles = True
   }
 symbolDef TFStop = SymbolDef
   { sdName       = "f-stop"
   , sdPathPiece  = "f-stops"
   , sdPlural     = "f-stops"
   , sdHeading    = "F-stops"
+  , sdFindsFiles = True
   }
 symbolDef TShutterSpeed = SymbolDef
   { sdName       = "shutter-speed"
   , sdPathPiece  = "shutter-speed"
   , sdPlural     = "shutter speeds"
   , sdHeading    = "Shutter speeds"
+  , sdFindsFiles = True
   }
 symbolDef TIso = SymbolDef
   { sdName       = "iso"
   , sdPathPiece  = "iso"
   , sdPlural     = "ISO values"
   , sdHeading    = "ISO values"
+  , sdFindsFiles = True
   }
 symbolDef TFocalLength = SymbolDef
   { sdName       = "focal-length"
   , sdPathPiece  = "focal-length"
   , sdPlural     = "focal lengths"
   , sdHeading    = "Focal lengths"
+  , sdFindsFiles = True
   }
 symbolDef TProblem = SymbolDef
   { sdName       = "problem"
   , sdPathPiece  = "problems"
   , sdPlural     = "problems"
   , sdHeading    = "Problems"
+  , sdFindsFiles = True
   }
 symbolDef TType = SymbolDef
   { sdName       = "type"
   , sdPathPiece  = "types"
   , sdPlural     = "types"
   , sdHeading    = "Types"
+  , sdFindsFiles = True
   }
 symbolDef TFolder = SymbolDef
   { sdName       = "folder"
   , sdPathPiece  = "folders"
   , sdPlural     = "folders"
   , sdHeading    = "Folders"
+  , sdFindsFiles = True
   }
 symbolDef TFileName = SymbolDef
   { sdName       = "filename"
   , sdPathPiece  = "filenames"
   , sdPlural     = "filenames"
   , sdHeading    = "File names"
+  , sdFindsFiles = True
   }
 symbolDef TStatus = SymbolDef
   { sdName       = "status"
   , sdPathPiece  = "image-status"
   , sdPlural     = "image statuses"
   , sdHeading    = "Image status"
+  , sdFindsFiles = True
   }
 symbolDef TFClass = SymbolDef
   { sdName       = "folder-class"
   , sdPathPiece  = "folder-class"
   , sdPlural     = "folder classes"
   , sdHeading    = "Folder class"
+  , sdFindsFiles = False
   }
 symbolDef TRating = SymbolDef
   { sdName       = "rating"
   , sdPathPiece  = "rating"
   , sdPlural     = "ratings"
   , sdHeading    = "Image ratings"
+  , sdFindsFiles = True
   }
 symbolDef TPplCnt = SymbolDef
   { sdName       = "people-count"
   , sdPathPiece  = "people-count"
   , sdPlural     = "people count"
   , sdHeading    = "People count"
+  , sdFindsFiles = True
   }
 symbolDef TKwdCnt = SymbolDef
   { sdName       = "keyword-count"
   , sdPathPiece  = "keyword-count"
   , sdPlural     = "keyword count"
   , sdHeading    = "Keyword count"
+  , sdFindsFiles = True
   }
 symbolDef TFlashSrc = SymbolDef
   { sdName       = "flash-source"
   , sdPathPiece  = "flash-source"
   , sdPlural     = "flash source"
   , sdHeading    = "Flash source"
+  , sdFindsFiles = True
   }
 symbolDef TFlashMode = SymbolDef
   { sdName       = "flash-mode"
   , sdPathPiece  = "flash-mode"
   , sdPlural     = "flash mode"
   , sdHeading    = "Flash information"
+  , sdFindsFiles = True
   }
 symbolDef TMegapixels = SymbolDef
   { sdName       = "megapixels"
   , sdPathPiece  = "megapixels"
   , sdPlural     = "image megapixels"
   , sdHeading    = "Megapixels"
+  , sdFindsFiles = True
   }
 symbolDef TEvent = SymbolDef
   { sdName       = "event"
   , sdPathPiece  = "event"
   , sdPlural     = "events"
   , sdHeading    = "Events"
+  , sdFindsFiles = False
   }
 symbolDef TGenericEvent = SymbolDef
   { sdName       = "generic-event"
   , sdPathPiece  = "generic-event"
   , sdPlural     = "generic events"
   , sdHeading    = "Events"
+  , sdFindsFiles = False
   }
 symbolDef TBirthday = SymbolDef
   { sdName       = "birthday"
   , sdPathPiece  = "birthday"
   , sdPlural     = "birthdays"
   , sdHeading    = "Birthdays"
+  , sdFindsFiles = False
   }
 symbolDef TGetaway = SymbolDef
   { sdName       = "getaway"
   , sdPathPiece  = "getaway"
   , sdPlural     = "getaways"
   , sdHeading    = "Getaways"
+  , sdFindsFiles = False
   }
 symbolDef TGrandVacation = SymbolDef
   { sdName       = "grand-vacation"
   , sdPathPiece  = "grandvacation"
   , sdPlural     = "grand vacations"
   , sdHeading    = "Grand vacations"
+  , sdFindsFiles = False
   }
 symbolDef TVacation = SymbolDef
   { sdName       = "vacation"
   , sdPathPiece  = "vacation"
   , sdPlural     = "vacations"
   , sdHeading    = "All vacations"
+  , sdFindsFiles = False
   }
 symbolDef TWorkTrip = SymbolDef
   { sdName       = "work-trip"
   , sdPathPiece  = "worktrip"
   , sdPlural     = "work trips"
   , sdHeading    = "Work trips"
+  , sdFindsFiles = False
   }
 symbolDef TEventKind = SymbolDef
   { sdName       = "event-kind"
   , sdPathPiece  = "event-kind"
   , sdPlural     = "event types"
   , sdHeading    = "Event types"
+  , sdFindsFiles = False
   }
 
 -- | The symbols by one of the texts of their definitions. The text
@@ -536,6 +565,12 @@ negSymbolName atom = "no-" <> symbolName atom
 
 parseSymbol :: Text -> Maybe Symbol
 parseSymbol = (`Map.lookup` nameToSymbol)
+
+-- | Whether a search by a symbol can find pictures, and not only
+-- folders. 'atomFindsFiles', which answers this for a whole search,
+-- doesn't read it from here: it has its own list of atoms.
+symbolFindsFiles :: Symbol -> Bool
+symbolFindsFiles = sdFindsFiles . symbolDef
 
 -- | Builds the atom for a missing value of the given symbol, if any.
 --
