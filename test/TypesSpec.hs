@@ -26,6 +26,7 @@ module TypesSpec (spec) where
 import           TestImport
 
 import           ClassyPrelude.Yesod
+import qualified Control.Concurrent  as Conc
 import           Data.Aeson
 import           Data.Maybe          (fromJust)
 import qualified Data.Set
@@ -224,6 +225,39 @@ spec = parallel $ do
           s1 = mkSymbolizedItem t1
           s2 = mkSymbolizedItem t2
       s1 `shouldBe` s2
+    it "keeps names equal when threads interning names are killed" $ do
+      -- Interning updates a global table; a thread killed half way
+      -- through an update (as a cancelled scan is) must not leave it
+      -- broken. With symbolize updating it unmasked, this crashed the
+      -- test program, and could also leave names already interned no
+      -- longer interning to themselves. The names stay alive, so that
+      -- the table grows and resizes while the interning threads are
+      -- killed. The delays only vary the moment of each kill: the
+      -- result doesn't depend on them.
+      let named prefix n = prefix <> Text.pack (show n)
+          anchorNames = map (named "killed-anchor-") [1 .. 100 :: Int]
+      anchors <- mapM (evaluate . mkSymbolizedItem) anchorNames
+      kept <- newIORef []
+      -- Each worker says when it has interned its first names, so that
+      -- every kill lands while it still interns, and the test can't
+      -- pass without having done the work. The workers are started from
+      -- bracket's masked acquire, so they unmask themselves: masked,
+      -- they couldn't be killed while interning.
+      forM_ [1 .. 150 :: Int] $ \r -> do
+        started <- newEmptyMVar
+        bracket
+          (Conc.forkIOWithUnmask $ \unmask ->
+             unmask . forM_ [1 .. 3000 :: Int] $ \i -> do
+               let name = named ("killed-" <> Text.pack (show r) <> "-") i
+               sym <- evaluate (mkSymbolizedItem name)
+               atomicModifyIORef' kept (\l -> ((name, sym):l, ()))
+               when (i == 50) $ putMVar started ())
+          Conc.killThread
+          (const $ takeMVar started >> Conc.threadDelay (r * 37 `mod` 2000))
+      keptSyms <- readIORef kept
+      length keptSyms `shouldSatisfy` (>= 150 * 50)
+      [ name | (name, sym) <- zip anchorNames anchors ++ keptSyms
+             , mkSymbolizedItem name /= sym ] `shouldBe` []
   describe "tests Event NFData" $ do
     it "forces event fields" $ do
       let ev = Event GenericEvent "trip" []
