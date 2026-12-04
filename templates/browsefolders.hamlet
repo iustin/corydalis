@@ -7,7 +7,7 @@ $else
   $if length kinds > 1
     <div .kind-chips role="group" aria-label="Show only these kinds of folders">
       $forall (kind, number) <- kinds
-        <button type="button" .chip data-kind="#{showEventKind kind}" aria-pressed="false">
+        <button type="button" .chip data-kind="#{kindData kind}" aria-pressed="false">
           <span class="#{kindIcon kind}" aria-hidden="true">
           #{kindPlural kind}
           <span .chip-count>#{sformat commas number}

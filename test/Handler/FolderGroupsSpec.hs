@@ -32,7 +32,7 @@ import           Test.QuickCheck      (Gen, arbitrary, choose, conjoin,
                                        frequency, getNonNegative, listOf,
                                        oneof, shuffle, (===))
 
-import           AtomTypes            (EventKindOp (..))
+import           AtomTypes            (eventKindOp, showEventKind)
 import           Handler.FolderGroups
 import           Handler.Utils        (atomIcon)
 import           Indexer              (Symbol (..))
@@ -109,9 +109,9 @@ spec :: Spec
 spec = parallel $ do
   describe "folderKinds" $ do
     it "lists every kind once" $
-      sort folderKinds `shouldBe` [minBound .. maxBound]
+      sort folderKinds `shouldBe` map EventFolder [minBound .. maxBound] ++ [DayToDayFolder]
     it "has the day-to-day folders last" $
-      lastMay folderKinds `shouldBe` Just EKNoEvent
+      lastMay folderKinds `shouldBe` Just DayToDayFolder
     it "has a name, a plural and an icon for every kind" $
       forM_ folderKinds $ \kind -> do
         kindName kind `shouldNotBe` ""
@@ -120,14 +120,20 @@ spec = parallel $ do
     it "names the kinds differently" $ do
       length (ordNub $ map kindName folderKinds) `shouldBe` length folderKinds
       length (ordNub $ map kindPlural folderKinds) `shouldBe` length folderKinds
+      length (ordNub $ map kindData folderKinds) `shouldBe` length folderKinds
     it "gives the events the icons their kinds have in searches" $
-      forM_ [ (EKGrandVacation, TGrandVacation)
-            , (EKGetaway, TGetaway)
-            , (EKBirthday, TBirthday)
-            , (EKWorkTrip, TWorkTrip)
-            , (EKGeneric, TGenericEvent)
+      forM_ [ (GrandVacationEvent, TGrandVacation)
+            , (GetawayEvent, TGetaway)
+            , (BirthdayEvent, TBirthday)
+            , (WorkTripEvent, TWorkTrip)
+            , (GenericEvent, TGenericEvent)
             ] $ \(kind, symbol) ->
-        kindIcon kind `shouldBe` atomIcon symbol
+        kindIcon (EventFolder kind) `shouldBe` atomIcon symbol
+    it "names the kinds in the pages' data as searches name them" $ do
+      forM_ [minBound .. maxBound] $ \kind ->
+        kindData (EventFolder kind) `shouldBe` showEventKind (eventKindOp kind)
+      kindData (EventFolder GrandVacationEvent) `shouldBe` "grandvacation"
+      kindData DayToDayFolder `shouldBe` "noevent"
 
   describe "folderDisplayName" $ do
     it "drops the date a name starts with" $ do
