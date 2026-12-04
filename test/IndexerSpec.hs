@@ -519,12 +519,6 @@ spec = parallel $ do
       parseAtom "keyword-count" "2" `shouldBe` Just (KwdCnt (OpEq 2))
       parseAtom "flash-mode" "On" `shouldBe` Just (FlashMode (OpEqual "On"))
       parseAtom "event" "John" `shouldBe` Just (Event (OpEqual "John"))
-      parseAtom "generic-event" "Meetup" `shouldBe` Just (Indexer.GenericEvent (OpEqual "Meetup"))
-      parseAtom "birthday" "John" `shouldBe` Just (Birthday (OpEqual "John"))
-      parseAtom "getaway" "Paris" `shouldBe` Just (Getaway (OpEqual "Paris"))
-      parseAtom "grand-vacation" "Japan" `shouldBe` Just (GrandVacation (OpEqual "Japan"))
-      parseAtom "vacation" "Italy" `shouldBe` Just (Vacation (OpEqual "Italy"))
-      parseAtom "work-trip" "Berlin" `shouldBe` Just (WorkTrip (OpEqual "Berlin"))
       parseAtom "event-kind" "birthday" `shouldBe` Just (EventKind EKBirthday)
       parseAtom "event-kind" "generic" `shouldBe` Just (EventKind EKGeneric)
       parseAtom "flash-source" "any" `shouldBe` Just (FlashSrc FlashAny)
@@ -548,6 +542,14 @@ spec = parallel $ do
       parseAtom "type" "photo" `shouldBe` Nothing
       parseSymbol "nonesuch" `shouldBe` Nothing
       fromPathPiece "nonesuch" `shouldBe` (Nothing :: Maybe Symbol)
+
+    it "doesn't read the former atoms of the kinds of events" $
+      forM_ [ "generic-event", "birthday", "getaway", "grand-vacation"
+            , "vacation", "work-trip" ] $ \name -> do
+        parseSymbol name `shouldBe` Nothing
+        parseAtom name "John" `shouldBe` Nothing
+        parseAtom ("no-" <> name) "" `shouldBe` Nothing
+        parseAtomParams [(name, "John")] `shouldSatisfy` isLeft
 
     it "parses all numeric prefixes" $ do
       parseNumDecimal "=5" `shouldBe` Just (OpEq 5 :: NumOp Int)
@@ -638,8 +640,9 @@ spec = parallel $ do
         , FlashSrc FlashUnknown
         , EventKind EKGetaway
         , EventKind EKNoEvent
-        , Indexer.GenericEvent (OpEqual "Meetup")
-        , Birthday OpMissing
+        , Event (OpEqual "Meetup")
+        , Event (OpFuzzy (makeFuzzy "meet"))
+        , Event OpMissing
         , Not (City (OpEqual "Paris"))
         , ConstTrue
         ]
@@ -660,17 +663,10 @@ spec = parallel $ do
       symbolNames `shouldBe` map (\t -> (t, symbolName t)) symbols
       map atomTypeDescriptions symbols `shouldSatisfy` (not . any Text.null)
       filter (not . symbolFindsFiles) symbols `shouldBe`
-        [ TFClass, TEvent, TGenericEvent, TBirthday, TGetaway
-        , TGrandVacation, TVacation, TWorkTrip, TEventKind ]
+        [ TFClass, TEvent, TEventKind ]
 
     it "reports atomFindsFiles for events and combinators" $ do
       atomFindsFiles (Event (OpEqual "x")) `shouldBe` False
-      atomFindsFiles (Indexer.GenericEvent (OpEqual "x")) `shouldBe` False
-      atomFindsFiles (Birthday (OpEqual "x")) `shouldBe` False
-      atomFindsFiles (Getaway (OpEqual "x")) `shouldBe` False
-      atomFindsFiles (GrandVacation (OpEqual "x")) `shouldBe` False
-      atomFindsFiles (Vacation (OpEqual "x")) `shouldBe` False
-      atomFindsFiles (WorkTrip (OpEqual "x")) `shouldBe` False
       atomFindsFiles (EventKind EKBirthday) `shouldBe` False
       atomFindsFiles (Not (FClass FolderEmpty)) `shouldBe` False
       atomFindsFiles (All [FClass FolderEmpty, Country (OpEqual "Spain")]) `shouldBe` False
@@ -782,16 +778,6 @@ spec = parallel $ do
       atomDescContains (Event (OpFuzzy (makeFuzzy ""))) "declares an event"
       atomDescContains (Event OpMissing) "declares no event"
       atomDescription (Event (OpEqual "")) `shouldBe` "event name or one of its people is empty"
-      atomDescContains (Birthday (OpEqual "")) "all birthdays"
-      atomDescContains (Birthday (OpEqual "John")) "celebrating"
-      atomDescContains (Birthday (OpFuzzy (makeFuzzy ""))) "all birthdays"
-      atomDescContains (Birthday (OpFuzzy (makeFuzzy "jo"))) "named like"
-      atomDescContains (Birthday OpMissing) "not a birthday"
-      atomDescContains (Getaway (OpEqual "Paris")) "getaway"
-      atomDescContains (GrandVacation (OpEqual "Japan")) "grand vacation"
-      atomDescContains (Vacation (OpEqual "Italy")) "vacation"
-      atomDescContains (WorkTrip (OpEqual "Berlin")) "work trip"
-      atomDescContains (Indexer.GenericEvent (OpEqual "Meetup")) "generic event"
       atomDescContains (EventKind EKGeneric) "generic event"
       atomDescContains (EventKind EKBirthday) "birthday event"
       atomDescContains (EventKind EKGetaway) "getaway event"
@@ -854,12 +840,6 @@ spec = parallel $ do
       imageSearchFunction (FlashMode (OpEqual "On")) richImg `shouldBe` True
       imageSearchFunction (Megapixels (OpEq 24.2)) richImg `shouldBe` True
       imageSearchFunction (Event (OpEqual "John")) richImg `shouldBe` False
-      imageSearchFunction (Indexer.GenericEvent (OpEqual "Meetup")) richImg `shouldBe` False
-      imageSearchFunction (Birthday (OpEqual "John")) richImg `shouldBe` False
-      imageSearchFunction (Getaway (OpEqual "Paris")) richImg `shouldBe` False
-      imageSearchFunction (GrandVacation (OpEqual "Japan")) richImg `shouldBe` False
-      imageSearchFunction (Vacation (OpEqual "Paris")) richImg `shouldBe` False
-      imageSearchFunction (WorkTrip (OpEqual "Berlin")) richImg `shouldBe` False
       imageSearchFunction (EventKind EKBirthday) richImg `shouldBe` False
       imageSearchFunction (And (Country (OpEqual "Spain")) (Year (OpEq 2020))) richImg `shouldBe` True
       imageSearchFunction (Or (City (OpEqual "Madrid")) (City (OpEqual "Seville"))) richImg `shouldBe` True
@@ -1004,26 +984,20 @@ spec = parallel $ do
             ] $ \(params, atom) -> do
         parseAtomParams params `shouldBe` Right atom
         atomToParams atom `shouldBe` params
-    it "matches events by kind, name and people" $ do
-      folderSearchFunction (Event (OpEqual "John")) spainDir `shouldBe` True
-      folderSearchFunction (Birthday (OpEqual "John")) spainDir `shouldBe` True
-      folderSearchFunction (Birthday (OpFuzzy (makeFuzzy "jo"))) spainDir `shouldBe` True
-      folderSearchFunction (Birthday OpMissing) spainDir `shouldBe` False
-      folderSearchFunction (Indexer.GenericEvent (OpEqual "Meetup")) genericDir `shouldBe` True
-      folderSearchFunction (Indexer.GenericEvent (OpEqual "Bob")) genericDir `shouldBe` True
-      folderSearchFunction (Indexer.GenericEvent (OpEqual "Meetup")) spainDir `shouldBe` False
-      folderSearchFunction (Getaway (OpEqual "Paris")) getawayDir `shouldBe` True
-      folderSearchFunction (Getaway (OpEqual "Eve")) getawayDir `shouldBe` True
-      folderSearchFunction (Getaway (OpEqual "Paris")) spainDir `shouldBe` False
-      folderSearchFunction (GrandVacation (OpEqual "Japan")) grandDir `shouldBe` True
-      folderSearchFunction (GrandVacation (OpEqual "Osamu")) grandDir `shouldBe` True
-      folderSearchFunction (GrandVacation (OpEqual "Japan")) getawayDir `shouldBe` False
-      folderSearchFunction (Vacation (OpEqual "Paris")) getawayDir `shouldBe` True
-      folderSearchFunction (Vacation (OpEqual "Japan")) grandDir `shouldBe` True
-      folderSearchFunction (Vacation (OpEqual "Berlin")) workDir `shouldBe` False
-      folderSearchFunction (WorkTrip (OpEqual "Berlin")) workDir `shouldBe` True
-      folderSearchFunction (WorkTrip (OpEqual "Ada")) workDir `shouldBe` True
-      folderSearchFunction (WorkTrip (OpEqual "Berlin")) spainDir `shouldBe` False
+    it "matches, by kind and event together, a kind's events with a name or person" $ do
+      let ofKind kind text = All [EventKind kind, Event (OpEqual text)]
+          vacation text = All [ Or (EventKind EKGetaway) (EventKind EKGrandVacation)
+                              , Event (OpEqual text) ]
+      folderSearchFunction (ofKind EKBirthday "John") spainDir `shouldBe` True
+      folderSearchFunction (ofKind EKGetaway "John") spainDir `shouldBe` False
+      folderSearchFunction (ofKind EKGeneric "Bob") genericDir `shouldBe` True
+      folderSearchFunction (ofKind EKGeneric "Meetup") genericDir `shouldBe` True
+      folderSearchFunction (ofKind EKGeneric "Meetup") spainDir `shouldBe` False
+      folderSearchFunction (ofKind EKWorkTrip "Ada") workDir `shouldBe` True
+      folderSearchFunction (vacation "Paris") getawayDir `shouldBe` True
+      folderSearchFunction (vacation "Osamu") grandDir `shouldBe` True
+      folderSearchFunction (vacation "Berlin") workDir `shouldBe` False
+    it "matches events by kind" $ do
       folderSearchFunction (EventKind EKBirthday) spainDir `shouldBe` True
       folderSearchFunction (EventKind EKGeneric) genericDir `shouldBe` True
       folderSearchFunction (EventKind EKGetaway) getawayDir `shouldBe` True
@@ -1062,12 +1036,6 @@ spec = parallel $ do
       getAtoms TFolder populatedRepo `shouldSatisfy` (not . null)
       getAtoms TFileName populatedRepo `shouldSatisfy` (not . null)
       getAtoms TEvent populatedRepo `shouldBe` []
-      getAtoms TGenericEvent populatedRepo `shouldBe` []
-      getAtoms TBirthday populatedRepo `shouldBe` []
-      getAtoms TGetaway populatedRepo `shouldBe` []
-      getAtoms TGrandVacation populatedRepo `shouldBe` []
-      getAtoms TVacation populatedRepo `shouldBe` []
-      getAtoms TWorkTrip populatedRepo `shouldBe` []
       getAtoms TEventKind populatedRepo `shouldSatisfy` (not . null)
 
     it "builds image and folder maps" $ do
@@ -1123,6 +1091,26 @@ spec = parallel $ do
           folderSearchFunction atom spainDir `shouldBe` True
           atom `shouldBe` Province (OpFuzzy (makeFuzzy "andalusia"))
         other -> expectationFailure ("expected a combined search, got " <> show other)
+
+    it "finds events in quick searches by kind and by name or people" $ do
+      let finds search = case genQuickSearchParams allSymbols populatedRepo search of
+            Right (_, Just atom) ->
+              [ pdName dir
+              | dir <- [spainDir, blankDir, getawayDir, grandDir, workDir, genericDir]
+              , folderSearchFunction atom dir ]
+            other -> error ("no search for " <> show search <> ": " <> show other)
+      -- The kind and the event atoms together, where a kind's own
+      -- atom was used before ("birthday:john").
+      finds "event-kind:birthday event:john" `shouldBe` ["spain"]
+      finds "event-kind:getaway event:john" `shouldBe` []
+      finds "event:eve" `shouldBe` ["getaway"]
+      -- Nothing after the colon: every declared event.
+      finds "event:" `shouldBe` ["spain", "getaway", "grand", "work", "generic"]
+      -- A bare word is tried as a kind too.
+      finds "birthday" `shouldBe` ["spain"]
+      -- The former atom of a kind is no atom: the word is searched
+      -- whole, as any word with an unknown prefix, and finds nothing.
+      finds "birthday:john" `shouldBe` []
 
     it "uses only the allowed symbols in quick searches" $ do
       let noProblems = (/= TProblem)
