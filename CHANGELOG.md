@@ -333,6 +333,10 @@
   in the cache keep them until they are rebuilt (see the orientation
   of thumbnails, below).
 
+- A dedicated landscape icon replaces the stock Yesod favicon, with a
+  vector SVG favicon, a multi-size ICO fallback, an Apple touch icon,
+  and PNG icons in the web app manifest (`manifest.json`).
+
 ### Fixed bugs
 
 - A search by a generic event (`generic-event`) was taken for one that

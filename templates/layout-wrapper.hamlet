@@ -12,6 +12,9 @@ $doctype 5
     $maybe tok <- mtok
       <meta name="csrf-token" content=#{tok}>
 
+    <link rel="icon" href=@{FaviconR} sizes="32x32" />
+    <link rel="icon" href=@{StaticR icons_favicon_svg} type="image/svg+xml" />
+    <link rel="apple-touch-icon" href=@{StaticR icons_apple_touch_icon_png} />
     <link rel="manifest" href=@{StaticR manifest_json} />
 
     $# Sets the colour theme before the page is shown (see js/theme.ts);

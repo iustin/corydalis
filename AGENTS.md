@@ -42,16 +42,16 @@ behaviour; try to use synchronisation primitives instead.
 npm is the frontend toolchain (`package.json`, `js/tsconfig.json`).
 
 - Type-check: `npm run type-check-oneshot`
-- Lint and unit tests: `npm test` (oxlint on `js/`, configured in
-  `.oxlintrc.json` with type-aware rules and type-checking enabled, then
-  `node:test` tests for `js/*.test.ts`, run directly by Node, which
-  strips the TypeScript types; imports from tests need explicit `.ts`
-  extensions)
+- Lint and unit tests: `npm test` (oxlint on `js/` and `build/`,
+  configured in `.oxlintrc.json` with type-aware rules and
+  type-checking enabled, then `node:test` tests for `js/*.test.ts` and
+  `build/*.test.js`, run directly by Node, which strips the TypeScript
+  types; imports from TypeScript tests need explicit `.ts` extensions)
 - Node.js version: as in `.node-version` (also used by CI)
 - Build: `npm run build`
-- Coverage: `npm run coverage` (`c8`, configured in `.c8rc.json`; also
-  lists the modules no test loads, at 0%), with an lcov report in
-  `coverage/ts/` (the Haskell one is in `coverage/hs/`)
+- Coverage: `npm run coverage` (`c8`, configured in `.c8rc.json` to
+  cover `js/`; also lists the modules no test loads, at 0%), with an
+  lcov report in `coverage/ts/` (the Haskell one is in `coverage/hs/`)
 
 Add tests for any new TypeScript code as well.
 

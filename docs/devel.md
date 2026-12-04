@@ -92,7 +92,14 @@ empty), and is not committed:
   the style sheet refers to them by relative URLs, which have no
   `etag`, see below);
 - the files copied as they are (`copiedFiles` in `esbuild.js`): the
-  web app manifest, `manifest.json` at the root of the repository.
+  web app manifest (`manifest.json` at the root of the repository) and
+  the application icons from `assets/` (copied into `static/icons/`).
+  The master icon is `assets/favicon.svg`; its raster variants
+  (`assets/favicon.ico`, embedded by `Handler/Common.hs`, and the PNGs
+  for Apple touch icons and `manifest.json`) are committed alongside it
+  so normal builds need no SVG renderer. To regenerate them after
+  editing `assets/favicon.svg`, run `npm run render-icons` (needs
+  `rsvg-convert` from `librsvg2-bin`).
 
 `Settings/StaticFiles.hs` defines the static subsite (with
 `Yesod.EmbeddedStatic`), and a route name for each file (e.g.
@@ -141,9 +148,10 @@ served, written by `npm run build` (thus also by `make bootstrap`, and
 by `npm run watch` after each rebuild), only when it changes. After a
 change to the static files, the next build recompiles the module, with
 the new contents and hashes; building without the stamp file fails,
-asking to run `make bootstrap`. Note that `manifest.json` is copied,
-so after it changes (e.g. after a `git pull` or a branch switch), run
-`npm run build` (`npm run watch` copies it on each change).
+asking to run `make bootstrap`. Note that `manifest.json` and the
+icons under `assets/` are copied, so after they change (e.g. after a
+`git pull` or a branch switch), run `npm run build` (`npm run watch`
+copies them on each change).
 
 ## The repository cache's format version
 

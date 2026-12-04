@@ -40,7 +40,7 @@ import           Import
 getFaviconR :: Handler TypedContent
 getFaviconR = do addHeader "Cache-Control" "private, max-age=2592000"
                  return $ TypedContent "image/x-icon"
-                        $ toContent $(embedFile "config/favicon.ico")
+                        $ toContent $(embedFile "assets/favicon.ico")
 
 getRobotsR :: Handler TypedContent
 getRobotsR = return $ TypedContent typePlain
