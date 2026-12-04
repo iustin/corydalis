@@ -232,9 +232,12 @@ spec = parallel $ do
         parsed `shouldSatisfy` (not . null)
         forM_ parsed $ \(v, a) -> do
           atomSymbols a `shouldBe` [s]
-          -- A quick search for the symbol reads the same values.
+          -- A quick search for the symbol reads the same values, but
+          -- matches a text value as a part (as the parameter does
+          -- with ~, which no other kind of value reads).
           case genQuickSearchParams allSymbols repo (name <> ":" <> v) of
-            Right (_, Just q) -> atomSymbols q `shouldBe` [s]
+            Right (_, Just q) ->
+              q `shouldBe` fromMaybe a (parseAtom name ("~" <> v))
             other -> expectationFailure $
                      "no atom for " <> show (name, v) <> ": " <> show other
 
