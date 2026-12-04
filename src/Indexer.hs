@@ -556,7 +556,9 @@ symbolDef TEventKind = SymbolDef
   , sdHeading    = "Event types"
   , sdFindsFiles = False
   , sdAtoms      = ChoiceAtoms parseEventKind EventKind
-  , sdMissing    = Just (EventKind EKNoEvent)
+  -- A folder declares no kind exactly when it declares no event,
+  -- which the missing form of the event symbol already says.
+  , sdMissing    = Nothing
   }
 
 -- | The symbols by one of the texts of their definitions. The text
@@ -846,7 +848,6 @@ atomDescription (EventKind EKBirthday)        = "is a birthday event"
 atomDescription (EventKind EKGetaway)         = "is a getaway event"
 atomDescription (EventKind EKGrandVacation)   = "is a grand vacation event"
 atomDescription (EventKind EKWorkTrip)        = "is a work trip event"
-atomDescription (EventKind EKNoEvent)         = "has no declared event"
 
 atomDescription (And (Month m) (Day (MonthDay d))) = formatDayOfTheMonth d m
 atomDescription (And (Day (MonthDay d)) (Month m)) = formatDayOfTheMonth d m
@@ -1049,7 +1050,7 @@ folderSearchFunction (Megapixels m) =
   numStatsSearch m . gExifMegapixels . pdExif
 
 folderSearchFunction (Event e) = matchDeclaredEvent e . pdEvent
-folderSearchFunction (EventKind e) = (== e) . extractEventType . pdEvent
+folderSearchFunction (EventKind e) = declaresKind e . pdEvent
 
 -- Generic ops below
 
@@ -1394,7 +1395,7 @@ fClassStats =
 
 eventKindStats :: Repository -> NameStats EventKindOp
 eventKindStats =
-  Map.fromList . map (bimap Just fromIntegral) .
+  Map.fromList . map (bimap (Just . eventKindOp) fromIntegral) .
   Map.toList . rsEventStats . repoStats
 
 -- | Helper to increase a count in a NameStats Text.
@@ -1664,8 +1665,7 @@ instance OpParam FlashOp where
   opToParam s v            = (s, showFlash v)
 
 instance OpParam EventKindOp where
-  opToParam s EKNoEvent = formatNo s
-  opToParam s v         = (s, showEventKind v)
+  opToParam s = (s, ) . showEventKind
 
 formatParam :: (OpParam a) => Symbol -> a -> (Text, Text)
 formatParam s = opToParam (symbolName s)

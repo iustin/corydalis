@@ -367,10 +367,11 @@ code is broken on purpose:
 - a search by a category finds exactly the kinds that the table puts
   in it.
 
-**The repository cache.** The kind is part of the cached repository,
-so the pinned format version changes, and the first start of the new
-version ignores the old cache and scans the library once. No
-migration code is needed.
+**The repository cache.** The kind and the statistics by kind are
+part of the cached repository, so the pinned format version changes:
+with the statistics in the first pull request of the plan below, and
+with the kinds in the third. The first start after each ignores the
+old cache and scans the library once. No migration code is needed.
 
 ## Alternatives
 
@@ -441,9 +442,9 @@ Three pull requests, in this order, each usable on its own.
 
 | # | Pull request | What changes for a user | Status |
 | --- | --- | --- | --- |
-| 1 | **Two event atoms.** Remove the six per-kind atoms, rename `event-kind` to `kind`, make `event` match the people too, replace the `noevent` value with `no-event`. The folder page's links and the home page follow. The folders list gets its own type for "the kind of a folder". | Search only, as in "Search" above, still with the five kinds of before | this pull request |
+| 1 | **Two event atoms.** Remove the six per-kind atoms, rename `event-kind` to `kind`, make `event` match the people too, replace the `noevent` value with `no-event`. The folder page's links and the home page follow. The folders list gets its own type for "the kind of a folder". The statistics by kind count events only, which changes the cache version. | Search only, as in "Search" above, still with the five kinds of before; one scan of the library at the first start | this pull request |
 | 2 | **One table of kinds.** `KindDef` for the five kinds; the file's keywords, the labels, the plurals and the icons are all read from it; one keyword per kind, read leniently. | The spelling of the kind in addresses and in the file that the folder events page shows (`grand-vacation`, `work-trip`) | planned |
-| 3 | **Categories and the new names.** `EventCategory`, `kind=trip` and `kind=yearly`, `generic` to `occasion`, `grand vacation` to `vacation` with the old keywords still read, the new `anniversary`, the cache version. | The rest of this design | planned |
+| 3 | **Categories and the new names.** `EventCategory`, `kind=trip` and `kind=yearly`, `generic` to `occasion`, `grand vacation` to `vacation` with the old keywords still read, the new `anniversary`, the cache version again. | The rest of this design | planned |
 
 Search comes first because it removes code that the other two would
 otherwise have to carry through their changes. The table comes before

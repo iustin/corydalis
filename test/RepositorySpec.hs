@@ -28,7 +28,6 @@ import qualified Data.Set         as Set
 import           Data.Time (LocalTime (..), ZonedTime (..), midnight,
                             zonedTimeToLocalTime)
 
-import           AtomTypes
 import           Exif
 import           Repository
 import           Repository.Build  (finishFolder)
@@ -82,7 +81,7 @@ spec = parallel $ do
   describe "computeRepoStats" $ do
     it "returns empty event stats for an empty repository" $ \_ -> do
       rsEventStats (computeRepoStats Map.empty) `shouldBe` Map.empty
-    it "counts folders by event kind" $ \_ -> do
+    it "counts the folders that declare an event, by its kind" $ \_ -> do
       let noEvent = createTestPicDir "none"
           birthday = (createTestPicDir "bday")
            { pdEvent = Tagged "c.yaml" Event { eventKind = BirthdayEvent, eventName = "x", eventPeople = [] } }
@@ -93,9 +92,8 @@ spec = parallel $ do
           dayToDay = (createTestPicDir "day") { pdEvent = DayToDay "c.yaml" }
           dirs = Map.fromList [(pdName d, d) | d <- [noEvent, birthday, generic1, generic2, dayToDay]]
       rsEventStats (computeRepoStats dirs) `shouldBe` Map.fromList
-        [ (EKNoEvent, 2)
-        , (EKBirthday, 1)
-        , (EKGeneric, 2)
+        [ (BirthdayEvent, 1)
+        , (GenericEvent, 2)
         ]
 
   withConfig $ do
