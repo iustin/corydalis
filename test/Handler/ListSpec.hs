@@ -51,6 +51,19 @@ spec = parallel $ withApp $ do
         login
         checkRoute $ ListItemsR symbol
         htmlAllContain "h1" "Listing"
+  it "lists the kinds of the declared events, and no row for the other folders" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    injectImages
+      [ exifImage config name "1" id | name <- ["Cake", "Plain"] ]
+    changeFolder "Cake" $ \dir -> dir { pdEvent = declaredEvent BirthdayEvent }
+    login
+    checkRoute $ ListItemsR TEventKind
+    htmlCount "#itemlist tbody tr" 1
+    htmlCount "#itemlist tbody tr a[href$=?event-kind=birthday]" 1
+  it "refuses a search for the kind of the folders without an event" $ do
+    login
+    forM_ [[("event-kind", "noevent")], [("no-event-kind", "")]] $ \params ->
+      checkRouteIsWithParams ListFoldersR params 400
   it "loads empty folder list page" $ do
     login
     checkRoute ListFoldersR

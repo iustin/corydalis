@@ -54,7 +54,8 @@ atomDescContains atom str =
 
 missingAtomSymbols :: [Symbol]
 missingAtomSymbols =
-  filter (`notElem` [TFolder, TFileName, TStatus, TFClass, TPplCnt, TKwdCnt])
+  filter (`notElem` [ TFolder, TFileName, TStatus, TFClass, TPplCnt, TKwdCnt
+                    , TEventKind ])
          [minBound .. maxBound]
 
 -- | Values to build atoms from: each symbol reads at least one.
@@ -338,13 +339,14 @@ spec = parallel $ do
         let atom = case buildMissingAtom s of
               Just a -> a
               Nothing -> case s of
-                TFolder   -> Folder (OpEqual "f")
-                TFileName -> FileName (OpEqual "f")
-                TStatus   -> Status ImageProcessed
-                TFClass   -> FClass FolderRaw
-                TPplCnt   -> PplCnt (OpEq 1)
-                TKwdCnt   -> KwdCnt (OpEq 1)
-                _         -> error ("no atom for " <> show s)
+                TFolder    -> Folder (OpEqual "f")
+                TFileName  -> FileName (OpEqual "f")
+                TStatus    -> Status ImageProcessed
+                TFClass    -> FClass FolderRaw
+                TPplCnt    -> PplCnt (OpEq 1)
+                TKwdCnt    -> KwdCnt (OpEq 1)
+                TEventKind -> EventKind EKBirthday
+                _          -> error ("no atom for " <> show s)
         atomSymbols atom `shouldBe` [s]
     it "names the symbols of all sub-atoms" $ do
       let country = Country (OpEqual "Spain")
@@ -639,7 +641,6 @@ spec = parallel $ do
         , FlashSrc FlashInternal
         , FlashSrc FlashUnknown
         , EventKind EKGetaway
-        , EventKind EKNoEvent
         , Event (OpEqual "Meetup")
         , Event (OpFuzzy (makeFuzzy "meet"))
         , Event OpMissing
@@ -783,7 +784,6 @@ spec = parallel $ do
       atomDescContains (EventKind EKGetaway) "getaway event"
       atomDescContains (EventKind EKGrandVacation) "grand vacation event"
       atomDescContains (EventKind EKWorkTrip) "work trip event"
-      atomDescContains (EventKind EKNoEvent) "has no declared event"
 
     it "shows unknown media" $
       showMedia MediaUnknown `shouldBe` "unknown"
@@ -1003,20 +1003,28 @@ spec = parallel $ do
       folderSearchFunction (EventKind EKGetaway) getawayDir `shouldBe` True
       folderSearchFunction (EventKind EKGrandVacation) grandDir `shouldBe` True
       folderSearchFunction (EventKind EKWorkTrip) workDir `shouldBe` True
-      folderSearchFunction (EventKind EKNoEvent) (createTestPicDir "none") `shouldBe` True
+      folderSearchFunction (EventKind EKGetaway) spainDir `shouldBe` False
     it "matches declared events only, not what a folder looks like" $ do
       let pic i = mkImg ("pic-" <> tshow i <> ".jpg") "many" def
           manyPics = picDirWith "many" (map pic [1 .. hintMinPics])
       folderHint manyPics `shouldBe` Just ManyPictures
-      folderSearchFunction (EventKind EKNoEvent) manyPics `shouldBe` True
-      folderSearchFunction (EventKind EKGeneric) manyPics `shouldBe` False
+      folderSearchFunction (Any (map EventKind [minBound .. maxBound])) manyPics
+        `shouldBe` False
       folderSearchFunction (Event (OpEqual "many")) manyPics `shouldBe` False
       folderSearchFunction (Event OpMissing) manyPics `shouldBe` True
     it "matches no event for a day-to-day folder" $ do
       let day = (createTestPicDir "day") { pdEvent = DayToDay "c.yaml" }
-      folderSearchFunction (EventKind EKNoEvent) day `shouldBe` True
-      folderSearchFunction (EventKind EKGeneric) day `shouldBe` False
+      folderSearchFunction (Any (map EventKind [minBound .. maxBound])) day
+        `shouldBe` False
       folderSearchFunction (Event OpMissing) day `shouldBe` True
+    prop "finds a kind in exactly the folders that declare an event" $
+      forAll genEventCuration $ \curation -> do
+        let dir = curatedDir curation
+            ofKind kind = folderSearchFunction (EventKind kind) dir
+        filter ofKind [minBound .. maxBound] `shouldBe`
+          maybe [] (\event -> [eventKindOp (eventKind event)]) (taggedEvent curation)
+        any ofKind [minBound .. maxBound] `shouldBe`
+          folderSearchFunction (Not (Event OpMissing)) dir
 
   describe "getAtoms, maps and quick search" $ do
     it "builds stats for a populated repository" $ do
@@ -1036,7 +1044,11 @@ spec = parallel $ do
       getAtoms TFolder populatedRepo `shouldSatisfy` (not . null)
       getAtoms TFileName populatedRepo `shouldSatisfy` (not . null)
       getAtoms TEvent populatedRepo `shouldBe` []
-      getAtoms TEventKind populatedRepo `shouldSatisfy` (not . null)
+      -- One folder of each kind, and none for the folder without an
+      -- event.
+      getAtoms TEventKind populatedRepo `shouldMatchList`
+        [ (Just name, Just name, 1)
+        | name <- ["generic", "birthday", "getaway", "grandvacation", "worktrip"] ]
 
     it "builds image and folder maps" $ do
       let early = mkImg "a.jpg" "f" (withDate 2020 1 1 def)

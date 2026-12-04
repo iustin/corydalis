@@ -25,6 +25,7 @@ module Handler.HomeSpec (spec) where
 import           TestImport
 
 import           Handler.Home (getHomeR)
+import           Repository   (PicDir (..))
 
 spec :: Spec
 spec = parallel $ withApp $ do
@@ -53,6 +54,15 @@ spec = parallel $ withApp $ do
       htmlAnyContain "div#main" "Locations"
       htmlAnyContain "div#main" "People"
       htmlAnyContain "div#main" "Keywords"
+    it "lists the kinds of the declared events, and nothing for the other folders" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages
+        [ exifImage config name "1" id | name <- ["Cake", "Plain"] ]
+      changeFolder "Cake" $ \dir -> dir { pdEvent = declaredEvent BirthdayEvent }
+      login
+      checkRoute HomeR
+      htmlCount "a[href$=/search?event-kind=birthday]" 1
+      htmlCount "a[href*=event-kind]" 1
   describe "About" $ do
     it "checks about page" $ do
       login

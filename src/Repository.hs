@@ -127,7 +127,6 @@ import           Data.Time.LocalTime
 import           System.FilePath
 import           System.Posix.Types
 
-import           AtomTypes               (EventKindOp, extractEventType)
 import           Compat.Orphans          ()
 import           Exif
 import           Import.NoFoundation     hiding (fileName, fileSize, path)
@@ -566,9 +565,9 @@ rescanningRepository repo = repo { repoStatus = RepoStarting }
 
 type FolderClassStats = Map FolderClass Int
 
--- | Counts of folders grouped by the kind of their declared event (or
--- none).
-type EventKindStats = Map EventKindOp Int
+-- | Counts of the folders that declare an event, grouped by its
+-- kind.
+type EventKindStats = Map EventKind Int
 
 -- | Data type holding per-folder picture statistics.
 data Stats = Stats
@@ -745,7 +744,9 @@ computeRepoStats =
                     fc = folderClassFromStats stats
                     picstats' = sumStats picstats stats
                     fcstats' = Map.insertWith (+) fc 1 fcstats
-                    eventstats' = Map.insertWith (+) (extractEventType $ pdEvent dir) 1 eventstats
+                    eventstats' = case taggedEvent (pdEvent dir) of
+                      Just event -> Map.insertWith (+) (eventKind event) 1 eventstats
+                      Nothing    -> eventstats
                 in StrictTriple picstats' fcstats' eventstats'
              ) (StrictTriple zeroStats Map.empty Map.empty)
 
@@ -974,4 +975,4 @@ type CachedRepo = (CacheRevision, Config, Repository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "UpVMlHCUBgrfZ4-ycJAurB8NlOM="
+repoCacheVersion = hashedVersionConfig "bc75r2u8mKMZNyLH3I5I-R71hQo="

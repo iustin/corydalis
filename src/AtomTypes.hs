@@ -52,7 +52,7 @@ module AtomTypes ( SeasonOp(..)
                  , parseEventKind
                  , formatFlashSource
                  , eventKindOp
-                 , extractEventType
+                 , declaresKind
                  ) where
 
 import           Control.DeepSeq
@@ -137,7 +137,6 @@ data EventKindOp
   | EKGetaway
   | EKGrandVacation
   | EKWorkTrip
-  | EKNoEvent
   deriving (Show, Eq, Ord, Enum, Bounded, Generic, Data)
 
 instance Store EventKindOp
@@ -303,7 +302,6 @@ showEventKind EKBirthday      = "birthday"
 showEventKind EKGetaway       = "getaway"
 showEventKind EKGrandVacation = "grandvacation"
 showEventKind EKWorkTrip      = "worktrip"
-showEventKind EKNoEvent       = "noevent"
 
 parseEventKind :: Text -> Maybe EventKindOp
 parseEventKind (Text.toLower -> v)
@@ -312,7 +310,6 @@ parseEventKind (Text.toLower -> v)
   | v == "getaway"       = Just EKGetaway
   | v == "grandvacation" = Just EKGrandVacation
   | v == "worktrip"      = Just EKWorkTrip
-  | v == "noevent"       = Just EKNoEvent
   | otherwise            = Nothing
 
 formatFlashSource :: FlashOp -> Text
@@ -330,7 +327,7 @@ eventKindOp GetawayEvent       = EKGetaway
 eventKindOp GrandVacationEvent = EKGrandVacation
 eventKindOp WorkTripEvent      = EKWorkTrip
 
--- | The search operand matching the event a folder declares, or
--- 'EKNoEvent' if it declares none.
-extractEventType :: EventCuration -> EventKindOp
-extractEventType = maybe EKNoEvent (eventKindOp . eventKind) . taggedEvent
+-- | Whether a folder declares an event of the kind that a search
+-- operand names. A folder that declares no event is of no kind.
+declaresKind :: EventKindOp -> EventCuration -> Bool
+declaresKind op = maybe False ((== op) . eventKindOp . eventKind) . taggedEvent
