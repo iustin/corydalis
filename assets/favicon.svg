@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
+  <defs>
+    <clipPath id="clip">
+      <circle cx="32" cy="32" r="28.5"/>
+    </clipPath>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#fef3c7"/>
+      <stop offset="62%" stop-color="#fed7aa"/>
+      <stop offset="100%" stop-color="#fb923c"/>
+    </linearGradient>
+  </defs>
+  <circle cx="32" cy="32" r="30.5" fill="#1e3a5f"/>
+  <g clip-path="url(#clip)">
+    <rect x="2" y="2" width="60" height="42" fill="url(#sky)"/>
+    <circle cx="23.5" cy="19" r="6" fill="#f07b0c"/>
+    <path d="M2 39 C12 36 22 32.5 31 33.5 C40 34.5 51 33 62 38 L62 44 L2 44 Z" fill="#0f766e"/>
+    <path d="M2 43 L16 28 L31 40 L47 25 L62 41 L62 44 L2 44 Z" fill="#134e4a"/>
+    <rect x="2" y="42" width="60" height="20" fill="#1e3a5f"/>
+    <path d="M2 46 C14 40 22 41 32 46 C42 51 50 51 62 45 L62 62 L2 62 Z" fill="#0284c7"/>
+    <path d="M4 46 C14 40.5 22 41.5 32 46 C42 50.5 50 50.5 60 45.5" fill="none" stroke="#fef3c7" stroke-width="2" stroke-linecap="round"/>
+    <path d="M2 53 C16 49 26 56 40 52 C50 49 56 52 62 51 L62 62 L2 62 Z" fill="#0f2942"/>
+  </g>
+</svg>

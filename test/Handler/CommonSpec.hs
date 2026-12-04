@@ -17,7 +17,13 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 -}
 
+{-# LANGUAGE NoImplicitPrelude #-}
+{-# LANGUAGE OverloadedStrings #-}
+
 module Handler.CommonSpec (spec) where
+
+import qualified Data.ByteString.Lazy as BL
+import           Network.Wai.Test     (simpleBody)
 
 import           TestImport
 
@@ -29,6 +35,11 @@ spec = parallel $ withApp $ do
     it "has correct User-agent" $ do
       checkRoute RobotsR
       bodyContains "User-agent: *"
-  describe "favicon.ico" $
-    it "gives a 200" $ do
+  describe "favicon.ico" $ do
+    it "gives a 200 with the icon from assets/favicon.ico" $ do
+      expected <- liftIO $ BL.readFile "assets/favicon.ico"
       checkRoute FaviconR
+      assertHeader "Content-Type" "image/x-icon"
+      withResponse $ \response -> liftIO $ do
+        simpleBody response `shouldBe` expected
+        BL.take 4 (simpleBody response) `shouldBe` "\0\0\1\0"

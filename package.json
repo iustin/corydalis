@@ -31,8 +31,9 @@
     "build": "NODE_ENV=production node esbuild.js",
     "build:dev": "NODE_ENV=development node esbuild.js",
     "stamp": "node build/static-stamp.js",
-    "test": "oxlint js/ && npm run test:unit",
-    "test:unit": "node --test js/*.test.ts",
+    "render-icons": "node build/render-icons.js",
+    "test": "oxlint js/ build/ && npm run test:unit",
+    "test:unit": "node --test js/*.test.ts build/*.test.js",
     "coverage": "c8 npm run test:unit"
   },
   "repository": "github:iustin/corydalis",

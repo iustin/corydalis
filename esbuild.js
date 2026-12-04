@@ -46,7 +46,14 @@ const outdir = 'static';
  * Files copied as they are into the output directory, as `[source, target]`
  * pairs (target relative to `outdir`).
  */
-const copiedFiles = [['manifest.json', 'manifest.json']];
+const copiedFiles = [
+  ['manifest.json', 'manifest.json'],
+  ['assets/favicon.svg', 'icons/favicon.svg'],
+  ['assets/apple-touch-icon.png', 'icons/apple-touch-icon.png'],
+  ['assets/icon-192.png', 'icons/icon-192.png'],
+  ['assets/icon-512.png', 'icons/icon-512.png'],
+  ['assets/icon-512-maskable.png', 'icons/icon-512-maskable.png'],
+];
 
 /** Copies the files, printing the error if it fails (as esbuild does). */
 function copyFiles() {
@@ -188,7 +195,7 @@ async function runBuild() {
     const rootCopiedFiles = copiedFiles
       .map(([src]) => src)
       .filter((src) => !src.includes('/'));
-    for (const dir of ['js', 'css']) {
+    for (const dir of ['js', 'css', 'assets']) {
       watchFiles(dir, { recursive: true }, (_event, file) => {
         scheduleRebuild(`${dir}/${file}`);
       });
@@ -202,7 +209,7 @@ async function runBuild() {
       }
     });
     console.log(
-      `Watching js/, css/, package-lock.json and ${rootCopiedFiles.join(', ')}` +
+      `Watching js/, css/, assets/, package-lock.json and ${rootCopiedFiles.join(', ')}` +
         ' for changes. Press Ctrl+C to stop.',
     );
   } else {

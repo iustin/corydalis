@@ -22,6 +22,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Settings.StaticFilesSpec (spec) where
 
+import           Data.Aeson           (Value, eitherDecodeFileStrict', withObject,
+                                       (.:))
+import           Data.Aeson.Types     (Parser, parseEither)
 import qualified Data.ByteString.Lazy as BL
 import qualified Data.Text            as T
 import           Network.Wai.Test     (simpleBody, simpleHeaders)
@@ -29,9 +32,17 @@ import           System.Directory     (doesDirectoryExist, listDirectory)
 import           Yesod.Core           (Yesod (addStaticContent), renderRoute)
 import           Yesod.EmbeddedStatic (EmbeddedStatic)
 
-import           Settings.StaticFiles (css_bundle_css, js_viewer_js,
+import           Settings.StaticFiles (css_bundle_css,
+                                       icons_apple_touch_icon_png,
+                                       icons_favicon_svg, js_viewer_js,
                                        manifest_json)
 import           TestImport
+
+-- | Extracts @(src, type)@ pairs from a web app manifest's @icons@ array.
+parseManifestIcons :: Value -> Parser [(Text, Text)]
+parseManifestIcons = withObject "Manifest" $ \o -> do
+  icons <- o .: "icons"
+  mapM (withObject "Icon" $ \i -> (,) <$> i .: "src" <*> i .: "type") icons
 
 -- | The files that the static subsite serves: those below @static/@,
 -- except hidden ones, by their paths relative to it.
@@ -79,6 +90,10 @@ spec = withApp $ do
       assertHeader "Content-Type" "text/css"
       get $ StaticR js_viewer_js
       assertHeader "Content-Type" "text/javascript"
+      get $ StaticR icons_favicon_svg
+      assertHeader "Content-Type" "image/svg+xml"
+      get $ StaticR icons_apple_touch_icon_png
+      assertHeader "Content-Type" "image/png"
 
     it "serves the fonts that the style sheet refers to" $ do
       css <- liftIO $ readFileUtf8 "static/css/bundle.css"
@@ -89,6 +104,27 @@ spec = withApp $ do
         -- Relative to the style sheet's URL.
         get $ "/static/res/fonts/" <> font
         statusIs 200
+
+    it "serves the icons that the manifest refers to" $ do
+      decoded <- liftIO $ eitherDecodeFileStrict' "static/manifest.json"
+      icons <- either
+        (\err -> liftIO (expectationFailure $
+                   "Failed to parse manifest icons: " <> err) >> return [])
+        return
+        (decoded >>= parseEither parseManifestIcons)
+      liftIO $ icons `shouldSatisfy` (not . null)
+      forM_ icons $ \(src, mime) -> do
+        -- Relative to manifest.json's URL (/static/res/manifest.json).
+        get $ "/static/res/" <> src
+        statusIs 200
+        assertHeader "Content-Type" (encodeUtf8 mime)
+
+    it "links the favicon and Apple touch icon from pages" $ do
+      login
+      checkRoute HomeR
+      htmlCount "link[rel=icon][type=image/svg+xml][href*=icons/favicon.svg]" 1
+      htmlCount "link[rel=apple-touch-icon][href*=icons/apple-touch-icon.png]" 1
+      htmlCount "link[rel=icon][sizes=32x32][href$=/favicon.ico]" 1
 
     it "returns 404 for missing files" $ do
       get ("/static/res/no-such-file.js" :: Text)

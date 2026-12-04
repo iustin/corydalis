@@ -30,15 +30,16 @@ extra-source-files:
   - templates/*
   - static/css/*
   - static/fonts/*
+  - static/icons/*
   - static/js/*
   - static/manifest.json
+  - assets/*
   - manifest.json
   - README.md
   - docs/*.md
   - stack.yaml
   - package.yaml
   - mkdocs.yml
-  - config/favicon.ico
   - config/models
   - config/robots.txt
   - config/routes
