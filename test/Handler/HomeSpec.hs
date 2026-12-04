@@ -61,8 +61,9 @@ spec = parallel $ withApp $ do
       changeFolder "Cake" $ \dir -> dir { pdEvent = declaredEvent BirthdayEvent }
       login
       checkRoute HomeR
-      htmlCount "a[href$=/search?event-kind=birthday]" 1
-      htmlCount "a[href*=event-kind]" 1
+      htmlAnyContain "div#main" "Event kinds"
+      htmlCount "a[href$=/search?kind=birthday]" 1
+      htmlCount "a[href*=?kind=]" 1
   describe "About" $ do
     it "checks about page" $ do
       login
