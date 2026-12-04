@@ -35,7 +35,8 @@ import qualified Types
 import           Yesod.Core          (fromPathPiece, toPathPiece)
 
 import           GHC.Stack           ()
-import           Test.QuickCheck     (Arbitrary (..), chooseEnum)
+import           Test.QuickCheck     (Arbitrary (..), Gen, chooseEnum,
+                                      elements, forAll, oneof, sublistOf)
 
 import           AtomTypes
 import           Exif
@@ -150,6 +151,33 @@ spainDir = (picDirWith "spain" [richImg])
 
 blankDir :: PicDir
 blankDir = picDirWith "blank" [blankImg, onePersonImg, noFlashImg]
+
+-- | The words that the generated events are named after and list as
+-- people: few, so that a word is often the name of one event and a
+-- person of another.
+eventWords :: [ShortText]
+eventWords = ["Ann", "Bob", "Eve", "Rome", "Zed"]
+
+-- | An event of any kind, with a name and any number of people (none
+-- included).
+genEvent :: Gen Types.Event
+genEvent =
+  Types.Event <$> chooseEnum (minBound, maxBound)
+              <*> elements eventWords
+              <*> sublistOf eventWords
+
+-- | What a folder says about its event: nothing, that it is none, or
+-- an event.
+genEventCuration :: Gen EventCuration
+genEventCuration =
+  oneof [ pure Unreviewed
+        , pure (DayToDay "c.yaml")
+        , Tagged "c.yaml" <$> genEvent
+        ]
+
+-- | A folder with the given curation.
+curatedDir :: EventCuration -> PicDir
+curatedDir curation = (createTestPicDir "curated") { pdEvent = curation }
 
 getawayDir :: PicDir
 getawayDir = (createTestPicDir "getaway")
@@ -749,6 +777,11 @@ spec = parallel $ do
       atomDescContains (All [Year (OpEq 2020), Country (OpEqual "Spain")]) "all of"
       atomDescContains (Any [Year (OpEq 2020), Country (OpEqual "Spain")]) "any of"
       atomDescContains ConstTrue "any and all pictures"
+      atomDescContains (Event (OpEqual "John")) "name or one of its people is John"
+      atomDescContains (Event (OpFuzzy (makeFuzzy "Jo"))) "name or people contain jo"
+      atomDescContains (Event (OpFuzzy (makeFuzzy ""))) "declares an event"
+      atomDescContains (Event OpMissing) "declares no event"
+      atomDescription (Event (OpEqual "")) `shouldBe` "event name or one of its people is empty"
       atomDescContains (Birthday (OpEqual "")) "all birthdays"
       atomDescContains (Birthday (OpEqual "John")) "celebrating"
       atomDescContains (Birthday (OpFuzzy (makeFuzzy ""))) "all birthdays"
@@ -924,9 +957,55 @@ spec = parallel $ do
       folderSearchFunction (Any [Folder (OpEqual "missing"), Country (OpEqual "Spain")]) spainDir `shouldBe` True
       folderSearchFunction ConstTrue spainDir `shouldBe` True
 
+    it "matches an event by its name or by one of its people" $ do
+      folderSearchFunction (Event (OpEqual "Paris")) getawayDir `shouldBe` True
+      folderSearchFunction (Event (OpEqual "Eve")) getawayDir `shouldBe` True
+      folderSearchFunction (Event (OpFuzzy (makeFuzzy "par"))) getawayDir `shouldBe` True
+      folderSearchFunction (Event (OpFuzzy (makeFuzzy "ev"))) getawayDir `shouldBe` True
+      folderSearchFunction (Event (OpEqual "Bob")) getawayDir `shouldBe` False
+      folderSearchFunction (Event (OpEqual "Eve")) (createTestPicDir "none") `shouldBe` False
+    it "matches an event by any one of several people, and by none without people" $ do
+      let event people = curatedDir . Tagged "c.yaml" $
+            Types.Event { eventKind = GetawayEvent, eventName = "Rome", eventPeople = people }
+          byZed = folderSearchFunction (Event (OpEqual "Zed"))
+      byZed (event ["Eve", "Zed"]) `shouldBe` True
+      byZed (event ["Zed", "Eve"]) `shouldBe` True
+      byZed (event ["Eve"]) `shouldBe` False
+      byZed (event []) `shouldBe` False
+    prop "matches a declared event exactly by its name and by each of its people" $
+      forAll ((,) <$> genEvent <*> elements eventWords) $ \(event, word) ->
+        folderSearchFunction (Event (OpEqual word)) (curatedDir (Tagged "c.yaml" event))
+          `shouldBe` (word == eventName event || word `elem` eventPeople event)
+    it "matches every declared event by an empty part" $ do
+      let anyEvent = Event (OpFuzzy (makeFuzzy ""))
+      forM_ [spainDir, getawayDir, grandDir, workDir, genericDir] $ \dir ->
+        folderSearchFunction anyEvent dir `shouldBe` True
+      folderSearchFunction anyEvent (createTestPicDir "none") `shouldBe` False
+    it "matches, for a missing event, the folders that declare none" $ do
+      folderSearchFunction (Event OpMissing) (createTestPicDir "none") `shouldBe` True
+      -- These folders declare an event, so they must not match. The
+      -- answer comes from the declaration: a missing value compared
+      -- with a name or a person matches nothing, for these folders
+      -- and for the one above alike.
+      forM_ [spainDir, getawayDir, genericDir] $ \dir ->
+        folderSearchFunction (Event OpMissing) dir `shouldBe` False
+      folderSearchFunction (Not (Event OpMissing)) getawayDir `shouldBe` True
+    prop "finds every folder either as declaring an event or as declaring none" $
+      forAll genEventCuration $ \curation -> do
+        let dir = curatedDir curation
+            declares = folderSearchFunction (Event (OpFuzzy (makeFuzzy ""))) dir
+        declares `shouldBe` isJust (taggedEvent curation)
+        folderSearchFunction (Event OpMissing) dir `shouldBe` not declares
+    it "reads the forms of the event atom from an address, and writes them back" $
+      forM_ [ ([("event", "~")], Event (OpFuzzy (makeFuzzy "")))
+            , ([("event", "~rome")], Event (OpFuzzy (makeFuzzy "rome")))
+            , ([("event", "Rome")], Event (OpEqual "Rome"))
+            , ([("no-event", "")], Event OpMissing)
+            ] $ \(params, atom) -> do
+        parseAtomParams params `shouldBe` Right atom
+        atomToParams atom `shouldBe` params
     it "matches events by kind, name and people" $ do
       folderSearchFunction (Event (OpEqual "John")) spainDir `shouldBe` True
-      folderSearchFunction (Event OpMissing) (createTestPicDir "none") `shouldBe` True
       folderSearchFunction (Birthday (OpEqual "John")) spainDir `shouldBe` True
       folderSearchFunction (Birthday (OpFuzzy (makeFuzzy "jo"))) spainDir `shouldBe` True
       folderSearchFunction (Birthday OpMissing) spainDir `shouldBe` False

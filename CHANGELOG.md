@@ -112,6 +112,11 @@
   version is not used, so the first start after the upgrade scans
   again.
 
+- Searches by folder events are simpler. The `event` filter now also
+  matches the people of a folder's event, not only its name (so
+  `event=~ann` finds the events named after Ann and the ones she is
+  listed in).
+
 - A new Folder events page (linked from the Curate page, which counts
   them) lists the folders that look like an event but declare
   nothing, with why, and the folders with a `corydalis.yaml`, with the
