@@ -78,35 +78,35 @@ describe('matchesFolder', () => {
   const name = normalise('2024-03-09 Zürich ski trip');
 
   it('matches any folder when nothing is set', () => {
-    assert.equal(matchesFolder(filter(''), name, 'noevent'), true);
+    assert.equal(matchesFolder(filter(''), name, 'day-to-day'), true);
   });
 
   it('finds a word anywhere in the name', () => {
-    assert.equal(matchesFolder(filter('ski'), name, 'noevent'), true);
-    assert.equal(matchesFolder(filter('03-09'), name, 'noevent'), true);
-    assert.equal(matchesFolder(filter('rich'), name, 'noevent'), true);
-    assert.equal(matchesFolder(filter('hike'), name, 'noevent'), false);
+    assert.equal(matchesFolder(filter('ski'), name, 'day-to-day'), true);
+    assert.equal(matchesFolder(filter('03-09'), name, 'day-to-day'), true);
+    assert.equal(matchesFolder(filter('rich'), name, 'day-to-day'), true);
+    assert.equal(matchesFolder(filter('hike'), name, 'day-to-day'), false);
   });
 
   it('ignores the case and the accents on both sides', () => {
-    assert.equal(matchesFolder(filter('ZURICH'), name, 'noevent'), true);
-    assert.equal(matchesFolder(filter('zürich'), name, 'noevent'), true);
+    assert.equal(matchesFolder(filter('ZURICH'), name, 'day-to-day'), true);
+    assert.equal(matchesFolder(filter('zürich'), name, 'day-to-day'), true);
     assert.equal(
-      matchesFolder(filter('zürich'), normalise('Zurich'), 'noevent'),
+      matchesFolder(filter('zürich'), normalise('Zurich'), 'day-to-day'),
       true,
     );
   });
 
   it('needs all the words, in any order', () => {
-    assert.equal(matchesFolder(filter('trip 2024'), name, 'noevent'), true);
-    assert.equal(matchesFolder(filter('trip 2023'), name, 'noevent'), false);
+    assert.equal(matchesFolder(filter('trip 2024'), name, 'day-to-day'), true);
+    assert.equal(matchesFolder(filter('trip 2023'), name, 'day-to-day'), false);
   });
 
   it('matches a folder of any of the kinds', () => {
     const kinds = filter('', 'getaway', 'birthday');
     assert.equal(matchesFolder(kinds, name, 'getaway'), true);
     assert.equal(matchesFolder(kinds, name, 'birthday'), true);
-    assert.equal(matchesFolder(kinds, name, 'noevent'), false);
+    assert.equal(matchesFolder(kinds, name, 'day-to-day'), false);
   });
 
   it('needs both the kind and the words', () => {
@@ -115,7 +115,7 @@ describe('matchesFolder', () => {
       true,
     );
     assert.equal(
-      matchesFolder(filter('ski', 'getaway'), name, 'noevent'),
+      matchesFolder(filter('ski', 'getaway'), name, 'day-to-day'),
       false,
     );
     assert.equal(

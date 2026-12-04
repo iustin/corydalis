@@ -171,7 +171,7 @@ spec = parallel $ withApp $ do
       login
       checkRoute BrowseFoldersR
       htmlCount "#undated .folder-tile" 2
-      htmlAnyContain "#undated .folder-tile[data-kind=noevent] .tile-info .visually-hidden" "1 picture"
+      htmlAnyContain "#undated .folder-tile[data-kind=day-to-day] .tile-info .visually-hidden" "1 picture"
       htmlCount "#undated .folder-tile[data-kind=generic] .tile-info .kind-icon" 1
       htmlNoneContain "#undated .tile-info" "·"
       -- A date is still told apart from the pictures.
@@ -188,9 +188,9 @@ spec = parallel $ withApp $ do
       htmlAnyContain "#m2024-05 .month-label" "1 event"
       htmlAnyContain "#m2024-05 .month-label" "1 day-to-day"
       htmlCount ".folder-tile[data-kind=getaway]" 1
-      htmlCount ".folder-tile[data-kind=noevent]" 1
+      htmlCount ".folder-tile[data-kind=day-to-day]" 1
       htmlCount ".folder-tile[data-kind=getaway] .kind-icon[role=img][aria-label=Getaway]" 1
-      htmlCount ".folder-tile[data-kind=noevent] .kind-icon" 0
+      htmlCount ".folder-tile[data-kind=day-to-day] .kind-icon" 0
       htmlAnyContain ".folder-tile[data-kind=getaway] .tile-info" "4 days"
     it "goes by what a folder declares before what it looks like" $ do
       config <- ctxConfig . appContext <$> getTestYesod
@@ -209,14 +209,14 @@ spec = parallel $ withApp $ do
       htmlAnyContain ".summary" "3 events"
       htmlCount ".folder-tile[data-name=2024-05-01 Trip][data-kind=getaway]" 1
       htmlCount ".folder-tile[data-name=2024-05-01 Party][data-kind=birthday]" 1
-      htmlCount ".folder-tile[data-name=2024-05-01 Move][data-kind=noevent]" 1
+      htmlCount ".folder-tile[data-name=2024-05-01 Move][data-kind=day-to-day]" 1
       htmlCount ".folder-tile[data-name=2024-05-20 Cake][data-kind=worktrip]" 1
       -- And the list says the same.
       checkRoute ListFoldersR
       htmlAnyContain ".summary" "3 events"
       htmlCount "tr[data-name=2024-05-01 Trip][data-kind=getaway]" 1
       htmlCount "tr[data-name=2024-05-01 Party][data-kind=birthday]" 1
-      htmlCount "tr[data-name=2024-05-01 Move][data-kind=noevent]" 1
+      htmlCount "tr[data-name=2024-05-01 Move][data-kind=day-to-day]" 1
       htmlCount "tr[data-name=2024-05-20 Cake][data-kind=worktrip]" 1
     it "has what its filters need: a box for the name and a button per kind" $ do
       config <- ctxConfig . appContext <$> getTestYesod
@@ -232,10 +232,10 @@ spec = parallel $ withApp $ do
       htmlCount ".kind-chips button[aria-pressed=false]" 2
       htmlAnyContain ".kind-chips button[data-kind=getaway]" "Getaways"
       htmlAnyContain ".kind-chips button[data-kind=getaway] .chip-count" "1"
-      htmlAnyContain ".kind-chips button[data-kind=noevent]" "Day-to-day"
-      htmlAnyContain ".kind-chips button[data-kind=noevent] .chip-count" "2"
+      htmlAnyContain ".kind-chips button[data-kind=day-to-day]" "Day-to-day"
+      htmlAnyContain ".kind-chips button[data-kind=day-to-day] .chip-count" "2"
       -- What the filters go by, and where they say what they found.
-      htmlCount ".folder-tile[data-name=2024-05-20][data-kind=noevent][data-pics=1]" 1
+      htmlCount ".folder-tile[data-name=2024-05-20][data-kind=day-to-day][data-pics=1]" 1
       htmlCount "#folder-filter-status[hidden] .filter-count" 1
       htmlCount "#folder-filter-status .filter-clear" 1
     it "has no buttons for the kinds when the folders are of one kind" $ do
@@ -413,7 +413,7 @@ spec = parallel $ withApp $ do
       -- Its picture, which is the cover of the other view.
       htmlCount (trip <> " td a img[loading=lazy][src*=res=" <> coversize <> "]") 1
       -- A day-to-day folder: a lesser row, without an icon.
-      let day = "tr.minor[data-kind=noevent][data-name=2024-05-20]"
+      let day = "tr.minor[data-kind=day-to-day][data-name=2024-05-20]"
       htmlCount day 1
       htmlAllContain (day <> " td[data-text=2024-05-20] a") "2024-05-20"
       htmlCount (day <> " td[data-text=Day-to-day] .kind-icon") 0

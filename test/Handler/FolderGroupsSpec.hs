@@ -32,7 +32,7 @@ import           Test.QuickCheck      (Gen, arbitrary, choose, conjoin,
                                        frequency, getNonNegative, listOf,
                                        oneof, shuffle, (===))
 
-import           AtomTypes            (eventKindOp, showEventKind)
+import           AtomTypes            (eventKindOp, parseEventKind)
 import           Handler.FolderGroups
 import           TestImport
 
@@ -119,11 +119,12 @@ spec = parallel $ do
       length (ordNub $ map kindName folderKinds) `shouldBe` length folderKinds
       length (ordNub $ map kindPlural folderKinds) `shouldBe` length folderKinds
       length (ordNub $ map kindData folderKinds) `shouldBe` length folderKinds
-    it "names the kinds in the pages' data as searches name them" $ do
+    it "names the events in the pages' data as searches do, and the day-to-day folders as no search does" $ do
       forM_ [minBound .. maxBound] $ \kind ->
-        kindData (EventFolder kind) `shouldBe` showEventKind (eventKindOp kind)
+        parseEventKind (kindData (EventFolder kind)) `shouldBe` Just (eventKindOp kind)
       kindData (EventFolder GrandVacationEvent) `shouldBe` "grandvacation"
-      kindData DayToDayFolder `shouldBe` "noevent"
+      kindData DayToDayFolder `shouldBe` "day-to-day"
+      parseEventKind (kindData DayToDayFolder) `shouldBe` Nothing
 
   describe "folderDisplayName" $ do
     it "drops the date a name starts with" $ do
