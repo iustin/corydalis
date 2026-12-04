@@ -33,7 +33,8 @@ module Handler.Folder
   , getFolderDetailsR
   ) where
 
-import           Control.Monad         (mfilter)
+import           AtomTypes            (eventKindOp, showEventKind)
+import           Control.Monad        (mfilter)
 import           Exif
 import           Handler.FolderGroups hiding (kindIcon)
 import qualified Handler.FolderGroups as Groups (kindIcon)
@@ -44,8 +45,8 @@ import           Handler.List         (FolderInfo (..), counted,
 import           Handler.Utils
 import           Handler.Widgets
 import           Import
-import           Indexer              (Symbol (TCity, TCountry, TPerson),
-                                       searchShowsImage, symbolName)
+import           Indexer              (Symbol (..), searchShowsImage,
+                                       symbolName)
 import           Repository
 import           Repository.Build     (folderHint)
 
@@ -78,6 +79,12 @@ showFolderEvent showPath (Tagged path ev) _ = do
       kindIcon = atomIcon kindSymbol
       eventNameText = TS.toText (eventName ev)
       people = eventPeople ev
+      -- The events of this kind that have the person (or whose name
+      -- is the person's).
+      personParams p =
+        [ (symbolName TEventKind, showEventKind (eventKindOp (eventKind ev)))
+        , (symbolName TEvent, p)
+        ]
   [whamlet|
     <div .mb-2>
       <span>
@@ -91,7 +98,7 @@ showFolderEvent showPath (Tagged path ev) _ = do
     $else
       $forall p <- people
         $with pText <- TS.toText p
-          $with searchParams <- [(symbolName kindSymbol, pText)]
+          $with searchParams <- personParams pText
             <a .btn .btn-light .btn-sm .me-1 .mb-1 href="@?{(SearchR,searchParams)}">
               #{formatPerson True p}
 
