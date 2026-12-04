@@ -1,0 +1,41 @@
+# Sample Compose file, for running Corydalis with Docker Compose. See
+# "Running in a container" in the installation documentation; for
+# rootless Podman, see examples/corydalis.container instead.
+#
+# Put it in a directory with config/ (holding settings.yml, from
+# examples/settings.container.yml), db/ and cache/, all owned by the
+# user given below, adjust the paths, then:
+#
+#   docker compose up -d
+#   docker compose exec corydalis db-util add <user>
+
+services:
+  corydalis:
+    # Or ghcr.io/iustin/corydalis-public, for a public site.
+    image: ghcr.io/iustin/corydalis:latest
+    # With Docker, the user inside the container is the same as on the
+    # host: run as an existing host user (uid:gid), which must own
+    # config/, db/ and cache/. Rootless Podman maps users instead: see
+    # examples/corydalis.container.
+    user: "1000:1000"
+    environment:
+      APPROOT: "https://pictures.example.com"
+      # The reverse proxy passes the client's address.
+      IP_FROM_HEADER: "true"
+    # Only reachable from the host, where a reverse proxy serves HTTPS.
+    ports:
+      - "127.0.0.1:3000:3000"
+    volumes:
+      - ./config:/srv/corydalis/config
+      - ./db:/srv/corydalis/db
+      - ./cache:/srv/corydalis/cache
+      - /srv/pictures/src:/pictures/src:ro
+      - /srv/pictures/out:/pictures/out:ro
+    read_only: true
+    tmpfs:
+      - /tmp
+    cap_drop:
+      - ALL
+    security_opt:
+      - "no-new-privileges:true"
+    restart: unless-stopped
