@@ -126,9 +126,9 @@ served at `/static/widget/`.
 Libraries, both JavaScript and CSS, are imported by our code and
 bundled by esbuild. `make check-static` (also run by `make release`,
 `make dist` and CI) fails if a file in `static/` is not used by the
-server (by its route name), e.g. a bundle that no page loads, or the
-source maps of a development build, which would otherwise be embedded
-too.
+server (by its route name, or referenced by `manifest.json`), e.g. a
+bundle that no page loads, or the source maps of a development build,
+which would otherwise be embedded too.
 
 In production builds, the route names include a hash of each file's
 contents, as the `etag` parameter of the URLs, so that browsers can
