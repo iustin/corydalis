@@ -42,6 +42,9 @@ day or so (for the pre-rendering).
 
 ## Building from source
 
+To run the container images instead, see
+[Running in a container](#running-in-a-container).
+
 Using stack:
 
     echo install npm packages and pre-process them
@@ -580,3 +583,109 @@ harm.
 The folder settings files (`corydalis.yaml`) are checked when scanned
 (they must be small, regular files), and their contents are only used
 as settings.
+
+## Running in a container
+
+Instead of building from source, Corydalis can run from the container
+images built for each release, from the signed release tag:
+
+- `ghcr.io/iustin/corydalis`, the normal build;
+- `ghcr.io/iustin/corydalis-public`, built with the `public-site` flag.
+
+Each has a tag per release (e.g. `2026.50.0`; the images start with
+the first release made after they were added) and `latest`, for the
+newest release. The newest release's images are rebuilt every week,
+from the same release, to include Debian's security updates (of
+ImageMagick, ffmpeg and exiftool, in particular): pull them again, or
+let the container runtime do it (see below). Older releases' images
+are not rebuilt, so they don't get these updates. How an image was
+built can be checked with `gh attestation verify
+oci://ghcr.io/iustin/corydalis:latest --owner iustin`.
+
+The images are based on Debian (`debian:trixie-slim`), and hold the
+`corydalis` and `db-util` binaries, the external tools (with HEIC
+support) and the ImageMagick policy, in
+`/usr/share/corydalis/magick`. The server runs in `/srv/corydalis`,
+as user 10001 by default, and expects:
+
+| Path in the container | Content | Access |
+| --- | --- | --- |
+| `/srv/corydalis/config` | `settings.yml` and the session key | read-write |
+| `/srv/corydalis/db` | the users' database | read-write |
+| `/srv/corydalis/cache` | the previews and the metadata cache | read-write |
+| `/pictures/src`, `/pictures/out` | the source and output pictures (more can be added) | read-only |
+
+Start the settings from `examples/settings.container.yml`, a copy of
+the sample settings where the values that differ in a container are
+marked `CONTAINER:` (the picture and cache paths, the policy's, and
+`https: false`: the image has no certificate, so a reverse proxy on the
+host should serve HTTPS). Copy it to the configuration directory as
+`settings.yml`, then adjust it as for a plain installation (see
+[Basic configuration](#basic-configuration)). The server listens on
+port 3000, or on a Unix socket (see below).
+
+The first user is added with `db-util`, in the running container,
+e.g.:
+
+    podman exec -it corydalis db-util add <user>
+
+### With rootless Podman
+
+`examples/corydalis.container` is a sample
+[Quadlet](https://docs.podman.io/en/latest/markdown/podman-systemd.unit.5.html)
+file, which runs the container as a systemd user service (it needs
+Podman 4.3 or newer); copy it to `~/.config/containers/systemd/`,
+adjust the paths and the site's address (`APPROOT`, which overrides
+`approot` in the settings), then run
+`systemctl --user daemon-reload` and `systemctl --user start
+corydalis`. To keep it running without a login session, enable
+lingering (`loginctl enable-linger`).
+
+With rootless Podman, the users inside the container are mapped to
+others on the host; `UserNS=keep-id:uid=10001,gid=10001` maps the
+server's user to yours, so that the files it creates belong to you, and
+it can read your pictures. The configuration, database and cache
+directories must then be yours too (the server makes the first two
+private, as in a plain installation).
+
+The sample listens on a Unix socket, in a directory mounted from the
+host, so the container needs no network at all (`Network=none`):
+uncomment the `unix-socket` and `unix-socket-mode` lines of the
+container settings to use it. As the
+group named by `unix-socket-group` is looked up inside the container,
+which doesn't have the host's groups, leave it unset, set
+`unix-socket-mode: "0666"`, and let the host directory decide who can
+connect: e.g. `/run/corydalis`, owned by you, with the reverse proxy's
+group and mode `0750` (created at boot by a `tmpfiles.d` entry such as
+`d /run/corydalis 0750 <you> www-data -`). To listen on TCP instead,
+publish the port to the host's loopback address (see the comments in
+the file).
+
+On SELinux systems, the `:Z` option of the configuration, database
+and cache volumes relabels them for this container only. The socket's
+directory, shared with the reverse proxy, needs `:z` instead, and the
+pictures need `:z` too, which relabels the whole tree (slow for a
+large library); disabling the labels for the container
+(`SecurityLabelDisable=true`) avoids both.
+
+With `AutoUpdate=registry` and Podman's `podman-auto-update.timer`
+enabled (`systemctl --user enable --now podman-auto-update.timer`),
+Podman pulls the image again when its tag moves, and restarts the
+service: for a release's tag, that is the weekly rebuilds, and for
+`latest`, also each new release.
+
+### With Docker
+
+`examples/compose.yaml` is a sample Compose file. With Docker (unless
+it runs rootless itself), the users inside the container are the same
+as on the host: run the server as an existing host user with `--user`
+(`user:` in the Compose file), which must own the configuration,
+database and cache directories, and be able to read the pictures.
+
+### Building the images
+
+The images copy binaries built beforehand on the same Debian release:
+build them with `make bootstrap` and `make image-release` (see the
+`Makefile` for the public variant) in a `debian:trixie` container, then
+build the image with `docker build .` (or `podman build .`), or the
+public one with `docker build --build-arg DIST=dist-public .`.

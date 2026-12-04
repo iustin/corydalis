@@ -4,6 +4,16 @@
 
 ### Improvements
 
+- Container images: `ghcr.io/iustin/corydalis`, and
+  `ghcr.io/iustin/corydalis-public` for the `public-site` build, based
+  on Debian, with the external tools (ImageMagick with HEIC support,
+  exiftool, ffmpeg) and the ImageMagick policy included. They are built
+  for each release, from the signed release tag, and the newest
+  release's images are rebuilt weekly for Debian's security updates.
+  `examples/` has a Quadlet file for rootless Podman, a Compose file,
+  and settings for the image's layout; see "Running in a container" in
+  the installation documentation.
+
 - The source and output directories no longer need a fixed two-level
   structure (e.g. `year/folder`): any directory whose name matches the
   `dirregex` setting is a folder (with all its sub-directories, as
