@@ -218,6 +218,8 @@ export function setupImageGrid(libs: GridLibs, doc: Document = document): void {
   // the window before leaving the page, to where that page would be.)
   const view = doc.defaultView;
   const starts = pageStarts(gridElement, settings);
+  // Set below, if the page has a window.
+  let followAddress = () => {};
   if (view) {
     let addressTimer: number | undefined;
     const updateAddress = () => {
@@ -233,13 +235,10 @@ export function setupImageGrid(libs: GridLibs, doc: Document = document): void {
     // while it goes on (so also when it never pauses, as when dragging
     // the scroll bar): a timer that is waiting sees where the scrolling
     // got to, and the scrolling after it starts another.
-    view.addEventListener(
-      'scroll',
-      () => {
-        addressTimer ??= view.setTimeout(updateAddress, ADDRESS_DELAY);
-      },
-      { passive: true },
-    );
+    followAddress = () => {
+      addressTimer ??= view.setTimeout(updateAddress, ADDRESS_DELAY);
+    };
+    view.addEventListener('scroll', followAddress, { passive: true });
     // A click can leave the page (a picture, or any other link) before
     // that timer: e.g. a tap while the scrolling still slows down. The
     // address is then set right away, for coming back to this place.
