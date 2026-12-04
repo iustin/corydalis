@@ -459,6 +459,10 @@ test('the script asks for pages only at their own address', async ({
     .locator('img')
     .evaluateAll((imgs) => imgs.map((img) => (img as HTMLImageElement).alt));
   expect(new Set(names).size).toBe(120);
+  // To the end of the grid again: the last pages can come in one after
+  // the other after the last scrolling, the last one below the window,
+  // which the address follows only once scrolled to.
+  await page.mouse.wheel(0, 30_000);
   await expect(page).toHaveURL(/\/search\/images\/grid\/7\?/);
 });
 
