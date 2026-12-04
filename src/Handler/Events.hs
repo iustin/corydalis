@@ -53,18 +53,20 @@ module Handler.Events
   , yamlTrouble
   ) where
 
-import           Data.Char        (isDigit)
-import qualified Data.Map.Strict  as Map
-import qualified Data.Text        as Text
-import qualified Data.Text.Short  as TS
-import           Data.Time        (LocalTime (..), diffDays)
+import           Data.Char            (isDigit)
+import qualified Data.Map.Strict      as Map
+import qualified Data.Text            as Text
+import qualified Data.Text.Short      as TS
+import           Data.Time            (LocalTime (..), diffDays)
 
-import           Exif             (GroupExif (gExifPeople))
+import           Exif                 (GroupExif (gExifPeople))
+import           Handler.FolderGroups (FolderKind (..), kindName)
 import           Handler.Utils
 import           Import
 import           Repository
-import           Repository.Build (folderHint, hintMinPics, isUnderSourceDir)
-import           Repository.Scan  (folderYamlName)
+import           Repository.Build     (folderHint, hintMinPics,
+                                       isUnderSourceDir)
+import           Repository.Scan      (folderYamlName)
 
 -- | The folders that declare nothing, but look like an event, with
 -- why.
@@ -127,7 +129,7 @@ yearLabel = maybe "Unknown year" tshow
 
 -- | The label of what a folder's file declares.
 declaredLabel :: EventCuration -> Text
-declaredLabel (Tagged _ ev) = fst (eventKindInfo (eventKind ev))
+declaredLabel (Tagged _ ev) = kindName (EventFolder (eventKind ev))
 declaredLabel DayToDay {}   = "Day-to-day"
 declaredLabel Unreviewed    = ""
 
@@ -286,7 +288,7 @@ draftFromFields kind name people more = do
 -- | The choices for a folder's kind: the event kinds, and day-to-day.
 kindChoices :: [(Maybe EventKind, Text)]
 kindChoices =
-  [ (Just kind, fst (eventKindInfo kind)) | kind <- [minBound .. maxBound] ] ++
+  [ (Just kind, kindName (EventFolder kind)) | kind <- [minBound .. maxBound] ] ++
   [ (Nothing, "Day-to-day (not an event)") ]
 
 -- | The keyword of a kind choice.
