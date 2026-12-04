@@ -470,6 +470,9 @@ test('a page added in the window moves the address to it', async ({ page }) => {
   await page.goto(GRID_URL);
   await page.waitForLoadState('networkidle');
   const count = await items(page).count();
+  // Whole pages, and not all of them: there is a next page to hold back.
+  expect(count % PAGE_SIZE).toBe(0);
+  expect(count).toBeLessThan(120);
   const last = count / PAGE_SIZE - 1;
   // The next page is held back while the window goes to the end of the
   // grid, faster than the page loads; the ones after it are taken as
