@@ -660,6 +660,18 @@ test('a picture opened right after scrolling keeps the place', async ({
   await page.evaluate(() => scrollTo({ top: 0, behavior: 'instant' }));
   await expect(page).toHaveURL(/\/search\/images\/grid\/0\b/);
   await page.waitForLoadState('networkidle');
+  // The picture's page is held back until the evaluate below has
+  // returned where the page was: the page it runs in goes away once the
+  // picture's page arrives, and with it, what the evaluate returns.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  await page.route(
+    (url) => url.pathname.startsWith('/view/'),
+    async (route) => {
+      await held;
+      await route.continue();
+    },
+  );
   // To the fourth page, and a click on its first picture within the
   // same frame as the scrolling is seen: before the address follows on
   // its own.
@@ -675,6 +687,7 @@ test('a picture opened right after scrolling keeps the place', async ({
     (item as HTMLElement).click();
     return place;
   });
+  release();
   expect(before.scrollY).toBeGreaterThan(page.viewportSize()!.height);
   await expect(page).not.toHaveURL(/\/search\/images\/grid\//);
   await page.goBack();
