@@ -441,7 +441,7 @@ really uses.
 
 ### Running as a systemd service
 
-`config/corydalis.service.sample` is a sample systemd unit. It runs
+`examples/corydalis.service` is a sample systemd unit. It runs
 Corydalis as its own user, and uses systemd's sandboxing to limit what
 Corydalis and the tools it runs (ImageMagick, ffmpeg and exiftool) can
 do, should a crafted picture or movie exploit one of them (see

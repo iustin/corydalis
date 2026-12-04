@@ -527,6 +527,12 @@
 
 ### Internal changes
 
+- The sample systemd unit moved from `config/corydalis.service.sample`
+  to `examples/corydalis.service`, in a new directory for deployment
+  examples; `config/` keeps the files the application itself reads,
+  and the sample settings. The unused Keter deployment file
+  (`config/keter.yml`, from the Yesod scaffolding) is gone.
+
 - Each search symbol (the country, the year, the rating and so on) is
   now defined in one place, `symbolDef` in `Indexer`: its names, its
   captions, whether it finds pictures, and how its atoms are built
