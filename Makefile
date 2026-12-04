@@ -89,6 +89,23 @@ release: clean lint doc regen-git-version bootstrap check-static
 demo-release:
 	$(MAKE) release FLAGS="--flag corydalis:public-site"
 
+# A clean build of production binaries for the container images, in
+# $(IMAGE_DIST). Unlike 'release', it doesn't run clean, lint, doc or
+# bootstrap: lint and doc need hlint and mkdocs, and are checked by
+# the release builds that a tagged commit must pass; and without
+# bootstrap, both variants can be built in turn, the second rebuilding
+# only Corydalis. Run 'make bootstrap' first, then:
+#   make image-release
+#   make image-release IMAGE_DIST=dist-public FLAGS="--flag corydalis:public-site"
+IMAGE_DIST=dist
+.PHONY: image-release
+image-release: regen-git-version check-static
+	$(if $(strip $(IMAGE_DIST)),,$(error IMAGE_DIST must not be empty))
+	rm -rf .stack-release $(IMAGE_DIST)
+	stack --work-dir .stack-release build --pedantic $(RELEASE_FLAG) $(FLAGS)
+	stack --work-dir .stack-release install --local-bin-path $(IMAGE_DIST)/ $(RELEASE_FLAG) $(FLAGS)
+	rm -rf $(IMAGE_DIST)/store-versioned
+
 doc:
 	mkdocs build -s
 
