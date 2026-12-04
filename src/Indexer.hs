@@ -104,6 +104,7 @@ import           Repository.State
 import           Types                       hiding (Event (..))
 import           Types                       (eventKind, eventName,
                                               eventPeople)
+import qualified Types                       (Event)
 import           Utils.Parsing               (parseDecimal, parseReal)
 
 data Symbol = TCountry
@@ -227,7 +228,7 @@ data Atom = Country  StrOp
           | FlashSrc FlashOp
           | FlashMode StrOp
           | Megapixels (NumOp Double)
-          | Event StrOp       -- ^ Matches the name of the declared event
+          | Event StrOp       -- ^ Matches the name or the people of the declared event
           -- | The next ones match the name or the people of a declared
           -- event of their kind (both getaways and grand vacations, for
           -- 'Vacation').
@@ -901,7 +902,15 @@ atomDescription (Megapixels (OpGe megapixels))   = "with a megapixel count of at
 atomDescription (Megapixels (OpGt megapixels))   = "with a megapixel count of more than" <> toText megapixels
 atomDescription (Megapixels OpNa)                = "with an unknown megapixel count"
 
-atomDescription (Event name) = describeStr "event" name
+atomDescription (Event (OpEqual v)) | v == TS.empty =
+  "event name or one of its people is empty"
+atomDescription (Event (OpEqual v)) =
+  "event name or one of its people is " <> TS.toText v
+atomDescription (Event (OpFuzzy (FuzzyText t))) | t == TS.empty =
+  "declares an event"
+atomDescription (Event (OpFuzzy v)) =
+  "event name or people contain " <> unFuzzyToText v
+atomDescription (Event OpMissing) = "declares no event"
 atomDescription (Indexer.GenericEvent name) = describeStr "generic event" name
 atomDescription (Birthday   (OpEqual who)) =
   case who of
@@ -1007,12 +1016,25 @@ flashSearch FlashNone     _                           = False
 desymbolizeStats :: NameStats SymbolizedItem -> NameStats ShortText
 desymbolizeStats = Map.mapKeys (fmap deSymbolizeItem')
 
+-- | Whether the name of an event or one of its people matches.
+eventHasText :: StrOp -> Types.Event -> Bool
+eventHasText e ev =
+  evalStr' e (eventName ev) || any (evalStr' e) (eventPeople ev)
+
+-- | Whether the event that a folder declares matches by its name or
+-- by one of its people. A missing value asks whether the folder
+-- declares no event at all, before any text is compared: compared
+-- with a name or a person, a missing value matches nothing
+-- ('evalStr'').
+matchDeclaredEvent :: StrOp -> EventCuration -> Bool
+matchDeclaredEvent OpMissing = isNothing . taggedEvent
+matchDeclaredEvent e         = maybe False (eventHasText e) . taggedEvent
+
 -- | Whether a folder's event is of the given kind, and its name or one
 -- of its people matches.
 matchEvent :: EventKind -> StrOp -> EventCuration -> Bool
-matchEvent kind e = maybe False (\ev ->
-  eventKind ev == kind &&
-  (evalStr' e (eventName ev) || any (evalStr' e) (eventPeople ev))) . taggedEvent
+matchEvent kind e =
+  maybe False (\ev -> eventKind ev == kind && eventHasText e ev) . taggedEvent
 
 -- TODO: implement better symbolized searches.
 folderSearchFunction :: Atom -> PicDir -> Bool
@@ -1117,7 +1139,7 @@ folderSearchFunction (FlashMode m) =
 folderSearchFunction (Megapixels m) =
   numStatsSearch m . gExifMegapixels . pdExif
 
-folderSearchFunction (Event e) =  evalStr e . fmap eventName . taggedEvent . pdEvent
+folderSearchFunction (Event e) = matchDeclaredEvent e . pdEvent
 folderSearchFunction (Indexer.GenericEvent e) = matchEvent Types.GenericEvent e . pdEvent
 folderSearchFunction (Birthday e) = matchEvent BirthdayEvent e . pdEvent
 folderSearchFunction (Getaway e) = matchEvent GetawayEvent e . pdEvent

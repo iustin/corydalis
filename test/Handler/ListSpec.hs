@@ -285,6 +285,21 @@ spec = parallel $ withApp $ do
       htmlCount ".tools .dropdown-item[href*=/search/images/grid/0?year=2024]" 1
       htmlCount ".tools .dropdown-item[href$=/search/images/view?year=2024]" 1
       htmlCount ".tools .dropdown-item[href$=/search/images/list?year=2024]" 1
+    it "finds the folders that declare an event, and the ones that declare none" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages
+        [ exifImage config name "1" id | name <- ["Outing", "Plain", "Usual"] ]
+      changeFolder "Outing" $ \dir -> dir { pdEvent = declaredEvent GetawayEvent }
+      changeFolder "Usual" $ \dir -> dir { pdEvent = declaredDayToDay }
+      login
+      let lists params names = do
+            checkRouteIsWithParams ListFoldersR params 200
+            forM_ ["Outing", "Plain", "Usual"] $ \name ->
+              htmlCount ("tr[data-name=" <> name <> "]")
+                        (if name `elem` names then 1 else 0)
+      lists [("event", "~")] ["Outing"]
+      lists [("event", "~outing")] ["Outing"]
+      lists [("no-event", "")] ["Plain", "Usual"]
     it "doesn't lead to pictures from a search that can't find any" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages

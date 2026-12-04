@@ -297,8 +297,9 @@ The search atoms are:
 - flash-source: internal (or int), external (or ext), none, any (or
   yes), or unknown
 - flash-mode (string): this is mostly descriptive
-- event (string): the name of the folder's declared event, of any
-  kind (see [Folder events](#folder-events))
+- event (string): the name or the people of the folder's declared
+  event, of any kind (see [Folder events](#folder-events)); `no-event`
+  finds the folders that declare no event
 - generic-event, birthday, getaway, grand-vacation, work-trip
   (string): the name or the people of a folder's declared event of
   that kind; vacation matches both getaways and grand vacations
