@@ -32,6 +32,7 @@ nav:
   - internal/2026-11-29-notices-not-in-session.md
   - internal/2026-12-01-shell-quoted-paths.md
   - internal/2026-12-03-search-symbol-definitions.md
+  - internal/2026-12-04-container-images.md
   - internal/2026-12-04-event-kinds-and-categories.md
 - TODOs: todo.md
 - Changelog: changelog.md
