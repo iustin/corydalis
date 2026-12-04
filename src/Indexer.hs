@@ -255,7 +255,7 @@ data AtomBuilder where
   NumberAtoms :: (Text -> Maybe (NumOp a)) -> (NumOp a -> Atom)
               -> AtomBuilder
   -- | From one of a fixed set of values, given their parser.
-  ChoiceAtoms :: (Text -> Maybe Atom) -> AtomBuilder
+  ChoiceAtoms :: (Text -> Maybe v) -> (v -> Atom) -> AtomBuilder
 
 -- | What defines a symbol, apart from the code that evaluates,
 -- describes and lists its atoms. Each symbol has one definition
@@ -372,7 +372,7 @@ symbolDef TSeason = SymbolDef
   , sdPlural     = "seasons"
   , sdHeading    = "Seasons"
   , sdFindsFiles = True
-  , sdAtoms      = ChoiceAtoms (fmap Season . parseSeason)
+  , sdAtoms      = ChoiceAtoms parseSeason Season
   , sdMissing    = Just (Season SeasonUnknown)
   }
 symbolDef TMonth = SymbolDef
@@ -381,7 +381,7 @@ symbolDef TMonth = SymbolDef
   , sdPlural     = "months"
   , sdHeading    = "Months"
   , sdFindsFiles = True
-  , sdAtoms      = ChoiceAtoms (fmap Month . parseMonth)
+  , sdAtoms      = ChoiceAtoms parseMonth Month
   , sdMissing    = Just (Month MonthUnknown)
   }
 symbolDef TDay = SymbolDef
@@ -390,7 +390,7 @@ symbolDef TDay = SymbolDef
   , sdPlural     = "days"
   , sdHeading    = "Days"
   , sdFindsFiles = True
-  , sdAtoms      = ChoiceAtoms (fmap Day . parseDay)
+  , sdAtoms      = ChoiceAtoms parseDay Day
   , sdMissing    = Just (Day DayUnknown)
   }
 symbolDef TCamera = SymbolDef
@@ -462,7 +462,7 @@ symbolDef TType = SymbolDef
   , sdPlural     = "types"
   , sdHeading    = "Types"
   , sdFindsFiles = True
-  , sdAtoms      = ChoiceAtoms (fmap Type . parseType)
+  , sdAtoms      = ChoiceAtoms parseType Type
   , sdMissing    = Just (Type MediaUnknown)
   }
 symbolDef TFolder = SymbolDef
@@ -489,7 +489,7 @@ symbolDef TStatus = SymbolDef
   , sdPlural     = "image statuses"
   , sdHeading    = "Image status"
   , sdFindsFiles = True
-  , sdAtoms      = ChoiceAtoms (fmap Status . parseImageStatus)
+  , sdAtoms      = ChoiceAtoms parseImageStatus Status
   , sdMissing    = Nothing
   }
 symbolDef TFClass = SymbolDef
@@ -498,7 +498,7 @@ symbolDef TFClass = SymbolDef
   , sdPlural     = "folder classes"
   , sdHeading    = "Folder class"
   , sdFindsFiles = False
-  , sdAtoms      = ChoiceAtoms (fmap FClass . parseFolderClass)
+  , sdAtoms      = ChoiceAtoms parseFolderClass FClass
   , sdMissing    = Nothing
   }
 symbolDef TRating = SymbolDef
@@ -534,7 +534,7 @@ symbolDef TFlashSrc = SymbolDef
   , sdPlural     = "flash source"
   , sdHeading    = "Flash source"
   , sdFindsFiles = True
-  , sdAtoms      = ChoiceAtoms (fmap FlashSrc . parseFlash)
+  , sdAtoms      = ChoiceAtoms parseFlash FlashSrc
   , sdMissing    = Just (FlashSrc FlashUnknown)
   }
 symbolDef TFlashMode = SymbolDef
@@ -624,7 +624,7 @@ symbolDef TEventKind = SymbolDef
   , sdPlural     = "event types"
   , sdHeading    = "Event types"
   , sdFindsFiles = False
-  , sdAtoms      = ChoiceAtoms (fmap EventKind . parseEventKind)
+  , sdAtoms      = ChoiceAtoms parseEventKind EventKind
   , sdMissing    = Just (EventKind EKNoEvent)
   }
 
@@ -676,7 +676,7 @@ buildAtom str s v =
   case sdAtoms (symbolDef s) of
     TextAtoms atom          -> atom <$> str v
     NumberAtoms number atom -> atom <$> number v
-    ChoiceAtoms choice      -> choice v
+    ChoiceAtoms choice atom -> atom <$> choice v
 
 -- | Parses a search parameter into an atom: the name of a symbol (or
 -- its @no-@ form, for a missing value) and a value. A text value is
