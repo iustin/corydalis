@@ -8,6 +8,7 @@ import {
   rmSync,
   watch as watchFiles,
 } from 'node:fs';
+import { dirname } from 'node:path';
 import { writeStaticStamp } from './build/static-stamp.js';
 
 const isDev = process.env.NODE_ENV === 'development';
@@ -41,14 +42,19 @@ const esbuildProblemMatcherPlugin = {
  */
 const outdir = 'static';
 
-/** Files copied as they are into the output directory. */
-const copiedFiles = ['manifest.json'];
+/**
+ * Files copied as they are into the output directory, as `[source, target]`
+ * pairs (target relative to `outdir`).
+ */
+const copiedFiles = [['manifest.json', 'manifest.json']];
 
 /** Copies the files, printing the error if it fails (as esbuild does). */
 function copyFiles() {
   try {
-    for (const file of copiedFiles) {
-      copyFileSync(file, `${outdir}/${file}`);
+    for (const [src, dest] of copiedFiles) {
+      const target = `${outdir}/${dest}`;
+      mkdirSync(dirname(target), { recursive: true });
+      copyFileSync(src, target);
     }
   } catch (err) {
     console.error(`✘ [ERROR] Copying to ${outdir} failed: ${err.message}`);
@@ -179,6 +185,9 @@ async function runBuild() {
       clearTimeout(timer);
       timer = setTimeout(() => rebuild(` (change: "${file}")`), 50);
     };
+    const rootCopiedFiles = copiedFiles
+      .map(([src]) => src)
+      .filter((src) => !src.includes('/'));
     for (const dir of ['js', 'css']) {
       watchFiles(dir, { recursive: true }, (_event, file) => {
         scheduleRebuild(`${dir}/${file}`);
@@ -188,12 +197,12 @@ async function runBuild() {
     // place. Watch the directory rather than the file itself, since a
     // file watch stops working if the file gets replaced via a rename.
     watchFiles('.', (_event, file) => {
-      if (file === 'package-lock.json' || copiedFiles.includes(file)) {
+      if (file === 'package-lock.json' || rootCopiedFiles.includes(file)) {
         scheduleRebuild(file);
       }
     });
     console.log(
-      `Watching js/, css/, package-lock.json and ${copiedFiles.join(', ')}` +
+      `Watching js/, css/, package-lock.json and ${rootCopiedFiles.join(', ')}` +
         ' for changes. Press Ctrl+C to stop.',
     );
   } else {
