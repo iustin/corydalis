@@ -115,10 +115,12 @@ kindIcon DayToDayFolder                   = "fa-regular fa-folder"
 
 -- | The name of a folder's kind in the data of the pages (their
 -- @data-kind@ attributes), which the scripts of the folders list
--- filter by.
+-- filter by: the name that searches have for a kind of event, and a
+-- name of the pages' own for the folders that are no event
+-- (@DAY_TO_DAY@ in @js/folders-logic.ts@).
 kindData :: FolderKind -> Text
 kindData (EventFolder kind) = showEventKind (eventKindOp kind)
-kindData DayToDayFolder     = "noevent"
+kindData DayToDayFolder     = "day-to-day"
 
 -- | The name to show for a folder where its date is shown next to
 -- it: the folder's name without the dates it starts with

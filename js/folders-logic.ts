@@ -93,10 +93,10 @@ export function describeMatches(
 
 /**
  * The kind of the folders that are not events, as the pages give it in
- * `data-kind`: the name that searches have for it (`showEventKind` in
- * `src/AtomTypes.hs`).
+ * `data-kind` (`kindData` in `src/Handler/FolderGroups.hs`). The kinds
+ * of events are named there as searches name them.
  */
-export const DAY_TO_DAY = 'noevent';
+export const DAY_TO_DAY = 'day-to-day';
 
 /**
  * The group of folders that an address's fragment names, as the pages

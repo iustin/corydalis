@@ -38,7 +38,7 @@ const COVERS = `
 <div class="kind-chips">
   <button data-kind="getaway" aria-pressed="false">Getaways</button>
   <button data-kind="birthday" aria-pressed="false">Birthdays</button>
-  <button data-kind="noevent" aria-pressed="false">Day-to-day</button>
+  <button data-kind="day-to-day" aria-pressed="false">Day-to-day</button>
 </div>
 <div id="folder-filter-status" hidden>
   <span class="filter-count"></span>
@@ -47,13 +47,13 @@ const COVERS = `
 <div id="folder-covers">
   <div class="cover-grid">
     ${tile('2024-01-05 Zürich', 'getaway', 60)}
-    ${tile('2024-01-20', 'noevent', 3)}
+    ${tile('2024-01-20', 'day-to-day', 3)}
   </div>
   <div class="cover-grid">
     ${tile('2024-02-03 Gala 40', 'birthday', 1200)}
     <a class="folder-tile rest-tile">2 day-to-day</a>
-    ${tile('2024-02-10 Zurich lake', 'noevent', 4, true)}
-    ${tile('2024-02-11', 'noevent', 5, true)}
+    ${tile('2024-02-10 Zurich lake', 'day-to-day', 4, true)}
+    ${tile('2024-02-11', 'day-to-day', 5, true)}
   </div>
 </div>`;
 
@@ -132,7 +132,7 @@ describe('enhanceFolderCovers', () => {
   it('shows the folders of the kinds chosen', () => {
     const p = page();
     enhanceFolderCovers(p.doc);
-    p.click('[data-kind=noevent]');
+    p.click('[data-kind=day-to-day]');
     assert.deepEqual(p.shown(), [
       '2024-01-20',
       '2024-02-10 Zurich lake',
@@ -140,7 +140,9 @@ describe('enhanceFolderCovers', () => {
     ]);
     assert.equal(p.flat(), true);
     assert.equal(
-      p.doc.querySelector('[data-kind=noevent]')?.getAttribute('aria-pressed'),
+      p.doc
+        .querySelector('[data-kind=day-to-day]')
+        ?.getAttribute('aria-pressed'),
       'true',
     );
     p.click('[data-kind=birthday]');
@@ -150,7 +152,7 @@ describe('enhanceFolderCovers', () => {
       '2024-02-10 Zurich lake',
       '2024-02-11',
     ]);
-    p.click('[data-kind=noevent]');
+    p.click('[data-kind=day-to-day]');
     assert.deepEqual(p.shown(), ['2024-02-03 Gala 40']);
     p.click('[data-kind=birthday]');
     assert.deepEqual(p.shown(), UNFILTERED);
@@ -161,7 +163,7 @@ describe('enhanceFolderCovers', () => {
     const p = page();
     enhanceFolderCovers(p.doc);
     p.type('zurich');
-    p.click('[data-kind=noevent]');
+    p.click('[data-kind=day-to-day]');
     assert.deepEqual(p.shown(), ['2024-02-10 Zurich lake']);
     assert.equal(p.status(), '1 of 5 folders · 4 pictures');
   });
@@ -170,7 +172,7 @@ describe('enhanceFolderCovers', () => {
     const p = page();
     enhanceFolderCovers(p.doc);
     p.type('zurich');
-    p.click('[data-kind=noevent]');
+    p.click('[data-kind=day-to-day]');
     p.click('.filter-clear');
     assert.equal(p.input?.value, '');
     assert.equal(
@@ -217,7 +219,7 @@ describe('enhanceFolderCovers', () => {
       <div id="folder-filter-status" hidden>
         <span class="filter-count"></span>
       </div>
-      <div id="folder-covers">${tile('a', 'noevent', 1)}${tile('b', 'noevent', 1)}</div>`);
+      <div id="folder-covers">${tile('a', 'day-to-day', 1)}${tile('b', 'day-to-day', 1)}</div>`);
     enhanceFolderCovers(p.doc);
     p.type('b');
     assert.deepEqual(p.shown(), ['b']);
@@ -229,7 +231,7 @@ describe('enhanceFolderCovers', () => {
     const errors = t.mock.method(console, 'error', () => {});
     const p = page(`
       <input id="folder-filter" type="search">
-      <div id="folder-covers">${tile('a', 'noevent', 1)}${tile('b', 'noevent', 1)}</div>`);
+      <div id="folder-covers">${tile('a', 'day-to-day', 1)}${tile('b', 'day-to-day', 1)}</div>`);
     enhanceFolderCovers(p.doc);
     assert.equal(errors.mock.callCount(), 1);
     assert.match(
@@ -286,11 +288,11 @@ ${
   </tr></thead>
   <tbody>
     ${row('2024-01-05 Zürich', 'getaway', 60, '2024-01-05')}
-    ${row('2024-01-20', 'noevent', 3, '2024-01-20')}
+    ${row('2024-01-20', 'day-to-day', 3, '2024-01-20')}
     ${row('2024-02-03 Gala 40', 'birthday', 1200, '2024-02-03')}
-    ${row('2024-02-10 Zurich lake', 'noevent', 4, '2024-02-10')}
-    ${row('2024-03-11', 'noevent', 5, '2024-03-11')}
-    ${row('No date', 'noevent', 2, '')}
+    ${row('2024-02-10 Zurich lake', 'day-to-day', 4, '2024-02-10')}
+    ${row('2024-03-11', 'day-to-day', 5, '2024-03-11')}
+    ${row('No date', 'day-to-day', 2, '')}
     ${more}
   </tbody>
 </table>`;
