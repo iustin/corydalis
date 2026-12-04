@@ -102,8 +102,7 @@ import           Repository
 import           Repository.State
 
 import           Types                       hiding (Event (..))
-import           Types                       (eventKind, eventName,
-                                              eventPeople)
+import           Types                       (eventName, eventPeople)
 import qualified Types                       (Event)
 import           Utils.Parsing               (parseDecimal, parseReal)
 
@@ -138,12 +137,6 @@ data Symbol = TCountry
             | TFlashMode
             | TMegapixels
             | TEvent
-            | TGenericEvent
-            | TBirthday
-            | TGetaway
-            | TGrandVacation
-            | TVacation
-            | TWorkTrip
             | TEventKind
             deriving (Enum, Bounded, Show, Read, Eq)
 
@@ -229,15 +222,6 @@ data Atom = Country  StrOp
           | FlashMode StrOp
           | Megapixels (NumOp Double)
           | Event StrOp       -- ^ Matches the name or the people of the declared event
-          -- | The next ones match the name or the people of a declared
-          -- event of their kind (both getaways and grand vacations, for
-          -- 'Vacation').
-          | GenericEvent StrOp
-          | Birthday StrOp
-          | Getaway StrOp
-          | GrandVacation StrOp
-          | Vacation StrOp
-          | WorkTrip StrOp
           | EventKind EventKindOp  -- ^ Matches the kind of the declared event
           -- Meta atoms below
           | And Atom Atom
@@ -565,60 +549,6 @@ symbolDef TEvent = SymbolDef
   , sdAtoms      = TextAtoms Event
   , sdMissing    = Just (Event OpMissing)
   }
-symbolDef TGenericEvent = SymbolDef
-  { sdName       = "generic-event"
-  , sdPathPiece  = "generic-event"
-  , sdPlural     = "generic events"
-  , sdHeading    = "Events"
-  , sdFindsFiles = False
-  , sdAtoms      = TextAtoms Indexer.GenericEvent
-  , sdMissing    = Just (Indexer.GenericEvent OpMissing)
-  }
-symbolDef TBirthday = SymbolDef
-  { sdName       = "birthday"
-  , sdPathPiece  = "birthday"
-  , sdPlural     = "birthdays"
-  , sdHeading    = "Birthdays"
-  , sdFindsFiles = False
-  , sdAtoms      = TextAtoms Birthday
-  , sdMissing    = Just (Birthday OpMissing)
-  }
-symbolDef TGetaway = SymbolDef
-  { sdName       = "getaway"
-  , sdPathPiece  = "getaway"
-  , sdPlural     = "getaways"
-  , sdHeading    = "Getaways"
-  , sdFindsFiles = False
-  , sdAtoms      = TextAtoms Getaway
-  , sdMissing    = Just (Getaway OpMissing)
-  }
-symbolDef TGrandVacation = SymbolDef
-  { sdName       = "grand-vacation"
-  , sdPathPiece  = "grandvacation"
-  , sdPlural     = "grand vacations"
-  , sdHeading    = "Grand vacations"
-  , sdFindsFiles = False
-  , sdAtoms      = TextAtoms GrandVacation
-  , sdMissing    = Just (GrandVacation OpMissing)
-  }
-symbolDef TVacation = SymbolDef
-  { sdName       = "vacation"
-  , sdPathPiece  = "vacation"
-  , sdPlural     = "vacations"
-  , sdHeading    = "All vacations"
-  , sdFindsFiles = False
-  , sdAtoms      = TextAtoms Vacation
-  , sdMissing    = Just (Vacation OpMissing)
-  }
-symbolDef TWorkTrip = SymbolDef
-  { sdName       = "work-trip"
-  , sdPathPiece  = "worktrip"
-  , sdPlural     = "work trips"
-  , sdHeading    = "Work trips"
-  , sdFindsFiles = False
-  , sdAtoms      = TextAtoms WorkTrip
-  , sdMissing    = Just (WorkTrip OpMissing)
-  }
 symbolDef TEventKind = SymbolDef
   { sdName       = "event-kind"
   , sdPathPiece  = "event-kind"
@@ -911,21 +841,6 @@ atomDescription (Event (OpFuzzy (FuzzyText t))) | t == TS.empty =
 atomDescription (Event (OpFuzzy v)) =
   "event name or people contain " <> unFuzzyToText v
 atomDescription (Event OpMissing) = "declares no event"
-atomDescription (Indexer.GenericEvent name) = describeStr "generic event" name
-atomDescription (Birthday   (OpEqual who)) =
-  case who of
-    "" -> "matches all birthdays"
-    p  -> "matches birthdays celebrating " <> formatPerson False p
-atomDescription (Birthday (OpFuzzy (FuzzyText t))) | t == TS.empty =
-  "matches all birthdays"
-atomDescription (Birthday (OpFuzzy v)) =
-  "celebrating a person named like " <> unFuzzyToText v
-atomDescription (Birthday OpMissing)   = "not a birthday event"
-atomDescription (Getaway name) = describeStr "getaway" name
-atomDescription (GrandVacation name) = describeStr "grand vacation" name
-atomDescription (Vacation name) = describeStr "vacation" name
-atomDescription (WorkTrip name) = describeStr "work trip" name
-
 atomDescription (EventKind EKGeneric)         = "is a generic event"
 atomDescription (EventKind EKBirthday)        = "is a birthday event"
 atomDescription (EventKind EKGetaway)         = "is a getaway event"
@@ -1029,12 +944,6 @@ eventHasText e ev =
 matchDeclaredEvent :: StrOp -> EventCuration -> Bool
 matchDeclaredEvent OpMissing = isNothing . taggedEvent
 matchDeclaredEvent e         = maybe False (eventHasText e) . taggedEvent
-
--- | Whether a folder's event is of the given kind, and its name or one
--- of its people matches.
-matchEvent :: EventKind -> StrOp -> EventCuration -> Bool
-matchEvent kind e =
-  maybe False (\ev -> eventKind ev == kind && eventHasText e ev) . taggedEvent
 
 -- TODO: implement better symbolized searches.
 folderSearchFunction :: Atom -> PicDir -> Bool
@@ -1140,13 +1049,6 @@ folderSearchFunction (Megapixels m) =
   numStatsSearch m . gExifMegapixels . pdExif
 
 folderSearchFunction (Event e) = matchDeclaredEvent e . pdEvent
-folderSearchFunction (Indexer.GenericEvent e) = matchEvent Types.GenericEvent e . pdEvent
-folderSearchFunction (Birthday e) = matchEvent BirthdayEvent e . pdEvent
-folderSearchFunction (Getaway e) = matchEvent GetawayEvent e . pdEvent
-folderSearchFunction (GrandVacation e) = matchEvent GrandVacationEvent e . pdEvent
-folderSearchFunction (Vacation e) = \dir ->
-  matchEvent GetawayEvent e (pdEvent dir) || matchEvent GrandVacationEvent e (pdEvent dir)
-folderSearchFunction (WorkTrip e) = matchEvent WorkTripEvent e . pdEvent
 folderSearchFunction (EventKind e) = (== e) . extractEventType . pdEvent
 
 -- Generic ops below
@@ -1286,12 +1188,6 @@ imageSearchFunction (Megapixels m) =
 
 -- Not implemented yet, see docs/todo.md.
 imageSearchFunction (Event _) = const False
-imageSearchFunction (Indexer.GenericEvent _) = const False
-imageSearchFunction (Birthday _) = const False
-imageSearchFunction (Getaway _) = const False
-imageSearchFunction (GrandVacation _) = const False
-imageSearchFunction (Vacation _) = const False
-imageSearchFunction (WorkTrip _) = const False
 imageSearchFunction (EventKind _) = const False
 
 -- Generic ops below
@@ -1358,12 +1254,6 @@ atomParts (FlashSrc v)             = SymbolValue TFlashSrc v
 atomParts (FlashMode v)            = SymbolValue TFlashMode v
 atomParts (Megapixels v)           = SymbolValue TMegapixels v
 atomParts (Event v)                = SymbolValue TEvent v
-atomParts (Indexer.GenericEvent v) = SymbolValue TGenericEvent v
-atomParts (Birthday v)             = SymbolValue TBirthday v
-atomParts (Getaway v)              = SymbolValue TGetaway v
-atomParts (GrandVacation v)        = SymbolValue TGrandVacation v
-atomParts (Vacation v)             = SymbolValue TVacation v
-atomParts (WorkTrip v)             = SymbolValue TWorkTrip v
 atomParts (EventKind v)            = SymbolValue TEventKind v
 atomParts (And a b) = SubAtoms [a, b] ("and", "")
 atomParts (Or a b)  = SubAtoms [a, b] ("or", "")
@@ -1472,12 +1362,6 @@ getAtoms TFlashMode    = symBuilder . gExifFlashMode . repoExif
 getAtoms TMegapixels   = fancyTextBuilder (sformat (shortest % " MP")) . gExifMegapixels . repoExif
 -- Not implemented yet, see docs/todo.md.
 getAtoms TEvent = const []
-getAtoms TGenericEvent = const []
-getAtoms TBirthday = const []
-getAtoms TGetaway = const []
-getAtoms TGrandVacation = const []
-getAtoms TVacation = const []
-getAtoms TWorkTrip = const []
 getAtoms TEventKind = gaBuilder showEventKind showEventKind . eventKindStats
 
 -- | Computes type statistics.

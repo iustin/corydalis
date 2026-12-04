@@ -300,12 +300,12 @@ The search atoms are:
 - event (string): the name or the people of the folder's declared
   event, of any kind (see [Folder events](#folder-events)); `no-event`
   finds the folders that declare no event
-- generic-event, birthday, getaway, grand-vacation, work-trip
-  (string): the name or the people of a folder's declared event of
-  that kind; vacation matches both getaways and grand vacations
 - event-kind (set): the kind of the folder's declared event, i.e.
   generic, birthday, getaway, grandvacation, worktrip, or noevent (no
-  event declared, including day-to-day folders)
+  event declared, including day-to-day folders); together with event,
+  it finds the events of a kind by name or people, e.g.
+  `event-kind=birthday&event=~ann` (in a quick search,
+  `event-kind:birthday event:ann`)
 
 The event atoms only match folders, not images, for now: searching
 images by them finds nothing.

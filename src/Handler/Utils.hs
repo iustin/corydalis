@@ -175,12 +175,6 @@ atomIcon TFlashSrc      = "fa-solid fa-bolt"
 atomIcon TFlashMode     = "fa-solid fa-bolt-lightning"
 atomIcon TMegapixels    = "fa-solid fa-chart-area"
 atomIcon TEvent         = "fa-solid fa-calendar-check"
-atomIcon TGenericEvent  = "fa-regular fa-calendar-check"
-atomIcon TBirthday      = "fa-solid fa-cake-candles"
-atomIcon TGetaway       = "fa-solid fa-car-side"
-atomIcon TGrandVacation = "fa-solid fa-mountain-sun"
-atomIcon TVacation      = "fa-solid fa-plane-departure"
-atomIcon TWorkTrip      = "fa-solid fa-briefcase"
 atomIcon TEventKind     = "fa-solid fa-shapes"
 
 lensOthers :: LensInfo

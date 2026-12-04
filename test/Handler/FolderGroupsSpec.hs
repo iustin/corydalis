@@ -34,8 +34,6 @@ import           Test.QuickCheck      (Gen, arbitrary, choose, conjoin,
 
 import           AtomTypes            (eventKindOp, showEventKind)
 import           Handler.FolderGroups
-import           Handler.Utils        (atomIcon)
-import           Indexer              (Symbol (..))
 import           TestImport
 
 -- | A folder for the grouping tests: its name, its date, and whether
@@ -121,14 +119,6 @@ spec = parallel $ do
       length (ordNub $ map kindName folderKinds) `shouldBe` length folderKinds
       length (ordNub $ map kindPlural folderKinds) `shouldBe` length folderKinds
       length (ordNub $ map kindData folderKinds) `shouldBe` length folderKinds
-    it "gives the events the icons their kinds have in searches" $
-      forM_ [ (GrandVacationEvent, TGrandVacation)
-            , (GetawayEvent, TGetaway)
-            , (BirthdayEvent, TBirthday)
-            , (WorkTripEvent, TWorkTrip)
-            , (GenericEvent, TGenericEvent)
-            ] $ \(kind, symbol) ->
-        kindIcon (EventFolder kind) `shouldBe` atomIcon symbol
     it "names the kinds in the pages' data as searches name them" $ do
       forM_ [minBound .. maxBound] $ \kind ->
         kindData (EventFolder kind) `shouldBe` showEventKind (eventKindOp kind)

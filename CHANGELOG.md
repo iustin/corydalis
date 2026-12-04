@@ -115,7 +115,14 @@
 - Searches by folder events are simpler. The `event` filter now also
   matches the people of a folder's event, not only its name (so
   `event=~ann` finds the events named after Ann and the ones she is
-  listed in).
+  listed in). The filters that each kind of event had
+  (`generic-event`, `birthday`, `getaway`, `grand-vacation`,
+  `vacation` and `work-trip`) are removed: `event-kind` together with
+  `event` says the same, e.g. `event-kind=birthday&event=~ann` for
+  `birthday=~ann`, or `event-kind:birthday event:ann` in a quick
+  search. An address using one of the removed filters is refused as
+  one with an unknown filter, and a quick search word like
+  `birthday:ann` is searched as a plain word.
 
 - A new Folder events page (linked from the Curate page, which counts
   them) lists the folders that look like an event but declare
@@ -340,11 +347,6 @@
 
 ### Fixed bugs
 
-- A search by a generic event (`generic-event`) was taken for one that
-  can find pictures, although only folders can match it: it led to the
-  picture pages, which had nothing to show, and its folders offered
-  their pictures. It is now handled as the searches by the other kinds
-  of events: it leads to the list of folders.
 - Paths and file names copied from the pages (by logged in users,
   who see the full paths) are now always one correct shell word: they
   are all shown in single quotes (also the ones that weren't, such as

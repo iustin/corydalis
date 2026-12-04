@@ -104,10 +104,7 @@ kindPlural (EventFolder WorkTripEvent)      = "Work trips"
 kindPlural (EventFolder GenericEvent)       = "Other events"
 kindPlural DayToDayFolder                   = "Day-to-day"
 
--- | The icon (as Font Awesome classes) of a folder's kind. For an
--- event, it is the icon its kind has elsewhere: a copy of what
--- @atomIcon@ ("Handler.Utils") gives for the kind's symbol, which a
--- test compares.
+-- | The icon (as Font Awesome classes) of a folder's kind.
 kindIcon :: FolderKind -> Text
 kindIcon (EventFolder GrandVacationEvent) = "fa-solid fa-mountain-sun"
 kindIcon (EventFolder GetawayEvent)       = "fa-solid fa-car-side"
