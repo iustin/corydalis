@@ -100,11 +100,11 @@ spec = parallel $ do
 eventSpec :: SpecWith (TestApp App)
 eventSpec =
   describe "folder events" $ do
-    forM_ [ ("generic" :: Text, "Event", "generic-event")
-          , ("birthday", "Birthday", "birthday"), ("getaway", "Getaway" :: Text, "getaway")
-          , ("grandvacation", "Grand vacation", "grand-vacation")
-          , ("worktrip", "Work trip", "work-trip" :: String) ] $
-      \(kind, label, atom) -> it ("shows " <> unpack kind <> " events") $ do
+    forM_ [ ("generic" :: Text, "Event" :: Text)
+          , ("birthday", "Birthday"), ("getaway", "Getaway")
+          , ("grandvacation", "Grand vacation")
+          , ("worktrip", "Work trip") ] $
+      \(kind, label) -> it ("shows " <> unpack kind <> " events") $ do
         dir <- addEventFolder "2020-02-02-event" $
                "name: The event\nkind: " <> encodeUtf8 kind <> "\npeople: [Ann]\n"
         login
@@ -114,9 +114,19 @@ eventSpec =
         bodyContains "<span>The event</span>"
         bodyContains "Ann"
         -- The person links search the events of this kind with them.
-        bodyContains (atom <> "=Ann")
+        htmlCount ("a[href$=/search?event-kind=" <> kind <> "&event=Ann]") 1
         bodyContains "This event is declared in"
         bodyContains (dir </> "corydalis.yaml")
+        -- And such a link finds the folder, by the person or by the
+        -- event's name, but not by another kind or person.
+        let found params n = do
+              checkRouteIsWithParams ListFoldersR params 200
+              htmlCount "tr[data-name=2020-02-02-event]" n
+            otherKind = if kind == "birthday" then "getaway" else "birthday"
+        found [("event-kind", kind), ("event", "Ann")] 1
+        found [("event-kind", kind), ("event", "The event")] 1
+        found [("event-kind", otherKind), ("event", "Ann")] 0
+        found [("event-kind", kind), ("event", "Bob")] 0
     it "names an unnamed event after the folder" $ do
       _ <- addEventFolder "2020-02-02-event" "kind: birthday\n"
       login
