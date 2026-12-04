@@ -631,8 +631,9 @@ describe('setupImageGrid', () => {
         path: string,
         items: Element[],
       ) => void;
+      // Below the window, until the scrolling brings it in.
       const added = doc.createElement('a');
-      setTop(added, 500);
+      setTop(added, 1000);
       // The library counts a page before adding it. The address is the
       // grid's up to that page, not the one the page came from.
       lib.pageIndex = 4;
@@ -640,8 +641,39 @@ describe('setupImageGrid', () => {
       // A page without items changes nothing.
       lib.pageIndex = 5;
       append(null, '/page/5?q=x', []);
+      setTop(added, 500);
       scroll();
       timers.run();
+      assert.equal(address(), 'http://localhost/browse/4?q=x');
+    });
+
+    it('follows a page added in the window, without scrolling', (t) => {
+      t.mock.method(console, 'log', () => {});
+      const { doc, timers, calls, lib, address } = setup([
+        -3000, -2000, -900, -300,
+      ]);
+      const append = calls.handlers.append as (
+        response: unknown,
+        path: string,
+        items: Element[],
+      ) => void;
+      const addPage = (top: number) => {
+        const added = doc.createElement('a');
+        setTop(added, top);
+        lib.pageIndex += 1;
+        append(null, `/page/${lib.pageIndex}?q=x`, [added]);
+      };
+      // In the window, as when the scrolling got to the end of the
+      // grid before the page: a while after, as after scrolling.
+      lib.pageIndex = 3;
+      addPage(700);
+      assert.equal(address(), PAGE_URL);
+      assert.equal(timers.pending.size, 1);
+      timers.run();
+      assert.equal(address(), 'http://localhost/browse/4?q=x');
+      // The next one, below the window: nothing to follow.
+      addPage(1500);
+      assert.equal(timers.pending.size, 0);
       assert.equal(address(), 'http://localhost/browse/4?q=x');
     });
 

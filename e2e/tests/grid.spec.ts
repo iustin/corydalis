@@ -462,6 +462,50 @@ test('the script asks for pages only at their own address', async ({
   await expect(page).toHaveURL(/\/search\/images\/grid\/7\?/);
 });
 
+test('a page added in the window moves the address to it', async ({ page }) => {
+  await page.goto(GRID_URL);
+  await page.waitForLoadState('networkidle');
+  const count = await items(page).count();
+  const last = count / PAGE_SIZE - 1;
+  // The next page is held back while the window goes to the end of the
+  // grid, faster than the page loads; the ones after it are taken as
+  // the end, so that only that page is added.
+  let release = () => {};
+  const held = new Promise<void>((resolve) => (release = resolve));
+  let asked = 0;
+  await page.route(
+    (url) => PAGE_PATH.test(url.pathname),
+    async (route) => {
+      if (asked++ > 0) {
+        await route.fulfill({ contentType: 'text/html', body: '<html>' });
+        return;
+      }
+      await held;
+      await route.continue();
+    },
+  );
+  await page.evaluate(() =>
+    scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }),
+  );
+  await expect(
+    page.locator('.page-load-status .infinite-scroll-request'),
+  ).toBeVisible();
+  await expect(page).toHaveURL(new RegExp(`/search/images/grid/${last}\\?`));
+  const scrolled = await page.evaluate(() => scrollY);
+  release();
+  await expect(items(page)).toHaveCount(count + PAGE_SIZE);
+  // The page starts in the window, which hasn't moved.
+  expect(await page.evaluate(() => scrollY)).toBe(scrolled);
+  expect(
+    await items(page)
+      .nth(count)
+      .evaluate((item) => item.getBoundingClientRect().top < innerHeight),
+  ).toBe(true);
+  await expect(page).toHaveURL(
+    new RegExp(`/search/images/grid/${last + 1}\\?`),
+  );
+});
+
 test.describe('in a tall window', () => {
   test.use({ viewport: { width: 1280, height: 3000 } });
 

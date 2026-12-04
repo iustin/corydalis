@@ -234,7 +234,8 @@ export function setupImageGrid(libs: GridLibs, doc: Document = document): void {
     // A while after the scrolling starts, and then at most that often
     // while it goes on (so also when it never pauses, as when dragging
     // the scroll bar): a timer that is waiting sees where the scrolling
-    // got to, and the scrolling after it starts another.
+    // got to, and the scrolling after it starts another. Also started
+    // when a page is added in the window (see the pages added below).
     followAddress = () => {
       addressTimer ??= view.setTimeout(updateAddress, ADDRESS_DELAY);
     };
@@ -333,10 +334,20 @@ export function setupImageGrid(libs: GridLibs, doc: Document = document): void {
     // The grid's address up to that page, not the one the page came
     // from (see onePageUrl); the library has counted the page by now.
     if (items[0]) {
+      const item = items[0] as Element;
       starts.push({
-        item: items[0] as Element,
+        item,
         path: pageAddress(settings.pathUrl, infScroll.pageIndex),
       });
+      // A page added in the window (the scrolling got to the end of the
+      // grid before it, or the window is taller than the grid) is now
+      // the last one in view, without any scrolling for the address to
+      // follow. One added below the window changes nothing: on a reload,
+      // the browser may not have scrolled the window back to where it
+      // was yet, which would take the address back to the first page.
+      if (view && item.getBoundingClientRect().top < view.innerHeight) {
+        followAddress();
+      }
     }
     loadAhead();
   });
