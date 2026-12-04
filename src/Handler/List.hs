@@ -46,8 +46,6 @@ import qualified Data.Text.Short      as TS
 import           Data.Time.Calendar   (diffDays)
 import           Data.Time.LocalTime  (LocalTime (localDay))
 
-import           AtomTypes            (EventKindOp (..), eventKindOp,
-                                       showEventKind)
 import           Exif                 (GroupExif (gExifCities, gExifCountries, gExifPeople))
 import           Handler.FolderGroups
 import           Handler.Utils
@@ -80,7 +78,7 @@ data FolderInfo = FolderInfo
   , fiTitle     :: !Text
     -- ^ The name to show next to the folder's date (see
     -- 'folderDisplayName').
-  , fiKind      :: !EventKindOp
+  , fiKind      :: !FolderKind
     -- ^ The kind the folder is shown as, see 'folderKind'.
   , fiDay       :: !(Maybe Day)
     -- ^ The day of the first picture.
@@ -120,20 +118,20 @@ folderInfo atom dir =
 
 -- | The kind that the views of the folders show a folder as: the
 -- kind of the event it declares; for a folder that declares nothing,
--- the kind of event it looks like, if any ('folderHint'); and none
--- for the others, a folder declared day-to-day among them. So the
--- folders with a kind are the highlighted ones
--- ('Repository.Build.folderHighlighted').
-folderKind :: PicDir -> EventKindOp
+-- the kind of event it looks like, if any ('folderHint'); and a
+-- day-to-day folder for the others, a folder declared day-to-day
+-- among them. So the folders shown as events are the highlighted
+-- ones ('Repository.Build.folderHighlighted').
+folderKind :: PicDir -> FolderKind
 folderKind dir =
   case pdEvent dir of
-    Tagged _ event -> eventKindOp (eventKind event)
-    DayToDay {}    -> EKNoEvent
-    Unreviewed     -> maybe EKNoEvent (eventKindOp . hintKind) (folderHint dir)
+    Tagged _ event -> EventFolder (eventKind event)
+    DayToDay {}    -> DayToDayFolder
+    Unreviewed     -> maybe DayToDayFolder (EventFolder . hintKind) (folderHint dir)
 
 -- | Whether the views show the folder as an event (see 'folderKind').
 fiIsEvent :: FolderInfo -> Bool
-fiIsEvent = (/= EKNoEvent) . fiKind
+fiIsEvent = (/= DayToDayFolder) . fiKind
 
 -- | The number of untracked files of a folder to warn about: all but
 -- the file that says what the folder is (an event, or day-to-day),
@@ -322,7 +320,7 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
       contents = folderContents info
   [whamlet|
     <div .folder-tile :folded:.folded :folded:hidden style="#{style}"
-         data-name="#{fiName}" data-kind="#{showEventKind fiKind}" data-pics="#{fiPics}">
+         data-name="#{fiName}" data-kind="#{kindData fiKind}" data-pics="#{fiPics}">
       <a .tile-link href="@?{(fpFolderR name, fpParams)}" title="#{fiName}">
         <div .cover>
           $maybe img <- fiCover
@@ -331,7 +329,7 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
             <span .no-cover .fa-regular .fa-folder aria-hidden="true">
         <div .tile-name>#{fiTitle}
       <div .tile-info>
-        $if fiKind /= EKNoEvent
+        $if fiIsEvent info
           <span .kind-icon class="#{kindIcon fiKind}" role="img" title="#{kindName fiKind}" aria-label="#{kindName fiKind}">
         $maybe day <- fiDay
           <span>#{showFolderDay day}
@@ -413,7 +411,7 @@ getBrowseFoldersR = do
       multiYear = length groups > 1
       -- The kinds that the page's folders have, each with the number
       -- of its folders: what the page can be filtered by.
-      kinds :: [(EventKindOp, Int)]
+      kinds :: [(FolderKind, Int)]
       kinds = [ (kind, number)
               | kind <- folderKinds
               , let number = length $ filter ((== kind) . fiKind) fpFolders
@@ -440,13 +438,13 @@ getListFoldersR = do
       -- cropped by the style sheet.
       coversize = cfgBrowsingSize fpConfig
       -- What the page's script filters and finds the rows by. The
-      -- kind is named as searches name it (the script knows the name
-      -- of the day-to-day folders, @DAY_TO_DAY@), and the month as
-      -- in the ids of the groups (see 'groupId').
+      -- kind is named as 'kindData' names it (the script knows the
+      -- name of the day-to-day folders, @DAY_TO_DAY@), and the month
+      -- as in the ids of the groups (see 'groupId').
       rowAttrs :: FolderInfo -> [(Text, Text)]
       rowAttrs f =
         [ ("data-name", fiName f)
-        , ("data-kind", showEventKind (fiKind f))
+        , ("data-kind", kindData (fiKind f))
         , ("data-pics", tshow (fiPics f))
         , ("data-month", maybe "" (pack . formatTime defaultTimeLocale "%Y-%m") (fiDay f))
         ]

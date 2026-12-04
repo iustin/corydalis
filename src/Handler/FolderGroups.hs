@@ -33,9 +33,11 @@ code, so that it can be tested on its own.
 
 module Handler.FolderGroups
   ( folderKinds
+  , FolderKind(..)
   , kindName
   , kindPlural
   , kindIcon
+  , kindData
   , folderDisplayName
   , YearGroup(..)
   , MonthGroup(..)
@@ -58,51 +60,68 @@ import qualified Data.Text           as Text
 import qualified Data.Text.Short     as TS
 import           Data.Time.Calendar  (fromGregorianValid)
 
-import           AtomTypes           (EventKindOp (..))
+import           AtomTypes           (eventKindOp, showEventKind)
 import           Import.NoFoundation
 
+-- | What the pages show a folder as: an event of some kind, or a
+-- folder without one (a "day-to-day" folder). It is not what the
+-- folder declares: a folder that declares nothing is shown as the
+-- kind of event that it looks like, if any (see
+-- 'Handler.List.folderKind').
+data FolderKind
+  = EventFolder !EventKind
+  | DayToDayFolder
+  deriving (Show, Eq, Ord)
+
 -- | The kinds of folders, in the order the folders list offers them:
--- the kinds of events (the trips first, the events of any other kind
--- last), then the folders without an event (the "day-to-day" ones).
-folderKinds :: [EventKindOp]
+-- the kinds of events (the vacations first, the events of any other
+-- kind last), then the day-to-day folders.
+folderKinds :: [FolderKind]
 folderKinds =
-  [ EKGrandVacation
-  , EKGetaway
-  , EKBirthday
-  , EKWorkTrip
-  , EKGeneric
-  , EKNoEvent
+  [ EventFolder GrandVacationEvent
+  , EventFolder GetawayEvent
+  , EventFolder BirthdayEvent
+  , EventFolder WorkTripEvent
+  , EventFolder GenericEvent
+  , DayToDayFolder
   ]
 
 -- | The name of a folder's kind, for one folder.
-kindName :: EventKindOp -> Text
-kindName EKGrandVacation = "Grand vacation"
-kindName EKGetaway       = "Getaway"
-kindName EKBirthday      = "Birthday"
-kindName EKWorkTrip      = "Work trip"
-kindName EKGeneric       = "Event"
-kindName EKNoEvent       = "Day-to-day"
+kindName :: FolderKind -> Text
+kindName (EventFolder GrandVacationEvent) = "Grand vacation"
+kindName (EventFolder GetawayEvent)       = "Getaway"
+kindName (EventFolder BirthdayEvent)      = "Birthday"
+kindName (EventFolder WorkTripEvent)      = "Work trip"
+kindName (EventFolder GenericEvent)       = "Event"
+kindName DayToDayFolder                   = "Day-to-day"
 
 -- | The name of a folder's kind, for a set of folders.
-kindPlural :: EventKindOp -> Text
-kindPlural EKGrandVacation = "Grand vacations"
-kindPlural EKGetaway       = "Getaways"
-kindPlural EKBirthday      = "Birthdays"
-kindPlural EKWorkTrip      = "Work trips"
-kindPlural EKGeneric       = "Other events"
-kindPlural EKNoEvent       = "Day-to-day"
+kindPlural :: FolderKind -> Text
+kindPlural (EventFolder GrandVacationEvent) = "Grand vacations"
+kindPlural (EventFolder GetawayEvent)       = "Getaways"
+kindPlural (EventFolder BirthdayEvent)      = "Birthdays"
+kindPlural (EventFolder WorkTripEvent)      = "Work trips"
+kindPlural (EventFolder GenericEvent)       = "Other events"
+kindPlural DayToDayFolder                   = "Day-to-day"
 
 -- | The icon (as Font Awesome classes) of a folder's kind. For an
 -- event, it is the icon its kind has elsewhere: a copy of what
 -- @atomIcon@ ("Handler.Utils") gives for the kind's symbol, which a
 -- test compares.
-kindIcon :: EventKindOp -> Text
-kindIcon EKGrandVacation = "fa-solid fa-mountain-sun"
-kindIcon EKGetaway       = "fa-solid fa-car-side"
-kindIcon EKBirthday      = "fa-solid fa-cake-candles"
-kindIcon EKWorkTrip      = "fa-solid fa-briefcase"
-kindIcon EKGeneric       = "fa-regular fa-calendar-check"
-kindIcon EKNoEvent       = "fa-regular fa-folder"
+kindIcon :: FolderKind -> Text
+kindIcon (EventFolder GrandVacationEvent) = "fa-solid fa-mountain-sun"
+kindIcon (EventFolder GetawayEvent)       = "fa-solid fa-car-side"
+kindIcon (EventFolder BirthdayEvent)      = "fa-solid fa-cake-candles"
+kindIcon (EventFolder WorkTripEvent)      = "fa-solid fa-briefcase"
+kindIcon (EventFolder GenericEvent)       = "fa-regular fa-calendar-check"
+kindIcon DayToDayFolder                   = "fa-regular fa-folder"
+
+-- | The name of a folder's kind in the data of the pages (their
+-- @data-kind@ attributes), which the scripts of the folders list
+-- filter by.
+kindData :: FolderKind -> Text
+kindData (EventFolder kind) = showEventKind (eventKindOp kind)
+kindData DayToDayFolder     = "noevent"
 
 -- | The name to show for a folder where its date is shown next to
 -- it: the folder's name without the dates it starts with
