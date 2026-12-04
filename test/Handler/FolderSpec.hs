@@ -114,7 +114,7 @@ eventSpec =
         bodyContains "<span>The event</span>"
         bodyContains "Ann"
         -- The person links search the events of this kind with them.
-        htmlCount ("a[href$=/search?event-kind=" <> kind <> "&event=Ann]") 1
+        htmlCount ("a[href$=/search?kind=" <> kind <> "&event=Ann]") 1
         bodyContains "This event is declared in"
         bodyContains (dir </> "corydalis.yaml")
         -- And such a link finds the folder, by the person or by the
@@ -123,10 +123,10 @@ eventSpec =
               checkRouteIsWithParams ListFoldersR params 200
               htmlCount "tr[data-name=2020-02-02-event]" n
             otherKind = if kind == "birthday" then "getaway" else "birthday"
-        found [("event-kind", kind), ("event", "Ann")] 1
-        found [("event-kind", kind), ("event", "The event")] 1
-        found [("event-kind", otherKind), ("event", "Ann")] 0
-        found [("event-kind", kind), ("event", "Bob")] 0
+        found [("kind", kind), ("event", "Ann")] 1
+        found [("kind", kind), ("event", "The event")] 1
+        found [("kind", otherKind), ("event", "Ann")] 0
+        found [("kind", kind), ("event", "Bob")] 0
     it "names an unnamed event after the folder" $ do
       _ <- addEventFolder "2020-02-02-event" "kind: birthday\n"
       login

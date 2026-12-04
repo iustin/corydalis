@@ -550,10 +550,10 @@ symbolDef TEvent = SymbolDef
   , sdMissing    = Just (Event OpMissing)
   }
 symbolDef TEventKind = SymbolDef
-  { sdName       = "event-kind"
-  , sdPathPiece  = "event-kind"
-  , sdPlural     = "event types"
-  , sdHeading    = "Event types"
+  { sdName       = "kind"
+  , sdPathPiece  = "kinds"
+  , sdPlural     = "event kinds"
+  , sdHeading    = "Event kinds"
   , sdFindsFiles = False
   , sdAtoms      = ChoiceAtoms parseEventKind EventKind
   -- A folder declares no kind exactly when it declares no event,

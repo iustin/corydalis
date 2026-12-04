@@ -521,8 +521,8 @@ spec = parallel $ do
       parseAtom "keyword-count" "2" `shouldBe` Just (KwdCnt (OpEq 2))
       parseAtom "flash-mode" "On" `shouldBe` Just (FlashMode (OpEqual "On"))
       parseAtom "event" "John" `shouldBe` Just (Event (OpEqual "John"))
-      parseAtom "event-kind" "birthday" `shouldBe` Just (EventKind EKBirthday)
-      parseAtom "event-kind" "generic" `shouldBe` Just (EventKind EKGeneric)
+      parseAtom "kind" "birthday" `shouldBe` Just (EventKind EKBirthday)
+      parseAtom "kind" "generic" `shouldBe` Just (EventKind EKGeneric)
       parseAtom "flash-source" "any" `shouldBe` Just (FlashSrc FlashAny)
       parseAtom "flash-source" "int" `shouldBe` Just (FlashSrc FlashInternal)
 
@@ -552,6 +552,13 @@ spec = parallel $ do
         parseAtom name "John" `shouldBe` Nothing
         parseAtom ("no-" <> name) "" `shouldBe` Nothing
         parseAtomParams [(name, "John")] `shouldSatisfy` isLeft
+    it "reads the atom of the kinds as kind, and not by its former name" $ do
+      symbolName TEventKind `shouldBe` "kind"
+      parseSymbol "kind" `shouldBe` Just TEventKind
+      atomToParams (EventKind EKBirthday) `shouldBe` [("kind", "birthday")]
+      parseSymbol "event-kind" `shouldBe` Nothing
+      parseAtom "event-kind" "birthday" `shouldBe` Nothing
+      parseAtomParams [("event-kind", "birthday")] `shouldSatisfy` isLeft
 
     it "parses all numeric prefixes" $ do
       parseNumDecimal "=5" `shouldBe` Just (OpEq 5 :: NumOp Int)
@@ -1113,8 +1120,8 @@ spec = parallel $ do
             other -> error ("no search for " <> show search <> ": " <> show other)
       -- The kind and the event atoms together, where a kind's own
       -- atom was used before ("birthday:john").
-      finds "event-kind:birthday event:john" `shouldBe` ["spain"]
-      finds "event-kind:getaway event:john" `shouldBe` []
+      finds "kind:birthday event:john" `shouldBe` ["spain"]
+      finds "kind:getaway event:john" `shouldBe` []
       finds "event:eve" `shouldBe` ["getaway"]
       -- Nothing after the colon: every declared event.
       finds "event:" `shouldBe` ["spain", "getaway", "grand", "work", "generic"]

@@ -59,11 +59,20 @@ spec = parallel $ withApp $ do
     login
     checkRoute $ ListItemsR TEventKind
     htmlCount "#itemlist tbody tr" 1
-    htmlCount "#itemlist tbody tr a[href$=?event-kind=birthday]" 1
+    htmlCount "#itemlist tbody tr a[href$=?kind=birthday]" 1
   it "refuses a search for the kind of the folders without an event" $ do
     login
-    forM_ [[("event-kind", "noevent")], [("no-event-kind", "")]] $ \params ->
+    forM_ [[("kind", "noevent")], [("no-kind", "")]] $ \params ->
       checkRouteIsWithParams ListFoldersR params 400
+  it "lists the kinds of events under their name" $ do
+    login
+    get ("/list/kinds" :: Text)
+    statusIs 200
+    htmlAllContain "h1" "Listing event kinds"
+    get ("/list/event-kind" :: Text)
+    statusIs 404
+    checkRouteIsWithParams ListFoldersR [("kind", "birthday")] 200
+    checkRouteIsWithParams ListFoldersR [("event-kind", "birthday")] 400
   it "loads empty folder list page" $ do
     login
     checkRoute ListFoldersR
@@ -321,7 +330,7 @@ spec = parallel $ withApp $ do
       changeFolder "2024-05-01 Trip" $ \dir -> dir { pdEvent = declaredEvent GetawayEvent }
       login
       forM_ [BrowseFoldersR, ListFoldersR] $ \route -> do
-        checkRouteIsWithParams route [("event-kind", "getaway")] 200
+        checkRouteIsWithParams route [("kind", "getaway")] 200
         htmlCount "tr[data-kind=getaway], .folder-tile[data-kind=getaway]" 1
         htmlCount ".tools button[disabled]" 1
         htmlAllContain ".tools button[disabled]" "Pictures"

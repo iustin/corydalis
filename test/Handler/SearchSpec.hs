@@ -103,10 +103,10 @@ handlerSpec = parallel $ withApp $ do
       login
       let leads :: ByteString -> YesodExample App ()
           leads view = do
-            get (SearchR, [("event-kind", "generic")])
+            get (SearchR, [("kind", "generic")])
             statusIs 303
             assertHeader "Location" $
-              "http://localhost:3000/search/folders/" <> view <> "?event-kind=generic"
+              "http://localhost:3000/search/folders/" <> view <> "?kind=generic"
       leads "covers"
       checkRoute ListFoldersR
       leads "list"
@@ -128,7 +128,7 @@ handlerSpec = parallel $ withApp $ do
       login
       let leads :: ByteString -> YesodExample App ()
           leads view = do
-            get (QuickSearchR, [("q", "event-kind:generic")])
+            get (QuickSearchR, [("q", "kind:generic")])
             statusIs 303
             location <- responseLocation
             liftIO $ location `shouldSatisfy` maybe False

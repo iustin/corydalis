@@ -115,18 +115,19 @@
 - Searches by folder events are simpler. The `event` filter now also
   matches the people of a folder's event, not only its name (so
   `event=~ann` finds the events named after Ann and the ones she is
-  listed in). The filters that each kind of event had
-  (`generic-event`, `birthday`, `getaway`, `grand-vacation`,
-  `vacation` and `work-trip`) are removed: `event-kind` together with
-  `event` says the same, e.g. `event-kind=birthday&event=~ann` for
-  `birthday=~ann`, or `event-kind:birthday event:ann` in a quick
-  search (and `event-kind=getaway&event-kind=grandvacation&or` for
-  what `vacation` found). The folders without an event are found by
-  `no-event` only: the `noevent` value of `event-kind` and its
-  `no-event-kind` form are removed, and a quick search can no longer
-  ask for these folders. An address using one of the removed filters
-  or values is refused as one that can't be read, and a quick search
-  word like `birthday:ann` is searched as a plain word.
+  listed in). The `event-kind` filter is now named `kind`, and its
+  list of values is at `/list/kinds`. The filters that each kind of
+  event had (`generic-event`, `birthday`, `getaway`, `grand-vacation`,
+  `vacation` and `work-trip`) are removed: `kind` together with
+  `event` says the same, e.g. `kind=birthday&event=~ann` for
+  `birthday=~ann`, or `kind:birthday event:ann` in a quick search (and
+  `kind=getaway&kind=grandvacation&or` for what `vacation` found). The
+  folders without an event are found by `no-event` only: the `noevent`
+  value of the kind and its `no-` form are removed, and a quick search
+  can no longer ask for these folders. An address using `event-kind`
+  or one of the removed filters or values is refused as one that
+  can't be read, and a quick search word like `birthday:ann` is
+  searched as a plain word.
 
 - A new Folder events page (linked from the Curate page, which counts
   them) lists the folders that look like an event but declare
