@@ -16,8 +16,6 @@
 ARG BASE=debian:trixie-slim
 FROM ${BASE}
 
-ARG DIST=dist
-
 LABEL org.opencontainers.image.title="Corydalis" \
       org.opencontainers.image.description="A photo library browser" \
       org.opencontainers.image.source="https://github.com/iustin/corydalis" \
@@ -52,12 +50,10 @@ RUN groupadd --system --gid 10001 corydalis \
  && useradd --system --uid 10001 --gid 10001 --no-create-home \
       --home-dir /srv/corydalis corydalis
 
-# With explicit modes, whatever those of the copied files (which depend
-# on the builder's umask, and which artifacts downloaded in CI lose).
-# COPY --chmod also applies the mode to the directories it creates, so
-# the policy's directory is created first.
-COPY --chmod=0755 ${DIST}/corydalis ${DIST}/db-util /usr/local/bin/
 # Outside config/, so that mounting the config/ volume doesn't hide it.
+# With an explicit mode, whatever that of the copied file (which
+# depends on the builder's umask); COPY --chmod also applies the mode
+# to the directories it creates, so the directory is created first.
 RUN mkdir -p /usr/share/corydalis/magick
 COPY --chmod=0644 config/magick/policy.xml /usr/share/corydalis/magick/policy.xml
 
@@ -71,6 +67,16 @@ ENV LANG=C.UTF-8
 WORKDIR /srv/corydalis
 RUN mkdir -m 0700 config db cache \
  && chown corydalis:corydalis config db cache
+
+# The binaries come last, as they are the only files that differ
+# between the variants: built in turn, the variants share all the
+# layers above (the build cache reuses them), so they are stored and
+# downloaded once. DIST is only declared here, as a build argument
+# changes the cache key of every RUN after its declaration. With an
+# explicit mode, whatever that of the copied files (which artifacts
+# downloaded in CI lose); COPY makes them root's, whatever USER says.
+ARG DIST=dist
+COPY --chmod=0755 ${DIST}/corydalis ${DIST}/db-util /usr/local/bin/
 
 USER corydalis
 VOLUME ["/srv/corydalis/config", "/srv/corydalis/db", "/srv/corydalis/cache"]
