@@ -285,6 +285,15 @@ spec = parallel $ do
       taggedEvent (Tagged "c.yaml" ev) `shouldBe` Just ev
       taggedEvent Unreviewed `shouldBe` Nothing
       taggedEvent (DayToDay "c.yaml") `shouldBe` Nothing
+  describe "declaresKind" $ do
+    let declared kind = Tagged "c.yaml" Event { eventKind = kind, eventName = "x", eventPeople = [] }
+    it "finds the kind of a declared event, and only that one" $
+      forM_ [minBound .. maxBound] $ \kind ->
+        filter (`declaresKind` declared kind) [minBound .. maxBound]
+          `shouldBe` [kind]
+    it "finds no kind in a folder without a declared event" $
+      forM_ [Unreviewed, DayToDay "c.yaml"] $ \curation ->
+        filter (`declaresKind` curation) [minBound .. maxBound] `shouldBe` []
   describe "curationFile" $
     it "gives the file a folder's curation comes from" $ do
       curationFile (Tagged "/p/c.yaml" (Event BirthdayEvent "party" [])) `shouldBe` Just "/p/c.yaml"
@@ -340,7 +349,9 @@ spec = parallel $ do
       forAll (genKeywordSpelling dayToDayKeyword) $ \spelling ->
         readKindKeyword spelling `shouldBe` Nothing
     it "are the only words that name a kind" $
-      forM_ ["", "birthdays", "work", "trip", "event", "kind"] $ \word ->
+      -- The folders without an event had a kind of their own in
+      -- searches once, @noevent@.
+      forM_ ["", "birthdays", "work", "trip", "event", "kind", "noevent"] $ \word ->
         (word, readKindKeyword word) `shouldBe` (word, Nothing)
   describe "a corydalis.yaml" $ do
     let readDecl :: Text -> Either String EventDecl

@@ -108,6 +108,7 @@ module Types ( Config(..)
              , Event(..)
              , EventCuration(..)
              , taggedEvent
+             , declaresKind
              , curationFile
              , EventFileError(..)
              , EventDecl(..)
@@ -873,8 +874,10 @@ instance NFData EventKind where
 data KindDef = KindDef
   { kdKeyword :: !Text
     -- ^ The one name of the kind where it is written or read as
-    -- text: in a @corydalis.yaml@ (see 'readKindKeyword' for how it
-    -- is read).
+    -- text: in a @corydalis.yaml@, as a value of the @kind@ search
+    -- atom, and in the data of the pages. A file and a search read it
+    -- leniently (see 'readKindKeyword'); the pages' data is compared
+    -- as it is.
   , kdLabel   :: !Text
     -- ^ The name of the kind on the pages, for one event.
   , kdPlural  :: !Text
@@ -979,6 +982,11 @@ taggedEvent :: EventCuration -> Maybe Event
 taggedEvent (Tagged _ ev) = Just ev
 taggedEvent DayToDay {}   = Nothing
 taggedEvent Unreviewed    = Nothing
+
+-- | Whether a folder declares an event of the given kind. A folder
+-- that declares no event is of no kind.
+declaresKind :: EventKind -> EventCuration -> Bool
+declaresKind kind = maybe False ((== kind) . eventKind) . taggedEvent
 
 -- | The full path of the @corydalis.yaml@ a folder's curation comes
 -- from, if any.

@@ -244,14 +244,14 @@ spec = parallel $ withApp $ do
       htmlCount ".folder-tile[data-name=2024-05-01 Trip][data-kind=getaway]" 1
       htmlCount ".folder-tile[data-name=2024-05-01 Party][data-kind=birthday]" 1
       htmlCount ".folder-tile[data-name=2024-05-01 Move][data-kind=day-to-day]" 1
-      htmlCount ".folder-tile[data-name=2024-05-20 Cake][data-kind=worktrip]" 1
+      htmlCount ".folder-tile[data-name=2024-05-20 Cake][data-kind=work-trip]" 1
       -- And the list says the same.
       checkRoute ListFoldersR
       htmlAnyContain ".summary" "3 events"
       htmlCount "tr[data-name=2024-05-01 Trip][data-kind=getaway]" 1
       htmlCount "tr[data-name=2024-05-01 Party][data-kind=birthday]" 1
       htmlCount "tr[data-name=2024-05-01 Move][data-kind=day-to-day]" 1
-      htmlCount "tr[data-name=2024-05-20 Cake][data-kind=worktrip]" 1
+      htmlCount "tr[data-name=2024-05-20 Cake][data-kind=work-trip]" 1
     it "has what its filters need: a box for the name and a button per kind" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages $

@@ -94,7 +94,8 @@ export function describeMatches(
 /**
  * The kind of the folders that are not events, as the pages give it in
  * `data-kind` (`kindData` in `src/Handler/FolderGroups.hs`). The kinds
- * of events are named there as searches name them.
+ * of events are named there by their keyword, as searches and a
+ * folder's `corydalis.yaml` name them.
  */
 export const DAY_TO_DAY = 'day-to-day';
 
