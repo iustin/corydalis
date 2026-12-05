@@ -402,6 +402,9 @@
 
 ### Fixed bugs
 
+- The list pages (e.g. `/list/countries`) counted the row of the
+  items without a value (pictures without a country, say) as one of
+  the values, in the number they start with.
 - Paths and file names copied from the pages (by logged in users,
   who see the full paths) are now always one correct shell word: they
   are all shown in single quotes (also the ones that weren't, such as

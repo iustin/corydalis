@@ -63,11 +63,14 @@ spec = parallel $ withApp $ do
   it "lists the names of the declared events, and the folders without one" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages
-      [ exifImage config name "1" id | name <- ["Cake", "Plain"] ]
+      [ exifImage config name "1" id | name <- ["Cake", "Party", "Plain"] ]
     changeFolder "Cake" $ \dir -> dir { pdEvent = declaredEvent minBound }
+    changeFolder "Party" $ \dir -> dir { pdEvent = named "A party" (declaredEvent minBound) }
     login
     checkRoute $ ListItemsR TEvent
-    htmlCount "#itemlist tbody tr" 2
+    htmlCount "#itemlist tbody tr" 3
+    -- The row of the folders without an event is not one of them.
+    bodyContains "There are 2 events."
     htmlCount "#itemlist tbody tr a[href$=?event=An%20outing]" 1
     htmlCount "#itemlist tbody tr a[href$=?no-event]" 1
   it "refuses a search for the kind of the folders without an event" $ do
@@ -589,3 +592,8 @@ spec = parallel $ withApp $ do
       liftIO $ void r `shouldSatisfy` isPermissionDenied "problem"
       page <- anonymousPage [] (getListItemsR TCamera)
       liftIO $ page `shouldSatisfy` ("Listing" `isInfixOf`)
+
+-- | The declaration of an event, with the event renamed.
+named :: ShortText -> EventCuration -> EventCuration
+named name (Tagged path event) = Tagged path event { eventName = name }
+named _ curation = curation
