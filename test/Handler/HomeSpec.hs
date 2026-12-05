@@ -64,6 +64,8 @@ spec = parallel $ withApp $ do
       htmlAllContain "#events .card-header" "Events"
       htmlCount "a[href$=/search?kind=birthday]" 1
       htmlCount "a[href*=?kind=]" 1
+      -- Named as a set of events, not by the search's keyword.
+      htmlAllContain "#events a[href*=?kind=]" "Birthdays"
     it "links the lists of the events and of their kinds from the events card" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [exifImage config "Cake" "1" id]

@@ -7,8 +7,8 @@
       $if null kinds
         No folder declares an event.
       $else
-        $forall kind <- kinds
-          <a .btn .btn-light .py-1 .my-1 href="@?{(SearchR, [(symbolName TEventKind, kind)])}">#{kind}
+        $forall kind <- map kindDef kinds
+          <a .btn .btn-light .py-1 .my-1 href="@?{(SearchR, [(symbolName TEventKind, kdKeyword kind)])}">#{kdPlural kind}
         <div .mt-2 .d-flex .flex-wrap .column-gap-3>
           <a .link-body-emphasis href="@{ListItemsR TEvent}">All events
           <a .link-body-emphasis href="@{ListItemsR TEventKind}">All event kinds
