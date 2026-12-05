@@ -102,13 +102,14 @@ category has no category of its own.
 which is the order of the table above and of the constructors in the
 code. Every list of the kinds follows it, in the direction that suits
 the place: the selector of a folder's event page goes up, and the
-chips of the folders list go down, the biggest first. A category
-names its kinds in that order too.
+chips of the folders list go down, the biggest first. A category names
+its kinds in that order too, and the two categories follow their
+kinds: `yearly` comes before `trip`.
 
 **The two categories are the two behaviours that are planned.** A
-`trip` is an event that happened somewhere else, which a map can
-show. A `yearly` event comes back every year and is counted from a
-start, which gives "7th birthday" or "10th anniversary". Neither
+`yearly` event comes back every year and is counted from a start,
+which gives "7th birthday" or "10th anniversary". A `trip` is an
+event that happened somewhere else, which a map can show. Neither
 feature is part of this design. For now a category only gives search
 a way to say "all trips".
 
@@ -157,8 +158,8 @@ are the same kind. Two old keywords are still read:
 | `grand vacation` | `vacation` |
 
 **Anything else is an error, as before.** A file with an unknown kind
-is ignored and the scan reports it. That includes `trip` and
-`yearly`, which are categories.
+is ignored and the scan reports it. That includes `yearly` and `trip`,
+which are categories.
 
 **Writing uses the new keywords.** The folder events page, which
 shows the file for a folder, writes `kind: occasion`, `kind:
@@ -178,8 +179,8 @@ spaces, dashes and underscores are ignored.
 | Value | Finds the folders whose event is |
 | --- | --- |
 | `occasion`, `anniversary`, `birthday`, `work-trip`, `getaway`, `vacation` | of that kind |
-| `trip` | a work trip, a getaway or a vacation |
 | `yearly` | an anniversary or a birthday |
+| `trip` | a work trip, a getaway or a vacation |
 
 Any other value is refused, as an unknown value of `event-kind` was.
 `kind` has no `no-` form: a folder has no kind exactly when it
@@ -300,7 +301,7 @@ The kinds get one table, next to their type, and every other module
 reads from it.
 
 ```haskell
-data EventCategory = TripCategory | YearlyCategory
+data EventCategory = YearlyCategory | TripCategory
 
 -- In order, from the smallest event to the biggest.
 data EventKind
@@ -447,9 +448,9 @@ For development:
 - A new kind is one constructor and one table entry, and the compiler
   points at a missing entry. Where the constructor is placed is where
   the kind shows in every list.
-- Behaviour that depends on what an event is goes on the category,
-  not on the kind. A map belongs to `trip`, and a count of years to
-  `yearly`.
+- Behaviour that depends on what an event is goes on the category, not
+  on the kind. A count of years belongs to `yearly`, and a map to
+  `trip`.
 - For a text search language, the kind is a closed set of values
   known at compile time, like the season. Reading a search does not
   depend on the library, and six atoms fewer have to be defined.
@@ -474,7 +475,7 @@ Three pull requests, in this order, each usable on its own.
 | --- | --- | --- | --- |
 | 1 | **Two event atoms.** Remove the six per-kind atoms, rename `event-kind` to `kind`, make `event` match the people too, replace the `noevent` value with `no-event`. The folder page's links and the home page follow. The folders list gets its own type for "the kind of a folder". The statistics by kind count events only, which changes the cache version. | Search only, as in "Search" above, still with the five kinds of before; one scan of the library at the first start | done (pull request 156) |
 | 2 | **One table of kinds.** `KindDef` for the five kinds; the file's keywords, the labels, the plurals and the icons are all read from it; one keyword per kind, read leniently. | The spelling of the kind in addresses, in the list of kinds and in the file that a folder's event page shows (`grand-vacation`, `work-trip`) | done |
-| 3 | **Categories and the new names.** `EventCategory`, `kind=trip` and `kind=yearly`, `generic` to `occasion`, `grand vacation` to `vacation` with the old keywords still read, the new `anniversary`, the cache version again. | The rest of this design | done |
+| 3 | **Categories and the new names.** `EventCategory`, `kind=yearly` and `kind=trip`, `generic` to `occasion`, `grand vacation` to `vacation` with the old keywords still read, the new `anniversary`, the cache version again. | The rest of this design | done |
 
 Search comes first because it removes code that the other two would
 otherwise have to carry through their changes. The table comes before

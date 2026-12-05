@@ -306,8 +306,8 @@ The search atoms are:
   too, but in a quick search not `work trip`, which is two words
   there; the names of before, `generic` and `grand vacation`, are read
   in a file only); or a category of kinds, which finds the events of
-  any of its kinds: `trip` (a work trip, a getaway or a vacation) or
-  `yearly` (an anniversary or a birthday). `vacation` finds the real
+  any of its kinds: `yearly` (an anniversary or a birthday) or `trip`
+  (a work trip, a getaway or a vacation). `vacation` finds the real
   vacations only, where the former `vacation` atom also found the
   getaways; `kind=trip` is the wider search. Together with event, kind
   finds the events of a kind by name or people, e.g.
@@ -565,7 +565,7 @@ Spaces, dashes, underscores and case don't matter, so `Work trip` is
 read as well. The `name` and the `people` are optional, the name being
 the folder's if left out (or empty). A file may still say `generic` or
 `grand vacation`, as an occasion and a vacation were called before. A
-category of kinds (`trip`, `yearly`) is only searched by, and is no
+category of kinds (`yearly`, `trip`) is only searched by, and is no
 kind for a file: an event is of one kind. The `kind` can also be
 `day-to-day`, for a folder that is not an event (the name and people
 are then ignored):

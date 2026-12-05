@@ -816,8 +816,8 @@ spec = parallel $ do
       map (atomDescription . EventKind) kindOps `shouldBe`
         [ "is an occasion", "is an anniversary", "is a birthday"
         , "is a work trip", "is a getaway", "is a vacation"
-        , "is a trip (a work trip, a getaway or a vacation)"
-        , "is a yearly event (an anniversary or a birthday)" ]
+        , "is a yearly event (an anniversary or a birthday)"
+        , "is a trip (a work trip, a getaway or a vacation)" ]
 
     it "shows unknown media" $
       showMedia MediaUnknown `shouldBe` "unknown"
@@ -1044,8 +1044,8 @@ spec = parallel $ do
             [ pdName dir
             | dir <- [spainDir, blankDir, getawayDir, vacationDir, workDir, occasionDir]
             , folderSearchFunction (EventKind (KindIn category)) dir ]
-      inCategory TripCategory `shouldBe` ["getaway", "vacation", "work"]
       inCategory YearlyCategory `shouldBe` ["spain"]
+      inCategory TripCategory `shouldBe` ["getaway", "vacation", "work"]
     it "matches declared events only, not what a folder looks like" $ do
       let pic i = mkImg ("pic-" <> tshow i <> ".jpg") "many" def
           manyPics = picDirWith "many" (map pic [1 .. hintMinPics])

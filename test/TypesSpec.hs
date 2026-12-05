@@ -378,12 +378,12 @@ spec = parallel $ do
     let categories = [minBound .. maxBound] :: [EventCategory]
         allKinds = [minBound .. maxBound] :: [EventKind]
     it "are spelled as the manual spells them" $
-      map categoryKeyword categories `shouldBe` ["trip", "yearly"]
+      map categoryKeyword categories `shouldBe` ["yearly", "trip"]
     it "name one event of the category, with its article" $
-      map categoryPhrase categories `shouldBe` ["a trip", "a yearly event"]
+      map categoryPhrase categories `shouldBe` ["a yearly event", "a trip"]
     it "hold the kinds that the manual lists for them" $ do
-      categoryKinds TripCategory `shouldBe` [WorkTripEvent, GetawayEvent, VacationEvent]
       categoryKinds YearlyCategory `shouldBe` [AnniversaryEvent, BirthdayEvent]
+      categoryKinds TripCategory `shouldBe` [WorkTripEvent, GetawayEvent, VacationEvent]
     it "hold every kind but the occasion" $
       [ kind | kind <- allKinds, not (any ((kind `elem`) . categoryKinds) categories) ]
         `shouldBe` [GenericEvent]

@@ -888,25 +888,27 @@ instance NFData EventKind where
 -- kinds that the code may treat alike. A kind is in one category or
 -- in none (see 'kdCategory'), and a category is no kind: an event is
 -- declared with its kind, and its category follows.
+--
+-- The categories are in the order of their kinds (see 'EventKind').
 data EventCategory
-  = TripCategory
-    -- ^ The events that happened somewhere else.
-  | YearlyCategory
+  = YearlyCategory
     -- ^ The events that come back every year.
+  | TripCategory
+    -- ^ The events that happened somewhere else.
   deriving (Show, Eq, Ord, Enum, Bounded)
 
 -- | The name of a category where it is written or read as text: a
 -- value of the @kind@ search atom, next to the keywords of the kinds
 -- (see 'kdKeyword'), and read as leniently as they are.
 categoryKeyword :: EventCategory -> Text
-categoryKeyword TripCategory   = "trip"
 categoryKeyword YearlyCategory = "yearly"
+categoryKeyword TripCategory   = "trip"
 
 -- | A category as a sentence names one event of it (see
 -- 'kindPhrase').
 categoryPhrase :: EventCategory -> Text
-categoryPhrase TripCategory   = "a trip"
 categoryPhrase YearlyCategory = "a yearly event"
+categoryPhrase TripCategory   = "a trip"
 
 -- | All that is known about a kind of event, stated once.
 data KindDef = KindDef
