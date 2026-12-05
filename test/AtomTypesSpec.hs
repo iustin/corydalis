@@ -62,7 +62,7 @@ spec = parallel $ do
     it "are the kinds and then the categories, by their keywords" $
       map kindOpKeyword kindOps `shouldBe`
         [ "occasion", "anniversary", "birthday", "work-trip", "getaway", "vacation"
-        , "trip", "yearly" ]
+        , "yearly", "trip" ]
     it "are each read from their keyword, however it is spelled" $
       forAll (elements kindOps) $ \op ->
         forAll (genKeywordSpelling (kindOpKeyword op)) $ \spelling ->
