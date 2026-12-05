@@ -65,6 +65,10 @@ jobs:
     name: Build image binaries
     runs-on: ubuntu-latest
     container: debian:trixie
+    # In a job container, run steps default to sh, not bash.
+    defaults:
+      run:
+        shell: bash
     env:
       # The container's HOME belongs to the runner's user, and Stack
       # refuses to create its root there.
