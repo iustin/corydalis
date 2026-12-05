@@ -87,7 +87,7 @@ jobs:
 
       - name: Install the build tools
         run: |
-          apt-get update
+          apt-get update --error-on=any
           DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
             ca-certificates curl git gnupg make gcc g++ libc6-dev \
             libgmp-dev libffi-dev zlib1g-dev xz-utils haskell-stack
@@ -182,6 +182,8 @@ jobs:
             # replacing a release's tags.
             sha=$(git rev-parse "refs/remotes/origin/$ref^{commit}")
             tags=test-$(echo "$ref" | tr -c 'A-Za-z0-9_.\n-' '-')
+            # Image tags are at most 128 characters long.
+            tags=${tags:0:128}
           else
             echo "::error::Not a tag or a branch: $ref"; exit 1
           fi
@@ -241,6 +243,9 @@ jobs:
       id-token: write
       attestations: write
     strategy:
+      # Not cancelled when the other variant fails: a variant that
+      # pushed its image still attests it.
+      fail-fast: false
       matrix:
         include:
           - image: corydalis
@@ -275,6 +280,8 @@ jobs:
           SHA: ${{ needs.binaries.outputs.sha }}
         run: |
           set -euo pipefail
+          # Image names are lower case; the owner's name may not be.
+          IMAGE=${IMAGE,,}
           args=()
           for tag in $TAGS; do args+=(--tag "$IMAGE:$tag"); done
           docker build --pull --build-arg DIST="$DIST" \
