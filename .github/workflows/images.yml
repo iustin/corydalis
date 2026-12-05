@@ -305,12 +305,25 @@ jobs:
           set -euo pipefail
           # Image names are lower case; the owner's name may not be.
           IMAGE=${IMAGE,,}
+          # The base image (the Dockerfile's default), by the digest
+          # it has now, so that the label names the base the image was
+          # built from, even if the tag moves during the build.
+          base=$(sed -n 's/^ARG BASE=//p' Dockerfile)
+          digest=$(docker buildx imagetools inspect "$base" \
+                     --format '{{.Manifest.Digest}}')
+          if [[ -z "$base" || "$digest" != sha256:* ]]; then
+            echo "::error::Can't find the base image ('$base') or its digest ('$digest')"
+            exit 1
+          fi
           args=()
           for tag in $TAGS; do args+=(--tag "$IMAGE:$tag"); done
           # Without BuildKit's own provenance record: it is unsigned,
-          # and the attestation below covers the image with a
-          # signature.
-          docker build --pull --provenance=false --build-arg DIST="$DIST" \
+          # and the attestation below covers the image (and so the
+          # base image label) with a signature.
+          docker build --pull --provenance=false \
+            --build-arg BASE="$base@$digest" --build-arg DIST="$DIST" \
+            --label org.opencontainers.image.base.name="$base" \
+            --label org.opencontainers.image.base.digest="$digest" \
             --label org.opencontainers.image.revision="$SHA" \
             --label org.opencontainers.image.version="${TAGS%% *}" \
             "${args[@]}" .
