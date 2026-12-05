@@ -11,7 +11,7 @@ $maybe msg <- homeMessage
 
   ^{itemDiv TPerson True topPeople}
 
-  ^{itemDiv TEventKind True eventkinds}
+  ^{eventsDiv eventkinds}
 
   ^{itemDiv TKeyword True topKeywords}
 

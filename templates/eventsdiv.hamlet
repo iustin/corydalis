@@ -1,0 +1,14 @@
+<div .col-12 .col-sm-6 .col-lg-4 .mb-4>
+  <div #events .card :null kinds:.border-warning>
+    <div .card-header .py-2>
+      <span class="#{atomIcon TEvent}">
+      Events
+    <div .card-body>
+      $if null kinds
+        No folder declares an event.
+      $else
+        $forall kind <- kinds
+          <a .btn .btn-light .py-1 .my-1 href="@?{(SearchR, [(symbolName TEventKind, kind)])}">#{kind}
+        <div .mt-2 .d-flex .flex-wrap .column-gap-3>
+          <a .link-body-emphasis href="@{ListItemsR TEvent}">All events
+          <a .link-body-emphasis href="@{ListItemsR TEventKind}">All event kinds

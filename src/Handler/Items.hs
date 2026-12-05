@@ -30,6 +30,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Handler.Items
   ( itemDiv
+  , eventsDiv
   , allPicsDiv
   ) where
 
@@ -86,6 +87,12 @@ itemDiv symbol buttons (items, length -> rcount) = do
         TLocation -> foldersR
         _         -> SearchR
   $(widgetFile "itemdiv")
+
+-- | The card of the folder events: a search for each of the given
+-- kinds of event (the kinds that folders declare), and links to the
+-- lists of the events and of their kinds.
+eventsDiv :: [Text] -> Widget
+eventsDiv kinds = $(widgetFile "eventsdiv")
 
 allPicsDiv :: Maybe Image -> Widget
 allPicsDiv randomImage = do
