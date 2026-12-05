@@ -80,25 +80,23 @@
   On a phone (a window narrower than 576 pixels), the pictures are
   below each other, each as wide as the screen, as before, but at
   most four fifths of its height. A picture narrower than 1:5 or
-  wider than 12:1 is cropped to that. The pictures no longer touch,
-  nor have a frame around them: they are as far from each other as
-  from the sides of the page, and their corners are slightly rounded.
-  The grid also asks for a larger preview (from the ones in
-  `autoimgsizes`) when a picture is shown wider than the browsing
-  size, e.g. a panorama on a high-density screen; the rows are laid
-  out before the pictures load, from the dimensions in the metadata;
-  and further pages are loaded two window heights ahead of the
-  scrolling. Before, a page was asked for 400 pixels before the end,
-  so that fast scrolling stopped there until it arrived, and nothing
-  more was loaded when the first page left nothing to scroll.
-  Reloading the grid after scrolling, or coming back to it (e.g. from
-  a picture), now shows it as it was, at the same place: the address
-  still follows the scrolling, and the server answers it with all the
-  pictures up to that page (the script loads further pages, each
-  alone, from an address of their own, `/search/images/grid-page/…`).
-  Before, the grid started at that page, with no way to scroll up. And
-  when the session ends while the grid is open, scrolling further says
-  that loading more images failed, instead of "no more images".
+  wider than 12:1 is cropped to that. The grid also asks for a larger
+  preview (from the ones in `autoimgsizes`) when a picture is shown
+  wider than the browsing size, e.g. a panorama on a high-density
+  screen; the rows are laid out before the pictures load, from the
+  dimensions in the metadata; and further pages are loaded two window
+  heights ahead of the scrolling. Before, a page was asked for 400
+  pixels before the end, so that fast scrolling stopped there until it
+  arrived, and nothing more was loaded when the first page left
+  nothing to scroll. Reloading the grid after scrolling, or coming
+  back to it (e.g. from a picture), now shows it as it was, at the
+  same place: the address still follows the scrolling, and the server
+  answers it with all the pictures up to that page (the script loads
+  further pages, each alone, from an address of their own,
+  `/search/images/grid-page/…`). Before, the grid started at that
+  page, with no way to scroll up. And when the session ends while the
+  grid is open, scrolling further says that loading more images
+  failed, instead of "no more images".
 
 - Folder events are now only what folders declare in their
   `corydalis.yaml`: folders without one no longer get an inferred
@@ -170,17 +168,17 @@
   them) lists the folders that look like an event but declare
   nothing, with why, and the folders with a `corydalis.yaml`, with the
   file; both by year. Each folder has a page writing its
-  `corydalis.yaml`, ready to copy and save where shown (the path has
-  a copy button too, and a triple click selects just it): it starts from
-  the folder's file, or from what the folder looks like, named after
-  the folder (without the date it starts with) and with the people
-  tagged in its pictures, and changes as the kind, name and people are
-  edited, and says when the last scan ignored the folder's file (and
-  why), or found more than one. The page never writes the file
-  itself. A folder's page links to it ("Declare it" for a folder that
-  looks like an event, "Declare an event" for one that doesn't, and
-  "Change it" for a folder with a file). These pages always require
-  logging in, also on public sites, as they show where the files are.
+  `corydalis.yaml`, ready to copy and save where shown (the path has a
+  copy button too): it starts from the folder's file, or from what the
+  folder looks like, named after the folder (without the date it
+  starts with) and with the people tagged in its pictures, and changes
+  as the kind, name and people are edited, and says when the last scan
+  ignored the folder's file (and why), or found more than one. The
+  page never writes the file itself. A folder's page links to it
+  ("Declare it" for a folder that looks like an event, "Declare an
+  event" for one that doesn't, and "Change it" for a folder with a
+  file). These pages always require logging in, also on public sites,
+  as they show where the files are.
 
 - The folders found by a search are shown in two views of one page,
   with tabs to switch between them: their covers (new, and the one
@@ -203,8 +201,7 @@
 
   The covers view shows the folders by year and month, the oldest
   first, each as a picture with its name, the icon of its kind if it
-  is an event, its date and its number of pictures (which, pointed
-  at, tells the pictures and the movies apart). In a year of 120
+  is an event, its date and its number of pictures. In a year of 120
   folders or more, the events are shown as covers and the other
   (day-to-day) folders of a month, if more than one, as a single
   item, which leads to them in the list (without making the list the
@@ -242,8 +239,7 @@
   The list is the table of the folder's pictures, with more in it:
   the exposure, the focal length, the rating if any picture has one,
   and in a folder with sub-folders, a column for the sub-folder, by
-  which the table is grouped at first, in the grid's order. Its
-  small pictures are shown whole, not padded to a square. On a
+  which the table is grouped at first, in the grid's order. On a
   phone, a row is the picture, the name with the day, camera and
   exposure below it, and the time.
 
@@ -323,9 +319,6 @@
   times shown are the same, except that a file dated after 2262 shows
   as April 2262. The first start after upgrading scans the library
   again, as the repository cache format changes.
-- The pictures' dates of a folder now share their time zones, which
-  saves 32 to 48 bytes per picture: on the same generated library, the
-  live heap goes from 40.3 MiB to 39.5 MiB. The caches don't change.
 
 - The repository cache now has a format version, which changes with
   the shape of the data it holds, and a cache of another version is
@@ -412,9 +405,6 @@
   cache, the application keeps the pictures that scan found (with the
   error on the status page, as before); it used to go back to the
   previous scan's data, bringing back the pictures removed since.
-- When a rescan started rendering the previews, the status page could
-  show, for a moment, the previous rendering's progress as the new
-  one's.
 - Two scans started at the same time (e.g. two rescan requests, or the
   first requests at startup without a cache) could leave the status at
   "starting", with no scan running, until the next rescan.
@@ -426,8 +416,7 @@
   then still listed the pictures removed (as broken entries), and
   missed the new ones, for the rest of that rescan, or until the next
   one. Such results are no longer cached, and the search is done again
-  on the new data. The search cache is also no longer emptied by the
-  rescan's status changes, only when it publishes new data.
+  on the new data.
 - The copy and range regexes are now matched against the file name
   only, not against its path relative to the folder: previously, a
   picture in a sub-directory whose name the regex matched (e.g.
@@ -448,9 +437,6 @@
   the charts after it from being drawn; such failures, chart data of an
   unexpected shape, and an unknown chart page are now logged to the
   browser console instead of passing silently.
-- On a lens's page, the timeline chart's axis now says "Per camera
-  timeline stats", as it shows the lens's use per camera, instead of
-  "Per lens timeline stats".
 - Changes to the static files (e.g. the JavaScript or CSS bundles)
   now make the next build recompile the URLs of the files, whose hash
   parameter tells browsers to fetch them again; previously, only clean
@@ -484,9 +470,6 @@
   skip killing its process group, leaving the run waiting for the
   tool to exit on its own (and occasionally failing with a "No child
   processes" error).
-- A message without a kind of its own (e.g. after logging in) took the
-  colour of the previous message; messages no longer have this state
-  (see above).
 - The previews of raw pictures taken upright were shown on their side
   in the browse grid and the folder pages: cameras usually record the
   orientation only in the raw file, not in the preview embedded in it,
@@ -535,10 +518,8 @@
   file's preview, then writing its orientation) now share the slot's
   time limit (the `render-tool-timeout` and `scan-tool-timeout`
   settings), instead of each getting the whole limit.
-- When none of a raw file's embedded images could be extracted, only
-  the error of the last one tried was shown; now those of all of them
-  are. A preview extracted by another request while a request waited
-  for a tool slot is now used, instead of being extracted again.
+- When none of a raw file's embedded images could be extracted, the
+  errors of all of them are now shown, instead of only the last one's.
 - Logging in after following the Login link on the login page itself
   no longer shows the login page again, and logging in after following
   it from the page of a failed login no longer fails with "not found":
