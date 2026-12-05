@@ -870,11 +870,17 @@ instance NFData EventKind where
   rnf = rwhnf
 
 -- | All that is known about a kind of event, stated once.
-newtype KindDef = KindDef
-  { kdKeyword :: Text
+data KindDef = KindDef
+  { kdKeyword :: !Text
     -- ^ The one name of the kind where it is written or read as
     -- text: in a @corydalis.yaml@ (see 'readKindKeyword' for how it
     -- is read).
+  , kdLabel   :: !Text
+    -- ^ The name of the kind on the pages, for one event.
+  , kdPlural  :: !Text
+    -- ^ The name of the kind on the pages, for a set of events.
+  , kdIcon    :: !Text
+    -- ^ The icon of the kind, as Font Awesome classes.
   }
 
 -- | The definition of each kind. One equation per kind, so that the
@@ -882,18 +888,33 @@ newtype KindDef = KindDef
 kindDef :: EventKind -> KindDef
 kindDef GenericEvent = KindDef
   { kdKeyword = "generic"
+  , kdLabel   = "Event"
+  , kdPlural  = "Other events"
+  , kdIcon    = "fa-regular fa-calendar-check"
   }
 kindDef BirthdayEvent = KindDef
   { kdKeyword = "birthday"
+  , kdLabel   = "Birthday"
+  , kdPlural  = "Birthdays"
+  , kdIcon    = "fa-solid fa-cake-candles"
   }
 kindDef GetawayEvent = KindDef
   { kdKeyword = "getaway"
+  , kdLabel   = "Getaway"
+  , kdPlural  = "Getaways"
+  , kdIcon    = "fa-solid fa-car-side"
   }
 kindDef GrandVacationEvent = KindDef
   { kdKeyword = "grand-vacation"
+  , kdLabel   = "Grand vacation"
+  , kdPlural  = "Grand vacations"
+  , kdIcon    = "fa-solid fa-mountain-sun"
   }
 kindDef WorkTripEvent = KindDef
   { kdKeyword = "work-trip"
+  , kdLabel   = "Work trip"
+  , kdPlural  = "Work trips"
+  , kdIcon    = "fa-solid fa-briefcase"
   }
 
 -- | The keyword of a kind (see 'kdKeyword').

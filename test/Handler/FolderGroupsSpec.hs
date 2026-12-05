@@ -116,6 +116,7 @@ spec = parallel $ do
         kindPlural kind `shouldNotBe` ""
         kindIcon kind `shouldSatisfy` ("fa-" `isInfixOf`)
     it "names the kinds differently" $ do
+      length (ordNub $ map kindIcon folderKinds) `shouldBe` length folderKinds
       length (ordNub $ map kindName folderKinds) `shouldBe` length folderKinds
       length (ordNub $ map kindPlural folderKinds) `shouldBe` length folderKinds
       length (ordNub $ map kindData folderKinds) `shouldBe` length folderKinds
