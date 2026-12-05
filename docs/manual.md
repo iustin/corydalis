@@ -591,10 +591,18 @@ whether it looks like an event, and why:
 These are only hints, to find the folders worth declaring: a
 `corydalis.yaml` (an event, or day-to-day) always wins.
 
-Events are shown on the folder page (with the file that declares
-them; for a folder without one, the hint), summarised on the home page, and folders can be
-searched by them (see the event atoms in the [full search
-API](#full-search-api)); hints are not searched.
+Events are shown on the folder page (with the file that declares them;
+for a folder without one, the hint), summarised on the home page (in
+the Events card, with a search for each kind that folders declare),
+and folders can be searched by them (see the event atoms in the [full
+search API](#full-search-api)); hints are not searched. The list of
+the events (`/list/events`, linked from that card as "All events",
+next to "All event kinds") has a row for each event name, with the
+number of folders whose event has that name, and one for the folders
+that declare no event. A row links to the folders that the `event`
+filter finds for its name, which also include the events that list
+someone of that name among their people; the row of the folders
+without an event links to `no-event`.
 
 [The views of the folders](#the-folders) tell the events apart from
 the other (day-to-day) folders; there, a folder that declares nothing

@@ -124,8 +124,8 @@
   matches the people of a folder's event, not only its name (so
   `event=~ann` finds the events named after Ann and the ones she is
   listed in). The `event-kind` filter is now named `kind`, and its
-  list of values is at `/list/event-kinds` (and the list for `event`,
-  which is still empty, moves from `/list/event` to `/list/events`).
+  list of values is at `/list/event-kinds` (and the list for `event`
+  moves from `/list/event` to `/list/events`).
   The filters that each kind of event had (`generic-event`,
   `birthday`, `getaway`, `grand-vacation`, `vacation` and `work-trip`)
   are removed: `kind` together with `event` says the same, e.g.
@@ -163,6 +163,15 @@
   searched by: a file names one kind, and `kind: trip` in it is an
   error. A repository cache written by an earlier version is not used,
   so the first start after the upgrade scans again.
+
+- The list of the `event` filter (formerly `/list/event`, now
+  `/list/events`), which was empty, now has a row for each event name,
+  with the number of folders whose event has that name, and one for
+  the folders without an event. Each row links to the folders that
+  `event` finds for its name (which can be more than it counts, as
+  `event` also matches the people of the events), and the one of the
+  folders without an event to `no-event`. The home page links to this
+  list and to the list of the event kinds, which no page linked to.
 
 - A new Folder events page (linked from the Curate page, which counts
   them) lists the folders that look like an event but declare
@@ -386,6 +395,9 @@
 
 ### Fixed bugs
 
+- The list pages (e.g. `/list/countries`) counted the row of the
+  items without a value (pictures without a country, say) as one of
+  the values, in the number they start with.
 - Paths and file names copied from the pages (by logged in users,
   who see the full paths) are now always one correct shell word: they
   are all shown in single quotes (also the ones that weren't, such as

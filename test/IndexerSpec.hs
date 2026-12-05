@@ -36,7 +36,8 @@ import           Yesod.Core          (fromPathPiece, toPathPiece)
 
 import           GHC.Stack           ()
 import           Test.QuickCheck     (Arbitrary (..), Gen, chooseEnum,
-                                      elements, forAll, oneof, sublistOf)
+                                      elements, forAll, listOf, oneof,
+                                      sublistOf)
 
 import           AtomTypes
 import           Exif
@@ -1091,13 +1092,45 @@ spec = parallel $ do
       getAtoms TFClass populatedRepo `shouldSatisfy` (not . null)
       getAtoms TFolder populatedRepo `shouldSatisfy` (not . null)
       getAtoms TFileName populatedRepo `shouldSatisfy` (not . null)
-      getAtoms TEvent populatedRepo `shouldBe` []
+      -- One row for the name of each folder's event, and one for the
+      -- folder without an event.
+      getAtoms TEvent populatedRepo `shouldMatchList`
+        ((Nothing, Nothing, 1) :
+         [ (Just name, Just name, 1)
+         | name <- ["John", "Paris", "Japan", "Berlin", "Meetup"] ])
       -- One folder of each kind that a folder declares (none is an
       -- anniversary, and a kind without folders is not listed), and
       -- none for the folder without an event.
       getAtoms TEventKind populatedRepo `shouldMatchList`
         [ (Just name, Just name, 1)
         | name <- ["occasion", "birthday", "work-trip", "getaway", "vacation"] ]
+
+    it "lists the events by their names, not by their people" $ do
+      let named folder name people = (createTestPicDir folder)
+            { pdEvent = Tagged "c.yaml" (explicitEvent name people) }
+          repo = testRepo [ named "first" "Ann" [], named "second" "Ann" []
+                          , named "third" "Party" ["Ann"] ]
+      getAtoms TEvent repo `shouldMatchList`
+        [(Just "Ann", Just "Ann", 2), (Just "Party", Just "Party", 1)]
+      -- The search of a row finds more folders than the row counts
+      -- when its name is also the person of another event.
+      length (filter (folderSearchFunction (Event (OpEqual "Ann")))
+                     (Map.elems (repoDirs repo)))
+        `shouldBe` 3
+
+    prop "lists the names of the declared events, and the folders without one" $
+      forAll (listOf genEventCuration) $ \curations -> do
+        let dirs = [ (createTestPicDir ("d" <> TS.fromText (tshow i))) { pdEvent = c }
+                   | (i, c) <- zip [1 :: Int ..] curations ]
+            counts = Map.fromList [ (k, c) | (k, _, c) <- getAtoms TEvent (testRepo dirs) ]
+            finds atom = fromIntegral . length $ filter (folderSearchFunction atom) dirs
+        sum counts `shouldBe` fromIntegral (length dirs)
+        Map.findWithDefault 0 Nothing counts `shouldBe` finds (Event OpMissing)
+        Map.keysSet (Map.delete Nothing counts) `shouldBe`
+          Set.fromList [ Just (TS.toText (eventName e))
+                       | Just e <- map (taggedEvent . pdEvent) dirs ]
+        forM_ [ (n, c) | (Just n, c) <- Map.toList counts ] $ \(n, c) ->
+          c `shouldSatisfy` (<= finds (Event (OpEqual (TS.fromText n))))
 
     it "builds image and folder maps" $ do
       let early = mkImg "a.jpg" "f" (withDate 2020 1 1 def)

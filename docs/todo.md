@@ -68,8 +68,7 @@ Maybe generic (1 val, 2 val, 3 val, N val) auto-compute?
 ## Search
 
 - Event searches: images don't match event atoms (`imageSearchFunction`,
-  which returns `False` for them), and there are no atom statistics for
-  events (`getAtoms`); should event atoms find images
+  which returns `False` for them); should event atoms find images
   (`atomFindsFiles`)?
 - Year search: also match the year of the folder's event?
 - Folder class search for images (`FClass`, which finds no images):

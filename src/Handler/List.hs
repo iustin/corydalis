@@ -63,6 +63,8 @@ getListItemsR atom = do
   pics <- getPics
   foldersR <- getFoldersRoute
   let items = getAtoms atom pics
+      -- The values, without the row of the items missing one.
+      valueCount = length [ () | (Just _, _, _) <- items ]
   defaultLayout $ do
     setHtmlTitle $ "listing " <> description
     $(widgetFile "listitems")

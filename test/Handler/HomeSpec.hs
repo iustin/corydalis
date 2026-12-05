@@ -61,9 +61,29 @@ spec = parallel $ withApp $ do
       changeFolder "Cake" $ \dir -> dir { pdEvent = declaredEvent BirthdayEvent }
       login
       checkRoute HomeR
-      htmlAnyContain "div#main" "Event kinds"
+      htmlAllContain "#events .card-header" "Events"
       htmlCount "a[href$=/search?kind=birthday]" 1
       htmlCount "a[href*=?kind=]" 1
+      -- Named as a set of events, not by the search's keyword.
+      htmlAllContain "#events a[href*=?kind=]" "Birthdays"
+    it "links the lists of the events and of their kinds from the events card" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [exifImage config "Cake" "1" id]
+      changeFolder "Cake" $ \dir -> dir { pdEvent = declaredEvent minBound }
+      login
+      checkRoute HomeR
+      htmlCount "#events a[href$=/list/events]" 1
+      htmlCount "#events a[href$=/list/event-kinds]" 1
+      htmlAnyContain "#events a" "All events"
+      htmlAnyContain "#events a" "All event kinds"
+    it "says when no folder declares an event, with nothing to list" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [exifImage config "Plain" "1" id]
+      login
+      checkRoute HomeR
+      htmlAllContain "#events .card-body" "No folder declares an event"
+      htmlCount "#events.border-warning" 1
+      htmlCount "#events a" 0
   describe "About" $ do
     it "checks about page" $ do
       login

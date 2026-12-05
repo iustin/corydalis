@@ -86,9 +86,7 @@ getHomeR = do
       topPeople     = topN' 15 gExifPeople
       topKeywords   = topN' 10 gExifKeywords
       seasons       = map (sformat shown) $ catMaybes $ Map.keys $ seasonStats pics
-      eventkinds    = ( mapMaybe (\(k, _, _) -> k) $ getAtoms TEventKind pics
-                      , []
-                      )
+      eventkinds    = Map.keys . rsEventStats . repoStats $ pics
   ctx <- getContext
   (allImages, _) <- liftIO $ searchImages ctx ConstTrue
   randomImage <- liftIO $ randomPick allImages
