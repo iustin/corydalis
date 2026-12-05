@@ -100,17 +100,21 @@ module Types ( Config(..)
              , maybeDesymbolizeItem'
              , lookupSymbolized
              , EventKind(..)
+             , EventCategory(..)
+             , categoryKeyword
+             , categoryPhrase
+             , categoryKinds
              , KindDef(..)
              , kindDef
              , eventKindKeyword
              , kindPhrase
+             , isKeyword
              , readKindKeyword
              , readFileKind
              , dayToDayKeyword
              , Event(..)
              , EventCuration(..)
              , taggedEvent
-             , declaresKind
              , curationFile
              , EventFileError(..)
              , EventDecl(..)
@@ -880,6 +884,30 @@ instance Store EventKind
 instance NFData EventKind where
   rnf = rwhnf
 
+-- | The categories of the kinds of event: a category groups the
+-- kinds that the code may treat alike. A kind is in one category or
+-- in none (see 'kdCategory'), and a category is no kind: an event is
+-- declared with its kind, and its category follows.
+data EventCategory
+  = TripCategory
+    -- ^ The events that happened somewhere else.
+  | YearlyCategory
+    -- ^ The events that come back every year.
+  deriving (Show, Eq, Ord, Enum, Bounded)
+
+-- | The name of a category where it is written or read as text: a
+-- value of the @kind@ search atom, next to the keywords of the kinds
+-- (see 'kdKeyword'), and read as leniently as they are.
+categoryKeyword :: EventCategory -> Text
+categoryKeyword TripCategory   = "trip"
+categoryKeyword YearlyCategory = "yearly"
+
+-- | A category as a sentence names one event of it (see
+-- 'kindPhrase').
+categoryPhrase :: EventCategory -> Text
+categoryPhrase TripCategory   = "a trip"
+categoryPhrase YearlyCategory = "a yearly event"
+
 -- | All that is known about a kind of event, stated once.
 data KindDef = KindDef
   { kdKeyword     :: !Text
@@ -899,6 +927,8 @@ data KindDef = KindDef
     -- ^ The name of the kind on the pages, for a set of events.
   , kdIcon        :: !Text
     -- ^ The icon of the kind, as Font Awesome classes.
+  , kdCategory    :: !(Maybe EventCategory)
+    -- ^ The category of the kind, if it is in one.
   }
 
 -- | The definition of each kind. One equation per kind, so that the
@@ -910,6 +940,7 @@ kindDef GenericEvent = KindDef
   , kdLabel       = "Occasion"
   , kdPlural      = "Occasions"
   , kdIcon        = "fa-regular fa-calendar-check"
+  , kdCategory    = Nothing
   }
 kindDef AnniversaryEvent = KindDef
   { kdKeyword     = "anniversary"
@@ -917,6 +948,7 @@ kindDef AnniversaryEvent = KindDef
   , kdLabel       = "Anniversary"
   , kdPlural      = "Anniversaries"
   , kdIcon        = "fa-solid fa-champagne-glasses"
+  , kdCategory    = Just YearlyCategory
   }
 kindDef BirthdayEvent = KindDef
   { kdKeyword     = "birthday"
@@ -924,6 +956,7 @@ kindDef BirthdayEvent = KindDef
   , kdLabel       = "Birthday"
   , kdPlural      = "Birthdays"
   , kdIcon        = "fa-solid fa-cake-candles"
+  , kdCategory    = Just YearlyCategory
   }
 kindDef WorkTripEvent = KindDef
   { kdKeyword     = "work-trip"
@@ -931,6 +964,7 @@ kindDef WorkTripEvent = KindDef
   , kdLabel       = "Work trip"
   , kdPlural      = "Work trips"
   , kdIcon        = "fa-solid fa-briefcase"
+  , kdCategory    = Just TripCategory
   }
 kindDef GetawayEvent = KindDef
   { kdKeyword     = "getaway"
@@ -938,6 +972,7 @@ kindDef GetawayEvent = KindDef
   , kdLabel       = "Getaway"
   , kdPlural      = "Getaways"
   , kdIcon        = "fa-solid fa-car-side"
+  , kdCategory    = Just TripCategory
   }
 kindDef VacationEvent = KindDef
   { kdKeyword     = "vacation"
@@ -945,11 +980,17 @@ kindDef VacationEvent = KindDef
   , kdLabel       = "Vacation"
   , kdPlural      = "Vacations"
   , kdIcon        = "fa-solid fa-mountain-sun"
+  , kdCategory    = Just TripCategory
   }
 
 -- | The keyword of a kind (see 'kdKeyword').
 eventKindKeyword :: EventKind -> Text
 eventKindKeyword = kdKeyword . kindDef
+
+-- | The kinds of a category.
+categoryKinds :: EventCategory -> [EventKind]
+categoryKinds category =
+  filter ((== Just category) . kdCategory . kindDef) [minBound .. maxBound]
 
 -- | A kind as a sentence names one event of it: its label in lower
 -- case after its article (@a work trip@, @an occasion@).
@@ -1028,11 +1069,6 @@ taggedEvent :: EventCuration -> Maybe Event
 taggedEvent (Tagged _ ev) = Just ev
 taggedEvent DayToDay {}   = Nothing
 taggedEvent Unreviewed    = Nothing
-
--- | Whether a folder declares an event of the given kind. A folder
--- that declares no event is of no kind.
-declaresKind :: EventKind -> EventCuration -> Bool
-declaresKind kind = maybe False ((== kind) . eventKind) . taggedEvent
 
 -- | The full path of the @corydalis.yaml@ a folder's curation comes
 -- from, if any.

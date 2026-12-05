@@ -302,12 +302,19 @@ The search atoms are:
   finds the folders that declare no event
 - kind (set): the kind of the folder's declared event, i.e. occasion,
   anniversary, birthday, work-trip, getaway or vacation, as in the
-  folder's file (and read as there, so `worktrip` works too, but in a
-  quick search not `work trip`, which is two words there); together
-  with event, it finds the events of a kind by name or people, e.g.
+  folder's file (and read as leniently as there, so `worktrip` works
+  too, but in a quick search not `work trip`, which is two words
+  there; the names of before, `generic` and `grand vacation`, are read
+  in a file only); or a category of kinds, which finds the events of
+  any of its kinds: `trip` (a work trip, a getaway or a vacation) or
+  `yearly` (an anniversary or a birthday). `vacation` finds the real
+  vacations only, where the former `vacation` atom also found the
+  getaways; `kind=trip` is the wider search. Together with event, kind
+  finds the events of a kind by name or people, e.g.
   `kind=birthday&event=~ann` (in a quick search, `kind:birthday
-  event:ann`). It has no `no-` form: a folder without a declared event
-  (a day-to-day folder included) has no kind, and `no-event` finds it
+  event:ann`), and `kind=trip&event=~ann` finds the trips of any kind.
+  It has no `no-` form: a folder without a declared event (a
+  day-to-day folder included) has no kind, and `no-event` finds it
 
 The event atoms only match folders, not images, for now: searching
 images by them finds nothing.
@@ -557,9 +564,11 @@ weekend) or `vacation` (a real vacation, usually of a week or more).
 Spaces, dashes, underscores and case don't matter, so `Work trip` is
 read as well. The `name` and the `people` are optional, the name being
 the folder's if left out (or empty). A file may still say `generic` or
-`grand vacation`, as an occasion and a vacation were called before.
-The `kind` can also be `day-to-day`, for a folder that is not an event
-(the name and people are then ignored):
+`grand vacation`, as an occasion and a vacation were called before. A
+category of kinds (`trip`, `yearly`) is only searched by, and is no
+kind for a file: an event is of one kind. The `kind` can also be
+`day-to-day`, for a folder that is not an event (the name and people
+are then ignored):
 
     kind: day-to-day
 
