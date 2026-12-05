@@ -60,8 +60,9 @@ import           Repository.State               (Ctx, getRepo,
 import           Test.Hspec                     as X
 import           Test.Hspec.Expectations.Lifted as THL (shouldSatisfy)
 import           Test.Hspec.QuickCheck          as X
-import           Test.QuickCheck                (Gen, choose, elements,
-                                                 frequency, vectorOf)
+import           Test.QuickCheck                (Gen, arbitrary, choose,
+                                                 elements, frequency, oneof,
+                                                 vectorOf)
 import           Types                          as X
 import           Yesod.Auth                     as X
 import           Yesod.Core                     (ToContent (..))
@@ -83,6 +84,7 @@ import           Data.Either
 import qualified Data.Map                       as Map
 import qualified Data.Set                       as Set
 import qualified Data.Text                      as Text
+import           Data.Text.Arbitrary            ()
 import           Data.Text.Short                (ShortText)
 import           Data.Time                      (LocalTime (..),
                                                  ZonedTime (..),
@@ -686,6 +688,33 @@ genKeywordSpelling keyword = do
     separators = do
       n <- choose (0, 2 :: Int)
       vectorOf n (elements " -_")
+
+-- | A keyword misspelled by one letter, in any of its spellings: one
+-- of its letters dropped, or a letter added before or after one.
+genNearMiss :: Text -> Gen Text
+genNearMiss keyword = do
+  spelling <- genKeywordSpelling keyword
+  i <- elements [ i | (i, c) <- zip [0 ..] (Text.unpack spelling), Char.isAlpha c ]
+  let (start, rest) = Text.splitAt i spelling
+  elements [ start <> Text.drop 1 rest
+           , start <> "x" <> rest
+           , start <> Text.take 1 rest <> "x" <> Text.drop 1 rest ]
+
+-- | Any text, or one of the given keywords in one of its spellings,
+-- so that a property about reading keywords tries both the texts
+-- that name something and the others.
+genKeywordOrText :: [Text] -> Gen Text
+genKeywordOrText keywords =
+  oneof [arbitrary, elements keywords >>= genKeywordSpelling]
+
+-- | A text with its white space, dashes and underscores exchanged,
+-- dropped or added: the texts that a reader of keywords must read as
+-- it reads the given one.
+respelledKeyword :: Text -> [Text]
+respelledKeyword spelled =
+  [ Text.replace "-" "_" spelled, Text.replace "-" " " spelled
+  , Text.replace "_" "-" spelled, Text.replace " " "" spelled
+  , "\t" <> Text.replace " " "\n" spelled <> " " ]
 
 -- | Create a minimal PicDir for testing
 createTestPicDir :: ShortText -> PicDir

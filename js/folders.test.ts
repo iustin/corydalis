@@ -642,7 +642,7 @@ describe('enhanceFolderList', () => {
 
   it('shows all the folders without a date named by the address', () => {
     const p = listPage(
-      LIST('events', row('Old scans', 'generic', 80, '')),
+      LIST('events', row('Old scans', 'occasion', 80, '')),
       'http://localhost/list#undated',
     );
     p.setup();

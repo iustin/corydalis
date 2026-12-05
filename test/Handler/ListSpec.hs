@@ -74,6 +74,10 @@ spec = parallel $ withApp $ do
     login
     forM_ [[("kind", "noevent")], [("no-kind", "")]] $ \params ->
       checkRouteIsWithParams ListFoldersR params 400
+  it "refuses a search by a keyword that a kind had before" $ do
+    login
+    forM_ ["generic", "grand-vacation", "grand vacation"] $ \old ->
+      checkRouteIsWithParams ListFoldersR [("kind", old)] 400
   it "lists the kinds of events under their name" $ do
     login
     get ("/list/event-kinds" :: Text)
@@ -212,7 +216,7 @@ spec = parallel $ withApp $ do
       checkRoute BrowseFoldersR
       htmlCount "#undated .folder-tile" 2
       htmlAnyContain "#undated .folder-tile[data-kind=day-to-day] .tile-info .visually-hidden" "1 picture"
-      htmlCount "#undated .folder-tile[data-kind=generic] .tile-info .kind-icon" 1
+      htmlCount "#undated .folder-tile[data-kind=occasion] .tile-info .kind-icon" 1
       htmlNoneContain "#undated .tile-info" "·"
       -- A date is still told apart from the pictures.
       htmlAllContain "#m2024-03 .tile-info" "·"
@@ -344,6 +348,25 @@ spec = parallel $ withApp $ do
       lists [("event", "~")] ["Outing"]
       lists [("event", "~outing")] ["Outing"]
       lists [("no-event", "")] ["Plain", "Usual"]
+    it "finds the folders whose event is of a kind, or of a category of kinds" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let names = ["Outing", "Party", "Plain"]
+      injectImages [ exifImage config name "1" id | name <- names ]
+      changeFolder "Outing" $ \dir -> dir { pdEvent = declaredEvent GetawayEvent }
+      changeFolder "Party" $ \dir -> dir { pdEvent = declaredEvent BirthdayEvent }
+      login
+      let lists params found = do
+            checkRouteIsWithParams ListFoldersR params 200
+            forM_ names $ \name ->
+              htmlCount ("tr[data-name=" <> name <> "]")
+                        (if name `elem` found then 1 else 0)
+      lists [("kind", "getaway")] ["Outing"]
+      lists [("kind", "trip")] ["Outing"]
+      lists [("kind", "yearly")] ["Party"]
+      lists [("kind", "vacation")] []
+      -- A category is described by its kinds.
+      checkRouteIsWithParams ListFoldersR [("kind", "trip")] 200
+      bodyContains "is a trip (a work trip, a getaway or a vacation)"
     it "doesn't lead to pictures from a search that can't find any" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages

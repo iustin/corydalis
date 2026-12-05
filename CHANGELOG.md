@@ -4,6 +4,16 @@
 
 ### Improvements
 
+- Container images: `ghcr.io/iustin/corydalis`, and
+  `ghcr.io/iustin/corydalis-public` for the `public-site` build, based
+  on Debian, with the external tools (ImageMagick with HEIC support,
+  exiftool, ffmpeg) and the ImageMagick policy included. They are built
+  for each release, from the signed release tag, and the newest
+  release's images are rebuilt weekly for Debian's security updates.
+  `examples/` has a Quadlet file for rootless Podman, a Compose file,
+  and settings for the image's layout; see "Running in a container" in
+  the installation documentation.
+
 - The source and output directories no longer need a fixed two-level
   structure (e.g. `year/folder`): any directory whose name matches the
   `dirregex` setting is a folder (with all its sub-directories, as
@@ -102,7 +112,7 @@
   looks like an event but isn't, and the event's `name` is optional
   (the folder's name by default), while an unknown key (a misspelled
   `kind`, say) now makes the file ignored, instead of silently
-  declaring a generic event; an ignored file is now reported as a
+  declaring an occasion; an ignored file is now reported as a
   scan error (on the status page), not only in the logs. A folder
   with more than one such
   file (in several trees) is reported as a scan error, and the one in
@@ -122,24 +132,39 @@
   `birthday`, `getaway`, `grand-vacation`, `vacation` and `work-trip`)
   are removed: `kind` together with `event` says the same, e.g.
   `kind=birthday&event=~ann` for `birthday=~ann`, or `kind:birthday
-  event:ann` in a quick search (and
-  `kind=getaway&kind=grand-vacation&or` for what `vacation` found).
-  The folders without an event are found by `no-event` only: the
-  `noevent` value of the kind and its `no-` form are removed, and a
-  quick search can no longer ask for these folders. An address using
-  `event-kind` or one of the removed filters or values is refused as
-  one that can't be read, and a quick search word like `birthday:ann`
-  is searched as a plain word.
+  event:ann` in a quick search (and `kind=getaway&kind=vacation&or`
+  for what `vacation` found). The folders without an event are found
+  by `no-event` only: the `noevent` value of the kind and its `no-`
+  form are removed, and a quick search can no longer ask for these
+  folders. An address using `event-kind` or one of the removed filters
+  or values is refused as one that can't be read, and a quick search
+  word like `birthday:ann` is searched as a plain word.
 
-- A kind of event now has one spelling everywhere. The kinds with a
-  name of two words are `grand-vacation` and `work-trip`: in the
-  `corydalis.yaml` that a folder's event page writes (they were
-  `grand vacation` and `work trip`), and as values of the `kind`
-  filter, in the addresses that the pages link to and in the list of
-  kinds (they were `grandvacation` and `worktrip`). Nothing changes
-  for the files and the addresses that exist: a kind is read with its
-  spaces, dashes, underscores and case ignored, in a search now too
-  (in a quick search without spaces, as a space ends a word there).
+- A kind of event now has one spelling everywhere: in the
+  `corydalis.yaml` that a folder's event page writes, and as a value
+  of the `kind` filter, in the addresses that the pages link to and
+  in the list of kinds. So a work trip is `work-trip` (it was `work
+  trip` in a file and `worktrip` in a search). A kind is read with
+  its spaces, dashes, underscores and case ignored, in a search now
+  too (in a quick search without spaces, as a space ends a word
+  there), so `work trip` and `worktrip` are still read.
+
+- The kinds of folder events are reworked. An event of no narrower
+  kind is now an `occasion` (it was `generic`). No `corydalis.yaml`
+  needs editing: `kind: generic` is still read, and a folder's event
+  page shows it as `kind: occasion`. A grand vacation is now a
+  `vacation`, and `kind: grand vacation` is still read in a file too.
+  In a search only the new names are read (`kind=occasion`,
+  `kind=vacation`); note that the word narrows there, as the removed
+  `vacation` filter also found the getaways. There is a new kind,
+  `anniversary`, for a date that comes back every year and is no
+  birthday. The kinds are grouped in two categories, which the `kind`
+  filter reads as well: `kind=yearly` finds the anniversaries and the
+  birthdays, and `kind=trip` the work trips, the getaways and the
+  vacations (in a quick search, `kind:trip`). A category is only
+  searched by: a file names one kind, and `kind: trip` in it is an
+  error. A repository cache written by an earlier version is not used,
+  so the first start after the upgrade scans again.
 
 - The list of the `event` filter (formerly `/list/event`, now
   `/list/events`), which was empty, now has a row for each event name,
@@ -192,8 +217,8 @@
   folders or more, the events are shown as covers and the other
   (day-to-day) folders of a month, if more than one, as a single
   item, which leads to them in the list (without making the list the
-  view remembered). Buttons for the kinds of folders (grand
-  vacations, getaways, birthdays, work trips, other events,
+  view remembered). Buttons for the kinds of folders (vacations,
+  getaways, work trips, birthdays, anniversaries, occasions,
   day-to-day) show only the folders of the chosen kinds. With a name
   or a kind chosen, the matching folders (the folded ones too) are
   shown as one set of covers.
@@ -535,6 +560,12 @@
   "reload the cache" button.
 
 ### Internal changes
+
+- The sample systemd unit moved from `config/corydalis.service.sample`
+  to `examples/corydalis.service`, in a new directory for deployment
+  examples; `config/` keeps the files the application itself reads,
+  and the sample settings. The unused Keter deployment file
+  (`config/keter.yml`, from the Yesod scaffolding) is gone.
 
 - Each search symbol (the country, the year, the rating and so on) is
   now defined in one place, `symbolDef` in `Indexer`: its names, its

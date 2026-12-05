@@ -300,15 +300,21 @@ The search atoms are:
 - event (string): the name or the people of the folder's declared
   event, of any kind (see [Folder events](#folder-events)); `no-event`
   finds the folders that declare no event
-- kind (set): the kind of the folder's declared event, i.e. generic,
-  birthday, getaway, grand-vacation or work-trip, as in the folder's
-  file (and read as there, so `grandvacation` works too, but in a
-  quick search not `grand vacation`, which is two words there);
-  together with event, it finds the events of a kind by name or
-  people, e.g. `kind=birthday&event=~ann` (in a quick search,
-  `kind:birthday event:ann`). It has no `no-` form: a folder without a
-  declared event (a day-to-day folder included) has no kind, and
-  `no-event` finds it
+- kind (set): the kind of the folder's declared event, i.e. occasion,
+  anniversary, birthday, work-trip, getaway or vacation, as in the
+  folder's file (and read as leniently as there, so `worktrip` works
+  too, but in a quick search not `work trip`, which is two words
+  there; the names of before, `generic` and `grand vacation`, are read
+  in a file only); or a category of kinds, which finds the events of
+  any of its kinds: `yearly` (an anniversary or a birthday) or `trip`
+  (a work trip, a getaway or a vacation). `vacation` finds the real
+  vacations only, where the former `vacation` atom also found the
+  getaways; `kind=trip` is the wider search. Together with event, kind
+  finds the events of a kind by name or people, e.g.
+  `kind=birthday&event=~ann` (in a quick search, `kind:birthday
+  event:ann`), and `kind=trip&event=~ann` finds the trips of any kind.
+  It has no `no-` form: a folder without a declared event (a
+  day-to-day folder included) has no kind, and `no-event` finds it
 
 The event atoms only match folders, not images, for now: searching
 images by them finds nothing.
@@ -550,12 +556,19 @@ in it (in any of the trees having that folder), for example:
     kind: birthday
     people: [Grandma, Alice]
 
-The `kind` is one of `generic` (the default), `birthday`, `getaway`,
-`grand-vacation` or `work-trip` (spaces, dashes, underscores and case
-don't matter, so `Grand vacation` is read as well); the `name` and the
-`people` are optional, the name being the folder's if left out (or
-empty). The `kind` can also be `day-to-day`, for a folder that is not
-an event (the name and people are then ignored):
+The `kind` is one of `occasion` (the default: an event of no narrower
+kind, such as a dinner or a concert), `anniversary` (a date that comes
+back every year and is no birthday), `birthday`, `work-trip`,
+`getaway` (a short trip for leisure, from a long day out to a long
+weekend) or `vacation` (a real vacation, usually of a week or more).
+Spaces, dashes, underscores and case don't matter, so `Work trip` is
+read as well. The `name` and the `people` are optional, the name being
+the folder's if left out (or empty). A file may still say `generic` or
+`grand vacation`, as an occasion and a vacation were called before. A
+category of kinds (`yearly`, `trip`) is only searched by, and is no
+kind for a file: an event is of one kind. The `kind` can also be
+`day-to-day`, for a folder that is not an event (the name and people
+are then ignored):
 
     kind: day-to-day
 
@@ -571,9 +584,9 @@ without such a file (or with one that was ignored), Corydalis shows
 whether it looks like an event, and why:
 
 - if its pictures span more than two days, it looks like a getaway, or
-  like a grand vacation from a week;
+  like a vacation from a week;
 - otherwise, if it has at least 52 pictures (movies included), it
-  looks like a generic event.
+  looks like an occasion.
 
 These are only hints, to find the folders worth declaring: a
 `corydalis.yaml` (an event, or day-to-day) always wins.
@@ -597,24 +610,22 @@ and looks like an event counts as one, of the kind it looks like.
 
 To declare events, the Folder events page (from the Curate page)
 lists, by year, the folders that look like an event but declare
-nothing (with why), and the folders that have a `corydalis.yaml`
-(with the file). A folder's event page (linked from that list and from
-the details of the folder page) writes the folder's `corydalis.yaml`,
-to copy and save where it shows (the path has its own copy button,
-and a triple click selects just it): over the folder's file, if it
-has one (or one the last scan ignored, saying why); otherwise in the
-folder's directory in a source tree, if it has one there, or else in
-its main directory. It
-also lists the files the folder doesn't use, as another one is, and
-warns of a folder with more than one such file. It starts
-from that file, if any; otherwise from what the folder looks like (a
-generic event if nothing), named after the folder without the date
-it starts with (`2020-05-17-lake-trip` gives `lake trip`), with
-everyone tagged in its pictures, the most frequent first. Changing
-the kind (day-to-day included), the name or the people changes the
-file as shown. Corydalis never writes the file itself; the next scan
-reads it. These pages always require logging in, also on public
-sites.
+nothing (with why), and the folders that have a `corydalis.yaml` (with
+the file). A folder's event page (linked from that list and from the
+details of the folder page) writes the folder's `corydalis.yaml`, to
+copy and save where it shows (the path has its own copy button, and a
+triple click selects just it): over the folder's file, if it has one
+(or one the last scan ignored, saying why); otherwise in the folder's
+directory in a source tree, if it has one there, or else in its main
+directory. It also lists the files the folder doesn't use, as another
+one is, and warns of a folder with more than one such file. It starts
+from that file, if any; otherwise from what the folder looks like (an
+occasion if nothing), named after the folder without the date it
+starts with (`2020-05-17-lake-trip` gives `lake trip`), with everyone
+tagged in its pictures, the most frequent first. Changing the kind
+(day-to-day included), the name or the people changes the file as
+shown. Corydalis never writes the file itself; the next scan reads it.
+These pages always require logging in, also on public sites.
 
 ## File-system organisation
 

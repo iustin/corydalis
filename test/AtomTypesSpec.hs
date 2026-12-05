@@ -22,7 +22,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module AtomTypesSpec (spec) where
 
-import           Test.QuickCheck (choose, chooseEnum, forAll, suchThat)
+import           Test.QuickCheck (choose, chooseEnum, elements, forAll,
+                                  suchThat)
 
 import           AtomTypes
 import           TestImport
@@ -56,6 +57,53 @@ spec = parallel $ do
       showFlash FlashNone `shouldBe` "none"
       showFlash FlashUnknown `shouldBe` "unknown"
 
+  describe "the values of the kind atom" $ do
+    let allKinds = [minBound .. maxBound] :: [EventKind]
+    it "are the kinds and then the categories, by their keywords" $
+      map kindOpKeyword kindOps `shouldBe`
+        [ "occasion", "anniversary", "birthday", "work-trip", "getaway", "vacation"
+        , "yearly", "trip" ]
+    it "are each read from their keyword, however it is spelled" $
+      forAll (elements kindOps) $ \op ->
+        forAll (genKeywordSpelling (kindOpKeyword op)) $ \spelling ->
+          readKindOp spelling `shouldBe` Just op
+    it "are not read with a letter missing or added" $
+      forAll (elements kindOps) $ \op ->
+        forAll (genNearMiss (kindOpKeyword op)) $ \spelling ->
+          readKindOp spelling `shouldBe` Nothing
+    it "are read the same whatever white space, dashes and underscores a text has" $
+      forAll (genKeywordOrText (map kindOpKeyword kindOps)) $ \spelled ->
+        (map readKindOp (respelledKeyword spelled), readKindOp spelled)
+          `shouldSatisfy` \(others, one) -> all (== one) others
+    it "are, for a kind, what a text names as a kind" $
+      forAll (genKeywordOrText (map kindOpKeyword kindOps)) $ \spelled ->
+        [ kind | Just (KindIs kind) <- [readKindOp spelled] ]
+          `shouldBe` maybeToList (readKindKeyword spelled)
+    it "are not read from another word, from a keyword of before, nor from the keyword of a folder that is no event" $
+      forM_ ([ "", "trips", "year", "noevent", dayToDayKeyword ]
+             ++ concatMap (kdOldKeywords . kindDef) allKinds) $ \word ->
+        (word, readKindOp word) `shouldBe` (word, Nothing)
+    it "hold, for a kind, that kind only" $
+      forM_ allKinds $ \kind ->
+        filter (kindOpCovers (KindIs kind)) allKinds `shouldBe` [kind]
+    it "hold, for a category, the kinds of that category" $ do
+      filter (kindOpCovers (KindIn TripCategory)) allKinds
+        `shouldBe` [WorkTripEvent, GetawayEvent, VacationEvent]
+      forM_ [minBound .. maxBound] $ \category ->
+        filter (kindOpCovers (KindIn category)) allKinds `shouldBe` categoryKinds category
+  describe "declaresKind" $ do
+    let allKinds = [minBound .. maxBound] :: [EventKind]
+        declared kind = Tagged "c.yaml" Event { eventKind = kind, eventName = "x", eventPeople = [] }
+    it "finds the kind of a declared event, and only that one" $
+      forM_ allKinds $ \kind ->
+        filter ((`declaresKind` declared kind) . KindIs) allKinds `shouldBe` [kind]
+    it "finds a category in the declared events of its kinds, and only in those" $
+      forM_ [minBound .. maxBound] $ \category ->
+        filter (declaresKind (KindIn category) . declared) allKinds
+          `shouldBe` categoryKinds category
+    it "finds no kind and no category in a folder without a declared event" $
+      forM_ [Unreviewed, DayToDay "c.yaml"] $ \curation ->
+        filter (`declaresKind` curation) kindOps `shouldBe` []
   describe "showOrdinal" $ do
     it "uses English ordinal suffixes" $ do
       showOrdinal (1 :: Int) `shouldBe` "1st"

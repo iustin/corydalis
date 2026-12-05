@@ -1,0 +1,363 @@
+# Container images (ghcr.io/iustin/corydalis and corydalis-public).
+# Release images are built from a signed release tag, from source,
+# in a single run:
+#
+# - when a release tag (vYEAR.WEEK.N, e.g. v2026.50.0) is pushed;
+# - weekly, for the newest release tag, so that the images get
+#   Debian's security updates while the code stays exactly the
+#   release (older releases' images are not rebuilt);
+# - manually, for a given tag; or for a branch, as a test image
+#   (tagged test-<branch>, not checked for a signature).
+#
+# It never runs for pushes to branches or pull requests, as a build
+# from scratch takes long, and so that only code that was pushed as a
+# tag, or chosen by a maintainer, is ever built with the right to push
+# images. For a pushed tag, GitHub runs this file (and the checks
+# below read the key) as they are in the tagged commit; weekly, as
+# they are on the default branch. A manual run must be started from
+# the default branch: GitHub would otherwise run another branch's copy
+# of this file.
+#
+# Tags can only be pushed on commits whose release builds passed (the
+# "Version tags" ruleset), so this workflow doesn't wait for them.
+# Images start with the first release that has a Dockerfile: for an
+# older tag, the run builds nothing.
+#
+# The binaries are built in a Debian trixie container, the same release
+# as the images' base, without any cache, then copied into the images
+# by the second job of the same run, which attests the images'
+# provenance (gh attestation verify
+# oci://ghcr.io/iustin/corydalis:latest --owner iustin).
+on:
+  push:
+    # Only release tags: not e.g. v2026.50.0-rc1, nor anything else
+    # starting with v.
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
+  schedule:
+    - cron: '47 04 * * 0'
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: >-
+          A release tag to build (empty: the newest one), or a branch to
+          build a test image from (tagged test-<branch>, and not checked
+          for a signature)
+        required: false
+        default: ''
+
+name: Container images
+permissions:
+  contents: read
+# One run at a time, so that two runs don't race on "latest". Note that
+# GitHub keeps only the newest pending run: a run queued behind another
+# is cancelled if a third one arrives meanwhile.
+concurrency:
+  group: container-images
+  cancel-in-progress: false
+
+env:
+  # The fingerprint of the (primary) key that must have signed the
+  # tags; its public key is .github/keys/release-signing.asc.
+  RELEASE_SIGNING_KEY: CB94E3AA3B1755D61EBB19A5F66E3E419F84F4DE
+
+jobs:
+  binaries:
+    name: Build image binaries
+    runs-on: ubuntu-latest
+    container: debian:trixie
+    # In a job container, run steps default to sh, not bash.
+    defaults:
+      run:
+        shell: bash
+    env:
+      # The container's HOME belongs to the runner's user, and Stack
+      # refuses to create its root there.
+      STACK_ROOT: /root/.stack
+    outputs:
+      build: ${{ steps.select.outputs.build }}
+      sha: ${{ steps.select.outputs.sha }}
+      tags: ${{ steps.select.outputs.tags }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
+    steps:
+      - name: Check the branch of a manual run
+        if: github.event_name == 'workflow_dispatch'
+        env:
+          REF: ${{ github.ref }}
+          DEFAULT: refs/heads/${{ github.event.repository.default_branch }}
+        run: |
+          if [ "$REF" != "$DEFAULT" ]; then
+            echo "::error::Run this workflow from the default branch, whose copy of it is the trusted one"
+            exit 1
+          fi
+
+      - name: Install the build tools
+        run: |
+          apt-get update --error-on=any
+          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+            ca-certificates curl git gnupg make gcc g++ libc6-dev \
+            libgmp-dev libffi-dev zlib1g-dev xz-utils haskell-stack
+
+      # The pushed tag, or the default branch, with all the tags: the
+      # key, and the list of tags to choose from.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+          persist-credentials: false
+
+      # The workspace belongs to the runner's user, not to root, which
+      # runs the steps: git and Stack refuse to work in it otherwise.
+      - name: Take the workspace
+        run: |
+          chown -R "$(id -u):$(id -g)" "$GITHUB_WORKSPACE"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+
+      # For a pushed tag, actions/checkout fetches the tag as the bare
+      # commit (a lightweight tag), which has no signature to check:
+      # fetch the tag objects themselves.
+      - name: Fetch the tags
+        run: git fetch --quiet --force --tags origin
+
+      - name: Select the source
+        id: select
+        env:
+          EVENT: ${{ github.event_name }}
+          PUSHED_TAG: ${{ github.ref_name }}
+          PUSHED_SHA: ${{ github.sha }}
+          INPUT_REF: ${{ inputs.ref }}
+        run: |
+          set -euo pipefail
+          # Release tags only: a pre-release (e.g. v2026.50.0-rc1, which
+          # Git sorts above v2026.50.0) never takes "latest".
+          release='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          all=$(git for-each-ref --sort=-v:refname \
+                  --format='%(refname:strip=2)' 'refs/tags/v[0-9]*')
+          newest=$(grep -E -m1 "$release" <<< "$all" || true)
+          case "$EVENT" in
+            push) ref=$PUSHED_TAG ;;
+            schedule) ref=$newest ;;
+            workflow_dispatch) ref=${INPUT_REF:-$newest} ;;
+          esac
+          if [[ -z "$ref" ]]; then
+            echo "::error::No release tag to build"; exit 1
+          fi
+          # show-ref matches exact ref names only, not revisions such as
+          # main~1.
+          if git show-ref --verify --quiet "refs/tags/$ref"; then
+            if ! [[ "$ref" =~ $release ]]; then
+              echo "::error::Not a release tag (vYEAR.WEEK.N): $ref"; exit 1
+            fi
+            if [[ "$(git cat-file -t "refs/tags/$ref")" != tag ]]; then
+              echo "::error::$ref is not an annotated (signed) tag"; exit 1
+            fi
+            # The signed tag object names the tag: it must be this one,
+            # not an older release's object under a new name.
+            name=$(git cat-file tag "refs/tags/$ref" | sed -n '1,/^$/s/^tag //p')
+            if [[ "$name" != "$ref" ]]; then
+              echo "::error::The tag object of $ref is for $name"; exit 1
+            fi
+            # The key from the checkout, in a keyring of its own.
+            GNUPGHOME=$(mktemp -d)
+            export GNUPGHOME
+            gpg --batch --quiet --import .github/keys/release-signing.asc
+            # verify-tag fails for a missing or bad signature, and also
+            # for a revoked or expired key (still with a VALIDSIG line).
+            if ! status=$(git verify-tag --raw "refs/tags/$ref" 2>&1); then
+              echo "::error::The signature of $ref doesn't verify"
+              echo "$status"; exit 1
+            fi
+            # The primary key's fingerprint is the last field of VALIDSIG.
+            signer=$(awk '$1 == "[GNUPG:]" && $2 == "VALIDSIG" { print $NF }' <<< "$status")
+            if [[ "$signer" != "$RELEASE_SIGNING_KEY" ]]; then
+              echo "::error::$ref is not signed by $RELEASE_SIGNING_KEY"
+              echo "$status"; exit 1
+            fi
+            sha=$(git rev-parse "refs/tags/$ref^{commit}")
+            if [[ "$EVENT" == push && "$sha" != "$PUSHED_SHA" ]]; then
+              echo "::error::$ref moved since it was pushed ($PUSHED_SHA)"; exit 1
+            fi
+            tags=${ref#v}
+            if [[ "$ref" == "$newest" ]]; then
+              tags="$tags latest"
+            fi
+          elif [[ "$EVENT" == workflow_dispatch ]] &&
+               git show-ref --verify --quiet "refs/remotes/origin/$ref"; then
+            # A test image, from a branch; the prefix keeps it from
+            # replacing a release's tags.
+            sha=$(git rev-parse "refs/remotes/origin/$ref^{commit}")
+            tags=test-$(echo "$ref" | tr -c 'A-Za-z0-9_.\n-' '-')
+            # Image tags are at most 128 characters long.
+            tags=${tags:0:128}
+          else
+            echo "::error::Not a tag or a branch: $ref"; exit 1
+          fi
+          if ! git cat-file -e "$sha:Dockerfile" 2>/dev/null; then
+            echo "::notice::$ref has no Dockerfile (it predates the images): nothing to build"
+            echo "build=false" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          echo "Building $ref ($sha), image tags: $tags"
+          {
+            echo "build=true"
+            echo "sha=$sha"
+            echo "tags=$tags"
+          } >> "$GITHUB_OUTPUT"
+          git checkout --quiet --detach "$sha"
+
+      - name: Setup Node.js
+        if: steps.select.outputs.build == 'true'
+        uses: actions/setup-node@v7
+        with:
+          node-version-file: '.node-version'
+
+      - name: Bundle the static files
+        if: steps.select.outputs.build == 'true'
+        run: make bootstrap
+
+      # No cache: everything is built from stack.yaml.lock. The public
+      # variant only rebuilds Corydalis itself.
+      - name: Build the normal variant
+        if: steps.select.outputs.build == 'true'
+        run: make image-release
+      - name: Build the public variant
+        if: steps.select.outputs.build == 'true'
+        run: make image-release IMAGE_DIST=dist-public FLAGS="--flag corydalis:public-site"
+
+      - name: Upload the binaries
+        id: upload
+        if: steps.select.outputs.build == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          name: image-binaries
+          path: |
+            dist/corydalis
+            dist/db-util
+            dist-public/corydalis
+            dist-public/db-util
+          retention-days: 1
+          if-no-files-found: error
+
+  images:
+    name: Publish ${{ matrix.image }}
+    needs: binaries
+    if: needs.binaries.outputs.build == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      packages: write
+      id-token: write
+      attestations: write
+    strategy:
+      # Not cancelled when the other variant fails: a variant that
+      # pushed its image still attests it.
+      fail-fast: false
+      matrix:
+        include:
+          - image: corydalis
+            dist: dist
+          - image: corydalis-public
+            dist: dist-public
+    steps:
+      - name: Check the inputs
+        env:
+          SHA: ${{ needs.binaries.outputs.sha }}
+          TAGS: ${{ needs.binaries.outputs.tags }}
+          ARTIFACT: ${{ needs.binaries.outputs.artifact }}
+        run: test -n "$SHA" && test -n "$TAGS" && test -n "$ARTIFACT"
+
+      # The Dockerfile and the ImageMagick policy, from the source built.
+      - name: Checkout
+        uses: actions/checkout@v7
+        with:
+          ref: ${{ needs.binaries.outputs.sha }}
+          persist-credentials: false
+
+      # The exact artifact the binaries job uploaded, by its id; the
+      # action fails if its content doesn't match the digest recorded
+      # at upload (digest-mismatch defaults to error).
+      - name: Download the binaries
+        uses: actions/download-artifact@v8
+        with:
+          artifact-ids: ${{ needs.binaries.outputs.artifact }}
+
+      - name: Build the image
+        id: build
+        env:
+          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
+          DIST: ${{ matrix.dist }}
+          TAGS: ${{ needs.binaries.outputs.tags }}
+          SHA: ${{ needs.binaries.outputs.sha }}
+        run: |
+          set -euo pipefail
+          # Image names are lower case; the owner's name may not be.
+          IMAGE=${IMAGE,,}
+          args=()
+          for tag in $TAGS; do args+=(--tag "$IMAGE:$tag"); done
+          docker build --pull --build-arg DIST="$DIST" \
+            --label org.opencontainers.image.revision="$SHA" \
+            --label org.opencontainers.image.version="${TAGS%% *}" \
+            "${args[@]}" .
+          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+
+      - name: Check the image
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+          TAGS: ${{ needs.binaries.outputs.tags }}
+        run: |
+          set -euo pipefail
+          ref="$IMAGE:${TAGS%% *}"
+          for tool in convert exiftool ffmpeg db-util corydalis; do
+            docker run --rm --entrypoint sh "$ref" -c "command -v $tool"
+          done
+          # The binaries' libraries are all there (and ldd itself
+          # worked), and they run.
+          docker run --rm --entrypoint sh "$ref" -c \
+            'out=$(ldd /usr/local/bin/corydalis /usr/local/bin/db-util) &&
+             ! printf "%s\n" "$out" | grep "not found"'
+          docker run --rm --entrypoint db-util "$ref" --help > /dev/null
+          docker run --rm --entrypoint convert "$ref" -list format | grep -E '^ *HEIC'
+          # ImageMagick loads the policy (Corydalis refuses to start
+          # otherwise), e.g. after a Debian update.
+          docker run --rm --entrypoint convert \
+            --env MAGICK_CONFIGURE_PATH=/usr/share/corydalis/magick "$ref" \
+            -list policy | grep -F 'Path: /usr/share/corydalis/magick/policy.xml'
+          # The locale is UTF-8, for non-ASCII file names.
+          charmap=$(docker run --rm --entrypoint locale "$ref" charmap)
+          if [[ "$charmap" != UTF-8 ]]; then
+            echo "::error::The image's character set is $charmap, not UTF-8"
+            exit 1
+          fi
+
+      - name: Log in to the registry
+        env:
+          TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          ACTOR: ${{ github.actor }}
+        run: echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
+
+      - name: Push the image
+        id: push
+        env:
+          IMAGE: ${{ steps.build.outputs.image }}
+          TAGS: ${{ needs.binaries.outputs.tags }}
+        run: |
+          set -euo pipefail
+          for tag in $TAGS; do docker push "$IMAGE:$tag"; done
+          # The digest the registry serves, the same for all the tags.
+          digest=
+          for tag in $TAGS; do
+            d=$(docker buildx imagetools inspect "$IMAGE:$tag" --format '{{.Manifest.Digest}}')
+            if [[ -n "$digest" && "$d" != "$digest" ]]; then
+              echo "::error::$IMAGE:$tag is $d, not $digest"; exit 1
+            fi
+            digest=$d
+          done
+          [[ "$digest" == sha256:* ]]
+          echo "digest=$digest" >> "$GITHUB_OUTPUT"
+
+      - name: Attest the image's provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ steps.build.outputs.image }}
+          subject-digest: ${{ steps.push.outputs.digest }}
+          push-to-registry: true

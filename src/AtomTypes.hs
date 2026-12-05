@@ -27,7 +27,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 --
 -- These types are deliberately independent of "Repository" so that
 -- picture metadata can be classified (season, month, day, flash)
--- while the repository is built.
+-- while the repository is built. The kind of event that a search asks
+-- for is here as well.
 
 module AtomTypes ( SeasonOp(..)
                  , MonthOp(..)
@@ -47,6 +48,12 @@ module AtomTypes ( SeasonOp(..)
                  , parseMonth
                  , parseDay
                  , formatFlashSource
+                 , KindOp(..)
+                 , kindOps
+                 , kindOpKeyword
+                 , readKindOp
+                 , kindOpCovers
+                 , declaresKind
                  ) where
 
 import           Control.DeepSeq
@@ -282,3 +289,40 @@ formatFlashSource FlashInternal = "shot with internal flash"
 formatFlashSource FlashExternal = "shot with an external flash"
 formatFlashSource FlashAny      = "shot with an active flash (any type)"
 formatFlashSource FlashUnknown  = "does not have flash information"
+
+-- | What a search by the kind of an event asks for: one kind, or any
+-- kind of a category. A category is kept as it was asked, not as the
+-- list of its kinds, so that the search is written back as it was
+-- read.
+data KindOp
+  = KindIs !EventKind
+  | KindIn !EventCategory
+  deriving (Show, Eq)
+
+-- | Every value of a search by kind: the kinds, then the categories.
+kindOps :: [KindOp]
+kindOps = map KindIs [minBound .. maxBound] ++ map KindIn [minBound .. maxBound]
+
+-- | The one name of a value of a search by kind: the keyword of the
+-- kind or of the category.
+kindOpKeyword :: KindOp -> Text
+kindOpKeyword (KindIs kind)     = eventKindKeyword kind
+kindOpKeyword (KindIn category) = categoryKeyword category
+
+-- | The value of a search by kind that a text names, if any: the
+-- one of 'kindOps' with that keyword, read as leniently as a
+-- @corydalis.yaml@ reads its keywords (see 'isKeyword'). Unlike a
+-- file (see 'readFileKind'), a search does not read the keywords
+-- that a kind had before.
+readKindOp :: Text -> Maybe KindOp
+readKindOp value = find ((`isKeyword` value) . kindOpKeyword) kindOps
+
+-- | Whether a kind is what a search by kind asks for.
+kindOpCovers :: KindOp -> EventKind -> Bool
+kindOpCovers (KindIs wanted)   kind = kind == wanted
+kindOpCovers (KindIn category) kind = kdCategory (kindDef kind) == Just category
+
+-- | Whether a folder declares an event that a search by kind asks
+-- for. A folder that declares no event is of no kind.
+declaresKind :: KindOp -> EventCuration -> Bool
+declaresKind op = maybe False (kindOpCovers op . eventKind) . taggedEvent

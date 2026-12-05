@@ -222,7 +222,7 @@ data Atom = Country  StrOp
           | FlashMode StrOp
           | Megapixels (NumOp Double)
           | Event StrOp       -- ^ Matches the name or the people of the declared event
-          | EventKind EventKind  -- ^ Matches the kind of the declared event
+          | EventKind KindOp  -- ^ Matches the declared event's kind, or its category
           -- Meta atoms below
           | And Atom Atom
           | Or  Atom Atom
@@ -556,7 +556,7 @@ symbolDef TEventKind = SymbolDef
   , sdPlural     = "event kinds"
   , sdHeading    = "Event kinds"
   , sdFindsFiles = False
-  , sdAtoms      = ChoiceAtoms readKindKeyword EventKind
+  , sdAtoms      = ChoiceAtoms readKindOp EventKind
   -- A folder declares no kind exactly when it declares no event,
   -- which the missing form of the event symbol already says.
   , sdMissing    = Nothing
@@ -844,9 +844,15 @@ atomDescription (Event (OpFuzzy (FuzzyText t))) | t == TS.empty =
 atomDescription (Event (OpFuzzy v)) =
   "event name or people contain " <> unFuzzyToText v
 atomDescription (Event OpMissing) = "declares no event"
--- The words of the kind's keyword: "is a work trip event".
-atomDescription (EventKind kind) =
-  "is a " <> Text.replace "-" " " (eventKindKeyword kind) <> " event"
+atomDescription (EventKind (KindIs kind)) = "is " <> kindPhrase kind
+atomDescription (EventKind (KindIn category)) =
+  "is " <> categoryPhrase category <> " (" <> anyOf kinds <> ")"
+  where
+    kinds = map kindPhrase (categoryKinds category)
+    anyOf names = case reverse names of
+      lastOne : rest@(_ : _) ->
+        Text.intercalate ", " (reverse rest) <> " or " <> lastOne
+      _ -> Text.concat names
 
 atomDescription (And (Month m) (Day (MonthDay d))) = formatDayOfTheMonth d m
 atomDescription (And (Day (MonthDay d)) (Month m)) = formatDayOfTheMonth d m
@@ -1049,7 +1055,7 @@ folderSearchFunction (Megapixels m) =
   numStatsSearch m . gExifMegapixels . pdExif
 
 folderSearchFunction (Event e) = matchDeclaredEvent e . pdEvent
-folderSearchFunction (EventKind kind) = declaresKind kind . pdEvent
+folderSearchFunction (EventKind op) = declaresKind op . pdEvent
 
 -- Generic ops below
 
@@ -1672,8 +1678,8 @@ instance OpParam FlashOp where
   opToParam s FlashUnknown = formatNo s
   opToParam s v            = (s, showFlash v)
 
-instance OpParam EventKind where
-  opToParam s = (s, ) . eventKindKeyword
+instance OpParam KindOp where
+  opToParam s = (s, ) . kindOpKeyword
 
 formatParam :: (OpParam a) => Symbol -> a -> (Text, Text)
 formatParam s = opToParam (symbolName s)

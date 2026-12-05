@@ -73,17 +73,12 @@ data FolderKind
   deriving (Show, Eq, Ord)
 
 -- | The kinds of folders, in the order the folders list offers them:
--- the kinds of events (the vacations first, the events of any other
--- kind last), then the day-to-day folders.
+-- the kinds of events from the biggest to the smallest, which is
+-- their own order backwards (see 'EventKind'), then the day-to-day
+-- folders.
 folderKinds :: [FolderKind]
 folderKinds =
-  [ EventFolder GrandVacationEvent
-  , EventFolder GetawayEvent
-  , EventFolder BirthdayEvent
-  , EventFolder WorkTripEvent
-  , EventFolder GenericEvent
-  , DayToDayFolder
-  ]
+  map EventFolder (reverse [minBound .. maxBound]) ++ [DayToDayFolder]
 
 -- | The name of a folder's kind, for one folder.
 folderKindName :: FolderKind -> Text

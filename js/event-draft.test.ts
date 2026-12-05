@@ -39,7 +39,7 @@ import type { ToastKind } from './toast.ts';
 const PAGE = `
   <form id="event-draft" data-yaml-url="/curate/events/lake/yaml">
     <select id="event-kind">
-      <option value="generic">Event</option>
+      <option value="occasion">Occasion</option>
       <option value="birthday" selected>Birthday</option>
       <option value="day-to-day">Day-to-day</option>
     </select>
@@ -408,7 +408,7 @@ describe('draftUpdater', () => {
     updater.changed();
     assert.equal(p.name.disabled, true);
     assert.equal(p.people.disabled, true);
-    p.kind.value = 'generic';
+    p.kind.value = 'occasion';
     updater.changed();
     assert.equal(p.name.disabled, false);
     assert.equal(p.people.disabled, false);

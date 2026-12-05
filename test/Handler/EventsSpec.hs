@@ -35,6 +35,8 @@ import           Network.Wai.Test               (simpleBody)
 import           Data.Time                     (LocalTime (..), TimeOfDay (..),
                                                 ZonedTime (..), midnight, utc)
 import           Text.Blaze.Html.Renderer.Text (renderHtml)
+import           Text.HTML.DOM                 (parseLBS)
+import           Text.XML.Cursor               (attribute, fromDocument)
 
 import           Exif                          (Exif (..), ExifTime (..))
 import           Handler.Events
@@ -151,7 +153,7 @@ spec = parallel $ do
         folderDraft dir `shouldBe` EventDraft (Just GetawayEvent) "lake trip" []
         folderDraft (manyPics config "picnic" hintMinPics)
           `shouldBe` EventDraft (Just GenericEvent) "picnic" []
-      it "makes a folder that looks like nothing a generic event" $ \config ->
+      it "makes a folder that looks like nothing an occasion" $ \config ->
         folderDraft (manyPics config "f" 1) `shouldBe` EventDraft (Just GenericEvent) "f" []
       it "prefills the people of the pictures" $ \config ->
         draftPeople (folderDraft (peoplePics config "f" ["Bob", "Ann", "Ann"]))
@@ -241,7 +243,7 @@ spec = parallel $ do
       draftYaml "folder" (EventDraft Nothing "Party" ["Ann"]) `shouldBe` "kind: day-to-day\n"
       -- People as tagged (last name first) stay plain.
       draftYaml "folder" (EventDraft (Just GenericEvent) "" ["Doe/John"])
-        `shouldBe` "kind: generic\npeople:\n- Doe/John\n"
+        `shouldBe` "kind: occasion\npeople:\n- Doe/John\n"
     it "writes the kinds' words as text elsewhere" $ \_ ->
       readDraft (EventDraft (Just GenericEvent) "day-to-day" ["birthday", "work-trip"])
         `shouldBe` Right (DeclEvent GenericEvent (Just "day-to-day") ["birthday", "work-trip"])
@@ -324,7 +326,7 @@ spec = parallel $ do
       bodyContains "<h2 class=\"h4\">Unknown year</h2>"
       bodyContains "/curate/events/2020-07-07-picnic\">2020-07-07-picnic</a>\n</td>\n\
                    \<td>unknown</td>\n<td class=\"number\"></td>\n\
-                   \<td class=\"number\">52</td>\n<td>Event</td>\n\
+                   \<td class=\"number\">52</td>\n<td>Occasion</td>\n\
                    \<td>It has at least 52 pictures.</td>"
       htmlNoneContain "#declared a" "2020-07-07-picnic"
     it "lists the declared folders, with their file" $ do
@@ -363,6 +365,15 @@ spec = parallel $ do
 
   -- Without previews, as the events page above.
   withAppWithoutPreviews $ describe "the event page of a folder" $ do
+    it "offers the kinds from the smallest to the biggest, then day-to-day" $ do
+      _ <- addEventFolder "2020-08-08-any" "kind: birthday\n"
+      login
+      get $ CurateFolderEventR "2020-08-08-any"
+      statusIs 200
+      options <- htmlQuery "option"
+      liftIO $ concatMap (attribute "value" . fromDocument . parseLBS) options
+        `shouldBe` [ "occasion", "anniversary", "birthday", "work-trip", "getaway"
+                   , "vacation", "day-to-day" ]
     it "suggests the file of a folder that looks like an event" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       ctx <- appContext <$> getTestYesod
@@ -373,10 +384,13 @@ spec = parallel $ do
       login
       get $ CurateFolderEventR "2020-07-07-picnic"
       statusIs 200
-      bodyContains "It looks like an event, as it has at least 52 pictures."
-      htmlAnyContain "#event-yaml" "kind: generic\nname: picnic\npeople:\n- Ann\n"
-      htmlAnyContain "option[selected]" "Event"
+      bodyContains "It looks like an occasion, as it has at least 52 pictures."
+      htmlAnyContain "#event-yaml" "kind: occasion\nname: picnic\npeople:\n- Ann\n"
+      htmlAnyContain "option[selected]" "Occasion"
       htmlCount "option[selected]" 1
+      -- Every kind is offered, and day-to-day.
+      htmlCount "option" 7
+      htmlAnyContain "option[value=anniversary]" "Anniversary"
       htmlCount ".event-person[checked]" 1
       -- Only the path is selectable, for a triple click to select just it.
       htmlAnyContain "p.d-flex.user-select-none" "Save as"
@@ -398,12 +412,25 @@ spec = parallel $ do
       htmlAnyContain "#event-target" ("'" <> dir </> "corydalis.yaml'")
       htmlAnyContain "#event-status" "declares an event; change it below."
     it "leaves out the name of an event named after its folder" $ do
+      -- A file with the keyword that an occasion had before: the page
+      -- shows it with the keyword of now.
       _ <- addEventFolder "2020-08-10-fair" "kind: generic\n"
       login
       get $ CurateFolderEventR "2020-08-10-fair"
       statusIs 200
-      htmlAnyContain "#event-yaml" "kind: generic\n"
+      htmlAnyContain "#event-yaml" "kind: occasion\n"
+      htmlAnyContain "option[selected]" "Occasion"
       htmlNoneContain "#event-yaml" "name:"
+    it "shows a file with a keyword of before with the keyword of now" $ do
+      -- A vacation is not what a page without a file starts from, so
+      -- this shows that the file was read.
+      _ <- addEventFolder "2020-07-01-coast" "kind: grand vacation\nname: Coast\n"
+      login
+      get $ CurateFolderEventR "2020-07-01-coast"
+      statusIs 200
+      htmlAnyContain "#event-yaml" "kind: vacation\nname: Coast\n"
+      htmlAnyContain "option[selected]" "Vacation"
+      htmlAnyContain "#event-status" "declares an event; change it below."
     it "starts from the file of a day-to-day folder" $ do
       _ <- addEventFolder "2020-08-09-day" "kind: day-to-day\n"
       login
@@ -445,11 +472,11 @@ spec = parallel $ do
       login
       get $ CurateFolderEventR "2020-09-05-bad"
       statusIs 200
-      htmlAnyContain "#event-status" "It looks like an event, as it has at least 52 pictures."
+      htmlAnyContain "#event-status" "It looks like an occasion, as it has at least 52 pictures."
       htmlAnyContain "#event-status" "was ignored by the last scan"
       htmlCount "#event-ignored li" 1
       -- The file is still drafted from the hint.
-      htmlAnyContain "#event-yaml" "kind: generic\n"
+      htmlAnyContain "#event-yaml" "kind: occasion\n"
     it "lists an ignored file next to the one used, and warns of both" $ do
       ctx <- appContext <$> getTestYesod
       dir <- addEventFolder "2020-09-06-mixed" "kind: birthday\n"
@@ -536,11 +563,11 @@ spec = parallel $ do
       login
       request $ do
         setUrl $ CurateFolderEventYamlR "2020-08-08-party"
-        addGetParam "kind" "generic"
+        addGetParam "kind" "occasion"
         addGetParam "name" "2020-08-08-party"
         addRequestHeader ("Accept", "application/json")
       statusIs 200
-      bodyContains "\"kind: generic\\n\""
+      bodyContains "\"kind: occasion\\n\""
     it "rejects an unknown kind" $ do
       _ <- addEventFolder "2020-08-08-party" "kind: birthday\n"
       login
@@ -553,7 +580,7 @@ spec = parallel $ do
       login
       request $ do
         setUrl $ CurateFolderEventYamlR "no-such-folder"
-        addGetParam "kind" "generic"
+        addGetParam "kind" "occasion"
         addRequestHeader ("Accept", "application/json")
       statusIs 404
     it "doesn't find a folder that doesn't exist" $ do

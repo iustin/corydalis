@@ -100,10 +100,10 @@ spec = parallel $ do
 eventSpec :: SpecWith (TestApp App)
 eventSpec =
   describe "folder events" $ do
-    forM_ [ ("generic" :: Text, "Event" :: Text)
-          , ("birthday", "Birthday"), ("getaway", "Getaway")
-          , ("grand-vacation", "Grand vacation")
-          , ("work-trip", "Work trip") ] $
+    forM_ [ ("occasion" :: Text, "Occasion" :: Text)
+          , ("anniversary", "Anniversary"), ("birthday", "Birthday")
+          , ("work-trip", "Work trip"), ("getaway", "Getaway")
+          , ("vacation", "Vacation") ] $
       \(kind, label) -> it ("shows " <> unpack kind <> " events") $ do
         dir <- addEventFolder "2020-02-02-event" $
                "name: The event\nkind: " <> encodeUtf8 kind <> "\npeople: [Ann]\n"
@@ -146,7 +146,7 @@ eventSpec =
       bodyContains (dir </> "corydalis.yaml")
       bodyNotContains "looks like"
     it "shows events without people" $ do
-      _ <- addEventFolder "2020-02-02-event" "name: Alone\nkind: generic\n"
+      _ <- addEventFolder "2020-02-02-event" "name: Alone\nkind: occasion\n"
       login
       get $ FolderDetailsR "2020-02-02-event"
       statusIs 200
@@ -159,10 +159,10 @@ eventSpec =
       get $ FolderDetailsR "many-pictures"
       statusIs 200
       bodyContains "No event is declared for this folder."
-      bodyContains "looks like an event"
+      bodyContains "looks like an occasion"
       bodyContains (show hintMinPics <> " pictures")
     forM_ [ (5 :: Int, "looks like a getaway" :: String)
-          , (10, "looks like a grand vacation") ] $ \(lastDay, text) ->
+          , (10, "looks like a vacation") ] $ \(lastDay, text) ->
       it ("says when an undeclared folder " <> text) $ do
         config <- ctxConfig . appContext <$> getTestYesod
         let dated day e = e { exifCreateDate = Just (exifDate 2020 6 day) }
@@ -317,7 +317,7 @@ pageSpec = do
       htmlNoneContain ".summary" "Day-to-day"
       checkRoute $ FolderR "plain"
       htmlNoneContain ".summary" "Getaway"
-      htmlNoneContain ".summary" "Event"
+      htmlNoneContain ".summary" "Occasion"
       htmlNoneContain ".summary" "sub-folder"
     it "names a declared event after its kind, unless named after the folder" $ do
       addTrip

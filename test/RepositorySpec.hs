@@ -85,12 +85,12 @@ spec = parallel $ do
       let noEvent = createTestPicDir "none"
           birthday = (createTestPicDir "bday")
            { pdEvent = Tagged "c.yaml" Event { eventKind = BirthdayEvent, eventName = "x", eventPeople = [] } }
-          generic1 = (createTestPicDir "g1")
+          occasion1 = (createTestPicDir "g1")
            { pdEvent = Tagged "c.yaml" Event { eventKind = GenericEvent, eventName = "a", eventPeople = [] } }
-          generic2 = (createTestPicDir "g2")
+          occasion2 = (createTestPicDir "g2")
            { pdEvent = Tagged "c.yaml" Event { eventKind = GenericEvent, eventName = "b", eventPeople = [] } }
           dayToDay = (createTestPicDir "day") { pdEvent = DayToDay "c.yaml" }
-          dirs = Map.fromList [(pdName d, d) | d <- [noEvent, birthday, generic1, generic2, dayToDay]]
+          dirs = Map.fromList [(pdName d, d) | d <- [noEvent, birthday, occasion1, occasion2, dayToDay]]
       rsEventStats (computeRepoStats dirs) `shouldBe` Map.fromList
         [ (BirthdayEvent, 1)
         , (GenericEvent, 2)
