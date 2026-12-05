@@ -110,6 +110,11 @@ handlerSpec = parallel $ withApp $ do
       leads "covers"
       checkRoute ListFoldersR
       leads "list"
+    it "is where a search by a category of kinds leads, with the category as it was asked" $ do
+      login
+      get (SearchR, [("kind", "Trip")])
+      statusIs 303
+      assertHeader "Location" "http://localhost:3000/search/folders/covers?kind=trip"
     it "is where the folders without a year are shown" $ do
       login
       let leads :: ByteString -> YesodExample App ()

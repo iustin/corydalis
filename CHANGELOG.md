@@ -152,7 +152,12 @@
   `vacation` filter also found the getaways. A search by kind is
   described more shortly ("is a birthday", where it said "is a
   birthday event"). There is a new kind, `anniversary`, for a date
-  that comes back every year and is no birthday. A repository cache
+  that comes back every year and is no birthday. The kinds are grouped
+  in two categories, which the `kind` filter reads as well:
+  `kind=trip` finds the work trips, the getaways and the vacations,
+  and `kind=yearly` the anniversaries and the birthdays (in a quick
+  search, `kind:trip`). A category is only searched by: a file names
+  one kind, and `kind: trip` in it is an error. A repository cache
   written by an earlier version is not used, so the first start after
   the upgrade scans again.
 

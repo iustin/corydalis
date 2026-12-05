@@ -29,6 +29,7 @@ import           ClassyPrelude.Yesod
 import qualified Control.Concurrent  as Conc
 import           Data.Aeson
 import           Data.Char           (isAsciiLower)
+import           Data.Either         (isLeft)
 import           Data.Maybe          (fromJust)
 import qualified Data.Set
 import           Data.Store
@@ -297,15 +298,6 @@ spec = parallel $ do
       taggedEvent (Tagged "c.yaml" ev) `shouldBe` Just ev
       taggedEvent Unreviewed `shouldBe` Nothing
       taggedEvent (DayToDay "c.yaml") `shouldBe` Nothing
-  describe "declaresKind" $ do
-    let declared kind = Tagged "c.yaml" Event { eventKind = kind, eventName = "x", eventPeople = [] }
-    it "finds the kind of a declared event, and only that one" $
-      forM_ [minBound .. maxBound] $ \kind ->
-        filter (`declaresKind` declared kind) [minBound .. maxBound]
-          `shouldBe` [kind]
-    it "finds no kind in a folder without a declared event" $
-      forM_ [Unreviewed, DayToDay "c.yaml"] $ \curation ->
-        filter (`declaresKind` curation) [minBound .. maxBound] `shouldBe` []
   describe "curationFile" $
     it "gives the file a folder's curation comes from" $ do
       curationFile (Tagged "/p/c.yaml" (Event BirthdayEvent "party" [])) `shouldBe` Just "/p/c.yaml"
@@ -382,6 +374,38 @@ spec = parallel $ do
     it "name no kind in a search" $
       forM_ oldKeywords $ \(_, old) ->
         (old, readKindKeyword old) `shouldBe` (old, Nothing)
+  describe "the categories of the kinds" $ do
+    let categories = [minBound .. maxBound] :: [EventCategory]
+        allKinds = [minBound .. maxBound] :: [EventKind]
+    it "are spelled as the manual spells them" $
+      map categoryKeyword categories `shouldBe` ["trip", "yearly"]
+    it "name one event of the category, with its article" $
+      map categoryPhrase categories `shouldBe` ["a trip", "a yearly event"]
+    it "hold the kinds that the manual lists for them" $ do
+      categoryKinds TripCategory `shouldBe` [WorkTripEvent, GetawayEvent, VacationEvent]
+      categoryKinds YearlyCategory `shouldBe` [AnniversaryEvent, BirthdayEvent]
+    it "hold every kind but the occasion" $
+      [ kind | kind <- allKinds, not (any ((kind `elem`) . categoryKinds) categories) ]
+        `shouldBe` [GenericEvent]
+    it "are no kind of a folder in a file, however they are spelled" $
+      -- A folder is of one kind; a category is only searched by.
+      forAll (elements categories) $ \category ->
+        forAll (genKeywordSpelling (categoryKeyword category)) $ \spelling -> do
+          readFileKind spelling `shouldBe` Nothing
+          readDecl ("kind: \"" <> spelling <> "\"\n") `shouldSatisfy` isLeft
+  describe "all the keywords of kinds and categories" $ do
+    let keywords = map categoryKeyword [minBound .. maxBound] ++ fileKeywords
+    it "are the keywords of the kinds, now and before, of the categories and of a folder that is no event" $
+      sort keywords `shouldBe`
+        [ "anniversary", "birthday", "day-to-day", "generic", "getaway"
+        , "grand-vacation", "occasion", "trip", "vacation", "work-trip", "yearly" ]
+    it "each name one thing only, as leniently as they are read" $
+      forM_ keywords $ \keyword ->
+        filter (`isKeyword` keyword) keywords `shouldBe` [keyword]
+    it "are told apart whatever white space, dashes, underscores and case a text has" $
+      forAll (elements keywords) $ \keyword ->
+        forAll (genKeywordSpelling keyword) $ \spelling ->
+          filter (`isKeyword` spelling) keywords `shouldBe` [keyword]
   describe "a corydalis.yaml" $ do
     it "names an occasion when it names no kind" $
       readDecl "name: Dinner\n" `shouldBe` Right (DeclEvent GenericEvent (Just "Dinner") [])
