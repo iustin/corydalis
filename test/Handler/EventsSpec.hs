@@ -372,7 +372,7 @@ spec = parallel $ do
       statusIs 200
       options <- htmlQuery "option"
       liftIO $ concatMap (attribute "value" . fromDocument . parseLBS) options
-        `shouldBe` [ "occasion", "birthday", "work-trip", "getaway", "grand-vacation"
+        `shouldBe` [ "occasion", "birthday", "work-trip", "getaway", "vacation"
                    , "day-to-day" ]
     it "suggests the file of a folder that looks like an event" $ do
       config <- ctxConfig . appContext <$> getTestYesod
@@ -418,6 +418,16 @@ spec = parallel $ do
       htmlAnyContain "#event-yaml" "kind: occasion\n"
       htmlAnyContain "option[selected]" "Occasion"
       htmlNoneContain "#event-yaml" "name:"
+    it "shows a file with a keyword of before with the keyword of now" $ do
+      -- A vacation is not what a page without a file starts from, so
+      -- this shows that the file was read.
+      _ <- addEventFolder "2020-07-01-coast" "kind: grand vacation\nname: Coast\n"
+      login
+      get $ CurateFolderEventR "2020-07-01-coast"
+      statusIs 200
+      htmlAnyContain "#event-yaml" "kind: vacation\nname: Coast\n"
+      htmlAnyContain "option[selected]" "Vacation"
+      htmlAnyContain "#event-status" "declares an event; change it below."
     it "starts from the file of a day-to-day folder" $ do
       _ <- addEventFolder "2020-08-09-day" "kind: day-to-day\n"
       login

@@ -111,7 +111,7 @@ spec = parallel $ do
       lastMay folderKinds `shouldBe` Just DayToDayFolder
     it "offers the kinds of events from the biggest to the smallest" $ do
       map folderKindPlural folderKinds `shouldBe`
-        [ "Grand vacations", "Getaways", "Work trips", "Birthdays", "Occasions"
+        [ "Vacations", "Getaways", "Work trips", "Birthdays", "Occasions"
         , "Day-to-day" ]
       -- The one order of the kinds, backwards.
       [ kind | EventFolder kind <- folderKinds ] `shouldBe` reverse [minBound .. maxBound]
@@ -128,7 +128,7 @@ spec = parallel $ do
     it "names the events in the pages' data by their keyword, and the day-to-day folders as no kind is named" $ do
       forM_ [minBound .. maxBound] $ \kind ->
         folderKindData (EventFolder kind) `shouldBe` eventKindKeyword kind
-      folderKindData (EventFolder GrandVacationEvent) `shouldBe` "grand-vacation"
+      folderKindData (EventFolder WorkTripEvent) `shouldBe` "work-trip"
       -- The scripts know this one (@DAY_TO_DAY@ in
       -- @js/folders-logic.ts@).
       folderKindData DayToDayFolder `shouldBe` "day-to-day"

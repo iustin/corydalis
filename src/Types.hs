@@ -871,7 +871,7 @@ data EventKind
   | BirthdayEvent
   | WorkTripEvent
   | GetawayEvent
-  | GrandVacationEvent
+  | VacationEvent
   deriving (Show, Eq, Ord, Enum, Bounded, Generic, Data)
 
 instance Store EventKind
@@ -931,11 +931,11 @@ kindDef GetawayEvent = KindDef
   , kdPlural      = "Getaways"
   , kdIcon        = "fa-solid fa-car-side"
   }
-kindDef GrandVacationEvent = KindDef
-  { kdKeyword     = "grand-vacation"
-  , kdOldKeywords = []
-  , kdLabel       = "Grand vacation"
-  , kdPlural      = "Grand vacations"
+kindDef VacationEvent = KindDef
+  { kdKeyword     = "vacation"
+  , kdOldKeywords = ["grand-vacation"]
+  , kdLabel       = "Vacation"
+  , kdPlural      = "Vacations"
   , kdIcon        = "fa-solid fa-mountain-sun"
   }
 
@@ -1082,7 +1082,7 @@ instance NFData EventHint where
 -- | The kind of event a hint suggests.
 hintKind :: EventHint -> EventKind
 hintKind SeveralDays  = GetawayEvent
-hintKind AWeekOrMore  = GrandVacationEvent
+hintKind AWeekOrMore  = VacationEvent
 hintKind ManyPictures = GenericEvent
 
 -- | Reads a @corydalis.yaml@: a @kind@ (the keyword of a kind of
