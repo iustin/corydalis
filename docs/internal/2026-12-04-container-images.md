@@ -39,12 +39,14 @@ release, not from whatever a branch holds.
   There is no Stack cache: each image build starts from scratch.
 - The workflow (`.github/workflows/images.yml`) is separate from the
   push and pull request workflows, and never runs for branch pushes
-  or pull requests. It runs when a `v*` tag is pushed, weekly for the
-  newest `v*` tag (picking up Debian's updates), and manually from
-  the default branch, for a tag or, as `test-<branch>` images, a
-  branch. It doesn't wait for the tag's release builds: the "Version
-  tags" ruleset only lets a tag be pushed on a commit whose release
-  builds passed.
+  or pull requests. It runs when a release tag is pushed, weekly for
+  the newest release tag (picking up Debian's updates), and manually
+  from the default branch, for a release tag or, as `test-<branch>`
+  images, a branch. Only plain version tags (`vYEAR.WEEK.N`) are
+  release tags: a pre-release tag such as `v2026.50.0-rc1`, which Git
+  sorts above `v2026.50.0`, would otherwise take `latest`. It doesn't
+  wait for the tag's release builds: the "Version tags" ruleset only
+  lets a tag be pushed on a commit whose release builds passed.
 - Before building a tag, the workflow checks that it is annotated,
   that its tag object names it (not an older release's object pushed
   under a new name), and that `git verify-tag` accepts its signature

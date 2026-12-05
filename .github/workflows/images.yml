@@ -2,10 +2,10 @@
 # Release images are built from a signed release tag, from source,
 # in a single run:
 #
-# - when a v* tag is pushed;
-# - weekly, for the newest v* tag, so that the images get Debian's
-#   security updates while the code stays exactly the release (older
-#   releases' images are not rebuilt);
+# - when a release tag (vYEAR.WEEK.N, e.g. v2026.50.0) is pushed;
+# - weekly, for the newest release tag, so that the images get
+#   Debian's security updates while the code stays exactly the
+#   release (older releases' images are not rebuilt);
 # - manually, for a given tag; or for a branch, as a test image
 #   (tagged test-<branch>, not checked for a signature).
 #
@@ -30,16 +30,18 @@
 # oci://ghcr.io/iustin/corydalis:latest --owner iustin).
 on:
   push:
-    tags: ['v[0-9]*']
+    # Only release tags: not e.g. v2026.50.0-rc1, nor anything else
+    # starting with v.
+    tags: ['v[0-9]+.[0-9]+.[0-9]+']
   schedule:
     - cron: '47 04 * * 0'
   workflow_dispatch:
     inputs:
       ref:
         description: >-
-          A v* tag to build (empty: the newest one), or a branch to build
-          a test image from (tagged test-<branch>, and not checked for a
-          signature)
+          A release tag to build (empty: the newest one), or a branch to
+          build a test image from (tagged test-<branch>, and not checked
+          for a signature)
         required: false
         default: ''
 
@@ -121,19 +123,25 @@ jobs:
           INPUT_REF: ${{ inputs.ref }}
         run: |
           set -euo pipefail
-          newest=$(git for-each-ref --count=1 --sort=-v:refname \
-                     --format='%(refname:strip=2)' 'refs/tags/v[0-9]*')
+          # Release tags only: a pre-release (e.g. v2026.50.0-rc1, which
+          # Git sorts above v2026.50.0) never takes "latest".
+          release='^v[0-9]+\.[0-9]+\.[0-9]+$'
+          all=$(git for-each-ref --sort=-v:refname \
+                  --format='%(refname:strip=2)' 'refs/tags/v[0-9]*')
+          newest=$(grep -E -m1 "$release" <<< "$all" || true)
           case "$EVENT" in
             push) ref=$PUSHED_TAG ;;
             schedule) ref=$newest ;;
             workflow_dispatch) ref=${INPUT_REF:-$newest} ;;
           esac
           if [[ -z "$ref" ]]; then
-            echo "::error::No v* tag to build"; exit 1
+            echo "::error::No release tag to build"; exit 1
           fi
-          if git rev-parse -q --verify "refs/tags/$ref" >/dev/null; then
-            if [[ "$ref" != v[0-9]* ]]; then
-              echo "::error::Not a release tag: $ref"; exit 1
+          # show-ref matches exact ref names only, not revisions such as
+          # main~1.
+          if git show-ref --verify --quiet "refs/tags/$ref"; then
+            if ! [[ "$ref" =~ $release ]]; then
+              echo "::error::Not a release tag (vYEAR.WEEK.N): $ref"; exit 1
             fi
             if [[ "$(git cat-file -t "refs/tags/$ref")" != tag ]]; then
               echo "::error::$ref is not an annotated (signed) tag"; exit 1
@@ -169,7 +177,7 @@ jobs:
               tags="$tags latest"
             fi
           elif [[ "$EVENT" == workflow_dispatch ]] &&
-               git rev-parse -q --verify "refs/remotes/origin/$ref" >/dev/null; then
+               git show-ref --verify --quiet "refs/remotes/origin/$ref"; then
             # A test image, from a branch; the prefix keeps it from
             # replacing a release's tags.
             sha=$(git rev-parse "refs/remotes/origin/$ref^{commit}")
