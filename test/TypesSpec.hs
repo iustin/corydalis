@@ -322,11 +322,12 @@ spec = parallel $ do
   describe "kindPhrase" $
     it "names one event of each kind, with its article" $
       map kindPhrase [minBound .. maxBound]
-        `shouldBe` ["an occasion", "a birthday", "a work trip", "a getaway", "a vacation"]
+        `shouldBe` [ "an occasion", "an anniversary", "a birthday", "a work trip"
+                   , "a getaway", "a vacation" ]
   describe "the keywords of the kinds" $ do
     it "are spelled as the manual spells them" $
       map eventKindKeyword [minBound .. maxBound]
-        `shouldBe` ["occasion", "birthday", "work-trip", "getaway", "vacation"]
+        `shouldBe` ["occasion", "anniversary", "birthday", "work-trip", "getaway", "vacation"]
     it "are lower-case words joined by single dashes" $
       forM_ (dayToDayKeyword : map eventKindKeyword [minBound .. maxBound]) $ \keyword ->
         (keyword, Text.splitOn "-" keyword) `shouldSatisfy`

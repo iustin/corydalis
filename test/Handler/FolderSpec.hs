@@ -101,9 +101,9 @@ eventSpec :: SpecWith (TestApp App)
 eventSpec =
   describe "folder events" $ do
     forM_ [ ("occasion" :: Text, "Occasion" :: Text)
-          , ("birthday", "Birthday"), ("getaway", "Getaway")
-          , ("vacation", "Vacation")
-          , ("work-trip", "Work trip") ] $
+          , ("anniversary", "Anniversary"), ("birthday", "Birthday")
+          , ("work-trip", "Work trip"), ("getaway", "Getaway")
+          , ("vacation", "Vacation") ] $
       \(kind, label) -> it ("shows " <> unpack kind <> " events") $ do
         dir <- addEventFolder "2020-02-02-event" $
                "name: The event\nkind: " <> encodeUtf8 kind <> "\npeople: [Ann]\n"

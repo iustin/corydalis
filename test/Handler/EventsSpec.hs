@@ -372,8 +372,8 @@ spec = parallel $ do
       statusIs 200
       options <- htmlQuery "option"
       liftIO $ concatMap (attribute "value" . fromDocument . parseLBS) options
-        `shouldBe` [ "occasion", "birthday", "work-trip", "getaway", "vacation"
-                   , "day-to-day" ]
+        `shouldBe` [ "occasion", "anniversary", "birthday", "work-trip", "getaway"
+                   , "vacation", "day-to-day" ]
     it "suggests the file of a folder that looks like an event" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       ctx <- appContext <$> getTestYesod
@@ -388,6 +388,9 @@ spec = parallel $ do
       htmlAnyContain "#event-yaml" "kind: occasion\nname: picnic\npeople:\n- Ann\n"
       htmlAnyContain "option[selected]" "Occasion"
       htmlCount "option[selected]" 1
+      -- Every kind is offered, and day-to-day.
+      htmlCount "option" 7
+      htmlAnyContain "option[value=anniversary]" "Anniversary"
       htmlCount ".event-person[checked]" 1
       -- Only the path is selectable, for a triple click to select just it.
       htmlAnyContain "p.d-flex.user-select-none" "Save as"

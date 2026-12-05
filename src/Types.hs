@@ -868,6 +868,7 @@ lookupSymbolized s = Symbolize.lookup s <&> fmap SymbolizedItem
 -- it, forwards or backwards (see 'Handler.FolderGroups.folderKinds').
 data EventKind
   = GenericEvent
+  | AnniversaryEvent
   | BirthdayEvent
   | WorkTripEvent
   | GetawayEvent
@@ -909,6 +910,13 @@ kindDef GenericEvent = KindDef
   , kdLabel       = "Occasion"
   , kdPlural      = "Occasions"
   , kdIcon        = "fa-regular fa-calendar-check"
+  }
+kindDef AnniversaryEvent = KindDef
+  { kdKeyword     = "anniversary"
+  , kdOldKeywords = []
+  , kdLabel       = "Anniversary"
+  , kdPlural      = "Anniversaries"
+  , kdIcon        = "fa-solid fa-champagne-glasses"
   }
 kindDef BirthdayEvent = KindDef
   { kdKeyword     = "birthday"

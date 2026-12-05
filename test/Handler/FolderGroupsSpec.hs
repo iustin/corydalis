@@ -111,10 +111,20 @@ spec = parallel $ do
       lastMay folderKinds `shouldBe` Just DayToDayFolder
     it "offers the kinds of events from the biggest to the smallest" $ do
       map folderKindPlural folderKinds `shouldBe`
-        [ "Vacations", "Getaways", "Work trips", "Birthdays", "Occasions"
-        , "Day-to-day" ]
+        [ "Vacations", "Getaways", "Work trips", "Birthdays", "Anniversaries"
+        , "Occasions", "Day-to-day" ]
       -- The one order of the kinds, backwards.
       [ kind | EventFolder kind <- folderKinds ] `shouldBe` reverse [minBound .. maxBound]
+    it "shows each kind with its own icon" $
+      map (\kind -> (folderKindPlural kind, folderKindIcon kind)) folderKinds `shouldBe`
+        [ ("Vacations", "fa-solid fa-mountain-sun")
+        , ("Getaways", "fa-solid fa-car-side")
+        , ("Work trips", "fa-solid fa-briefcase")
+        , ("Birthdays", "fa-solid fa-cake-candles")
+        , ("Anniversaries", "fa-solid fa-champagne-glasses")
+        , ("Occasions", "fa-regular fa-calendar-check")
+        , ("Day-to-day", "fa-regular fa-folder")
+        ]
     it "has a name, a plural and an icon for every kind" $
       forM_ folderKinds $ \kind -> do
         folderKindName kind `shouldNotBe` ""

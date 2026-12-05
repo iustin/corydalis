@@ -803,8 +803,8 @@ spec = parallel $ do
       atomDescContains (Event OpMissing) "declares no event"
       atomDescription (Event (OpEqual "")) `shouldBe` "event name or one of its people is empty"
       map (atomDescription . EventKind) [minBound .. maxBound] `shouldBe`
-        [ "is an occasion", "is a birthday", "is a work trip"
-        , "is a getaway", "is a vacation" ]
+        [ "is an occasion", "is an anniversary", "is a birthday"
+        , "is a work trip", "is a getaway", "is a vacation" ]
 
     it "shows unknown media" $
       showMedia MediaUnknown `shouldBe` "unknown"
@@ -1066,8 +1066,9 @@ spec = parallel $ do
       getAtoms TFolder populatedRepo `shouldSatisfy` (not . null)
       getAtoms TFileName populatedRepo `shouldSatisfy` (not . null)
       getAtoms TEvent populatedRepo `shouldBe` []
-      -- One folder of each kind, and none for the folder without an
-      -- event.
+      -- One folder of each kind that a folder declares (none is an
+      -- anniversary, and a kind without folders is not listed), and
+      -- none for the folder without an event.
       getAtoms TEventKind populatedRepo `shouldMatchList`
         [ (Just name, Just name, 1)
         | name <- ["occasion", "birthday", "work-trip", "getaway", "vacation"] ]
