@@ -130,7 +130,7 @@ yearLabel = maybe "Unknown year" tshow
 -- | The label of what a folder's file declares.
 declaredLabel :: EventCuration -> Text
 declaredLabel (Tagged _ ev) = kindName (EventFolder (eventKind ev))
-declaredLabel DayToDay {}   = "Day-to-day"
+declaredLabel DayToDay {}   = kindName DayToDayFolder
 declaredLabel Unreviewed    = ""
 
 -- | The name of the event a folder's file declares, if any.
