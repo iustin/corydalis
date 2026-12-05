@@ -32,12 +32,9 @@ LABEL org.opencontainers.image.title="Corydalis" \
 # The base image's own packages are upgraded too, so that each build
 # (e.g. the weekly rebuilds) has all of Debian's security updates; and
 # apt-get update fails if an index (e.g. the security one) can't be
-# downloaded, instead of building from the others. Only errors are
-# shown: apt-get's -qq doesn't silence dpkg's progress (one line per
-# package and step), on standard output, so that is dropped; errors go
-# to standard error.
+# downloaded, instead of building from the others.
 RUN apt-get update -qq --error-on=any \
- && DEBIAN_FRONTEND=noninteractive apt-get upgrade -qq -y > /dev/null \
+ && DEBIAN_FRONTEND=noninteractive apt-get upgrade -qq -y \
  && DEBIAN_FRONTEND=noninteractive apt-get install -qq -y --no-install-recommends \
       imagemagick \
       libheif-plugin-libde265 \
@@ -47,7 +44,6 @@ RUN apt-get update -qq --error-on=any \
       zlib1g \
       tini \
       tzdata \
-      > /dev/null \
  && rm -rf /var/lib/apt/lists/*
 
 # The default user; Podman's --userns=keep-id or Docker's --user map
