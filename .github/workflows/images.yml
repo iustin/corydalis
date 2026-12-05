@@ -275,8 +275,6 @@ jobs:
           SHA: ${{ needs.binaries.outputs.sha }}
         run: |
           set -euo pipefail
-          # Artifacts don't keep the executable bit.
-          chmod 0755 "$DIST"/corydalis "$DIST"/db-util
           args=()
           for tag in $TAGS; do args+=(--tag "$IMAGE:$tag"); done
           docker build --pull --build-arg DIST="$DIST" \
