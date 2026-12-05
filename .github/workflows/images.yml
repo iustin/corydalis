@@ -14,9 +14,10 @@
 # tag, or chosen by a maintainer, is ever built with the right to push
 # images. For a pushed tag, GitHub runs this file (and the checks
 # below read the key) as they are in the tagged commit; weekly, as
-# they are on the default branch. A manual run must be started from
-# the default branch: GitHub would otherwise run another branch's copy
-# of this file.
+# they are on the default branch. A manual run uses the copy of the
+# branch it is started from: from the default branch, it can build a
+# tag or a branch; from another branch, only that branch, as a test
+# image (e.g. to test a change to this file before merging it).
 #
 # Tags can only be pushed on commits whose release builds passed (the
 # "Version tags" ruleset), so this workflow doesn't wait for them.
@@ -82,14 +83,18 @@ jobs:
       tags: ${{ steps.select.outputs.tags }}
       artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
+      # Release images only from the default branch's copy of this
+      # file; another branch's copy may only build its own branch, as a
+      # test image.
       - name: Check the branch of a manual run
         if: github.event_name == 'workflow_dispatch'
         env:
           REF: ${{ github.ref }}
           DEFAULT: refs/heads/${{ github.event.repository.default_branch }}
+          INPUT_REF: ${{ inputs.ref }}
         run: |
-          if [ "$REF" != "$DEFAULT" ]; then
-            echo "::error::Run this workflow from the default branch, whose copy of it is the trusted one"
+          if [[ "$REF" != "$DEFAULT" && "$REF" != "refs/heads/$INPUT_REF" ]]; then
+            echo "::error::A run from $REF can only build that branch, as a test image; run from the default branch to build a tag or another branch"
             exit 1
           fi
 
@@ -129,6 +134,8 @@ jobs:
           PUSHED_TAG: ${{ github.ref_name }}
           PUSHED_SHA: ${{ github.sha }}
           INPUT_REF: ${{ inputs.ref }}
+          RUN_REF: ${{ github.ref }}
+          DEFAULT: refs/heads/${{ github.event.repository.default_branch }}
         run: |
           set -euo pipefail
           # Release tags only: a pre-release (e.g. v2026.50.0-rc1, which
@@ -147,7 +154,10 @@ jobs:
           fi
           # show-ref matches exact ref names only, not revisions such as
           # main~1.
-          if git show-ref --verify --quiet "refs/tags/$ref"; then
+          # A manual run from another branch only builds that branch,
+          # even if a tag has the same name.
+          if [[ "$EVENT" != workflow_dispatch || "$RUN_REF" == "$DEFAULT" ]] &&
+             git show-ref --verify --quiet "refs/tags/$ref"; then
             if ! [[ "$ref" =~ $release ]]; then
               echo "::error::Not a release tag (vYEAR.WEEK.N): $ref"; exit 1
             fi

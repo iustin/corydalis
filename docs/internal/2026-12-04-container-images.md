@@ -38,22 +38,25 @@ release, not from whatever a branch holds.
   built in one job, in turn, so the second only rebuilds Corydalis.
   There is no Stack cache: each image build starts from scratch.
 - The workflow (`.github/workflows/images.yml`) is separate from the
-  push and pull request workflows, and never runs for branch pushes
-  or pull requests. It runs when a release tag is pushed, weekly for
-  the newest release tag (picking up Debian's updates), and manually
-  from the default branch, for a release tag or, as `test-<branch>`
-  images, a branch. Only plain version tags (`vYEAR.WEEK.N`) are
-  release tags: a pre-release tag such as `v2026.50.0-rc1`, which Git
-  sorts above `v2026.50.0`, would otherwise take `latest`. It doesn't
-  wait for the tag's release builds: the "Version tags" ruleset only
-  lets a tag be pushed on a commit whose release builds passed.
+  push and pull request workflows, and never runs for branch pushes or
+  pull requests. It runs when a release tag is pushed, weekly for the
+  newest release tag (picking up Debian's updates), and manually: from
+  the default branch, for a release tag or, as `test-<branch>` images,
+  a branch; from another branch, only for that branch, as a test image
+  (to test a change to the workflow before merging it). Only plain
+  version tags (`vYEAR.WEEK.N`) are release tags: a pre-release tag
+  such as `v2026.50.0-rc1`, which Git sorts above `v2026.50.0`, would
+  otherwise take `latest`. It doesn't wait for the tag's release
+  builds: the "Version tags" ruleset only lets a tag be pushed on a
+  commit whose release builds passed.
 - Before building a tag, the workflow checks that it is annotated,
   that its tag object names it (not an older release's object pushed
   under a new name), and that `git verify-tag` accepts its signature
   with the release key, kept in `.github/keys/release-signing.asc`,
   whose primary key fingerprint is pinned in the workflow. For a
   pushed tag, the workflow, the fingerprint and the key are those of
-  the tagged commit; weekly and for manual runs, those of the default
+  the tagged commit; weekly and for manual runs (which only build a
+  tag when started from the default branch), those of the default
   branch.
 - The images run as user 10001 in `/srv/corydalis`, with volumes for
   `config/` (settings and session key), `db/` and `cache/`, and the
