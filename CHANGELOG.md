@@ -147,10 +147,8 @@
   the folders without an event. Each row links to the folders that
   `event` finds for its name (which can be more than it counts, as
   `event` also matches the people of the events), and the one of the
-  folders without an event to `no-event`. The home page's card of the
-  event kinds is now named Events, and links to this list and to the
-  list of the event kinds, which no page linked to; with no events, it
-  says that no folder declares one.
+  folders without an event to `no-event`. The home page links to this
+  list and to the list of the event kinds, which no page linked to.
 
 - A new Folder events page (linked from the Curate page, which counts
   them) lists the folders that look like an event but declare
