@@ -131,6 +131,12 @@
   be read, and a quick search word like `birthday:ann` is searched as
   a plain word.
 
+- The kinds of event with a name of two words are now spelled with a
+  dash, `grand-vacation` and `work-trip`, in the `corydalis.yaml` that
+  the Folder events page writes (they were `grand vacation` and `work
+  trip`). Nothing changes for the files that exist: a kind is still
+  read with its spaces, dashes, underscores and case ignored.
+
 - A new Folder events page (linked from the Curate page, which counts
   them) lists the folders that look like an event but declare
   nothing, with why, and the folders with a `corydalis.yaml`, with the
