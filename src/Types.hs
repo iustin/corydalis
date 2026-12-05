@@ -862,12 +862,16 @@ lookupSymbolized s = Symbolize.lookup s <&> fmap SymbolizedItem
 -- kind, and what an event is when its file names no kind. The pages,
 -- the file and the searches call it an occasion (see 'kindDef'): the
 -- constructor says what the kind is for the code, the fallback.
+--
+-- The kinds are in order, from the smallest event to the biggest,
+-- and this is the one order of the kinds: every list of them follows
+-- it, forwards or backwards (see 'Handler.FolderGroups.folderKinds').
 data EventKind
   = GenericEvent
   | BirthdayEvent
+  | WorkTripEvent
   | GetawayEvent
   | GrandVacationEvent
-  | WorkTripEvent
   deriving (Show, Eq, Ord, Enum, Bounded, Generic, Data)
 
 instance Store EventKind
@@ -913,6 +917,13 @@ kindDef BirthdayEvent = KindDef
   , kdPlural      = "Birthdays"
   , kdIcon        = "fa-solid fa-cake-candles"
   }
+kindDef WorkTripEvent = KindDef
+  { kdKeyword     = "work-trip"
+  , kdOldKeywords = []
+  , kdLabel       = "Work trip"
+  , kdPlural      = "Work trips"
+  , kdIcon        = "fa-solid fa-briefcase"
+  }
 kindDef GetawayEvent = KindDef
   { kdKeyword     = "getaway"
   , kdOldKeywords = []
@@ -926,13 +937,6 @@ kindDef GrandVacationEvent = KindDef
   , kdLabel       = "Grand vacation"
   , kdPlural      = "Grand vacations"
   , kdIcon        = "fa-solid fa-mountain-sun"
-  }
-kindDef WorkTripEvent = KindDef
-  { kdKeyword     = "work-trip"
-  , kdOldKeywords = []
-  , kdLabel       = "Work trip"
-  , kdPlural      = "Work trips"
-  , kdIcon        = "fa-solid fa-briefcase"
   }
 
 -- | The keyword of a kind (see 'kdKeyword').

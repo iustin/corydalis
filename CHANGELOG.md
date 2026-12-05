@@ -204,7 +204,7 @@
   (day-to-day) folders of a month, if more than one, as a single
   item, which leads to them in the list (without making the list the
   view remembered). Buttons for the kinds of folders (grand
-  vacations, getaways, birthdays, work trips, occasions,
+  vacations, getaways, work trips, birthdays, occasions,
   day-to-day) show only the folders of the chosen kinds. With a name
   or a kind chosen, the matching folders (the folded ones too) are
   shown as one set of covers.

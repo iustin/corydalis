@@ -301,7 +301,7 @@ The search atoms are:
   event, of any kind (see [Folder events](#folder-events)); `no-event`
   finds the folders that declare no event
 - kind (set): the kind of the folder's declared event, i.e. occasion,
-  birthday, getaway, grand-vacation or work-trip, as in the folder's
+  birthday, work-trip, getaway or grand-vacation, as in the folder's
   file (and read as there, so `grandvacation` works too, but in a
   quick search not `grand vacation`, which is two words there);
   together with event, it finds the events of a kind by name or
@@ -551,8 +551,8 @@ in it (in any of the trees having that folder), for example:
     people: [Grandma, Alice]
 
 The `kind` is one of `occasion` (the default: an event of no narrower
-kind, such as a dinner or a concert), `birthday`, `getaway`,
-`grand-vacation` or `work-trip` (spaces, dashes, underscores and case
+kind, such as a dinner or a concert), `birthday`, `work-trip`,
+`getaway` or `grand-vacation` (spaces, dashes, underscores and case
 don't matter, so `Grand vacation` is read as well); the `name` and the
 `people` are optional, the name being the folder's if left out (or
 empty). A file may still say `generic`, as an occasion was called
