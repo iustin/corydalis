@@ -78,6 +78,16 @@ dist: check-static
 	stack --work-dir .stack-release install --local-bin-path dist/ $(RELEASE_FLAG)
 	rm -rf dist/store-versioned
 
+# The release builds' dependencies, the same for both variants (only
+# Corydalis has the public-site flag). They are stored in the Stack
+# root, so the release targets' clean builds don't rebuild them; CI
+# builds them first, in a step of their own. Without terminal output
+# (progress bars), and with each package's build output in its log
+# file instead of the console (except for failures).
+.PHONY: release-deps
+release-deps:
+	stack --no-terminal --no-interleaved-output --work-dir .stack-release build --only-dependencies $(RELEASE_FLAG)
+
 # An entire clean build and install of production binaries in dist/.
 release: clean lint doc regen-git-version bootstrap check-static
 	rm -rf .stack-release
@@ -97,7 +107,9 @@ demo-release:
 # only Corydalis. It runs Stack without terminal output (progress
 # bars), and with each package's build output in its log file instead
 # of the console (except for Corydalis's warnings, and failures), as it
-# is meant for CI. Run 'make bootstrap' first, then:
+# is meant for CI. Run 'make bootstrap' first, then (the first step
+# optional):
+#   make release-deps
 #   make image-release
 #   make image-release IMAGE_DIST=dist-public FLAGS="--flag corydalis:public-site"
 IMAGE_DIST=dist
