@@ -222,7 +222,7 @@ data Atom = Country  StrOp
           | FlashMode StrOp
           | Megapixels (NumOp Double)
           | Event StrOp       -- ^ Matches the name or the people of the declared event
-          | EventKind EventKindOp  -- ^ Matches the kind of the declared event
+          | EventKind EventKind  -- ^ Matches the kind of the declared event
           -- Meta atoms below
           | And Atom Atom
           | Or  Atom Atom
@@ -556,7 +556,7 @@ symbolDef TEventKind = SymbolDef
   , sdPlural     = "event kinds"
   , sdHeading    = "Event kinds"
   , sdFindsFiles = False
-  , sdAtoms      = ChoiceAtoms parseEventKind EventKind
+  , sdAtoms      = ChoiceAtoms readKindKeyword EventKind
   -- A folder declares no kind exactly when it declares no event,
   -- which the missing form of the event symbol already says.
   , sdMissing    = Nothing
@@ -844,11 +844,9 @@ atomDescription (Event (OpFuzzy (FuzzyText t))) | t == TS.empty =
 atomDescription (Event (OpFuzzy v)) =
   "event name or people contain " <> unFuzzyToText v
 atomDescription (Event OpMissing) = "declares no event"
-atomDescription (EventKind EKGeneric)         = "is a generic event"
-atomDescription (EventKind EKBirthday)        = "is a birthday event"
-atomDescription (EventKind EKGetaway)         = "is a getaway event"
-atomDescription (EventKind EKGrandVacation)   = "is a grand vacation event"
-atomDescription (EventKind EKWorkTrip)        = "is a work trip event"
+-- The words of the kind's keyword: "is a work trip event".
+atomDescription (EventKind kind) =
+  "is a " <> Text.replace "-" " " (eventKindKeyword kind) <> " event"
 
 atomDescription (And (Month m) (Day (MonthDay d))) = formatDayOfTheMonth d m
 atomDescription (And (Day (MonthDay d)) (Month m)) = formatDayOfTheMonth d m
@@ -1051,7 +1049,7 @@ folderSearchFunction (Megapixels m) =
   numStatsSearch m . gExifMegapixels . pdExif
 
 folderSearchFunction (Event e) = matchDeclaredEvent e . pdEvent
-folderSearchFunction (EventKind e) = declaresKind e . pdEvent
+folderSearchFunction (EventKind kind) = declaresKind kind . pdEvent
 
 -- Generic ops below
 
@@ -1364,7 +1362,7 @@ getAtoms TFlashMode    = symBuilder . gExifFlashMode . repoExif
 getAtoms TMegapixels   = fancyTextBuilder (sformat (shortest % " MP")) . gExifMegapixels . repoExif
 -- Not implemented yet, see docs/todo.md.
 getAtoms TEvent = const []
-getAtoms TEventKind = gaBuilder showEventKind showEventKind . eventKindStats
+getAtoms TEventKind = simpleBuilder eventKindKeyword . eventKindStats
 
 -- | Computes type statistics.
 typeStats :: Repository -> NameStats MediaType
@@ -1394,9 +1392,9 @@ fClassStats =
                                   fromIntegral b)) .
   Map.toList . rsFCStats . repoStats
 
-eventKindStats :: Repository -> NameStats EventKindOp
+eventKindStats :: Repository -> NameStats EventKind
 eventKindStats =
-  Map.fromList . map (bimap (Just . eventKindOp) fromIntegral) .
+  Map.fromList . map (bimap Just fromIntegral) .
   Map.toList . rsEventStats . repoStats
 
 -- | Helper to increase a count in a NameStats Text.
@@ -1665,8 +1663,8 @@ instance OpParam FlashOp where
   opToParam s FlashUnknown = formatNo s
   opToParam s v            = (s, showFlash v)
 
-instance OpParam EventKindOp where
-  opToParam s = (s, ) . showEventKind
+instance OpParam EventKind where
+  opToParam s = (s, ) . eventKindKeyword
 
 formatParam :: (OpParam a) => Symbol -> a -> (Text, Text)
 formatParam s = opToParam (symbolName s)

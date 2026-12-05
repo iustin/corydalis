@@ -102,8 +102,8 @@ eventSpec =
   describe "folder events" $ do
     forM_ [ ("generic" :: Text, "Event" :: Text)
           , ("birthday", "Birthday"), ("getaway", "Getaway")
-          , ("grandvacation", "Grand vacation")
-          , ("worktrip", "Work trip") ] $
+          , ("grand-vacation", "Grand vacation")
+          , ("work-trip", "Work trip") ] $
       \(kind, label) -> it ("shows " <> unpack kind <> " events") $ do
         dir <- addEventFolder "2020-02-02-event" $
                "name: The event\nkind: " <> encodeUtf8 kind <> "\npeople: [Ann]\n"

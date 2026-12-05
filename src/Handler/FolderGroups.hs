@@ -60,7 +60,6 @@ import qualified Data.Text           as Text
 import qualified Data.Text.Short     as TS
 import           Data.Time.Calendar  (fromGregorianValid)
 
-import           AtomTypes           (eventKindOp, showEventKind)
 import           Import.NoFoundation
 
 -- | What the pages show a folder as: an event of some kind, or a
@@ -103,12 +102,13 @@ kindIcon DayToDayFolder     = "fa-regular fa-folder"
 
 -- | The name of a folder's kind in the data of the pages (their
 -- @data-kind@ attributes), which the scripts of the folders list
--- filter by: the name that searches have for a kind of event, and a
--- name of the pages' own for the folders that are no event
--- (@DAY_TO_DAY@ in @js/folders-logic.ts@).
+-- filter by: the keyword of a kind of event, and for the folders
+-- that are no event the keyword that says so in a @corydalis.yaml@,
+-- which is the keyword of no kind (@DAY_TO_DAY@ in
+-- @js/folders-logic.ts@).
 kindData :: FolderKind -> Text
-kindData (EventFolder kind) = showEventKind (eventKindOp kind)
-kindData DayToDayFolder     = "day-to-day"
+kindData (EventFolder kind) = eventKindKeyword kind
+kindData DayToDayFolder     = dayToDayKeyword
 
 -- | The name to show for a folder where its date is shown next to
 -- it: the folder's name without the dates it starts with

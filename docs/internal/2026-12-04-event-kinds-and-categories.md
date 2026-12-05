@@ -1,7 +1,7 @@
 # Event kinds and categories
 
-Date: 2026-12-04. Status: accepted; implemented in three pull
-requests (see [the plan](#plan)), of which the first carries this
+Date: 2026-12-04. Status: accepted; being implemented in three pull
+requests (see [the plan](#plan)), of which the first carried this
 record.
 
 Folder events keep a fixed list of kinds in the code, but the list
@@ -449,8 +449,8 @@ Three pull requests, in this order, each usable on its own.
 
 | # | Pull request | What changes for a user | Status |
 | --- | --- | --- | --- |
-| 1 | **Two event atoms.** Remove the six per-kind atoms, rename `event-kind` to `kind`, make `event` match the people too, replace the `noevent` value with `no-event`. The folder page's links and the home page follow. The folders list gets its own type for "the kind of a folder". The statistics by kind count events only, which changes the cache version. | Search only, as in "Search" above, still with the five kinds of before; one scan of the library at the first start | this pull request |
-| 2 | **One table of kinds.** `KindDef` for the five kinds; the file's keywords, the labels, the plurals and the icons are all read from it; one keyword per kind, read leniently. | The spelling of the kind in addresses and in the file that the folder events page shows (`grand-vacation`, `work-trip`) | planned |
+| 1 | **Two event atoms.** Remove the six per-kind atoms, rename `event-kind` to `kind`, make `event` match the people too, replace the `noevent` value with `no-event`. The folder page's links and the home page follow. The folders list gets its own type for "the kind of a folder". The statistics by kind count events only, which changes the cache version. | Search only, as in "Search" above, still with the five kinds of before; one scan of the library at the first start | done (pull request 156) |
+| 2 | **One table of kinds.** `KindDef` for the five kinds; the file's keywords, the labels, the plurals and the icons are all read from it; one keyword per kind, read leniently. | The spelling of the kind in addresses, in the list of kinds and in the file that a folder's event page shows (`grand-vacation`, `work-trip`) | done |
 | 3 | **Categories and the new names.** `EventCategory`, `kind=trip` and `kind=yearly`, `generic` to `occasion`, `grand vacation` to `vacation` with the old keywords still read, the new `anniversary`, the cache version again. | The rest of this design | planned |
 
 Search comes first because it removes code that the other two would
@@ -461,5 +461,6 @@ in one place.
 The kind of a folder is also data in the pages: the `data-kind`
 attributes of the folders list and its scripts (`DAY_TO_DAY` in
 `js/folders-logic.ts`) carry the keywords. The first pull request
-therefore changes those scripts and their tests for `noevent`, and
-the later two for the renamed keywords.
+therefore changes those scripts and their tests for `noevent`. The
+keywords that the later two rename change the pages' data only, as no
+script names a kind of event.

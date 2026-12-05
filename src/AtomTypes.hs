@@ -17,7 +17,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 -}
 
-{-# LANGUAGE DeriveDataTypeable #-}
 {-# LANGUAGE DeriveGeneric      #-}
 {-# LANGUAGE NoImplicitPrelude  #-}
 {-# LANGUAGE OverloadedStrings  #-}
@@ -27,19 +26,17 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- statistics.
 --
 -- These types are deliberately independent of "Repository" so that
--- picture metadata can be classified (season, month, day, flash, event
--- kind) while the repository is built.
+-- picture metadata can be classified (season, month, day, flash)
+-- while the repository is built.
 
 module AtomTypes ( SeasonOp(..)
                  , MonthOp(..)
                  , DayOp(..)
                  , FlashOp(..)
-                 , EventKindOp(..)
                  , showSeason
                  , showMonth
                  , showDay
                  , showFlash
-                 , showEventKind
                  , intToMonth
                  , intToWeekDay
                  , weekdayToEnd
@@ -49,14 +46,10 @@ module AtomTypes ( SeasonOp(..)
                  , parseSeason
                  , parseMonth
                  , parseDay
-                 , parseEventKind
                  , formatFlashSource
-                 , eventKindOp
-                 , declaresKind
                  ) where
 
 import           Control.DeepSeq
-import           Data.Data               (Data)
 import           Data.Store              (Store)
 import qualified Data.Text               as Text
 import qualified Data.Text.Read          as Text
@@ -129,19 +122,6 @@ data FlashOp
 instance Store FlashOp
 
 instance NFData FlashOp where
-  rnf = rwhnf
-
-data EventKindOp
-  = EKGeneric
-  | EKBirthday
-  | EKGetaway
-  | EKGrandVacation
-  | EKWorkTrip
-  deriving (Show, Eq, Ord, Enum, Bounded, Generic, Data)
-
-instance Store EventKindOp
-
-instance NFData EventKindOp where
   rnf = rwhnf
 
 parseFlash :: Text -> Maybe FlashOp
@@ -296,38 +276,9 @@ monthToSeason m
   | m == September || m == October || m == November = Just Autumn
   | otherwise = Nothing -- MonthUnknown has no season.
 
-showEventKind :: EventKindOp -> Text
-showEventKind EKGeneric       = "generic"
-showEventKind EKBirthday      = "birthday"
-showEventKind EKGetaway       = "getaway"
-showEventKind EKGrandVacation = "grandvacation"
-showEventKind EKWorkTrip      = "worktrip"
-
-parseEventKind :: Text -> Maybe EventKindOp
-parseEventKind (Text.toLower -> v)
-  | v == "generic"       = Just EKGeneric
-  | v == "birthday"      = Just EKBirthday
-  | v == "getaway"       = Just EKGetaway
-  | v == "grandvacation" = Just EKGrandVacation
-  | v == "worktrip"      = Just EKWorkTrip
-  | otherwise            = Nothing
-
 formatFlashSource :: FlashOp -> Text
 formatFlashSource FlashNone     = "shot without flash"
 formatFlashSource FlashInternal = "shot with internal flash"
 formatFlashSource FlashExternal = "shot with an external flash"
 formatFlashSource FlashAny      = "shot with an active flash (any type)"
 formatFlashSource FlashUnknown  = "does not have flash information"
-
--- | The search operand matching an event kind.
-eventKindOp :: EventKind -> EventKindOp
-eventKindOp GenericEvent       = EKGeneric
-eventKindOp BirthdayEvent      = EKBirthday
-eventKindOp GetawayEvent       = EKGetaway
-eventKindOp GrandVacationEvent = EKGrandVacation
-eventKindOp WorkTripEvent      = EKWorkTrip
-
--- | Whether a folder declares an event of the kind that a search
--- operand names. A folder that declares no event is of no kind.
-declaresKind :: EventKindOp -> EventCuration -> Bool
-declaresKind op = maybe False ((== op) . eventKindOp . eventKind) . taggedEvent

@@ -123,19 +123,23 @@
   are removed: `kind` together with `event` says the same, e.g.
   `kind=birthday&event=~ann` for `birthday=~ann`, or `kind:birthday
   event:ann` in a quick search (and
-  `kind=getaway&kind=grandvacation&or` for what `vacation` found). The
-  folders without an event are found by `no-event` only: the `noevent`
-  value of the kind and its `no-` form are removed, and a quick search
-  can no longer ask for these folders. An address using `event-kind`
-  or one of the removed filters or values is refused as one that can't
-  be read, and a quick search word like `birthday:ann` is searched as
-  a plain word.
+  `kind=getaway&kind=grand-vacation&or` for what `vacation` found).
+  The folders without an event are found by `no-event` only: the
+  `noevent` value of the kind and its `no-` form are removed, and a
+  quick search can no longer ask for these folders. An address using
+  `event-kind` or one of the removed filters or values is refused as
+  one that can't be read, and a quick search word like `birthday:ann`
+  is searched as a plain word.
 
-- The kinds of event with a name of two words are now spelled with a
-  dash, `grand-vacation` and `work-trip`, in the `corydalis.yaml` that
-  the Folder events page writes (they were `grand vacation` and `work
-  trip`). Nothing changes for the files that exist: a kind is still
-  read with its spaces, dashes, underscores and case ignored.
+- A kind of event now has one spelling everywhere. The kinds with a
+  name of two words are `grand-vacation` and `work-trip`: in the
+  `corydalis.yaml` that a folder's event page writes (they were
+  `grand vacation` and `work trip`), and as values of the `kind`
+  filter, in the addresses that the pages link to and in the list of
+  kinds (they were `grandvacation` and `worktrip`). Nothing changes
+  for the files and the addresses that exist: a kind is read with its
+  spaces, dashes, underscores and case ignored, in a search now too
+  (in a quick search without spaces, as a space ends a word there).
 
 - A new Folder events page (linked from the Curate page, which counts
   them) lists the folders that look like an event but declare

@@ -345,7 +345,7 @@ spec = parallel $ do
                 TFClass    -> FClass FolderRaw
                 TPplCnt    -> PplCnt (OpEq 1)
                 TKwdCnt    -> KwdCnt (OpEq 1)
-                TEventKind -> EventKind EKBirthday
+                TEventKind -> EventKind BirthdayEvent
                 _          -> error ("no atom for " <> show s)
         atomSymbols atom `shouldBe` [s]
     it "names the symbols of all sub-atoms" $ do
@@ -521,8 +521,8 @@ spec = parallel $ do
       parseAtom "keyword-count" "2" `shouldBe` Just (KwdCnt (OpEq 2))
       parseAtom "flash-mode" "On" `shouldBe` Just (FlashMode (OpEqual "On"))
       parseAtom "event" "John" `shouldBe` Just (Event (OpEqual "John"))
-      parseAtom "kind" "birthday" `shouldBe` Just (EventKind EKBirthday)
-      parseAtom "kind" "generic" `shouldBe` Just (EventKind EKGeneric)
+      parseAtom "kind" "birthday" `shouldBe` Just (EventKind BirthdayEvent)
+      parseAtom "kind" "generic" `shouldBe` Just (EventKind GenericEvent)
       parseAtom "flash-source" "any" `shouldBe` Just (FlashSrc FlashAny)
       parseAtom "flash-source" "int" `shouldBe` Just (FlashSrc FlashInternal)
 
@@ -552,10 +552,26 @@ spec = parallel $ do
         parseAtom name "John" `shouldBe` Nothing
         parseAtom ("no-" <> name) "" `shouldBe` Nothing
         parseAtomParams [(name, "John")] `shouldSatisfy` isLeft
+    it "writes a kind in an address as its keyword, and reads it back" $ do
+      atomToParams (EventKind GrandVacationEvent) `shouldBe` [("kind", "grand-vacation")]
+      forM_ [minBound .. maxBound] $ \kind -> do
+        atomToParams (EventKind kind) `shouldBe` [("kind", eventKindKeyword kind)]
+        roundTripAtom (EventKind kind)
+    it "reads the kinds as addresses spelled them before" $ do
+      parseAtomParams [("kind", "grandvacation")] `shouldBe` Right (EventKind GrandVacationEvent)
+      parseAtomParams [("kind", "worktrip")] `shouldBe` Right (EventKind WorkTripEvent)
+    prop "reads a kind from an address however its keyword is spelled" $
+      forAll (elements [minBound .. maxBound]) $ \kind ->
+        forAll (genKeywordSpelling (eventKindKeyword kind)) $ \spelling ->
+          parseAtomParams [("kind", spelling)] `shouldBe` Right (EventKind kind)
+    it "reads no kind from another word, nor from the keyword of a folder without an event" $
+      forM_ ["trip", "noevent", "", dayToDayKeyword] $ \word -> do
+        parseAtom "kind" word `shouldBe` Nothing
+        parseAtomParams [("kind", word)] `shouldSatisfy` isLeft
     it "reads the atom of the kinds as kind, and not by its former name" $ do
       symbolName TEventKind `shouldBe` "kind"
       parseSymbol "kind" `shouldBe` Just TEventKind
-      atomToParams (EventKind EKBirthday) `shouldBe` [("kind", "birthday")]
+      atomToParams (EventKind BirthdayEvent) `shouldBe` [("kind", "birthday")]
       parseSymbol "event-kind" `shouldBe` Nothing
       parseAtom "event-kind" "birthday" `shouldBe` Nothing
       parseAtomParams [("event-kind", "birthday")] `shouldSatisfy` isLeft
@@ -647,7 +663,7 @@ spec = parallel $ do
         , Day DayUnknown
         , FlashSrc FlashInternal
         , FlashSrc FlashUnknown
-        , EventKind EKGetaway
+        , EventKind GetawayEvent
         , Event (OpEqual "Meetup")
         , Event (OpFuzzy (makeFuzzy "meet"))
         , Event OpMissing
@@ -675,7 +691,7 @@ spec = parallel $ do
 
     it "reports atomFindsFiles for events and combinators" $ do
       atomFindsFiles (Event (OpEqual "x")) `shouldBe` False
-      atomFindsFiles (EventKind EKBirthday) `shouldBe` False
+      atomFindsFiles (EventKind BirthdayEvent) `shouldBe` False
       atomFindsFiles (Not (FClass FolderEmpty)) `shouldBe` False
       atomFindsFiles (All [FClass FolderEmpty, Country (OpEqual "Spain")]) `shouldBe` False
       atomFindsFiles (Any [FClass FolderEmpty, Country (OpEqual "Spain")]) `shouldBe` True
@@ -786,11 +802,11 @@ spec = parallel $ do
       atomDescContains (Event (OpFuzzy (makeFuzzy ""))) "declares an event"
       atomDescContains (Event OpMissing) "declares no event"
       atomDescription (Event (OpEqual "")) `shouldBe` "event name or one of its people is empty"
-      atomDescContains (EventKind EKGeneric) "generic event"
-      atomDescContains (EventKind EKBirthday) "birthday event"
-      atomDescContains (EventKind EKGetaway) "getaway event"
-      atomDescContains (EventKind EKGrandVacation) "grand vacation event"
-      atomDescContains (EventKind EKWorkTrip) "work trip event"
+      atomDescContains (EventKind GenericEvent) "generic event"
+      atomDescContains (EventKind BirthdayEvent) "birthday event"
+      atomDescContains (EventKind GetawayEvent) "getaway event"
+      atomDescContains (EventKind GrandVacationEvent) "grand vacation event"
+      atomDescContains (EventKind WorkTripEvent) "work trip event"
 
     it "shows unknown media" $
       showMedia MediaUnknown `shouldBe` "unknown"
@@ -847,7 +863,7 @@ spec = parallel $ do
       imageSearchFunction (FlashMode (OpEqual "On")) richImg `shouldBe` True
       imageSearchFunction (Megapixels (OpEq 24.2)) richImg `shouldBe` True
       imageSearchFunction (Event (OpEqual "John")) richImg `shouldBe` False
-      imageSearchFunction (EventKind EKBirthday) richImg `shouldBe` False
+      imageSearchFunction (EventKind BirthdayEvent) richImg `shouldBe` False
       imageSearchFunction (And (Country (OpEqual "Spain")) (Year (OpEq 2020))) richImg `shouldBe` True
       imageSearchFunction (Or (City (OpEqual "Madrid")) (City (OpEqual "Seville"))) richImg `shouldBe` True
       imageSearchFunction (Not (Type MediaMovie)) richImg `shouldBe` True
@@ -993,24 +1009,24 @@ spec = parallel $ do
         atomToParams atom `shouldBe` params
     it "matches, by kind and event together, a kind's events with a name or person" $ do
       let ofKind kind text = All [EventKind kind, Event (OpEqual text)]
-          vacation text = All [ Or (EventKind EKGetaway) (EventKind EKGrandVacation)
+          vacation text = All [ Or (EventKind GetawayEvent) (EventKind GrandVacationEvent)
                               , Event (OpEqual text) ]
-      folderSearchFunction (ofKind EKBirthday "John") spainDir `shouldBe` True
-      folderSearchFunction (ofKind EKGetaway "John") spainDir `shouldBe` False
-      folderSearchFunction (ofKind EKGeneric "Bob") genericDir `shouldBe` True
-      folderSearchFunction (ofKind EKGeneric "Meetup") genericDir `shouldBe` True
-      folderSearchFunction (ofKind EKGeneric "Meetup") spainDir `shouldBe` False
-      folderSearchFunction (ofKind EKWorkTrip "Ada") workDir `shouldBe` True
+      folderSearchFunction (ofKind BirthdayEvent "John") spainDir `shouldBe` True
+      folderSearchFunction (ofKind GetawayEvent "John") spainDir `shouldBe` False
+      folderSearchFunction (ofKind GenericEvent "Bob") genericDir `shouldBe` True
+      folderSearchFunction (ofKind GenericEvent "Meetup") genericDir `shouldBe` True
+      folderSearchFunction (ofKind GenericEvent "Meetup") spainDir `shouldBe` False
+      folderSearchFunction (ofKind WorkTripEvent "Ada") workDir `shouldBe` True
       folderSearchFunction (vacation "Paris") getawayDir `shouldBe` True
       folderSearchFunction (vacation "Osamu") grandDir `shouldBe` True
       folderSearchFunction (vacation "Berlin") workDir `shouldBe` False
     it "matches events by kind" $ do
-      folderSearchFunction (EventKind EKBirthday) spainDir `shouldBe` True
-      folderSearchFunction (EventKind EKGeneric) genericDir `shouldBe` True
-      folderSearchFunction (EventKind EKGetaway) getawayDir `shouldBe` True
-      folderSearchFunction (EventKind EKGrandVacation) grandDir `shouldBe` True
-      folderSearchFunction (EventKind EKWorkTrip) workDir `shouldBe` True
-      folderSearchFunction (EventKind EKGetaway) spainDir `shouldBe` False
+      folderSearchFunction (EventKind BirthdayEvent) spainDir `shouldBe` True
+      folderSearchFunction (EventKind GenericEvent) genericDir `shouldBe` True
+      folderSearchFunction (EventKind GetawayEvent) getawayDir `shouldBe` True
+      folderSearchFunction (EventKind GrandVacationEvent) grandDir `shouldBe` True
+      folderSearchFunction (EventKind WorkTripEvent) workDir `shouldBe` True
+      folderSearchFunction (EventKind GetawayEvent) spainDir `shouldBe` False
     it "matches declared events only, not what a folder looks like" $ do
       let pic i = mkImg ("pic-" <> tshow i <> ".jpg") "many" def
           manyPics = picDirWith "many" (map pic [1 .. hintMinPics])
@@ -1029,7 +1045,7 @@ spec = parallel $ do
         let dir = curatedDir curation
             ofKind kind = folderSearchFunction (EventKind kind) dir
         filter ofKind [minBound .. maxBound] `shouldBe`
-          maybe [] (\event -> [eventKindOp (eventKind event)]) (taggedEvent curation)
+          maybe [] (\event -> [eventKind event]) (taggedEvent curation)
         any ofKind [minBound .. maxBound] `shouldBe`
           folderSearchFunction (Not (Event OpMissing)) dir
 
@@ -1055,7 +1071,7 @@ spec = parallel $ do
       -- event.
       getAtoms TEventKind populatedRepo `shouldMatchList`
         [ (Just name, Just name, 1)
-        | name <- ["generic", "birthday", "getaway", "grandvacation", "worktrip"] ]
+        | name <- ["generic", "birthday", "getaway", "grand-vacation", "work-trip"] ]
 
     it "builds image and folder maps" $ do
       let early = mkImg "a.jpg" "f" (withDate 2020 1 1 def)
@@ -1127,6 +1143,12 @@ spec = parallel $ do
       finds "event:" `shouldBe` ["spain", "getaway", "grand", "work", "generic"]
       -- A bare word is tried as a kind too.
       finds "birthday" `shouldBe` ["spain"]
+      -- A kind's keyword, as leniently as elsewhere, but in one word:
+      -- a space ends a word of a quick search.
+      finds "kind:work-trip" `shouldBe` ["work"]
+      finds "kind:GrandVacation" `shouldBe` ["grand"]
+      finds "work_trip" `shouldBe` ["work"]
+      finds "kind:work trip" `shouldBe` []
       -- The former atom of a kind is no atom: the word is searched
       -- whole, as any word with an unknown prefix, and finds nothing.
       finds "birthday:john" `shouldBe` []

@@ -33,7 +33,6 @@ module Handler.Folder
   , getFolderDetailsR
   ) where
 
-import           AtomTypes            (eventKindOp, showEventKind)
 import           Control.Monad        (mfilter)
 import           Exif
 import           Handler.FolderGroups
@@ -82,7 +81,7 @@ showFolderEvent showPath (Tagged path ev) _ = do
       -- The events of this kind that have the person (or whose name
       -- is the person's).
       personParams p =
-        [ (symbolName TEventKind, showEventKind (eventKindOp (eventKind ev)))
+        [ (symbolName TEventKind, eventKindKeyword (eventKind ev))
         , (symbolName TEvent, p)
         ]
   [whamlet|
