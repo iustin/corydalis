@@ -542,7 +542,7 @@ symbolDef TMegapixels = SymbolDef
   }
 symbolDef TEvent = SymbolDef
   { sdName       = "event"
-  , sdPathPiece  = "event"
+  , sdPathPiece  = "events"
   , sdPlural     = "events"
   , sdHeading    = "Events"
   , sdFindsFiles = False

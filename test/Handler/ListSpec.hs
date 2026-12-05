@@ -74,6 +74,13 @@ spec = parallel $ withApp $ do
       statusIs 404
     checkRouteIsWithParams ListFoldersR [("kind", "birthday")] 200
     checkRouteIsWithParams ListFoldersR [("event-kind", "birthday")] 400
+  it "has the page of the events under their plural" $ do
+    login
+    get ("/list/events" :: Text)
+    statusIs 200
+    htmlAllContain "h1" "Listing events"
+    get ("/list/event" :: Text)
+    statusIs 404
   it "loads empty folder list page" $ do
     login
     checkRoute ListFoldersR
