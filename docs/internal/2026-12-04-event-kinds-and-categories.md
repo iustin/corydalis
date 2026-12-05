@@ -193,6 +193,10 @@ name.
 | `event=~` | `event:` | that declare an event, of any kind |
 | `no-event` | | that declare no event |
 
+The page of the atom, which lists nothing yet, moves from
+`/list/event` to `/list/events`: the plural, as most list pages have
+it, and the address where a list of the events will be looked for.
+
 **What the old searches become.** The six atoms `generic-event`,
 `birthday`, `getaway`, `grand-vacation`, `vacation` and `work-trip`
 are removed, and `event-kind` is renamed to `kind`. The old names are
