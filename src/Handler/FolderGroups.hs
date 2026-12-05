@@ -34,10 +34,10 @@ code, so that it can be tested on its own.
 module Handler.FolderGroups
   ( folderKinds
   , FolderKind(..)
-  , kindName
-  , kindPlural
-  , kindIcon
-  , kindData
+  , folderKindName
+  , folderKindPlural
+  , folderKindIcon
+  , folderKindData
   , folderDisplayName
   , YearGroup(..)
   , MonthGroup(..)
@@ -86,19 +86,19 @@ folderKinds =
   ]
 
 -- | The name of a folder's kind, for one folder.
-kindName :: FolderKind -> Text
-kindName (EventFolder kind) = kdLabel (kindDef kind)
-kindName DayToDayFolder     = "Day-to-day"
+folderKindName :: FolderKind -> Text
+folderKindName (EventFolder kind) = kdLabel (kindDef kind)
+folderKindName DayToDayFolder     = "Day-to-day"
 
 -- | The name of a folder's kind, for a set of folders.
-kindPlural :: FolderKind -> Text
-kindPlural (EventFolder kind) = kdPlural (kindDef kind)
-kindPlural DayToDayFolder     = "Day-to-day"
+folderKindPlural :: FolderKind -> Text
+folderKindPlural (EventFolder kind) = kdPlural (kindDef kind)
+folderKindPlural DayToDayFolder     = "Day-to-day"
 
 -- | The icon (as Font Awesome classes) of a folder's kind.
-kindIcon :: FolderKind -> Text
-kindIcon (EventFolder kind) = kdIcon (kindDef kind)
-kindIcon DayToDayFolder     = "fa-regular fa-folder"
+folderKindIcon :: FolderKind -> Text
+folderKindIcon (EventFolder kind) = kdIcon (kindDef kind)
+folderKindIcon DayToDayFolder     = "fa-regular fa-folder"
 
 -- | The name of a folder's kind in the data of the pages (their
 -- @data-kind@ attributes), which the scripts of the folders list
@@ -106,9 +106,9 @@ kindIcon DayToDayFolder     = "fa-regular fa-folder"
 -- that are no event the keyword that says so in a @corydalis.yaml@,
 -- which is the keyword of no kind (@DAY_TO_DAY@ in
 -- @js/folders-logic.ts@).
-kindData :: FolderKind -> Text
-kindData (EventFolder kind) = eventKindKeyword kind
-kindData DayToDayFolder     = dayToDayKeyword
+folderKindData :: FolderKind -> Text
+folderKindData (EventFolder kind) = eventKindKeyword kind
+folderKindData DayToDayFolder     = dayToDayKeyword
 
 -- | The name to show for a folder where its date is shown next to
 -- it: the folder's name without the dates it starts with

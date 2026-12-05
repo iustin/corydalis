@@ -111,22 +111,22 @@ spec = parallel $ do
       lastMay folderKinds `shouldBe` Just DayToDayFolder
     it "has a name, a plural and an icon for every kind" $
       forM_ folderKinds $ \kind -> do
-        kindName kind `shouldNotBe` ""
-        kindPlural kind `shouldNotBe` ""
-        kindIcon kind `shouldSatisfy` ("fa-" `isInfixOf`)
+        folderKindName kind `shouldNotBe` ""
+        folderKindPlural kind `shouldNotBe` ""
+        folderKindIcon kind `shouldSatisfy` ("fa-" `isInfixOf`)
     it "names the kinds differently" $ do
-      length (ordNub $ map kindIcon folderKinds) `shouldBe` length folderKinds
-      length (ordNub $ map kindName folderKinds) `shouldBe` length folderKinds
-      length (ordNub $ map kindPlural folderKinds) `shouldBe` length folderKinds
-      length (ordNub $ map kindData folderKinds) `shouldBe` length folderKinds
+      length (ordNub $ map folderKindIcon folderKinds) `shouldBe` length folderKinds
+      length (ordNub $ map folderKindName folderKinds) `shouldBe` length folderKinds
+      length (ordNub $ map folderKindPlural folderKinds) `shouldBe` length folderKinds
+      length (ordNub $ map folderKindData folderKinds) `shouldBe` length folderKinds
     it "names the events in the pages' data by their keyword, and the day-to-day folders as no kind is named" $ do
       forM_ [minBound .. maxBound] $ \kind ->
-        kindData (EventFolder kind) `shouldBe` eventKindKeyword kind
-      kindData (EventFolder GrandVacationEvent) `shouldBe` "grand-vacation"
+        folderKindData (EventFolder kind) `shouldBe` eventKindKeyword kind
+      folderKindData (EventFolder GrandVacationEvent) `shouldBe` "grand-vacation"
       -- The scripts know this one (@DAY_TO_DAY@ in
       -- @js/folders-logic.ts@).
-      kindData DayToDayFolder `shouldBe` "day-to-day"
-      readKindKeyword (kindData DayToDayFolder) `shouldBe` Nothing
+      folderKindData DayToDayFolder `shouldBe` "day-to-day"
+      readKindKeyword (folderKindData DayToDayFolder) `shouldBe` Nothing
 
   describe "folderDisplayName" $ do
     it "drops the date a name starts with" $ do

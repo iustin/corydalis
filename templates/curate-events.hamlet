@@ -46,7 +46,7 @@
                   <td>#{folderDates dir}
                   <td .number>#{maybe "" tshow (folderDays dir)}
                   <td .number>#{Map.size (pdImages dir)}
-                  <td>#{kindName (EventFolder (hintKind hint))}
+                  <td>#{folderKindName (EventFolder (hintKind hint))}
                   <td>#{hintReason hint}
 
   <div .tab-pane .fade #declared role=tabpanel aria-labelledby=declared-tab tabindex=0>

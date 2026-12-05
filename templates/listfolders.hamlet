@@ -27,7 +27,7 @@ $else
             <a href="@?{(fpFolderR (pdName (fiFolder f)), fpParams)}" title="#{fiName f}">#{fiTitle f}
             <div .sub .d-sm-none>
               $if fiIsEvent f
-                <span .kind-icon class="#{kindIcon (fiKind f)}" role="img" title="#{kindName (fiKind f)}" aria-label="#{kindName (fiKind f)}">
+                <span .kind-icon class="#{folderKindIcon (fiKind f)}" role="img" title="#{folderKindName (fiKind f)}" aria-label="#{folderKindName (fiKind f)}">
               #{firstpic f}
               $if fiDays f > 1
                 \ · #{fiDays f} days
@@ -37,10 +37,10 @@ $else
               <span .sub>
                 \ · #{fiDays f} days
           <td .number data-text="#{fiPics f}">#{sformat commas (fiPics f)}
-          <td .wide .text-nowrap data-text="#{kindName (fiKind f)}">
+          <td .wide .text-nowrap data-text="#{folderKindName (fiKind f)}">
             $if fiIsEvent f
-              <span .kind-icon class="#{kindIcon (fiKind f)}" aria-hidden="true">
-            #{kindName (fiKind f)}
+              <span .kind-icon class="#{folderKindIcon (fiKind f)}" aria-hidden="true">
+            #{folderKindName (fiKind f)}
           <td .wide>#{intercalate ", " (fiCountries f)}
           <td .wide>#{intercalate ", " (fiCities f)}
           <td .wide>#{intercalate ", " (fiPeople f)}
