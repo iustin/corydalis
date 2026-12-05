@@ -164,7 +164,7 @@ test.describe('anonymous visitor', () => {
       '/curate/flagged-images/text',
       '/curate/events',
       events,
-      `${events}/yaml?kind=generic`,
+      `${events}/yaml?kind=occasion`,
     ]) {
       const r = await get(ctx, p);
       expect(r.status, p).toBe(303);

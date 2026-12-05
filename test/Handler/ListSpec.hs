@@ -64,6 +64,10 @@ spec = parallel $ withApp $ do
     login
     forM_ [[("kind", "noevent")], [("no-kind", "")]] $ \params ->
       checkRouteIsWithParams ListFoldersR params 400
+  it "refuses a search by a keyword that a kind had before" $ do
+    login
+    forM_ ["generic"] $ \old ->
+      checkRouteIsWithParams ListFoldersR [("kind", old)] 400
   it "lists the kinds of events under their name" $ do
     login
     get ("/list/event-kinds" :: Text)
@@ -202,7 +206,7 @@ spec = parallel $ withApp $ do
       checkRoute BrowseFoldersR
       htmlCount "#undated .folder-tile" 2
       htmlAnyContain "#undated .folder-tile[data-kind=day-to-day] .tile-info .visually-hidden" "1 picture"
-      htmlCount "#undated .folder-tile[data-kind=generic] .tile-info .kind-icon" 1
+      htmlCount "#undated .folder-tile[data-kind=occasion] .tile-info .kind-icon" 1
       htmlNoneContain "#undated .tile-info" "·"
       -- A date is still told apart from the pictures.
       htmlAllContain "#m2024-03 .tile-info" "·"

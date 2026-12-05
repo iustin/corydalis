@@ -322,11 +322,11 @@ spec = parallel $ do
   describe "kindPhrase" $
     it "names one event of each kind, with its article" $
       map kindPhrase [minBound .. maxBound]
-        `shouldBe` ["an event", "a birthday", "a getaway", "a grand vacation", "a work trip"]
+        `shouldBe` ["an occasion", "a birthday", "a getaway", "a grand vacation", "a work trip"]
   describe "the keywords of the kinds" $ do
     it "are spelled as the manual spells them" $
       map eventKindKeyword [minBound .. maxBound]
-        `shouldBe` ["generic", "birthday", "getaway", "grand-vacation", "work-trip"]
+        `shouldBe` ["occasion", "birthday", "getaway", "grand-vacation", "work-trip"]
     it "are lower-case words joined by single dashes" $
       forM_ (dayToDayKeyword : map eventKindKeyword [minBound .. maxBound]) $ \keyword ->
         (keyword, Text.splitOn "-" keyword) `shouldSatisfy`
@@ -362,7 +362,27 @@ spec = parallel $ do
       -- searches once, @noevent@.
       forM_ ["", "birthdays", "work", "trip", "event", "kind", "noevent"] $ \word ->
         (word, readKindKeyword word) `shouldBe` (word, Nothing)
+  describe "the keywords that a kind had before" $ do
+    let oldKeywords = [ (kind, old) | kind <- [minBound .. maxBound]
+                                    , old <- kdOldKeywords (kindDef kind) ]
+    it "are those of the kinds that got another name" $
+      oldKeywords `shouldBe` [(GenericEvent, "generic")]
+    it "name their kind in a file, however they are spelled" $
+      forAll (elements oldKeywords) $ \(kind, old) ->
+        forAll (genKeywordSpelling old) $ \spelling -> do
+          readFileKind spelling `shouldBe` Just kind
+          readDecl ("kind: \"" <> spelling <> "\"\n")
+            `shouldBe` Right (DeclEvent kind Nothing [])
+    it "name no kind in a file with a letter missing or added" $
+      forAll (elements oldKeywords) $ \(_, old) ->
+        forAll (genNearMiss old) $ \spelling ->
+          readFileKind spelling `shouldBe` Nothing
+    it "name no kind in a search" $
+      forM_ oldKeywords $ \(_, old) ->
+        (old, readKindKeyword old) `shouldBe` (old, Nothing)
   describe "a corydalis.yaml" $ do
+    it "names an occasion when it names no kind" $
+      readDecl "name: Dinner\n" `shouldBe` Right (DeclEvent GenericEvent (Just "Dinner") [])
     it "names a kind however its keyword is spelled" $
       forAll (elements [minBound .. maxBound]) $ \kind ->
         forAll (genKeywordSpelling (eventKindKeyword kind)) $ \spelling ->

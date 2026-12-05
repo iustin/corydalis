@@ -102,7 +102,7 @@
   looks like an event but isn't, and the event's `name` is optional
   (the folder's name by default), while an unknown key (a misspelled
   `kind`, say) now makes the file ignored, instead of silently
-  declaring a generic event; an ignored file is now reported as a
+  declaring an occasion; an ignored file is now reported as a
   scan error (on the status page), not only in the logs. A folder
   with more than one such
   file (in several trees) is reported as a scan error, and the one in
@@ -141,8 +141,15 @@
   spaces, dashes, underscores and case ignored, in a search now too
   (in a quick search without spaces, as a space ends a word there).
 
-- A search by the kind of an event is described more shortly: "is a
-  birthday", where it said "is a birthday event".
+- The kinds of folder events are reworked. An event of no narrower
+  kind is now an `occasion` (it was `generic`): the pages say
+  "Occasion" and "Occasions" where they said "Event" and "Other
+  events", and a folder that only has many pictures "looks like an
+  occasion". No `corydalis.yaml` needs editing: `kind: generic` is
+  still read, and a folder's event page shows it as `kind: occasion`.
+  In a search only the new name is read (`kind=occasion`). A search
+  by kind is described more shortly ("is a birthday", where it said
+  "is a birthday event").
 
 - A new Folder events page (linked from the Curate page, which counts
   them) lists the folders that look like an event but declare
@@ -187,7 +194,7 @@
   (day-to-day) folders of a month, if more than one, as a single
   item, which leads to them in the list (without making the list the
   view remembered). Buttons for the kinds of folders (grand
-  vacations, getaways, birthdays, work trips, other events,
+  vacations, getaways, birthdays, work trips, occasions,
   day-to-day) show only the folders of the chosen kinds. With a name
   or a kind chosen, the matching folders (the folded ones too) are
   shown as one set of covers.
