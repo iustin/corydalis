@@ -132,24 +132,22 @@
   `birthday`, `getaway`, `grand-vacation`, `vacation` and `work-trip`)
   are removed: `kind` together with `event` says the same, e.g.
   `kind=birthday&event=~ann` for `birthday=~ann`, or `kind:birthday
-  event:ann` in a quick search (and
-  `kind=getaway&kind=grand-vacation&or` for what `vacation` found).
-  The folders without an event are found by `no-event` only: the
-  `noevent` value of the kind and its `no-` form are removed, and a
-  quick search can no longer ask for these folders. An address using
-  `event-kind` or one of the removed filters or values is refused as
-  one that can't be read, and a quick search word like `birthday:ann`
-  is searched as a plain word.
+  event:ann` in a quick search (and `kind=getaway&kind=vacation&or`
+  for what `vacation` found). The folders without an event are found
+  by `no-event` only: the `noevent` value of the kind and its `no-`
+  form are removed, and a quick search can no longer ask for these
+  folders. An address using `event-kind` or one of the removed filters
+  or values is refused as one that can't be read, and a quick search
+  word like `birthday:ann` is searched as a plain word.
 
-- A kind of event now has one spelling everywhere. The kinds with a
-  name of two words are `grand-vacation` and `work-trip`: in the
-  `corydalis.yaml` that a folder's event page writes (they were
-  `grand vacation` and `work trip`), and as values of the `kind`
-  filter, in the addresses that the pages link to and in the list of
-  kinds (they were `grandvacation` and `worktrip`). Nothing changes
-  for the files and the addresses that exist: a kind is read with its
-  spaces, dashes, underscores and case ignored, in a search now too
-  (in a quick search without spaces, as a space ends a word there).
+- A kind of event now has one spelling everywhere: in the
+  `corydalis.yaml` that a folder's event page writes, and as a value
+  of the `kind` filter, in the addresses that the pages link to and
+  in the list of kinds. So a work trip is `work-trip` (it was `work
+  trip` in a file and `worktrip` in a search). A kind is read with
+  its spaces, dashes, underscores and case ignored, in a search now
+  too (in a quick search without spaces, as a space ends a word
+  there), so `work trip` and `worktrip` are still read.
 
 - The kinds of folder events are reworked. An event of no narrower
   kind is now an `occasion` (it was `generic`): the pages say
@@ -157,9 +155,14 @@
   events", and a folder that only has many pictures "looks like an
   occasion". No `corydalis.yaml` needs editing: `kind: generic` is
   still read, and a folder's event page shows it as `kind: occasion`.
-  In a search only the new name is read (`kind=occasion`). A search
-  by kind is described more shortly ("is a birthday", where it said
-  "is a birthday event").
+  A grand vacation is now a `vacation`, shown as "Vacation" and
+  "Vacations", and `kind: grand vacation` is still read in a file
+  too. In a search only the new names are read (`kind=occasion`,
+  `kind=vacation`); note that the word narrows there, as the removed
+  `vacation` filter also found the getaways. A search by kind is
+  described more shortly ("is a birthday", where it said "is a
+  birthday event"). A repository cache written by an earlier version
+  is not used, so the first start after the upgrade scans again.
 
 - A new Folder events page (linked from the Curate page, which counts
   them) lists the folders that look like an event but declare
@@ -203,11 +206,11 @@
   folders or more, the events are shown as covers and the other
   (day-to-day) folders of a month, if more than one, as a single
   item, which leads to them in the list (without making the list the
-  view remembered). Buttons for the kinds of folders (grand
-  vacations, getaways, work trips, birthdays, occasions,
-  day-to-day) show only the folders of the chosen kinds. With a name
-  or a kind chosen, the matching folders (the folded ones too) are
-  shown as one set of covers.
+  view remembered). Buttons for the kinds of folders (vacations,
+  getaways, work trips, birthdays, occasions, day-to-day) show only
+  the folders of the chosen kinds. With a name or a kind chosen, the
+  matching folders (the folded ones too) are shown as one set of
+  covers.
 
   The list has a new column for the kind of the folder, a switch
   between the events and all the folders (at the events at first

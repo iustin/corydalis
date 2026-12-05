@@ -57,7 +57,7 @@ spec = do
       hintDescription SeveralDays `shouldBe`
         "It looks like a getaway, as its pictures span more than two days."
       hintDescription AWeekOrMore `shouldBe`
-        "It looks like a grand vacation, as its pictures span a week or more."
+        "It looks like a vacation, as its pictures span a week or more."
       hintDescription ManyPictures `shouldBe`
         "It looks like an occasion, as it has at least 52 pictures."
   formatPeriodSpec

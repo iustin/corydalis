@@ -66,7 +66,7 @@ spec = parallel $ withApp $ do
       checkRouteIsWithParams ListFoldersR params 400
   it "refuses a search by a keyword that a kind had before" $ do
     login
-    forM_ ["generic"] $ \old ->
+    forM_ ["generic", "grand-vacation", "grand vacation"] $ \old ->
       checkRouteIsWithParams ListFoldersR [("kind", old)] 400
   it "lists the kinds of events under their name" $ do
     login

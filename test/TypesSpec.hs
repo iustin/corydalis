@@ -322,11 +322,11 @@ spec = parallel $ do
   describe "kindPhrase" $
     it "names one event of each kind, with its article" $
       map kindPhrase [minBound .. maxBound]
-        `shouldBe` ["an occasion", "a birthday", "a work trip", "a getaway", "a grand vacation"]
+        `shouldBe` ["an occasion", "a birthday", "a work trip", "a getaway", "a vacation"]
   describe "the keywords of the kinds" $ do
     it "are spelled as the manual spells them" $
       map eventKindKeyword [minBound .. maxBound]
-        `shouldBe` ["occasion", "birthday", "work-trip", "getaway", "grand-vacation"]
+        `shouldBe` ["occasion", "birthday", "work-trip", "getaway", "vacation"]
     it "are lower-case words joined by single dashes" $
       forM_ (dayToDayKeyword : map eventKindKeyword [minBound .. maxBound]) $ \keyword ->
         (keyword, Text.splitOn "-" keyword) `shouldSatisfy`
@@ -344,10 +344,8 @@ spec = parallel $ do
       forAll (elements [minBound .. maxBound]) $ \kind ->
         forAll (genKeywordSpelling (eventKindKeyword kind)) $ \spelling ->
           readKindKeyword spelling `shouldBe` Just kind
-    it "name their kind as files and searches spelled them before" $ do
-      readKindKeyword "grand vacation" `shouldBe` Just GrandVacationEvent
+    it "name a kind that kept its name as files and searches spelled it before" $ do
       readKindKeyword "work trip" `shouldBe` Just WorkTripEvent
-      readKindKeyword "grandvacation" `shouldBe` Just GrandVacationEvent
       readKindKeyword "worktrip" `shouldBe` Just WorkTripEvent
     it "name no kind with a letter missing or added" $
       forAll (elements [minBound .. maxBound]) $ \kind ->
@@ -366,7 +364,10 @@ spec = parallel $ do
     let oldKeywords = [ (kind, old) | kind <- [minBound .. maxBound]
                                     , old <- kdOldKeywords (kindDef kind) ]
     it "are those of the kinds that got another name" $
-      oldKeywords `shouldBe` [(GenericEvent, "generic")]
+      oldKeywords `shouldBe` [(GenericEvent, "generic"), (VacationEvent, "grand-vacation")]
+    it "name their kind in a file as the file spelled them" $ do
+      readFileKind "generic" `shouldBe` Just GenericEvent
+      readFileKind "grand vacation" `shouldBe` Just VacationEvent
     it "name their kind in a file, however they are spelled" $
       forAll (elements oldKeywords) $ \(kind, old) ->
         forAll (genKeywordSpelling old) $ \spelling -> do
@@ -394,5 +395,5 @@ spec = parallel $ do
   describe "hintKind" $
     it "suggests a kind for each hint" $ do
       hintKind SeveralDays `shouldBe` GetawayEvent
-      hintKind AWeekOrMore `shouldBe` GrandVacationEvent
+      hintKind AWeekOrMore `shouldBe` VacationEvent
       hintKind ManyPictures `shouldBe` GenericEvent

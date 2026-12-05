@@ -102,7 +102,7 @@ eventSpec =
   describe "folder events" $ do
     forM_ [ ("occasion" :: Text, "Occasion" :: Text)
           , ("birthday", "Birthday"), ("getaway", "Getaway")
-          , ("grand-vacation", "Grand vacation")
+          , ("vacation", "Vacation")
           , ("work-trip", "Work trip") ] $
       \(kind, label) -> it ("shows " <> unpack kind <> " events") $ do
         dir <- addEventFolder "2020-02-02-event" $
@@ -162,7 +162,7 @@ eventSpec =
       bodyContains "looks like an occasion"
       bodyContains (show hintMinPics <> " pictures")
     forM_ [ (5 :: Int, "looks like a getaway" :: String)
-          , (10, "looks like a grand vacation") ] $ \(lastDay, text) ->
+          , (10, "looks like a vacation") ] $ \(lastDay, text) ->
       it ("says when an undeclared folder " <> text) $ do
         config <- ctxConfig . appContext <$> getTestYesod
         let dated day e = e { exifCreateDate = Just (exifDate 2020 6 day) }
