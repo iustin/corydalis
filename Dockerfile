@@ -47,9 +47,14 @@ RUN groupadd --system --gid 10001 corydalis \
  && useradd --system --uid 10001 --gid 10001 --no-create-home \
       --home-dir /srv/corydalis corydalis
 
-COPY ${DIST}/corydalis ${DIST}/db-util /usr/local/bin/
+# With explicit modes, whatever those of the copied files (which depend
+# on the builder's umask, and which artifacts downloaded in CI lose).
+# COPY --chmod also applies the mode to the directories it creates, so
+# the policy's directory is created first.
+COPY --chmod=0755 ${DIST}/corydalis ${DIST}/db-util /usr/local/bin/
 # Outside config/, so that mounting the config/ volume doesn't hide it.
-COPY config/magick/policy.xml /usr/share/corydalis/magick/policy.xml
+RUN mkdir -p /usr/share/corydalis/magick
+COPY --chmod=0644 config/magick/policy.xml /usr/share/corydalis/magick/policy.xml
 
 # A UTF-8 locale (built into Debian's glibc): the binaries take the
 # encoding of file names and of their output from it, and with the
