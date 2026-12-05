@@ -725,11 +725,12 @@ liveUpdate (part, changes) = do
                   , "active" .= changes
                   ]
 
--- | Says what a folder looks like, and why.
+-- | Says what a folder looks like (the kind of event that its hint
+-- suggests), and why.
 hintDescription :: EventHint -> Text
-hintDescription SeveralDays  =
-  "It looks like a getaway, as its pictures span more than two days."
-hintDescription AWeekOrMore  =
-  "It looks like a grand vacation, as its pictures span a week or more."
-hintDescription ManyPictures =
-  "It looks like an event, as it has at least " <> tshow hintMinPics <> " pictures."
+hintDescription hint =
+  "It looks like " <> kindPhrase (hintKind hint) <> ", as " <> why hint
+  where
+    why SeveralDays  = "its pictures span more than two days."
+    why AWeekOrMore  = "its pictures span a week or more."
+    why ManyPictures = "it has at least " <> tshow hintMinPics <> " pictures."

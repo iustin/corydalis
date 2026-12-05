@@ -52,6 +52,14 @@ import           Utils.Timestamp (Timestamp (..))
 
 spec :: Spec
 spec = do
+  describe "hintDescription" $
+    it "says the kind of event that a folder looks like, and why" $ do
+      hintDescription SeveralDays `shouldBe`
+        "It looks like a getaway, as its pictures span more than two days."
+      hintDescription AWeekOrMore `shouldBe`
+        "It looks like a grand vacation, as its pictures span a week or more."
+      hintDescription ManyPictures `shouldBe`
+        "It looks like an event, as it has at least 52 pictures."
   formatPeriodSpec
   plotTextSpec
   keeperRateSpec

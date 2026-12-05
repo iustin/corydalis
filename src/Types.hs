@@ -103,6 +103,7 @@ module Types ( Config(..)
              , KindDef(..)
              , kindDef
              , eventKindKeyword
+             , kindPhrase
              , readKindKeyword
              , dayToDayKeyword
              , Event(..)
@@ -923,6 +924,14 @@ kindDef WorkTripEvent = KindDef
 -- | The keyword of a kind (see 'kdKeyword').
 eventKindKeyword :: EventKind -> Text
 eventKindKeyword = kdKeyword . kindDef
+
+-- | A kind as a sentence names one event of it: its label in lower
+-- case after its article (@a work trip@, @an event@).
+kindPhrase :: EventKind -> Text
+kindPhrase kind = article <> " " <> name
+  where
+    name = Text.toLower (kdLabel (kindDef kind))
+    article = if Text.take 1 name `elem` ["a", "e", "i", "o", "u"] then "an" else "a"
 
 -- | The keyword that says a folder is no event, where the kind of an
 -- event would be.

@@ -307,6 +307,10 @@ spec = parallel $ do
         `shouldBe` Tagged "/p/c.yaml" (Event BirthdayEvent "Party" ["Ann"])
       curationFromDecl "folder" "/p/c.yaml" (DeclEvent GetawayEvent Nothing [])
         `shouldBe` Tagged "/p/c.yaml" (Event GetawayEvent "folder" [])
+  describe "kindPhrase" $
+    it "names one event of each kind, with its article" $
+      map kindPhrase [minBound .. maxBound]
+        `shouldBe` ["an event", "a birthday", "a getaway", "a grand vacation", "a work trip"]
   describe "the keywords of the kinds" $ do
     it "are spelled as the manual spells them" $
       map eventKindKeyword [minBound .. maxBound]
