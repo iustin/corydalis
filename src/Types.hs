@@ -858,7 +858,10 @@ maybeDesymbolizeItem' = fmap deSymbolizeItem'
 lookupSymbolized :: (ST.Textual str, MonadIO m) => str -> m (Maybe SymbolizedItem)
 lookupSymbolized s = Symbolize.lookup s <&> fmap SymbolizedItem
 
--- | The kinds of folder events.
+-- | The kinds of folder events. A generic event is one of no narrower
+-- kind, and what an event is when its file names no kind. The pages,
+-- the file and the searches call it an occasion (see 'kindDef'): the
+-- constructor says what the kind is for the code, the fallback.
 data EventKind
   = GenericEvent
   | BirthdayEvent
@@ -897,10 +900,10 @@ data KindDef = KindDef
 -- compiler reports a kind without a definition.
 kindDef :: EventKind -> KindDef
 kindDef GenericEvent = KindDef
-  { kdKeyword     = "generic"
-  , kdOldKeywords = []
-  , kdLabel       = "Event"
-  , kdPlural      = "Other events"
+  { kdKeyword     = "occasion"
+  , kdOldKeywords = ["generic"]
+  , kdLabel       = "Occasion"
+  , kdPlural      = "Occasions"
   , kdIcon        = "fa-regular fa-calendar-check"
   }
 kindDef BirthdayEvent = KindDef
@@ -937,7 +940,7 @@ eventKindKeyword :: EventKind -> Text
 eventKindKeyword = kdKeyword . kindDef
 
 -- | A kind as a sentence names one event of it: its label in lower
--- case after its article (@a work trip@, @an event@).
+-- case after its article (@a work trip@, @an occasion@).
 kindPhrase :: EventKind -> Text
 kindPhrase kind = article <> " " <> name
   where

@@ -207,14 +207,14 @@ workDir = (createTestPicDir "work")
       }
   }
 
-genericDir :: PicDir
-genericDir = (createTestPicDir "generic")
+occasionDir :: PicDir
+occasionDir = (createTestPicDir "occasion")
   { pdEvent = Tagged "c.yaml" (explicitEvent "Meetup" ["Bob"])
   }
 
 populatedRepo :: Repository
 populatedRepo = testRepo
-  [spainDir, blankDir, getawayDir, grandDir, workDir, genericDir]
+  [spainDir, blankDir, getawayDir, grandDir, workDir, occasionDir]
 
 -- | Allows quick searches by all symbols.
 allSymbols :: Symbol -> Bool
@@ -522,7 +522,7 @@ spec = parallel $ do
       parseAtom "flash-mode" "On" `shouldBe` Just (FlashMode (OpEqual "On"))
       parseAtom "event" "John" `shouldBe` Just (Event (OpEqual "John"))
       parseAtom "kind" "birthday" `shouldBe` Just (EventKind BirthdayEvent)
-      parseAtom "kind" "generic" `shouldBe` Just (EventKind GenericEvent)
+      parseAtom "kind" "occasion" `shouldBe` Just (EventKind GenericEvent)
       parseAtom "flash-source" "any" `shouldBe` Just (FlashSrc FlashAny)
       parseAtom "flash-source" "int" `shouldBe` Just (FlashSrc FlashInternal)
 
@@ -564,8 +564,8 @@ spec = parallel $ do
       forAll (elements [minBound .. maxBound]) $ \kind ->
         forAll (genKeywordSpelling (eventKindKeyword kind)) $ \spelling ->
           parseAtomParams [("kind", spelling)] `shouldBe` Right (EventKind kind)
-    it "reads no kind from another word, nor from the keyword of a folder without an event" $
-      forM_ ["trip", "noevent", "", dayToDayKeyword] $ \word -> do
+    it "reads no kind from another word, from a keyword of before, nor from the keyword of a folder without an event" $
+      forM_ ["trip", "noevent", "", "generic", dayToDayKeyword] $ \word -> do
         parseAtom "kind" word `shouldBe` Nothing
         parseAtomParams [("kind", word)] `shouldSatisfy` isLeft
     it "reads the atom of the kinds as kind, and not by its former name" $ do
@@ -803,7 +803,7 @@ spec = parallel $ do
       atomDescContains (Event OpMissing) "declares no event"
       atomDescription (Event (OpEqual "")) `shouldBe` "event name or one of its people is empty"
       map (atomDescription . EventKind) [minBound .. maxBound] `shouldBe`
-        [ "is an event", "is a birthday", "is a getaway"
+        [ "is an occasion", "is a birthday", "is a getaway"
         , "is a grand vacation", "is a work trip" ]
 
     it "shows unknown media" $
@@ -979,7 +979,7 @@ spec = parallel $ do
           `shouldBe` (word == eventName event || word `elem` eventPeople event)
     it "matches every declared event by an empty part" $ do
       let anyEvent = Event (OpFuzzy (makeFuzzy ""))
-      forM_ [spainDir, getawayDir, grandDir, workDir, genericDir] $ \dir ->
+      forM_ [spainDir, getawayDir, grandDir, workDir, occasionDir] $ \dir ->
         folderSearchFunction anyEvent dir `shouldBe` True
       folderSearchFunction anyEvent (createTestPicDir "none") `shouldBe` False
     it "matches, for a missing event, the folders that declare none" $ do
@@ -988,7 +988,7 @@ spec = parallel $ do
       -- answer comes from the declaration: a missing value compared
       -- with a name or a person matches nothing, for these folders
       -- and for the one above alike.
-      forM_ [spainDir, getawayDir, genericDir] $ \dir ->
+      forM_ [spainDir, getawayDir, occasionDir] $ \dir ->
         folderSearchFunction (Event OpMissing) dir `shouldBe` False
       folderSearchFunction (Not (Event OpMissing)) getawayDir `shouldBe` True
     prop "finds every folder either as declaring an event or as declaring none" $
@@ -1011,8 +1011,8 @@ spec = parallel $ do
                               , Event (OpEqual text) ]
       folderSearchFunction (ofKind BirthdayEvent "John") spainDir `shouldBe` True
       folderSearchFunction (ofKind GetawayEvent "John") spainDir `shouldBe` False
-      folderSearchFunction (ofKind GenericEvent "Bob") genericDir `shouldBe` True
-      folderSearchFunction (ofKind GenericEvent "Meetup") genericDir `shouldBe` True
+      folderSearchFunction (ofKind GenericEvent "Bob") occasionDir `shouldBe` True
+      folderSearchFunction (ofKind GenericEvent "Meetup") occasionDir `shouldBe` True
       folderSearchFunction (ofKind GenericEvent "Meetup") spainDir `shouldBe` False
       folderSearchFunction (ofKind WorkTripEvent "Ada") workDir `shouldBe` True
       folderSearchFunction (vacation "Paris") getawayDir `shouldBe` True
@@ -1020,7 +1020,7 @@ spec = parallel $ do
       folderSearchFunction (vacation "Berlin") workDir `shouldBe` False
     it "matches events by kind" $ do
       folderSearchFunction (EventKind BirthdayEvent) spainDir `shouldBe` True
-      folderSearchFunction (EventKind GenericEvent) genericDir `shouldBe` True
+      folderSearchFunction (EventKind GenericEvent) occasionDir `shouldBe` True
       folderSearchFunction (EventKind GetawayEvent) getawayDir `shouldBe` True
       folderSearchFunction (EventKind GrandVacationEvent) grandDir `shouldBe` True
       folderSearchFunction (EventKind WorkTripEvent) workDir `shouldBe` True
@@ -1069,7 +1069,7 @@ spec = parallel $ do
       -- event.
       getAtoms TEventKind populatedRepo `shouldMatchList`
         [ (Just name, Just name, 1)
-        | name <- ["generic", "birthday", "getaway", "grand-vacation", "work-trip"] ]
+        | name <- ["occasion", "birthday", "getaway", "grand-vacation", "work-trip"] ]
 
     it "builds image and folder maps" $ do
       let early = mkImg "a.jpg" "f" (withDate 2020 1 1 def)
@@ -1129,7 +1129,7 @@ spec = parallel $ do
       let finds search = case genQuickSearchParams allSymbols populatedRepo search of
             Right (_, Just atom) ->
               [ pdName dir
-              | dir <- [spainDir, blankDir, getawayDir, grandDir, workDir, genericDir]
+              | dir <- [spainDir, blankDir, getawayDir, grandDir, workDir, occasionDir]
               , folderSearchFunction atom dir ]
             other -> error ("no search for " <> show search <> ": " <> show other)
       -- The kind and the event atoms together, where a kind's own
@@ -1138,7 +1138,7 @@ spec = parallel $ do
       finds "kind:getaway event:john" `shouldBe` []
       finds "event:eve" `shouldBe` ["getaway"]
       -- Nothing after the colon: every declared event.
-      finds "event:" `shouldBe` ["spain", "getaway", "grand", "work", "generic"]
+      finds "event:" `shouldBe` ["spain", "getaway", "grand", "work", "occasion"]
       -- A bare word is tried as a kind too.
       finds "birthday" `shouldBe` ["spain"]
       -- A kind's keyword, as leniently as elsewhere, but in one word:

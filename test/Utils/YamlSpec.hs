@@ -78,7 +78,7 @@ spec = describe "loadYaml" $ do
       let err = fromLeft "" result
       err `shouldContain` "type"
       err `shouldContain` "person"
-  it "loads an empty map as an unnamed generic event" $
+  it "loads an empty map as an unnamed occasion" $
     withSystemTempDirectory "corydalis-yaml" $ \dir -> do
       let path = dir </> "corydalis.yaml"
       BS.writeFile path "{}\n"
