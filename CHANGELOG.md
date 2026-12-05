@@ -141,6 +141,9 @@
   spaces, dashes, underscores and case ignored, in a search now too
   (in a quick search without spaces, as a space ends a word there).
 
+- A search by the kind of an event is described more shortly: "is a
+  birthday", where it said "is a birthday event".
+
 - A new Folder events page (linked from the Curate page, which counts
   them) lists the folders that look like an event but declare
   nothing, with why, and the folders with a `corydalis.yaml`, with the
