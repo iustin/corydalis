@@ -177,8 +177,11 @@ spaces, dashes and underscores are ignored.
 Any other value is refused, as an unknown value of `event-kind` was.
 `kind` has no `no-` form: a folder has no kind exactly when it
 declares no event, and `no-event` already says that. The page that
-lists the kinds moves from `/list/event-kind` to `/list/kinds`, and
-its heading reads "Event kinds" where it read "Event types".
+lists the kinds moves from `/list/event-kind` to `/list/event-kinds`,
+and its heading reads "Event kinds" where it read "Event types". The
+address keeps the word "event" that the atom drops: an atom is typed
+next to other words, while an address stands alone and has to say
+what it lists (as `/list/image-status` does for the atom `status`).
 
 **`event`** is a text atom, and it looks at the people as well as the
 name.

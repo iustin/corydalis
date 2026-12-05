@@ -551,7 +551,8 @@ symbolDef TEvent = SymbolDef
   }
 symbolDef TEventKind = SymbolDef
   { sdName       = "kind"
-  , sdPathPiece  = "kinds"
+  -- An address stands alone, so it says of what the kinds are.
+  , sdPathPiece  = "event-kinds"
   , sdPlural     = "event kinds"
   , sdHeading    = "Event kinds"
   , sdFindsFiles = False
