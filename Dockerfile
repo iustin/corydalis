@@ -9,7 +9,12 @@
 #
 # See "Running in a container" in the installation documentation, and
 # the files in examples/.
-FROM debian:trixie-slim
+#
+# The workflow reads this default (so keep the line as it is), and
+# builds from the digest it points to then, e.g.
+# debian:trixie-slim@sha256:..., with that digest as a label.
+ARG BASE=debian:trixie-slim
+FROM ${BASE}
 
 ARG DIST=dist
 

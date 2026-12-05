@@ -70,7 +70,10 @@ release, not from whatever a branch holds.
   settings with the container-specific values marked.
 - Each image gets a build provenance attestation, GitHub's, which is
   signed with the workflow's identity; BuildKit's own provenance
-  record, which is unsigned, is turned off.
+  record, which is unsigned, is turned off. The image is built from
+  the digest its base image's tag points to when the build starts,
+  and labelled with it (`org.opencontainers.image.base.digest`), so
+  the attestation covers the base image too.
 
 ## Alternatives
 
