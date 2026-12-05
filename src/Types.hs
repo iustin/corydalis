@@ -105,6 +105,7 @@ module Types ( Config(..)
              , eventKindKeyword
              , kindPhrase
              , readKindKeyword
+             , readFileKind
              , dayToDayKeyword
              , Event(..)
              , EventCuration(..)
@@ -873,17 +874,22 @@ instance NFData EventKind where
 
 -- | All that is known about a kind of event, stated once.
 data KindDef = KindDef
-  { kdKeyword :: !Text
-    -- ^ The one name of the kind where it is written or read as
-    -- text: in a @corydalis.yaml@, as a value of the @kind@ search
-    -- atom, and in the data of the pages. A file and a search read it
-    -- leniently (see 'readKindKeyword'); the pages' data is compared
-    -- as it is.
-  , kdLabel   :: !Text
+  { kdKeyword     :: !Text
+    -- ^ The name of the kind where it is written as text, and the
+    -- one it is read by (but for the older ones that a file may
+    -- have, see 'kdOldKeywords'): in a @corydalis.yaml@, as a value
+    -- of the @kind@ search atom, and in the data of the pages. A
+    -- file and a search read it leniently (see 'readFileKind' and
+    -- 'readKindKeyword'); the pages' data is compared as it is.
+  , kdOldKeywords :: ![Text]
+    -- ^ The keywords that the kind had before, which a
+    -- @corydalis.yaml@ may still have. They are read there only (see
+    -- 'readFileKind'), and never written.
+  , kdLabel       :: !Text
     -- ^ The name of the kind on the pages, for one event.
-  , kdPlural  :: !Text
+  , kdPlural      :: !Text
     -- ^ The name of the kind on the pages, for a set of events.
-  , kdIcon    :: !Text
+  , kdIcon        :: !Text
     -- ^ The icon of the kind, as Font Awesome classes.
   }
 
@@ -891,34 +897,39 @@ data KindDef = KindDef
 -- compiler reports a kind without a definition.
 kindDef :: EventKind -> KindDef
 kindDef GenericEvent = KindDef
-  { kdKeyword = "generic"
-  , kdLabel   = "Event"
-  , kdPlural  = "Other events"
-  , kdIcon    = "fa-regular fa-calendar-check"
+  { kdKeyword     = "generic"
+  , kdOldKeywords = []
+  , kdLabel       = "Event"
+  , kdPlural      = "Other events"
+  , kdIcon        = "fa-regular fa-calendar-check"
   }
 kindDef BirthdayEvent = KindDef
-  { kdKeyword = "birthday"
-  , kdLabel   = "Birthday"
-  , kdPlural  = "Birthdays"
-  , kdIcon    = "fa-solid fa-cake-candles"
+  { kdKeyword     = "birthday"
+  , kdOldKeywords = []
+  , kdLabel       = "Birthday"
+  , kdPlural      = "Birthdays"
+  , kdIcon        = "fa-solid fa-cake-candles"
   }
 kindDef GetawayEvent = KindDef
-  { kdKeyword = "getaway"
-  , kdLabel   = "Getaway"
-  , kdPlural  = "Getaways"
-  , kdIcon    = "fa-solid fa-car-side"
+  { kdKeyword     = "getaway"
+  , kdOldKeywords = []
+  , kdLabel       = "Getaway"
+  , kdPlural      = "Getaways"
+  , kdIcon        = "fa-solid fa-car-side"
   }
 kindDef GrandVacationEvent = KindDef
-  { kdKeyword = "grand-vacation"
-  , kdLabel   = "Grand vacation"
-  , kdPlural  = "Grand vacations"
-  , kdIcon    = "fa-solid fa-mountain-sun"
+  { kdKeyword     = "grand-vacation"
+  , kdOldKeywords = []
+  , kdLabel       = "Grand vacation"
+  , kdPlural      = "Grand vacations"
+  , kdIcon        = "fa-solid fa-mountain-sun"
   }
 kindDef WorkTripEvent = KindDef
-  { kdKeyword = "work-trip"
-  , kdLabel   = "Work trip"
-  , kdPlural  = "Work trips"
-  , kdIcon    = "fa-solid fa-briefcase"
+  { kdKeyword     = "work-trip"
+  , kdOldKeywords = []
+  , kdLabel       = "Work trip"
+  , kdPlural      = "Work trips"
+  , kdIcon        = "fa-solid fa-briefcase"
   }
 
 -- | The keyword of a kind (see 'kdKeyword').
@@ -949,11 +960,22 @@ plainKeyword =
 isKeyword :: Text -> Text -> Bool
 isKeyword keyword text = plainKeyword text == plainKeyword keyword
 
--- | The kind that a text names, if any: its keyword, read as
--- 'plainKeyword' says.
+-- | The kind that a text names by its keyword of now, if any, read
+-- as 'plainKeyword' says: what a search reads. A @corydalis.yaml@ is
+-- read by 'readFileKind', which also knows the keywords of before.
 readKindKeyword :: Text -> Maybe EventKind
 readKindKeyword text =
   find ((`isKeyword` text) . eventKindKeyword) [minBound .. maxBound]
+
+-- | The kind that a text names in a @corydalis.yaml@, if any: by
+-- its keyword, as 'readKindKeyword' reads it, or else by one of the
+-- keywords that a kind had before (see 'kdOldKeywords'), read as
+-- 'plainKeyword' says.
+readFileKind :: Text -> Maybe EventKind
+readFileKind text =
+  readKindKeyword text <|> find hadKeyword [minBound .. maxBound]
+  where
+    hadKeyword = any (`isKeyword` text) . kdOldKeywords . kindDef
 
 -- | A folder's event, as declared in its @corydalis.yaml@.
 data Event = Event
@@ -1057,13 +1079,13 @@ hintKind AWeekOrMore  = GrandVacationEvent
 hintKind ManyPictures = GenericEvent
 
 -- | Reads a @corydalis.yaml@: a @kind@ (the keyword of a kind of
--- event, see 'readKindKeyword', a generic event being the default;
--- or @day-to-day@ for a folder that is no event, read the same
--- way), and for an event an optional @name@ (an empty one counts as
--- none) and @people@ (empty ones are dropped); spaces around them
--- are dropped. A day-to-day folder's name and people are ignored.
--- Any other key is an error, so that a misspelled key doesn't
--- silently declare a generic event.
+-- event, see 'readFileKind', a generic event being the default; or
+-- @day-to-day@ for a folder that is no event, read the same way),
+-- and for an event an optional @name@ (an empty one counts as none)
+-- and @people@ (empty ones are dropped); spaces around them are
+-- dropped. A day-to-day folder's name and people are ignored. Any
+-- other key is an error, so that a misspelled key doesn't silently
+-- declare a generic event.
 instance HSY.FromYAML EventDecl where
   parseYAML = HSY.withMap "Event" $ \o -> do
     let keyName (HSY.Scalar _ (HSY.SStr k)) = k
@@ -1085,7 +1107,7 @@ instance HSY.FromYAML EventDecl where
       Nothing -> event GenericEvent
       Just text
         | isKeyword dayToDayKeyword text -> pure DeclDayToDay
-        | Just kind <- readKindKeyword text -> event kind
+        | Just kind <- readFileKind text -> event kind
         | otherwise -> fail $ "Unknown event kind: " <> Text.unpack text
 
 -- | Writes a @corydalis.yaml@, as the 'HSY.FromYAML' instance reads
