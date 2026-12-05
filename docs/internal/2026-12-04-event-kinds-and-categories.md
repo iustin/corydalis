@@ -193,9 +193,17 @@ name.
 | `event=~` | `event:` | that declare an event, of any kind |
 | `no-event` | | that declare no event |
 
-The page of the atom, which lists nothing yet, moves from
-`/list/event` to `/list/events`: the plural, as most list pages have
-it, and the address where a list of the events will be looked for.
+The page of the atom moves from `/list/event` to `/list/events`: the
+plural, as most list pages have it, and the address where a list of
+the events will be looked for. It lists one row per event name, with
+the number of folders whose event has that name, and one row for the
+folders without an event. The people of the events get no rows,
+although `event` matches them too: a list of names and people mixed
+would read badly, and the pictures' people have their own list. So a
+row's search can find more folders than the row counts, when its name
+is also the person of another event. The counts are computed from
+the folders when the page is shown, like the list of the folders, so
+the repository cache keeps its shape.
 
 **What the old searches become.** The six atoms `generic-event`,
 `birthday`, `getaway`, `grand-vacation`, `vacation` and `work-trip`

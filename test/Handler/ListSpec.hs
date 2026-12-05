@@ -60,6 +60,16 @@ spec = parallel $ withApp $ do
     checkRoute $ ListItemsR TEventKind
     htmlCount "#itemlist tbody tr" 1
     htmlCount "#itemlist tbody tr a[href$=?kind=birthday]" 1
+  it "lists the names of the declared events, and the folders without one" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    injectImages
+      [ exifImage config name "1" id | name <- ["Cake", "Plain"] ]
+    changeFolder "Cake" $ \dir -> dir { pdEvent = declaredEvent minBound }
+    login
+    checkRoute $ ListItemsR TEvent
+    htmlCount "#itemlist tbody tr" 2
+    htmlCount "#itemlist tbody tr a[href$=?event=An%20outing]" 1
+    htmlCount "#itemlist tbody tr a[href$=?no-event]" 1
   it "refuses a search for the kind of the folders without an event" $ do
     login
     forM_ [[("kind", "noevent")], [("no-kind", "")]] $ \params ->

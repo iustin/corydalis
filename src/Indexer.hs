@@ -1360,8 +1360,7 @@ getAtoms TKwdCnt       = gaBuilder (sformat int) (formatZeroOneMore "keyword" "k
 getAtoms TFlashSrc     = gaBuilder showFlash formatFlashSource . flashStats
 getAtoms TFlashMode    = symBuilder . gExifFlashMode . repoExif
 getAtoms TMegapixels   = fancyTextBuilder (sformat (shortest % " MP")) . gExifMegapixels . repoExif
--- Not implemented yet, see docs/todo.md.
-getAtoms TEvent = const []
+getAtoms TEvent        = stBuilder . eventStats
 getAtoms TEventKind = simpleBuilder eventKindKeyword . eventKindStats
 
 -- | Computes type statistics.
@@ -1391,6 +1390,16 @@ fClassStats =
   Map.fromList . map (\(a, b) -> (Just $ showFolderClass a,
                                   fromIntegral b)) .
   Map.toList . rsFCStats . repoStats
+
+-- | How many folders declare an event of each name, and how many
+-- declare none (under 'Nothing'): the folders that @no-event@ finds,
+-- the undeclared and the day-to-day ones. A folder is counted by the
+-- name of its event only: the event symbol also matches the event's
+-- people, but these are not counted.
+eventStats :: Repository -> NameStats ShortText
+eventStats =
+  foldl' (\stats -> flip bumpCount stats . fmap eventName . taggedEvent . pdEvent)
+         Map.empty . repoDirs
 
 eventKindStats :: Repository -> NameStats EventKind
 eventKindStats =
