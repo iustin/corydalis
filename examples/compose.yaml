@@ -22,6 +22,8 @@ services:
       APPROOT: "https://pictures.example.com"
       # The reverse proxy passes the client's address.
       IP_FROM_HEADER: "true"
+      # The time zone, UTC by default.
+      # TZ: "Europe/Paris"
     # Only reachable from the host, where a reverse proxy serves HTTPS.
     ports:
       - "127.0.0.1:3000:3000"

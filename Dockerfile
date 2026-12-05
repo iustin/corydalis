@@ -21,7 +21,9 @@ LABEL org.opencontainers.image.title="Corydalis" \
 # The external tools: ImageMagick for the previews (with libheif's
 # HEVC decoder for HEIC pictures), exiftool for the metadata, and
 # ffmpeg for the movie frames; tini to reap their orphaned children;
-# and the libraries the binaries link to (GMP, zlib).
+# tzdata, which the TZ variable needs to set the time zone (the base
+# image has it today, but nothing promises that); and the libraries
+# the binaries link to (GMP, zlib).
 # The base image's own packages are upgraded too, so that each build
 # (e.g. the weekly rebuilds) has all of Debian's security updates; and
 # apt-get update fails if an index (e.g. the security one) can't be
@@ -36,6 +38,7 @@ RUN apt-get update --error-on=any \
       libgmp10 \
       zlib1g \
       tini \
+      tzdata \
  && rm -rf /var/lib/apt/lists/*
 
 # The default user; Podman's --userns=keep-id or Docker's --user map

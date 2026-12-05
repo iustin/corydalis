@@ -33,6 +33,8 @@ Image=ghcr.io/iustin/corydalis:latest
 # also passes the client's address.
 Environment=APPROOT=https://pictures.example.com
 Environment=IP_FROM_HEADER=true
+# The time zone, UTC by default.
+# Environment=TZ=Europe/Paris
 # Runs the server (user 10001 in the image) as yourself, so that the
 # files it writes in config/, db/ and cache/ belong to you, and it can
 # read your pictures.
