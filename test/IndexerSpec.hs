@@ -802,11 +802,9 @@ spec = parallel $ do
       atomDescContains (Event (OpFuzzy (makeFuzzy ""))) "declares an event"
       atomDescContains (Event OpMissing) "declares no event"
       atomDescription (Event (OpEqual "")) `shouldBe` "event name or one of its people is empty"
-      atomDescContains (EventKind GenericEvent) "generic event"
-      atomDescContains (EventKind BirthdayEvent) "birthday event"
-      atomDescContains (EventKind GetawayEvent) "getaway event"
-      atomDescContains (EventKind GrandVacationEvent) "grand vacation event"
-      atomDescContains (EventKind WorkTripEvent) "work trip event"
+      map (atomDescription . EventKind) [minBound .. maxBound] `shouldBe`
+        [ "is an event", "is a birthday", "is a getaway"
+        , "is a grand vacation", "is a work trip" ]
 
     it "shows unknown media" $
       showMedia MediaUnknown `shouldBe` "unknown"

@@ -844,9 +844,7 @@ atomDescription (Event (OpFuzzy (FuzzyText t))) | t == TS.empty =
 atomDescription (Event (OpFuzzy v)) =
   "event name or people contain " <> unFuzzyToText v
 atomDescription (Event OpMissing) = "declares no event"
--- The words of the kind's keyword: "is a work trip event".
-atomDescription (EventKind kind) =
-  "is a " <> Text.replace "-" " " (eventKindKeyword kind) <> " event"
+atomDescription (EventKind kind) = "is " <> kindPhrase kind
 
 atomDescription (And (Month m) (Day (MonthDay d))) = formatDayOfTheMonth d m
 atomDescription (And (Day (MonthDay d)) (Month m)) = formatDayOfTheMonth d m
