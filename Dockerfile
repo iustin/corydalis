@@ -48,6 +48,11 @@ COPY ${DIST}/corydalis ${DIST}/db-util /usr/local/bin/
 # Outside config/, so that mounting the config/ volume doesn't hide it.
 COPY config/magick/policy.xml /usr/share/corydalis/magick/policy.xml
 
+# A UTF-8 locale (built into Debian's glibc): the binaries take the
+# encoding of file names and of their output from it, and with the
+# default C locale, non-ASCII names (e.g. Zürich) would be garbled.
+ENV LANG=C.UTF-8
+
 # The settings, the session key and the database are found relative to
 # the working directory (config/ and db/), as in a plain installation.
 WORKDIR /srv/corydalis
