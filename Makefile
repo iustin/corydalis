@@ -95,7 +95,9 @@ demo-release:
 # the release builds that a tagged commit must pass; and without
 # bootstrap, both variants can be built in turn, the second rebuilding
 # only Corydalis. It runs Stack without terminal output (progress
-# bars), as it is meant for CI. Run 'make bootstrap' first, then:
+# bars), and with each package's build output in its log file instead
+# of the console (except for Corydalis's warnings, and failures), as it
+# is meant for CI. Run 'make bootstrap' first, then:
 #   make image-release
 #   make image-release IMAGE_DIST=dist-public FLAGS="--flag corydalis:public-site"
 IMAGE_DIST=dist
@@ -103,8 +105,8 @@ IMAGE_DIST=dist
 image-release: regen-git-version check-static
 	$(if $(strip $(IMAGE_DIST)),,$(error IMAGE_DIST must not be empty))
 	rm -rf .stack-release $(IMAGE_DIST)
-	stack --no-terminal --work-dir .stack-release build --pedantic $(RELEASE_FLAG) $(FLAGS)
-	stack --no-terminal --work-dir .stack-release install --local-bin-path $(IMAGE_DIST)/ $(RELEASE_FLAG) $(FLAGS)
+	stack --no-terminal --no-interleaved-output --work-dir .stack-release build --pedantic $(RELEASE_FLAG) $(FLAGS)
+	stack --no-terminal --no-interleaved-output --work-dir .stack-release install --local-bin-path $(IMAGE_DIST)/ $(RELEASE_FLAG) $(FLAGS)
 	rm -rf $(IMAGE_DIST)/store-versioned
 
 doc:

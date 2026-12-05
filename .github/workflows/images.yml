@@ -100,8 +100,8 @@ jobs:
 
       - name: Install the build tools
         run: |
-          apt-get update --error-on=any
-          DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends \
+          apt-get update -qq --error-on=any
+          DEBIAN_FRONTEND=noninteractive apt-get install -qq -y --no-install-recommends \
             ca-certificates curl git gnupg make gcc g++ libc6-dev \
             libgmp-dev libffi-dev zlib1g-dev xz-utils haskell-stack
 
