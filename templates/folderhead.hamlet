@@ -6,7 +6,7 @@
   $if fiIsEvent pgInfo
     <span>
       <span class="#{kindClasses}" aria-hidden="true">
-      #{kindName (fiKind pgInfo)}
+      #{folderKindName (fiKind pgInfo)}
       $maybe title <- eventTitle
         : #{title}
   $maybe days <- dates

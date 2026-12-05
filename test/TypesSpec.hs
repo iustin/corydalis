@@ -28,9 +28,11 @@ import           TestImport
 import           ClassyPrelude.Yesod
 import qualified Control.Concurrent  as Conc
 import           Data.Aeson
+import           Data.Char           (isAlpha, isAsciiLower)
 import           Data.Maybe          (fromJust)
 import qualified Data.Set
 import           Data.Store
+import qualified Data.YAML           as HSY
 import qualified Data.Text           as Text
 import           Data.Text.Arbitrary ()
 import           Data.Time
@@ -283,6 +285,15 @@ spec = parallel $ do
       taggedEvent (Tagged "c.yaml" ev) `shouldBe` Just ev
       taggedEvent Unreviewed `shouldBe` Nothing
       taggedEvent (DayToDay "c.yaml") `shouldBe` Nothing
+  describe "declaresKind" $ do
+    let declared kind = Tagged "c.yaml" Event { eventKind = kind, eventName = "x", eventPeople = [] }
+    it "finds the kind of a declared event, and only that one" $
+      forM_ [minBound .. maxBound] $ \kind ->
+        filter (`declaresKind` declared kind) [minBound .. maxBound]
+          `shouldBe` [kind]
+    it "finds no kind in a folder without a declared event" $
+      forM_ [Unreviewed, DayToDay "c.yaml"] $ \curation ->
+        filter (`declaresKind` curation) [minBound .. maxBound] `shouldBe` []
   describe "curationFile" $
     it "gives the file a folder's curation comes from" $ do
       curationFile (Tagged "/p/c.yaml" (Event BirthdayEvent "party" [])) `shouldBe` Just "/p/c.yaml"
@@ -296,6 +307,63 @@ spec = parallel $ do
         `shouldBe` Tagged "/p/c.yaml" (Event BirthdayEvent "Party" ["Ann"])
       curationFromDecl "folder" "/p/c.yaml" (DeclEvent GetawayEvent Nothing [])
         `shouldBe` Tagged "/p/c.yaml" (Event GetawayEvent "folder" [])
+  describe "the keywords of the kinds" $ do
+    it "are spelled as the manual spells them" $
+      map eventKindKeyword [minBound .. maxBound]
+        `shouldBe` ["generic", "birthday", "getaway", "grand-vacation", "work-trip"]
+    it "are lower-case words joined by single dashes" $
+      forM_ (dayToDayKeyword : map eventKindKeyword [minBound .. maxBound]) $ \keyword ->
+        (keyword, Text.splitOn "-" keyword) `shouldSatisfy`
+          (all (\w -> not (Text.null w) && Text.all isAsciiLower w) . snd)
+    it "are read the same whatever white space, dashes and underscores a text has" $
+      -- Any text, and the spellings of the keywords, so that both
+      -- the texts that name a kind and the others are tried.
+      forAll (oneof [ arbitrary
+                    , elements [minBound .. maxBound] >>=
+                      genKeywordSpelling . eventKindKeyword ]) $ \spelled ->
+        map readKindKeyword
+          [ Text.replace "-" "_" spelled, Text.replace "-" " " spelled
+          , Text.replace "_" "-" spelled, Text.replace " " "" spelled
+          , "\t" <> Text.replace " " "\n" spelled <> " " ]
+          `shouldBe` replicate 5 (readKindKeyword spelled)
+    it "each name their own kind, however they are spelled" $
+      forAll (elements [minBound .. maxBound]) $ \kind ->
+        forAll (genKeywordSpelling (eventKindKeyword kind)) $ \spelling ->
+          readKindKeyword spelling `shouldBe` Just kind
+    it "name their kind as files and searches spelled them before" $ do
+      readKindKeyword "grand vacation" `shouldBe` Just GrandVacationEvent
+      readKindKeyword "work trip" `shouldBe` Just WorkTripEvent
+      readKindKeyword "grandvacation" `shouldBe` Just GrandVacationEvent
+      readKindKeyword "worktrip" `shouldBe` Just WorkTripEvent
+    it "name no kind with a letter missing or added" $
+      forAll (elements [minBound .. maxBound]) $ \kind ->
+        forAll (genKeywordSpelling (eventKindKeyword kind)) $ \spelling ->
+          forAll (elements [ i | (i, c) <- zip [0 ..] (Text.unpack spelling)
+                               , isAlpha c ]) $ \i -> do
+            let (start, rest) = Text.splitAt i spelling
+            readKindKeyword (start <> Text.drop 1 rest) `shouldBe` Nothing
+            readKindKeyword (start <> "x" <> rest) `shouldBe` Nothing
+            readKindKeyword (start <> Text.take 1 rest <> "x" <> Text.drop 1 rest)
+              `shouldBe` Nothing
+    it "are not the keyword of a folder that is no event" $
+      forAll (genKeywordSpelling dayToDayKeyword) $ \spelling ->
+        readKindKeyword spelling `shouldBe` Nothing
+    it "are the only words that name a kind" $
+      -- The folders without an event had a kind of their own in
+      -- searches once, @noevent@.
+      forM_ ["", "birthdays", "work", "trip", "event", "kind", "noevent"] $ \word ->
+        (word, readKindKeyword word) `shouldBe` (word, Nothing)
+  describe "a corydalis.yaml" $ do
+    let readDecl :: Text -> Either String EventDecl
+        readDecl = either (Left . show) Right . HSY.decode1Strict . encodeUtf8
+    it "names a kind however its keyword is spelled" $
+      forAll (elements [minBound .. maxBound]) $ \kind ->
+        forAll (genKeywordSpelling (eventKindKeyword kind)) $ \spelling ->
+          readDecl ("kind: \"" <> spelling <> "\"\n")
+            `shouldBe` Right (DeclEvent kind Nothing [])
+    it "names a folder that is no event however that keyword is spelled" $
+      forAll (genKeywordSpelling dayToDayKeyword) $ \spelling ->
+        readDecl ("kind: \"" <> spelling <> "\"\n") `shouldBe` Right DeclDayToDay
   describe "hintKind" $
     it "suggests a kind for each hint" $ do
       hintKind SeveralDays `shouldBe` GetawayEvent

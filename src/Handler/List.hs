@@ -320,7 +320,7 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
       contents = folderContents info
   [whamlet|
     <div .folder-tile :folded:.folded :folded:hidden style="#{style}"
-         data-name="#{fiName}" data-kind="#{kindData fiKind}" data-pics="#{fiPics}">
+         data-name="#{fiName}" data-kind="#{folderKindData fiKind}" data-pics="#{fiPics}">
       <a .tile-link href="@?{(fpFolderR name, fpParams)}" title="#{fiName}">
         <div .cover>
           $maybe img <- fiCover
@@ -330,7 +330,7 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
         <div .tile-name>#{fiTitle}
       <div .tile-info>
         $if fiIsEvent info
-          <span .kind-icon class="#{kindIcon fiKind}" role="img" title="#{kindName fiKind}" aria-label="#{kindName fiKind}">
+          <span .kind-icon class="#{folderKindIcon fiKind}" role="img" title="#{folderKindName fiKind}" aria-label="#{folderKindName fiKind}">
         $maybe day <- fiDay
           <span>#{showFolderDay day}
           <span .tile-year>#{year}
@@ -438,13 +438,13 @@ getListFoldersR = do
       -- cropped by the style sheet.
       coversize = cfgBrowsingSize fpConfig
       -- What the page's script filters and finds the rows by. The
-      -- kind is named as 'kindData' names it (the script knows the
+      -- kind is named as 'folderKindData' names it (the script knows the
       -- name of the day-to-day folders, @DAY_TO_DAY@), and the month
       -- as in the ids of the groups (see 'groupId').
       rowAttrs :: FolderInfo -> [(Text, Text)]
       rowAttrs f =
         [ ("data-name", fiName f)
-        , ("data-kind", kindData (fiKind f))
+        , ("data-kind", folderKindData (fiKind f))
         , ("data-pics", tshow (fiPics f))
         , ("data-month", maybe "" (pack . formatTime defaultTimeLocale "%Y-%m") (fiDay f))
         ]

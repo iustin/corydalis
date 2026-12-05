@@ -32,7 +32,6 @@ import           Test.QuickCheck      (Gen, arbitrary, choose, conjoin,
                                        frequency, getNonNegative, listOf,
                                        oneof, shuffle, (===))
 
-import           AtomTypes            (eventKindOp, parseEventKind)
 import           Handler.FolderGroups
 import           TestImport
 
@@ -112,19 +111,22 @@ spec = parallel $ do
       lastMay folderKinds `shouldBe` Just DayToDayFolder
     it "has a name, a plural and an icon for every kind" $
       forM_ folderKinds $ \kind -> do
-        kindName kind `shouldNotBe` ""
-        kindPlural kind `shouldNotBe` ""
-        kindIcon kind `shouldSatisfy` ("fa-" `isInfixOf`)
+        folderKindName kind `shouldNotBe` ""
+        folderKindPlural kind `shouldNotBe` ""
+        folderKindIcon kind `shouldSatisfy` ("fa-" `isInfixOf`)
     it "names the kinds differently" $ do
-      length (ordNub $ map kindName folderKinds) `shouldBe` length folderKinds
-      length (ordNub $ map kindPlural folderKinds) `shouldBe` length folderKinds
-      length (ordNub $ map kindData folderKinds) `shouldBe` length folderKinds
-    it "names the events in the pages' data as searches do, and the day-to-day folders as no search does" $ do
+      length (ordNub $ map folderKindIcon folderKinds) `shouldBe` length folderKinds
+      length (ordNub $ map folderKindName folderKinds) `shouldBe` length folderKinds
+      length (ordNub $ map folderKindPlural folderKinds) `shouldBe` length folderKinds
+      length (ordNub $ map folderKindData folderKinds) `shouldBe` length folderKinds
+    it "names the events in the pages' data by their keyword, and the day-to-day folders as no kind is named" $ do
       forM_ [minBound .. maxBound] $ \kind ->
-        parseEventKind (kindData (EventFolder kind)) `shouldBe` Just (eventKindOp kind)
-      kindData (EventFolder GrandVacationEvent) `shouldBe` "grandvacation"
-      kindData DayToDayFolder `shouldBe` "day-to-day"
-      parseEventKind (kindData DayToDayFolder) `shouldBe` Nothing
+        folderKindData (EventFolder kind) `shouldBe` eventKindKeyword kind
+      folderKindData (EventFolder GrandVacationEvent) `shouldBe` "grand-vacation"
+      -- The scripts know this one (@DAY_TO_DAY@ in
+      -- @js/folders-logic.ts@).
+      folderKindData DayToDayFolder `shouldBe` "day-to-day"
+      readKindKeyword (folderKindData DayToDayFolder) `shouldBe` Nothing
 
   describe "folderDisplayName" $ do
     it "drops the date a name starts with" $ do

@@ -60,7 +60,7 @@ import qualified Data.Text.Short      as TS
 import           Data.Time            (LocalTime (..), diffDays)
 
 import           Exif                 (GroupExif (gExifPeople))
-import           Handler.FolderGroups (FolderKind (..), kindName)
+import           Handler.FolderGroups (FolderKind (..), folderKindName)
 import           Handler.Utils
 import           Import
 import           Repository
@@ -129,8 +129,8 @@ yearLabel = maybe "Unknown year" tshow
 
 -- | The label of what a folder's file declares.
 declaredLabel :: EventCuration -> Text
-declaredLabel (Tagged _ ev) = kindName (EventFolder (eventKind ev))
-declaredLabel DayToDay {}   = kindName DayToDayFolder
+declaredLabel (Tagged _ ev) = folderKindName (EventFolder (eventKind ev))
+declaredLabel DayToDay {}   = folderKindName DayToDayFolder
 declaredLabel Unreviewed    = ""
 
 -- | The name of the event a folder's file declares, if any.
@@ -288,12 +288,12 @@ draftFromFields kind name people more = do
 -- | The choices for a folder's kind: the event kinds, and day-to-day.
 kindChoices :: [(Maybe EventKind, Text)]
 kindChoices =
-  [ (Just kind, kindName (EventFolder kind)) | kind <- [minBound .. maxBound] ] ++
+  [ (Just kind, folderKindName (EventFolder kind)) | kind <- [minBound .. maxBound] ] ++
   [ (Nothing, "Day-to-day (not an event)") ]
 
 -- | The keyword of a kind choice.
 choiceKeyword :: Maybe EventKind -> Text
-choiceKeyword = maybe "day-to-day" eventKindKeyword
+choiceKeyword = maybe dayToDayKeyword eventKindKeyword
 
 getCurateEventsR :: Handler Html
 getCurateEventsR = do

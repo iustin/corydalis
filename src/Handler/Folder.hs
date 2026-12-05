@@ -33,7 +33,6 @@ module Handler.Folder
   , getFolderDetailsR
   ) where
 
-import           AtomTypes            (eventKindOp, showEventKind)
 import           Control.Monad        (mfilter)
 import           Exif
 import           Handler.FolderGroups
@@ -75,14 +74,14 @@ showFolderEvent showPath (DayToDay path) _ =
   |]
 showFolderEvent showPath (Tagged path ev) _ = do
   let kind = EventFolder (eventKind ev)
-      kindLabel = kindName kind
-      kindClasses = kindIcon kind
+      kindLabel = folderKindName kind
+      kindClasses = folderKindIcon kind
       eventNameText = TS.toText (eventName ev)
       people = eventPeople ev
       -- The events of this kind that have the person (or whose name
       -- is the person's).
       personParams p =
-        [ (symbolName TEventKind, showEventKind (eventKindOp (eventKind ev)))
+        [ (symbolName TEventKind, eventKindKeyword (eventKind ev))
         , (symbolName TEvent, p)
         ]
   [whamlet|
@@ -269,7 +268,7 @@ folderHead view page@FolderPage{..} = do
       -- The warning leads to the details for what they have, which is
       -- no reason to show the next folder's details too.
       untrackedParams = pgParams ++ [(keepViewParam, "1")]
-      kindClasses = kindIcon (fiKind pgInfo)
+      kindClasses = folderKindIcon (fiKind pgInfo)
       tab v = ViewTab (v == view) (folderViewRoute v pgName, pgParams)
       tabs = [ tab FolderGrid "fa-solid fa-grip" "Grid" Nothing
              , tab FolderList "fa-solid fa-list" "List" Nothing

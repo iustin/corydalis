@@ -56,10 +56,6 @@ spec = parallel $ do
       showFlash FlashNone `shouldBe` "none"
       showFlash FlashUnknown `shouldBe` "unknown"
 
-    it "shows event kind correctly" $ do
-      showEventKind EKBirthday `shouldBe` "birthday"
-      showEventKind EKGrandVacation `shouldBe` "grandvacation"
-
   describe "showOrdinal" $ do
     it "uses English ordinal suffixes" $ do
       showOrdinal (1 :: Int) `shouldBe` "1st"
@@ -198,31 +194,6 @@ spec = parallel $ do
     prop "roundtrips month days" $
       forAll (choose (1, 31)) $ \n ->
         parseDay (showDay (MonthDay n)) `shouldBe` Just (MonthDay n)
-
-  describe "parseEventKind" $ do
-    it "parses event kinds" $ do
-      parseEventKind "birthday" `shouldBe` Just EKBirthday
-      parseEventKind "Getaway" `shouldBe` Just EKGetaway
-      parseEventKind "nope" `shouldBe` Nothing
-    it "has no value for the folders without an event" $
-      -- They are asked for with the missing form of the event symbol.
-      parseEventKind "noevent" `shouldBe` Nothing
-
-    prop "roundtrips event kinds" $
-      forAll (chooseEnum (minBound, maxBound)) $ \kind ->
-        parseEventKind (showEventKind kind) `shouldBe` Just kind
-
-  describe "declaresKind" $ do
-    let declared kind = Tagged "c.yaml" Event { eventKind = kind, eventName = "x", eventPeople = [] }
-    it "finds the kind of a declared event, and only that one" $
-      forM_ [minBound .. maxBound] $ \kind ->
-        filter (`declaresKind` declared kind) [minBound .. maxBound]
-          `shouldBe` [eventKindOp kind]
-    it "names each kind of event with a search operand of its own" $
-      sort (map eventKindOp [minBound .. maxBound]) `shouldBe` [minBound .. maxBound]
-    it "finds no kind in a folder without a declared event" $
-      forM_ [Unreviewed, DayToDay "c.yaml"] $ \curation ->
-        filter (`declaresKind` curation) [minBound .. maxBound] `shouldBe` []
 
   describe "tests flash functionality" $ do
     describe "parseFlash" $ do

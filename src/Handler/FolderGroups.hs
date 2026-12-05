@@ -34,10 +34,10 @@ code, so that it can be tested on its own.
 module Handler.FolderGroups
   ( folderKinds
   , FolderKind(..)
-  , kindName
-  , kindPlural
-  , kindIcon
-  , kindData
+  , folderKindName
+  , folderKindPlural
+  , folderKindIcon
+  , folderKindData
   , folderDisplayName
   , YearGroup(..)
   , MonthGroup(..)
@@ -60,7 +60,6 @@ import qualified Data.Text           as Text
 import qualified Data.Text.Short     as TS
 import           Data.Time.Calendar  (fromGregorianValid)
 
-import           AtomTypes           (eventKindOp, showEventKind)
 import           Import.NoFoundation
 
 -- | What the pages show a folder as: an event of some kind, or a
@@ -87,40 +86,29 @@ folderKinds =
   ]
 
 -- | The name of a folder's kind, for one folder.
-kindName :: FolderKind -> Text
-kindName (EventFolder GrandVacationEvent) = "Grand vacation"
-kindName (EventFolder GetawayEvent)       = "Getaway"
-kindName (EventFolder BirthdayEvent)      = "Birthday"
-kindName (EventFolder WorkTripEvent)      = "Work trip"
-kindName (EventFolder GenericEvent)       = "Event"
-kindName DayToDayFolder                   = "Day-to-day"
+folderKindName :: FolderKind -> Text
+folderKindName (EventFolder kind) = kdLabel (kindDef kind)
+folderKindName DayToDayFolder     = "Day-to-day"
 
 -- | The name of a folder's kind, for a set of folders.
-kindPlural :: FolderKind -> Text
-kindPlural (EventFolder GrandVacationEvent) = "Grand vacations"
-kindPlural (EventFolder GetawayEvent)       = "Getaways"
-kindPlural (EventFolder BirthdayEvent)      = "Birthdays"
-kindPlural (EventFolder WorkTripEvent)      = "Work trips"
-kindPlural (EventFolder GenericEvent)       = "Other events"
-kindPlural DayToDayFolder                   = "Day-to-day"
+folderKindPlural :: FolderKind -> Text
+folderKindPlural (EventFolder kind) = kdPlural (kindDef kind)
+folderKindPlural DayToDayFolder     = "Day-to-day"
 
 -- | The icon (as Font Awesome classes) of a folder's kind.
-kindIcon :: FolderKind -> Text
-kindIcon (EventFolder GrandVacationEvent) = "fa-solid fa-mountain-sun"
-kindIcon (EventFolder GetawayEvent)       = "fa-solid fa-car-side"
-kindIcon (EventFolder BirthdayEvent)      = "fa-solid fa-cake-candles"
-kindIcon (EventFolder WorkTripEvent)      = "fa-solid fa-briefcase"
-kindIcon (EventFolder GenericEvent)       = "fa-regular fa-calendar-check"
-kindIcon DayToDayFolder                   = "fa-regular fa-folder"
+folderKindIcon :: FolderKind -> Text
+folderKindIcon (EventFolder kind) = kdIcon (kindDef kind)
+folderKindIcon DayToDayFolder     = "fa-regular fa-folder"
 
 -- | The name of a folder's kind in the data of the pages (their
 -- @data-kind@ attributes), which the scripts of the folders list
--- filter by: the name that searches have for a kind of event, and a
--- name of the pages' own for the folders that are no event
--- (@DAY_TO_DAY@ in @js/folders-logic.ts@).
-kindData :: FolderKind -> Text
-kindData (EventFolder kind) = showEventKind (eventKindOp kind)
-kindData DayToDayFolder     = "day-to-day"
+-- filter by: the keyword of a kind of event, and for the folders
+-- that are no event the keyword that says so in a @corydalis.yaml@,
+-- which is the keyword of no kind (@DAY_TO_DAY@ in
+-- @js/folders-logic.ts@).
+folderKindData :: FolderKind -> Text
+folderKindData (EventFolder kind) = eventKindKeyword kind
+folderKindData DayToDayFolder     = dayToDayKeyword
 
 -- | The name to show for a folder where its date is shown next to
 -- it: the folder's name without the dates it starts with
