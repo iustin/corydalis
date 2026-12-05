@@ -228,8 +228,12 @@ jobs:
         if: steps.select.outputs.build == 'true'
         run: make bootstrap
 
-      # No cache: everything is built from stack.yaml.lock. The public
+      # No cache: everything is built from stack.yaml.lock. The
+      # dependencies are the same for both variants, and the public
       # variant only rebuilds Corydalis itself.
+      - name: Build the dependencies
+        if: steps.select.outputs.build == 'true'
+        run: make release-deps
       - name: Build the normal variant
         if: steps.select.outputs.build == 'true'
         run: make image-release

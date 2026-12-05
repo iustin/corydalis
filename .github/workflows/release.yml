@@ -84,6 +84,9 @@ jobs:
       - name: Install hlint
         run: stack install hlint
 
+      - name: Build the dependencies
+        run: make release-deps
+
       - name: Build ${{ matrix.name }}
         run: make ${{ matrix.target }}
 
