@@ -28,7 +28,7 @@ import           TestImport
 import           ClassyPrelude.Yesod
 import qualified Control.Concurrent  as Conc
 import           Data.Aeson
-import           Data.Char           (isAlpha, isAsciiLower)
+import           Data.Char           (isAsciiLower)
 import           Data.Maybe          (fromJust)
 import qualified Data.Set
 import           Data.Store
@@ -52,6 +52,18 @@ genRegex = do
   case mkRegex (Text.pack str) of
     Nothing -> error $ "genRegex: mkRegex failed on input: " ++ str
     Just re -> return re
+
+-- | Every keyword that a @corydalis.yaml@ may have for its kind: of
+-- the kinds, now and before, and of a folder that is no event.
+fileKeywords :: [Text]
+fileKeywords =
+  dayToDayKeyword
+  : concatMap (\kind -> eventKindKeyword kind : kdOldKeywords (kindDef kind))
+              [minBound .. maxBound]
+
+-- | Reads a @corydalis.yaml@ as the scan does.
+readDecl :: Text -> Either String EventDecl
+readDecl = either (Left . show) Right . HSY.decode1Strict . encodeUtf8
 
 allViewModes :: [ViewMode]
 allViewModes = [ ViewImagesGrid
@@ -320,16 +332,14 @@ spec = parallel $ do
         (keyword, Text.splitOn "-" keyword) `shouldSatisfy`
           (all (\w -> not (Text.null w) && Text.all isAsciiLower w) . snd)
     it "are read the same whatever white space, dashes and underscores a text has" $
-      -- Any text, and the spellings of the keywords, so that both
-      -- the texts that name a kind and the others are tried.
-      forAll (oneof [ arbitrary
-                    , elements [minBound .. maxBound] >>=
-                      genKeywordSpelling . eventKindKeyword ]) $ \spelled ->
-        map readKindKeyword
-          [ Text.replace "-" "_" spelled, Text.replace "-" " " spelled
-          , Text.replace "_" "-" spelled, Text.replace " " "" spelled
-          , "\t" <> Text.replace " " "\n" spelled <> " " ]
-          `shouldBe` replicate 5 (readKindKeyword spelled)
+      forAll (genKeywordOrText fileKeywords) $ \spelled -> do
+        let sameAs reader = (map reader (respelledKeyword spelled), reader spelled)
+        sameAs readKindKeyword `shouldSatisfy` \(others, one) -> all (== one) others
+        sameAs readFileKind `shouldSatisfy` \(others, one) -> all (== one) others
+    it "name in a file the kind that they name in a search" $
+      forAll (genKeywordOrText fileKeywords) $ \spelled ->
+        forM_ (readKindKeyword spelled) $ \kind ->
+          readFileKind spelled `shouldBe` Just kind
     it "each name their own kind, however they are spelled" $
       forAll (elements [minBound .. maxBound]) $ \kind ->
         forAll (genKeywordSpelling (eventKindKeyword kind)) $ \spelling ->
@@ -341,14 +351,9 @@ spec = parallel $ do
       readKindKeyword "worktrip" `shouldBe` Just WorkTripEvent
     it "name no kind with a letter missing or added" $
       forAll (elements [minBound .. maxBound]) $ \kind ->
-        forAll (genKeywordSpelling (eventKindKeyword kind)) $ \spelling ->
-          forAll (elements [ i | (i, c) <- zip [0 ..] (Text.unpack spelling)
-                               , isAlpha c ]) $ \i -> do
-            let (start, rest) = Text.splitAt i spelling
-            readKindKeyword (start <> Text.drop 1 rest) `shouldBe` Nothing
-            readKindKeyword (start <> "x" <> rest) `shouldBe` Nothing
-            readKindKeyword (start <> Text.take 1 rest <> "x" <> Text.drop 1 rest)
-              `shouldBe` Nothing
+        forAll (genNearMiss (eventKindKeyword kind)) $ \spelling -> do
+          readKindKeyword spelling `shouldBe` Nothing
+          readFileKind spelling `shouldBe` Nothing
     it "are not the keyword of a folder that is no event" $
       forAll (genKeywordSpelling dayToDayKeyword) $ \spelling ->
         readKindKeyword spelling `shouldBe` Nothing
@@ -358,8 +363,6 @@ spec = parallel $ do
       forM_ ["", "birthdays", "work", "trip", "event", "kind", "noevent"] $ \word ->
         (word, readKindKeyword word) `shouldBe` (word, Nothing)
   describe "a corydalis.yaml" $ do
-    let readDecl :: Text -> Either String EventDecl
-        readDecl = either (Left . show) Right . HSY.decode1Strict . encodeUtf8
     it "names a kind however its keyword is spelled" $
       forAll (elements [minBound .. maxBound]) $ \kind ->
         forAll (genKeywordSpelling (eventKindKeyword kind)) $ \spelling ->
