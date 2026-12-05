@@ -73,6 +73,9 @@ jobs:
       # The container's HOME belongs to the runner's user, and Stack
       # refuses to create its root there.
       STACK_ROOT: /root/.stack
+      # The container has no locale set, and GHC then can't write
+      # non-ASCII output (Stack fails building some dependencies).
+      LANG: C.UTF-8
     outputs:
       build: ${{ steps.select.outputs.build }}
       sha: ${{ steps.select.outputs.sha }}
