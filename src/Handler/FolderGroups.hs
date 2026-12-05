@@ -88,30 +88,18 @@ folderKinds =
 
 -- | The name of a folder's kind, for one folder.
 kindName :: FolderKind -> Text
-kindName (EventFolder GrandVacationEvent) = "Grand vacation"
-kindName (EventFolder GetawayEvent)       = "Getaway"
-kindName (EventFolder BirthdayEvent)      = "Birthday"
-kindName (EventFolder WorkTripEvent)      = "Work trip"
-kindName (EventFolder GenericEvent)       = "Event"
-kindName DayToDayFolder                   = "Day-to-day"
+kindName (EventFolder kind) = kdLabel (kindDef kind)
+kindName DayToDayFolder     = "Day-to-day"
 
 -- | The name of a folder's kind, for a set of folders.
 kindPlural :: FolderKind -> Text
-kindPlural (EventFolder GrandVacationEvent) = "Grand vacations"
-kindPlural (EventFolder GetawayEvent)       = "Getaways"
-kindPlural (EventFolder BirthdayEvent)      = "Birthdays"
-kindPlural (EventFolder WorkTripEvent)      = "Work trips"
-kindPlural (EventFolder GenericEvent)       = "Other events"
-kindPlural DayToDayFolder                   = "Day-to-day"
+kindPlural (EventFolder kind) = kdPlural (kindDef kind)
+kindPlural DayToDayFolder     = "Day-to-day"
 
 -- | The icon (as Font Awesome classes) of a folder's kind.
 kindIcon :: FolderKind -> Text
-kindIcon (EventFolder GrandVacationEvent) = "fa-solid fa-mountain-sun"
-kindIcon (EventFolder GetawayEvent)       = "fa-solid fa-car-side"
-kindIcon (EventFolder BirthdayEvent)      = "fa-solid fa-cake-candles"
-kindIcon (EventFolder WorkTripEvent)      = "fa-solid fa-briefcase"
-kindIcon (EventFolder GenericEvent)       = "fa-regular fa-calendar-check"
-kindIcon DayToDayFolder                   = "fa-regular fa-folder"
+kindIcon (EventFolder kind) = kdIcon (kindDef kind)
+kindIcon DayToDayFolder     = "fa-regular fa-folder"
 
 -- | The name of a folder's kind in the data of the pages (their
 -- @data-kind@ attributes), which the scripts of the folders list
