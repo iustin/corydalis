@@ -146,13 +146,15 @@
   occasion". No `corydalis.yaml` needs editing: `kind: generic` is
   still read, and a folder's event page shows it as `kind: occasion`.
   A grand vacation is now a `vacation`, shown as "Vacation" and
-  "Vacations", and `kind: grand vacation` is still read in a file
-  too. In a search only the new names are read (`kind=occasion`,
+  "Vacations", and `kind: grand vacation` is still read in a file too.
+  In a search only the new names are read (`kind=occasion`,
   `kind=vacation`); note that the word narrows there, as the removed
   `vacation` filter also found the getaways. A search by kind is
   described more shortly ("is a birthday", where it said "is a
-  birthday event"). A repository cache written by an earlier version
-  is not used, so the first start after the upgrade scans again.
+  birthday event"). There is a new kind, `anniversary`, for a date
+  that comes back every year and is no birthday. A repository cache
+  written by an earlier version is not used, so the first start after
+  the upgrade scans again.
 
 - A new Folder events page (linked from the Curate page, which counts
   them) lists the folders that look like an event but declare
@@ -197,10 +199,10 @@
   (day-to-day) folders of a month, if more than one, as a single
   item, which leads to them in the list (without making the list the
   view remembered). Buttons for the kinds of folders (vacations,
-  getaways, work trips, birthdays, occasions, day-to-day) show only
-  the folders of the chosen kinds. With a name or a kind chosen, the
-  matching folders (the folded ones too) are shown as one set of
-  covers.
+  getaways, work trips, birthdays, anniversaries, occasions,
+  day-to-day) show only the folders of the chosen kinds. With a name
+  or a kind chosen, the matching folders (the folded ones too) are
+  shown as one set of covers.
 
   The list has a new column for the kind of the folder, a switch
   between the events and all the folders (at the events at first
