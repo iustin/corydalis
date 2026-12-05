@@ -287,11 +287,24 @@ jobs:
           for tool in convert exiftool ffmpeg db-util corydalis; do
             docker run --rm --entrypoint sh "$ref" -c "command -v $tool"
           done
-          # The binaries' libraries are all there, and they run.
+          # The binaries' libraries are all there (and ldd itself
+          # worked), and they run.
           docker run --rm --entrypoint sh "$ref" -c \
-            '! ldd /usr/local/bin/corydalis /usr/local/bin/db-util | grep "not found"'
+            'out=$(ldd /usr/local/bin/corydalis /usr/local/bin/db-util) &&
+             ! printf "%s\n" "$out" | grep "not found"'
           docker run --rm --entrypoint db-util "$ref" --help > /dev/null
           docker run --rm --entrypoint convert "$ref" -list format | grep -E '^ *HEIC'
+          # ImageMagick loads the policy (Corydalis refuses to start
+          # otherwise), e.g. after a Debian update.
+          docker run --rm --entrypoint convert \
+            --env MAGICK_CONFIGURE_PATH=/usr/share/corydalis/magick "$ref" \
+            -list policy | grep -F 'Path: /usr/share/corydalis/magick/policy.xml'
+          # The locale is UTF-8, for non-ASCII file names.
+          charmap=$(docker run --rm --entrypoint locale "$ref" charmap)
+          if [[ "$charmap" != UTF-8 ]]; then
+            echo "::error::The image's character set is $charmap, not UTF-8"
+            exit 1
+          fi
 
       - name: Log in to the registry
         env:
