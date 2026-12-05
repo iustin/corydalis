@@ -150,26 +150,21 @@
   there), so `work trip` and `worktrip` are still read.
 
 - The kinds of folder events are reworked. An event of no narrower
-  kind is now an `occasion` (it was `generic`): the pages say
-  "Occasion" and "Occasions" where they said "Event" and "Other
-  events", and a folder that only has many pictures "looks like an
-  occasion". No `corydalis.yaml` needs editing: `kind: generic` is
-  still read, and a folder's event page shows it as `kind: occasion`.
-  A grand vacation is now a `vacation`, shown as "Vacation" and
-  "Vacations", and `kind: grand vacation` is still read in a file too.
+  kind is now an `occasion` (it was `generic`). No `corydalis.yaml`
+  needs editing: `kind: generic` is still read, and a folder's event
+  page shows it as `kind: occasion`. A grand vacation is now a
+  `vacation`, and `kind: grand vacation` is still read in a file too.
   In a search only the new names are read (`kind=occasion`,
   `kind=vacation`); note that the word narrows there, as the removed
-  `vacation` filter also found the getaways. A search by kind is
-  described more shortly ("is a birthday", where it said "is a
-  birthday event"). There is a new kind, `anniversary`, for a date
-  that comes back every year and is no birthday. The kinds are grouped
-  in two categories, which the `kind` filter reads as well:
-  `kind=trip` finds the work trips, the getaways and the vacations,
-  and `kind=yearly` the anniversaries and the birthdays (in a quick
-  search, `kind:trip`). A category is only searched by: a file names
-  one kind, and `kind: trip` in it is an error. A repository cache
-  written by an earlier version is not used, so the first start after
-  the upgrade scans again.
+  `vacation` filter also found the getaways. There is a new kind,
+  `anniversary`, for a date that comes back every year and is no
+  birthday. The kinds are grouped in two categories, which the `kind`
+  filter reads as well: `kind=trip` finds the work trips, the getaways
+  and the vacations, and `kind=yearly` the anniversaries and the
+  birthdays (in a quick search, `kind:trip`). A category is only
+  searched by: a file names one kind, and `kind: trip` in it is an
+  error. A repository cache written by an earlier version is not used,
+  so the first start after the upgrade scans again.
 
 - A new Folder events page (linked from the Curate page, which counts
   them) lists the folders that look like an event but declare
