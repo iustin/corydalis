@@ -68,7 +68,9 @@ release, not from whatever a branch holds.
   directory, with the systemd unit moved there from `config/`, and
   `examples/settings.container.yml`, a full copy of the sample
   settings with the container-specific values marked.
-- Each image gets a build provenance attestation.
+- Each image gets a build provenance attestation, GitHub's, which is
+  signed with the workflow's identity; BuildKit's own provenance
+  record, which is unsigned, is turned off.
 
 ## Alternatives
 

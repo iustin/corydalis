@@ -307,7 +307,10 @@ jobs:
           IMAGE=${IMAGE,,}
           args=()
           for tag in $TAGS; do args+=(--tag "$IMAGE:$tag"); done
-          docker build --pull --build-arg DIST="$DIST" \
+          # Without BuildKit's own provenance record: it is unsigned,
+          # and the attestation below covers the image with a
+          # signature.
+          docker build --pull --provenance=false --build-arg DIST="$DIST" \
             --label org.opencontainers.image.revision="$SHA" \
             --label org.opencontainers.image.version="${TAGS%% *}" \
             "${args[@]}" .
