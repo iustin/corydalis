@@ -36,7 +36,11 @@ release, not from whatever a branch holds.
   expensive to build as Corydalis's own dependencies, and both are
   checked by the release builds a tag must pass). Both variants are
   built in one job, in turn, so the second only rebuilds Corydalis.
-  There is no Stack cache: each image build starts from scratch.
+  There is no Stack cache: each binaries build starts from scratch.
+  The images are also built in one job, in turn, with the binaries
+  copied last in the Dockerfile: the second image reuses the first
+  one's cached layers, so the two share all their layers but the
+  binaries' (stored and downloaded once, with the same packages).
 - The workflow (`.github/workflows/images.yml`) is separate from the
   push and pull request workflows, and never runs for branch pushes or
   pull requests. It runs when a release tag is pushed, weekly for the

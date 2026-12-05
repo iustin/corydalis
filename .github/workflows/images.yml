@@ -26,8 +26,9 @@
 #
 # The binaries are built in a Debian trixie container, the same release
 # as the images' base, without any cache, then copied into the images
-# by the second job of the same run, which attests the images'
-# provenance (gh attestation verify
+# by the second job of the same run, which builds both images (sharing
+# all their layers but the binaries'; a failure with either stops the
+# other) and attests their provenance (gh attestation verify
 # oci://ghcr.io/iustin/corydalis:latest --owner iustin).
 on:
   push:
@@ -255,8 +256,11 @@ jobs:
           retention-days: 1
           if-no-files-found: error
 
+  # Both images in one job, in turn: the public image's build reuses
+  # the cached layers of the normal one, all but the binaries' (see the
+  # Dockerfile), so the two images share them.
   images:
-    name: Publish ${{ matrix.image }}
+    name: Publish the images
     needs: binaries
     if: needs.binaries.outputs.build == 'true'
     runs-on: ubuntu-latest
@@ -265,21 +269,12 @@ jobs:
       packages: write
       id-token: write
       attestations: write
-    strategy:
-      # Not cancelled when the other variant fails: a variant that
-      # pushed its image still attests it.
-      fail-fast: false
-      matrix:
-        include:
-          - image: corydalis
-            dist: dist
-          - image: corydalis-public
-            dist: dist-public
+    env:
+      TAGS: ${{ needs.binaries.outputs.tags }}
     steps:
       - name: Check the inputs
         env:
           SHA: ${{ needs.binaries.outputs.sha }}
-          TAGS: ${{ needs.binaries.outputs.tags }}
           ARTIFACT: ${{ needs.binaries.outputs.artifact }}
         run: test -n "$SHA" && test -n "$TAGS" && test -n "$ARTIFACT"
 
@@ -298,20 +293,19 @@ jobs:
         with:
           artifact-ids: ${{ needs.binaries.outputs.artifact }}
 
-      - name: Build the image
+      - name: Build the images
         id: build
         env:
-          IMAGE: ghcr.io/${{ github.repository_owner }}/${{ matrix.image }}
-          DIST: ${{ matrix.dist }}
-          TAGS: ${{ needs.binaries.outputs.tags }}
+          OWNER: ${{ github.repository_owner }}
           SHA: ${{ needs.binaries.outputs.sha }}
         run: |
           set -euo pipefail
           # Image names are lower case; the owner's name may not be.
-          IMAGE=${IMAGE,,}
+          normal=ghcr.io/${OWNER,,}/corydalis
+          public=ghcr.io/${OWNER,,}/corydalis-public
           # The base image (the Dockerfile's default), by the digest
-          # it has now, so that the label names the base the image was
-          # built from, even if the tag moves during the build.
+          # it has now, so that the label names the base the images
+          # were built from, even if the tag moves during the build.
           base=$(sed -n 's/^ARG BASE=//p' Dockerfile)
           digest=$(docker buildx imagetools inspect "$base" \
                      --format '{{.Manifest.Digest}}')
@@ -319,47 +313,63 @@ jobs:
             echo "::error::Can't find the base image ('$base') or its digest ('$digest')"
             exit 1
           fi
-          args=()
-          for tag in $TAGS; do args+=(--tag "$IMAGE:$tag"); done
-          # Without BuildKit's own provenance record: it is unsigned,
-          # and the attestation below covers the image (and so the
-          # base image label) with a signature.
-          docker build --pull --provenance=false \
-            --build-arg BASE="$base@$digest" --build-arg DIST="$DIST" \
-            --label org.opencontainers.image.base.name="$base" \
-            --label org.opencontainers.image.base.digest="$digest" \
-            --label org.opencontainers.image.revision="$SHA" \
-            --label org.opencontainers.image.version="${TAGS%% *}" \
-            "${args[@]}" .
-          echo "image=$IMAGE" >> "$GITHUB_OUTPUT"
+          for variant in "$normal dist" "$public dist-public"; do
+            read -r image dist <<< "$variant"
+            args=()
+            for tag in $TAGS; do args+=(--tag "$image:$tag"); done
+            # Without BuildKit's own provenance record: it is
+            # unsigned, and the attestations below cover the images
+            # (and so the base image label) with a signature.
+            docker build --pull --provenance=false \
+              --build-arg BASE="$base@$digest" --build-arg DIST="$dist" \
+              --label org.opencontainers.image.base.name="$base" \
+              --label org.opencontainers.image.base.digest="$digest" \
+              --label org.opencontainers.image.revision="$SHA" \
+              --label org.opencontainers.image.version="${TAGS%% *}" \
+              "${args[@]}" .
+          done
+          echo "normal=$normal" >> "$GITHUB_OUTPUT"
+          echo "public=$public" >> "$GITHUB_OUTPUT"
 
-      - name: Check the image
+      - name: Check the images
         env:
-          IMAGE: ${{ steps.build.outputs.image }}
-          TAGS: ${{ needs.binaries.outputs.tags }}
+          NORMAL: ${{ steps.build.outputs.normal }}
+          PUBLIC: ${{ steps.build.outputs.public }}
         run: |
           set -euo pipefail
-          ref="$IMAGE:${TAGS%% *}"
-          for tool in convert exiftool ffmpeg db-util corydalis; do
-            docker run --rm --entrypoint sh "$ref" -c "command -v $tool"
+          for image in "$NORMAL" "$PUBLIC"; do
+            ref="$image:${TAGS%% *}"
+            for tool in convert exiftool ffmpeg db-util corydalis; do
+              docker run --rm --entrypoint sh "$ref" -c "command -v $tool"
+            done
+            # The binaries' libraries are all there (and ldd itself
+            # worked), and they run.
+            docker run --rm --entrypoint sh "$ref" -c \
+              'out=$(ldd /usr/local/bin/corydalis /usr/local/bin/db-util) &&
+               ! printf "%s\n" "$out" | grep "not found"'
+            docker run --rm --entrypoint db-util "$ref" --help > /dev/null
+            docker run --rm --entrypoint convert "$ref" -list format | grep -E '^ *HEIC'
+            # ImageMagick loads the policy (Corydalis refuses to start
+            # otherwise), e.g. after a Debian update.
+            docker run --rm --entrypoint convert \
+              --env MAGICK_CONFIGURE_PATH=/usr/share/corydalis/magick "$ref" \
+              -list policy | grep -F 'Path: /usr/share/corydalis/magick/policy.xml'
+            # The locale is UTF-8, for non-ASCII file names.
+            charmap=$(docker run --rm --entrypoint locale "$ref" charmap)
+            if [[ "$charmap" != UTF-8 ]]; then
+              echo "::error::$ref's character set is $charmap, not UTF-8"
+              exit 1
+            fi
           done
-          # The binaries' libraries are all there (and ldd itself
-          # worked), and they run.
-          docker run --rm --entrypoint sh "$ref" -c \
-            'out=$(ldd /usr/local/bin/corydalis /usr/local/bin/db-util) &&
-             ! printf "%s\n" "$out" | grep "not found"'
-          docker run --rm --entrypoint db-util "$ref" --help > /dev/null
-          docker run --rm --entrypoint convert "$ref" -list format | grep -E '^ *HEIC'
-          # ImageMagick loads the policy (Corydalis refuses to start
-          # otherwise), e.g. after a Debian update.
-          docker run --rm --entrypoint convert \
-            --env MAGICK_CONFIGURE_PATH=/usr/share/corydalis/magick "$ref" \
-            -list policy | grep -F 'Path: /usr/share/corydalis/magick/policy.xml'
-          # The locale is UTF-8, for non-ASCII file names.
-          charmap=$(docker run --rm --entrypoint locale "$ref" charmap)
-          if [[ "$charmap" != UTF-8 ]]; then
-            echo "::error::The image's character set is $charmap, not UTF-8"
-            exit 1
+          # The images share all their layers but the last one (the
+          # binaries); a warning only, as they are still correct.
+          layers() {
+            docker image inspect "$1:${TAGS%% *}" \
+              --format '{{range .RootFS.Layers}}{{println .}}{{end}}' |
+              grep . | head -n -1
+          }
+          if [[ "$(layers "$NORMAL")" != "$(layers "$PUBLIC")" ]]; then
+            echo "::warning::The images don't share all their layers but the binaries'"
           fi
 
       - name: Log in to the registry
@@ -368,12 +378,13 @@ jobs:
           ACTOR: ${{ github.actor }}
         run: echo "$TOKEN" | docker login ghcr.io --username "$ACTOR" --password-stdin
 
-      - name: Push the image
-        id: push
+      # Each image is attested right after its push, so that an image
+      # that was pushed is attested even if the other one fails.
+      - name: Push corydalis
+        id: push-normal
         env:
-          IMAGE: ${{ steps.build.outputs.image }}
-          TAGS: ${{ needs.binaries.outputs.tags }}
-        run: |
+          IMAGE: ${{ steps.build.outputs.normal }}
+        run: &push |
           set -euo pipefail
           for tag in $TAGS; do docker push "$IMAGE:$tag"; done
           # The digest the registry serves, the same for all the tags.
@@ -388,9 +399,22 @@ jobs:
           [[ "$digest" == sha256:* ]]
           echo "digest=$digest" >> "$GITHUB_OUTPUT"
 
-      - name: Attest the image's provenance
+      - name: Attest corydalis's provenance
         uses: actions/attest-build-provenance@v4
         with:
-          subject-name: ${{ steps.build.outputs.image }}
-          subject-digest: ${{ steps.push.outputs.digest }}
+          subject-name: ${{ steps.build.outputs.normal }}
+          subject-digest: ${{ steps.push-normal.outputs.digest }}
+          push-to-registry: true
+
+      - name: Push corydalis-public
+        id: push-public
+        env:
+          IMAGE: ${{ steps.build.outputs.public }}
+        run: *push
+
+      - name: Attest corydalis-public's provenance
+        uses: actions/attest-build-provenance@v4
+        with:
+          subject-name: ${{ steps.build.outputs.public }}
+          subject-digest: ${{ steps.push-public.outputs.digest }}
           push-to-registry: true
