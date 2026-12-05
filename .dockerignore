@@ -1,0 +1,8 @@
+# The image needs only the binaries and the ImageMagick policy (see
+# Dockerfile): everything else is left out of the build context.
+*
+!dist/corydalis
+!dist/db-util
+!dist-public/corydalis
+!dist-public/db-util
+!config/magick/policy.xml

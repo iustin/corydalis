@@ -1,0 +1,69 @@
+# Sample Quadlet file, for running Corydalis with rootless Podman (4.3
+# or newer, for UserNS=keep-id with a uid) as a systemd user service.
+# See "Running in a container" in the installation documentation.
+#
+# Copy it to ~/.config/containers/systemd/corydalis.container, adjust
+# the paths and the environment, then:
+#
+#   systemctl --user daemon-reload
+#   systemctl --user start corydalis
+#
+# To keep it running without a login session: loginctl enable-linger.
+#
+# This sample is for a server listening on a Unix socket: enable the
+# unix-socket and unix-socket-mode lines in settings.yml (see
+# examples/settings.container.yml). The socket is in a host directory
+# that the reverse proxy can reach (/run/corydalis, created e.g. by a
+# tmpfiles.d entry, owned by you, with the proxy's group and mode
+# 0750), and the container has no network at all. To listen on TCP
+# instead, remove Network=none and the socket volume, and add e.g.:
+#   PublishPort=127.0.0.1:3000:3000
+
+[Unit]
+Description=Corydalis web application
+Documentation=https://corydalis.readthedocs.io/
+
+[Container]
+ContainerName=corydalis
+# Or ghcr.io/iustin/corydalis-public, for a public site. "latest" is
+# the newest release; a version tag (e.g. 2026.50.0) stays on that
+# release, still getting the weekly rebuilds while it is the newest.
+Image=ghcr.io/iustin/corydalis:latest
+# The address the site is reached at, through the reverse proxy, which
+# also passes the client's address.
+Environment=APPROOT=https://pictures.example.com
+Environment=IP_FROM_HEADER=true
+# Runs the server (user 10001 in the image) as yourself, so that the
+# files it writes in config/, db/ and cache/ belong to you, and it can
+# read your pictures.
+UserNS=keep-id:uid=10001,gid=10001
+# settings.yml (from examples/settings.container.yml) and the session
+# key; the database; the previews and the metadata cache. On SELinux
+# systems, :Z relabels them for this container only.
+Volume=%h/corydalis/config:/srv/corydalis/config:Z
+Volume=%h/corydalis/db:/srv/corydalis/db:Z
+Volume=%h/corydalis/cache:/srv/corydalis/cache:Z
+# The pictures, read-only. On SELinux systems, the container can't read
+# them without a label: add :z (which relabels the whole tree, slow for
+# a large library), or disable the labels for the container (below).
+Volume=/srv/pictures/src:/pictures/src:ro
+Volume=/srv/pictures/out:/pictures/out:ro
+# The Unix socket's directory. On SELinux systems, it needs :z (shared
+# with the proxy, unlike :Z), or the labels disabled.
+Volume=/run/corydalis:/run/corydalis
+# SecurityLabelDisable=true
+# Corydalis makes no outgoing connections.
+Network=none
+ReadOnly=true
+DropCapability=ALL
+NoNewPrivileges=true
+# With podman-auto-update.timer enabled, pulls the image again when its
+# tag moves (the weekly rebuilds, and for "latest" also new releases),
+# and restarts.
+AutoUpdate=registry
+
+[Service]
+Restart=always
+
+[Install]
+WantedBy=default.target
