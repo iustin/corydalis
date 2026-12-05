@@ -60,6 +60,8 @@ import           Repository.State               (Ctx, getRepo,
 import           Test.Hspec                     as X
 import           Test.Hspec.Expectations.Lifted as THL (shouldSatisfy)
 import           Test.Hspec.QuickCheck          as X
+import           Test.QuickCheck                (Gen, choose, elements,
+                                                 frequency, vectorOf)
 import           Types                          as X
 import           Yesod.Auth                     as X
 import           Yesod.Core                     (ToContent (..))
@@ -73,6 +75,7 @@ import           Utils.Timestamp                (Timestamp (..))
 import qualified Control.Exception              as E
 import qualified Data.ByteString                as BS
 import qualified Data.ByteString.Char8          as BS8
+import qualified Data.Char                      as Char
 import           Data.Bits                      (xor)
 import qualified Data.Store
 import           Data.Default
@@ -662,6 +665,27 @@ mixedExifFolder config =
   in compositeFolderWith cache config
        [[("a.nef", 10), ("a.xmp", 1), ("b.mov", 70), ("d_01.nef", 10), ("d_02.nef", 10), ("notes.txt", 1)]]
        [[("a.jpg", 5), ("b.mp4", 60), ("d_01-02.jpg", 50)], [("a.jpeg", 5)]]
+
+-- | A keyword as someone may spell it and still have it read: each
+-- letter in either case; each dash as any run of spaces, dashes and
+-- underscores, an empty one too; such a run now and then between two
+-- letters as well; and white space around it.
+genKeywordSpelling :: Text -> Gen Text
+genKeywordSpelling keyword = do
+  pieces <- forM (Text.unpack keyword) $ \c ->
+    if c == '-'
+      then separators
+      else do
+        letter <- elements [c, Char.toUpper c]
+        gap <- frequency [(5, pure ""), (1, separators)]
+        pure (letter : gap)
+  leading <- elements ["", " ", "\t "]
+  trailing <- elements ["", " ", " \t"]
+  pure . Text.pack $ leading <> concat pieces <> trailing
+  where
+    separators = do
+      n <- choose (0, 2 :: Int)
+      vectorOf n (elements " -_")
 
 -- | Create a minimal PicDir for testing
 createTestPicDir :: ShortText -> PicDir

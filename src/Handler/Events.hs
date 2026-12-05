@@ -293,7 +293,7 @@ kindChoices =
 
 -- | The keyword of a kind choice.
 choiceKeyword :: Maybe EventKind -> Text
-choiceKeyword = maybe "day-to-day" eventKindKeyword
+choiceKeyword = maybe dayToDayKeyword eventKindKeyword
 
 getCurateEventsR :: Handler Html
 getCurateEventsR = do

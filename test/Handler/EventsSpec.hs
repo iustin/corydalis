@@ -237,17 +237,14 @@ spec = parallel $ do
       draftYaml "folder" (EventDraft (Just BirthdayEvent) " Ann's 40th " ["Ann", "Bob", "Ann"])
         `shouldBe` "kind: birthday\nname: \"Ann's 40th\"\npeople:\n- Ann\n- Bob\n"
       draftYaml "folder" (EventDraft (Just WorkTripEvent) "folder" [" "])
-        `shouldBe` "kind: work trip\n"
+        `shouldBe` "kind: work-trip\n"
       draftYaml "folder" (EventDraft Nothing "Party" ["Ann"]) `shouldBe` "kind: day-to-day\n"
       -- People as tagged (last name first) stay plain.
       draftYaml "folder" (EventDraft (Just GenericEvent) "" ["Doe/John"])
         `shouldBe` "kind: generic\npeople:\n- Doe/John\n"
     it "writes the kinds' words as text elsewhere" $ \_ ->
-      readDraft (EventDraft (Just GenericEvent) "day-to-day" ["birthday", "work trip"])
-        `shouldBe` Right (DeclEvent GenericEvent (Just "day-to-day") ["birthday", "work trip"])
-    it "spells the kinds as the manual does" $ \_ ->
-      map eventKindKeyword [minBound .. maxBound]
-        `shouldBe` ["generic", "birthday", "getaway", "grand vacation", "work trip"]
+      readDraft (EventDraft (Just GenericEvent) "day-to-day" ["birthday", "work-trip"])
+        `shouldBe` Right (DeclEvent GenericEvent (Just "day-to-day") ["birthday", "work-trip"])
     it "writes what the scan reads back" $ \_ ->
       forAll (elements [minBound .. maxBound]) $ \kind -> property $ \name people ->
         let draft = EventDraft (Just kind) name people
@@ -261,7 +258,7 @@ spec = parallel $ do
 
   describe "draftFromFields" $ do
     it "reads the kind, name and people of the page's fields" $ \_ -> do
-      draftFromFields "work trip" "Trip" ["Ann", "Bob"] "Cid, Dan"
+      draftFromFields "work-trip" "Trip" ["Ann", "Bob"] "Cid, Dan"
         `shouldBe` Just (EventDraft (Just WorkTripEvent) "Trip" ["Ann", "Bob", "Cid", " Dan"])
       draftFromFields "day-to-day" "x" [] "" `shouldBe` Just (EventDraft Nothing "x" [""])
     it "knows each kind's keyword" $ \_ ->

@@ -548,11 +548,11 @@ in it (in any of the trees having that folder), for example:
     people: [Grandma, Alice]
 
 The `kind` is one of `generic` (the default), `birthday`, `getaway`,
-`grand vacation` or `work trip` (spaces, dashes, underscores and case
-don't matter); the `name` and the `people` are optional, the name
-being the folder's if left out (or empty). The `kind` can also be
-`day-to-day`, for a folder that is not an event (the name and people
-are then ignored):
+`grand-vacation` or `work-trip` (spaces, dashes, underscores and case
+don't matter, so `Grand vacation` is read as well); the `name` and the
+`people` are optional, the name being the folder's if left out (or
+empty). The `kind` can also be `day-to-day`, for a folder that is not
+an event (the name and people are then ignored):
 
     kind: day-to-day
 
