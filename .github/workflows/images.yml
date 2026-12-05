@@ -73,6 +73,7 @@ jobs:
       build: ${{ steps.select.outputs.build }}
       sha: ${{ steps.select.outputs.sha }}
       tags: ${{ steps.select.outputs.tags }}
+      artifact: ${{ steps.upload.outputs.artifact-id }}
     steps:
       - name: Check the branch of a manual run
         if: github.event_name == 'workflow_dispatch'
@@ -220,6 +221,7 @@ jobs:
         run: make image-release IMAGE_DIST=dist-public FLAGS="--flag corydalis:public-site"
 
       - name: Upload the binaries
+        id: upload
         if: steps.select.outputs.build == 'true'
         uses: actions/upload-artifact@v7
         with:
@@ -257,7 +259,8 @@ jobs:
         env:
           SHA: ${{ needs.binaries.outputs.sha }}
           TAGS: ${{ needs.binaries.outputs.tags }}
-        run: test -n "$SHA" && test -n "$TAGS"
+          ARTIFACT: ${{ needs.binaries.outputs.artifact }}
+        run: test -n "$SHA" && test -n "$TAGS" && test -n "$ARTIFACT"
 
       # The Dockerfile and the ImageMagick policy, from the source built.
       - name: Checkout
@@ -266,10 +269,13 @@ jobs:
           ref: ${{ needs.binaries.outputs.sha }}
           persist-credentials: false
 
+      # The exact artifact the binaries job uploaded, by its id; the
+      # action fails if its content doesn't match the digest recorded
+      # at upload (digest-mismatch defaults to error).
       - name: Download the binaries
-        uses: actions/download-artifact@v7
+        uses: actions/download-artifact@v8
         with:
-          name: image-binaries
+          artifact-ids: ${{ needs.binaries.outputs.artifact }}
 
       - name: Build the image
         id: build
