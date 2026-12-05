@@ -98,15 +98,12 @@ jobs:
             exit 1
           fi
 
-      # Only errors are shown: -qq doesn't silence dpkg's progress, on
-      # standard output; errors go to standard error.
       - name: Install the build tools
         run: |
           apt-get update -qq --error-on=any
           DEBIAN_FRONTEND=noninteractive apt-get install -qq -y --no-install-recommends \
             ca-certificates curl git gnupg make gcc g++ libc6-dev \
-            libgmp-dev libffi-dev zlib1g-dev xz-utils haskell-stack \
-            > /dev/null
+            libgmp-dev libffi-dev zlib1g-dev xz-utils haskell-stack
 
       # The pushed tag, or the default branch, with all the tags: the
       # key, and the list of tags to choose from.
