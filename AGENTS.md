@@ -97,10 +97,27 @@ tested). A bug fix, test change or speed-up that sets no such rule is
 explained by a code comment and its commit message, even when it was
 measured and had alternatives; it gets no record of its own.
 
-The semi-user important change log is in `CHANGELOG.md` at the root of
-the repository. Usually this has a `vNext` section, if the code change you
-are generating is meaningful, update the appropriate section (see the file
-for structure of older changelog entries).
+The change log is in `CHANGELOG.md` at the root of the repository,
+usually with a `vNext` section; see the file for the structure of the
+entries. It is for the people who run, package or build Corydalis, not
+a log of the commits. Add or update an entry only for a change they
+would notice or must act on: new or changed behaviour, a bug they could
+have hit, or a setting, address, file, cache format, dependency or
+build step that changes. Leave out:
+
+- wording and label changes in the pages (such as how a search is
+  described, or a chart's caption), also when they fix a wrong label;
+- code moves, module splits, renames of functions, types or fields,
+  and refactors with no effect outside the code;
+- tests and test coverage;
+- cosmetic details inside a larger entry: describe the feature, not
+  every pixel;
+- bugs in code that the same `vNext` replaces.
+
+"Internal changes" is for what affects contributors or packagers (the
+build, the tools it needs, a check that can now fail), not for
+describing the code. When in doubt, leave the entry out, and mention
+the change in the pull request's description instead.
 
 ## General
 
