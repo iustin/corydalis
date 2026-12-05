@@ -803,8 +803,8 @@ spec = parallel $ do
       atomDescContains (Event OpMissing) "declares no event"
       atomDescription (Event (OpEqual "")) `shouldBe` "event name or one of its people is empty"
       map (atomDescription . EventKind) [minBound .. maxBound] `shouldBe`
-        [ "is an occasion", "is a birthday", "is a getaway"
-        , "is a grand vacation", "is a work trip" ]
+        [ "is an occasion", "is a birthday", "is a work trip"
+        , "is a getaway", "is a grand vacation" ]
 
     it "shows unknown media" $
       showMedia MediaUnknown `shouldBe` "unknown"

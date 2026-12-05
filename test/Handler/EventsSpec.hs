@@ -35,6 +35,8 @@ import           Network.Wai.Test               (simpleBody)
 import           Data.Time                     (LocalTime (..), TimeOfDay (..),
                                                 ZonedTime (..), midnight, utc)
 import           Text.Blaze.Html.Renderer.Text (renderHtml)
+import           Text.HTML.DOM                 (parseLBS)
+import           Text.XML.Cursor               (attribute, fromDocument)
 
 import           Exif                          (Exif (..), ExifTime (..))
 import           Handler.Events
@@ -363,6 +365,15 @@ spec = parallel $ do
 
   -- Without previews, as the events page above.
   withAppWithoutPreviews $ describe "the event page of a folder" $ do
+    it "offers the kinds from the smallest to the biggest, then day-to-day" $ do
+      _ <- addEventFolder "2020-08-08-any" "kind: birthday\n"
+      login
+      get $ CurateFolderEventR "2020-08-08-any"
+      statusIs 200
+      options <- htmlQuery "option"
+      liftIO $ concatMap (attribute "value" . fromDocument . parseLBS) options
+        `shouldBe` [ "occasion", "birthday", "work-trip", "getaway", "grand-vacation"
+                   , "day-to-day" ]
     it "suggests the file of a folder that looks like an event" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       ctx <- appContext <$> getTestYesod
