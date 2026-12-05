@@ -624,6 +624,10 @@ host should serve HTTPS). Copy it to the configuration directory as
 [Basic configuration](#basic-configuration)). The server listens on
 port 3000, or on a Unix socket (see below).
 
+The container's time zone, which decides the day of the "On this
+day" pictures and the times the status page shows, is UTC; set the
+`TZ` environment variable to change it (e.g. `TZ=Europe/Paris`).
+
 The first user is added with `db-util`, in the running container,
 e.g.:
 
