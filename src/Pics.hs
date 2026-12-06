@@ -297,8 +297,9 @@ loadCachedOrBuild tools config origPath bytesPath decoder orientation mime mtime
 --
 -- The temporary file is moved in place only if the tool succeeded and
 -- the file starts with the JPEG signature (see 'checkPreviewImage'): a
--- failed, empty or partial preview must not be served. If the tool fails, or its preview is refused, its error
--- output is added to the error.
+-- failed, empty or partial preview must not be served. If the tool
+-- fails, or its preview is refused, its error output is added to the
+-- error.
 --
 -- If an orientation is given, it is then written into the preview, if
 -- it has none, by exiftool, in the same slot (see 'copyOrientation'

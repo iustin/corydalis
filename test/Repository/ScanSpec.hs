@@ -209,7 +209,7 @@ spec = parallel $ do
         live config ("/p/a.nef.scaled" <> tshow unused <> ".jpg") `shouldBe` False
         -- A size with the other kind's ending.
         live config ("/p/a.nef.scaled" <> tshow thumb <> ".jpg") `shouldBe` False
-        live config ("/p/a.nef.thumb" <> tshow unused <> ".png") `shouldBe` False
+        live config ("/p/a.nef.thumb" <> tshow unused <> ".jpg") `shouldBe` False
         live config "/p/a.nef.other" `shouldBe` False
         live config "/p/a.nef.exif.json-dev" `shouldBe` False
         live config "/p/a.nef" `shouldBe` False
