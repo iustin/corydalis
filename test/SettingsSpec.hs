@@ -30,7 +30,8 @@ import           Data.Char             (isDigit)
 import           Test.QuickCheck       (choose, forAll)
 
 import           Settings              (AppSettings (..),
-                                        RequestLogging (..), checkSite,
+                                        RequestLogging (..),
+                                        browsingSizeWarning, checkSite,
                                         insecureApprootWarning,
                                         minThumbnailSize,
                                         newRenderToolLimits,
@@ -67,6 +68,7 @@ spec = do
   insecureApprootSpec
   settingsWarningsSpec
   smallThumbnailSpec
+  browsingSizeSpec
   storageDirsSpec
   renderToolsSpec
   scanToolsSpec
@@ -210,6 +212,41 @@ smallThumbnailSpec = describe "smallThumbnailWarning" $
   it "is one of the configuration's warnings" $ \settings -> do
     let small = withSize 64 settings
     settingsWarnings small `shouldBe` maybeToList (smallThumbnailWarning small)
+
+browsingSizeSpec :: Spec
+browsingSizeSpec = describe "browsingsize" $ do
+  let -- The numbers in a text.
+      numbers = words . omap (\c -> if isDigit c then c else ' ')
+      withBrowsing size settings =
+        settings { appConfig = (appConfig settings) { cfgBrowsingSize = size } }
+  -- Each with automatic sizes of its own, without the browsing size's
+  -- value, so that only the setting can add it.
+  let withSizes extra = loadSettingsWith
+        [object ["config" .= object (("autoimgsizes" .= [1920, 2560 :: Int]) : extra)]]
+  it "is not needed" $ do
+    settings <- withSizes []
+    let config = appConfig settings
+    cfgBrowsingSize config `shouldBe` Nothing
+    cfgAutoImageSizes config `shouldBe` setFromList [cfgThumbnailSize config, 1920, 2560]
+    browsingSizeWarning settings `shouldBe` Nothing
+  it "is still read for one release, as an automatic size" $ do
+    settings <- withSizes [ "browsingsize" .= (800 :: Int)
+                          , "demandimgsizes" .= [800, 3840 :: Int] ]
+    let config = appConfig settings
+    cfgBrowsingSize config `shouldBe` Just 800
+    cfgAutoImageSizes config `shouldBe` setFromList [cfgThumbnailSize config, 800, 1920, 2560]
+    -- Built automatically, so no longer on demand.
+    cfgOnDemandSizes config `shouldBe` setFromList [3840]
+    settingsWarnings settings `shouldBe` maybeToList (browsingSizeWarning settings)
+  beforeAll (loadSettingsWith []) $
+    it "is reported, with what to do instead" $ \settings ->
+      forAll (choose (1, 10000)) $ \size ->
+        case browsingSizeWarning (withBrowsing (Just size) settings) of
+          Nothing -> expectationFailure "No warning"
+          Just found -> do
+            found `shouldSatisfy` isInfixOf "browsingsize"
+            found `shouldSatisfy` isInfixOf "autoimgsizes"
+            numbers found `shouldBe` [tshow size]
 
 storageDirsSpec :: Spec
 storageDirsSpec = describe "storage directories" $ do

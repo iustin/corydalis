@@ -236,7 +236,10 @@ data Config = Config
     , cfgBlacklistedDirs :: [FilePath]
     , cfgCacheDir        :: FilePath
     , cfgThumbnailSize   :: Int
-    , cfgBrowsingSize    :: Int
+    , cfgBrowsingSize    :: Maybe Int -- ^ The deprecated browsingsize
+                                      -- setting, if given: only added to
+                                      -- the automatic sizes, and reported
+                                      -- (see "Settings").
     , cfgAutoImageSizes  :: Set Int
     , cfgOnDemandSizes   :: Set Int
     , cfgAllImageSizes   :: Set Int
@@ -395,9 +398,13 @@ parseMovieDemuxers =
 
 instance FromJSON Config where
   parseJSON = withObject "Config" $ \v ->
-    let autosizes = Set.fromList <$> ((:) <$> thumbsize <*> ((:) <$> browsingsize <*> v .: "autoimgsizes"))
+    let autosizes = Set.fromList <$>
+          ((\t b a -> t : maybeToList b ++ a) <$> thumbsize <*> browsingsize <*> v .: "autoimgsizes")
         thumbsize = v .: "thumbnailsize"
-        browsingsize = v .: "browsingsize"
+        -- No longer used, but still added to the automatic sizes for
+        -- one release, as configurations may rely on it for a size
+        -- they don't list (the sample did, for 1024).
+        browsingsize = v .:? "browsingsize"
         demandsizes = Set.fromList <$> v .: "demandimgsizes"
         demandsizes' = Set.difference <$> demandsizes <*> autosizes
         allsizes = Set.union <$> autosizes <*> demandsizes

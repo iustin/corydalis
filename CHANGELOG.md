@@ -43,6 +43,14 @@
   previews between the old size and 192 (e.g. 128) would be deleted
   instead of kept.
 
+- `browsingsize` is no longer used: the pages that used it offer the
+  browser all the automatic sizes instead (see "Improvements"). Add
+  its value (1024 in the sample configuration) to `autoimgsizes`, if
+  it isn't there, and remove it. This release still reads it, adds it
+  to the automatic sizes, and reports it as a configuration warning;
+  the next one will ignore it, and a site that relied on it for a size
+  would lose that size.
+
 ### Improvements
 
 - Container images: `ghcr.io/iustin/corydalis`, and
