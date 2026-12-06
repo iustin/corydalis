@@ -49,33 +49,44 @@ showFile f = do
   showPath <- handlerToWidget getStoragePathRenderer
   $(widgetFile "showfile")
 
--- | The image standing for a folder in the results of a search: the
--- first of the images browsing shows for the search (a matching
--- hidden component gives its composite images instead, unless the
--- search is about the files), then of the images that aren't hidden
--- components, so that only such a search can make one the cover;
--- among these, a viewable image is preferred. None for a folder
--- without images.
-folderCoverImage :: Atom -> PicDir -> Maybe Image
-folderCoverImage atom folder =
+-- | The image standing for a folder in the results of a search, and
+-- whether the search itself shows that image (rather than falling back
+-- to another picture of the folder). The first of the images browsing
+-- shows for the search (a matching hidden component gives its composite
+-- images instead, unless the search is about the files) is tried first,
+-- then the images that aren't hidden components, so that only such a
+-- search can make one the cover; among these, a viewable image is
+-- preferred. None for a folder without images.
+folderCoverChoice :: Atom -> PicDir -> Maybe (Image, Bool)
+folderCoverChoice atom folder =
   let all_images = Map.elems (pdImages folder)
-      matching = concatMap (imagesShownForAtom atom folder) $
+      matching = map (, True) . concatMap (imagesShownForAtom atom folder) $
                    imageSearchFunction atom `filter` all_images
-      images = matching ++ filter (not . isHiddenComponent) all_images
-  in listToMaybe $ filter (not . null . allViewableImageFiles) images ++ images
+      fallback = map (, False) $ filter (not . isHiddenComponent) all_images
+      images = matching ++ fallback
+  in listToMaybe $ filter (not . null . allViewableImageFiles . fst) images ++ images
+
+-- | The image standing for a folder in the results of a search (see
+-- 'folderCoverChoice').
+folderCoverImage :: Atom -> PicDir -> Maybe Image
+folderCoverImage atom = fmap fst . folderCoverChoice atom
 
 -- | The cover of a folder in a list (see 'imageBytesForList'), linking
--- to the folder, or to the picture if the search is about the files.
+-- to the folder, or to the picture if the search is about the files and
+-- shows that picture (the viewer refuses one that isn't part of its
+-- search, so a cover that didn't come from the search's matching
+-- images links to the folder).
 folderCover :: Int -> UrlParams -> Atom -> PicDir -> Widget
-folderCover size params atom folder = do
-  let -- FIXME: this function is called in a loop, with the same atom, so
-      -- this if block is called repeatedly. [performance]
-      link_wrapper = if atomFindsFiles atom
-        then imageLinkWrapper
-        else folderLinkWrapper
-  case folderCoverImage atom folder of
+folderCover size params atom folder =
+  case folderCoverChoice atom folder of
     Nothing  -> toWidget [hamlet|<span .disabled>N/A|]
-    Just img -> link_wrapper img params $ imageBytesForList size img
+    Just (img, matched) ->
+      -- FIXME: this function is called in a loop, with the same atom, so
+      -- atomFindsFiles is called repeatedly. [performance]
+      let link_wrapper = if atomFindsFiles atom && matched
+            then imageLinkWrapper
+            else folderLinkWrapper
+      in link_wrapper img params $ imageBytesForList size img
 
 -- | Wraps a widget in a link to an image.
 imageLinkWrapper :: Image -> [(Text, Text)] -> Widget -> Widget

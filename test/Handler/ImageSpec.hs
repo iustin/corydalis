@@ -24,7 +24,10 @@ module Handler.ImageSpec (spec) where
 
 import           TestImport
 
-import           Handler.Image (getImageR)
+import qualified Data.Set        as Set
+import           Exif            (Exif (..))
+import           Handler.Image   (getImageR)
+import           Repository      (PicDir (pdImages))
 import           System.FilePath (takeDirectory)
 
 spec :: Spec
@@ -109,3 +112,37 @@ spec = parallel $ withApp $ do
     statusIs 200
     htmlCount "#component-of a" 10
     htmlAnyContain "#component-of" "and 1 more"
+  describe "an image page reached with a search" $ do
+    it "keeps the search on the viewer link only if the search finds the image" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages
+        [ exifImage config "trip" "h1" $ \e ->
+            e { exifPeople = Set.singleton (mkSym "Rudolf") }
+        , exifImage config "trip" "h2" id
+        ]
+      login
+      checkRouteIsWithParams (ImageR "trip" "h1") [("person", "Rudolf")] 200
+      htmlCount "a[href$=/view/trip/h1?person=Rudolf]" 1
+      checkRouteIsWithParams (ViewR "trip" "h1") [("person", "Rudolf")] 200
+      checkRouteIsWithParams (ImageR "trip" "h2") [("person", "Rudolf")] 200
+      htmlCount "a[href$=/view/trip/h2]" 1
+      htmlCount "a[href*=person=Rudolf]" 0
+      checkRouteIsWithParams (ViewR "trip" "h2") [("person", "Rudolf")] 404
+      checkRoute $ ViewR "trip" "h2"
+    it "keeps the search for a hidden component of a composite image it finds" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let dir = compositeFolder config
+                  [[("d_01.nef", 10), ("d_02.nef", 10)]]
+                  [[("d_01-02.jpg", 50)]]
+      injectImages (toList (pdImages dir))
+      login
+      checkRouteIsWithParams (ImageR "f" "d_01") [("folder", "f")] 200
+      htmlCount "a[href$=/view/f/d_01?folder=f]" 1
+      checkRouteIsWithParams (ViewR "f" "d_01") [("folder", "f")] 200
+    it "refuses a search that is not valid, and problems for anonymous users" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [exifImage config "trip" "h1" id]
+      login
+      checkRouteIsWithParams (ImageR "trip" "h1") [("no-such-filter", "x")] 400
+      r <- runAnonymousHandler [("problem", "bad")] (getImageR "trip" "h1")
+      liftIO $ void r `shouldSatisfy` isPermissionDenied "problem"

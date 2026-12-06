@@ -38,6 +38,7 @@ import           Exif
 import           Handler.Utils
 import           Handler.Widgets
 import           Import
+import           Indexer             (searchShowsImage)
 import           Repository
 import           Repository.Names    (rangeName, rangeSize)
 
@@ -58,7 +59,11 @@ getImageR :: ShortText -> ImageName -> Handler Html
 getImageR folder iname = do
   dir <- getFolder folder
   img <- getFolderImage dir iname
-  params <- getParams
+  (params, atom) <- getAtomParams
+  -- The viewer refuses an image that is not part of its search.
+  let viewParams = if null params || searchShowsImage atom dir img
+                     then params
+                     else []
   folderR <- getFolderRoute
   -- The record holds the full paths of the files.
   showRecord <- hasAccessToStoragePaths
