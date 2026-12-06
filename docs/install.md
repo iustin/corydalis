@@ -416,6 +416,11 @@ Once the configuration is updated, simply run the application:
     cd /path/to/target
     ./corydalis config/settings.yml
 
+Several settings files can be given; a setting in more than one of
+them is taken from the first. `./corydalis --version` shows the
+version, and whether the binary is a `public-site` build ("public
+site") or not ("private site"); `--help` lists the options.
+
 Note that at the first run, it will start scanning the configured
 directories and parse metadata, so it will take a long while - maybe
 up to hours - for the initial run to finish, depending on both CPU and
@@ -426,7 +431,7 @@ the filename tracking, the periodic idle GCs use non-trivial amount of
 CPU time; increasing the idle GC timeout helps - I use slightly more
 than one minute:
 
-    ./corydalis +RTS -I63
+    ./corydalis config/settings.yml +RTS -I63
 
 A longer idle interval delays giving back only a small part of the
 memory used by a scan: the end of a scan forces a garbage collection,

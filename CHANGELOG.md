@@ -14,6 +14,12 @@
   and settings for the image's layout; see "Running in a container" in
   the installation documentation.
 
+- `corydalis` and `db-util` have a `--version` option, which also says
+  whether the binary is a `public-site` build ("public site") or not
+  ("private site"); `corydalis` also has `--help`. An option that
+  `corydalis` doesn't know is now an error, instead of being read as
+  the name of a settings file.
+
 - The source and output directories no longer need a fixed two-level
   structure (e.g. `year/folder`): any directory whose name matches the
   `dirregex` setting is a folder (with all its sub-directories, as
