@@ -141,6 +141,14 @@ spec = parallel $ withConfig $ do
       now <- getPOSIXTime
       readSince (cachePath config) (now + 3600) `shouldReturn` Just Nothing
 
+    it "goes by the modification time, not the status change" $ \config -> do
+      writeCache config
+      now <- getPOSIXTime
+      -- Its status changes now, as when renamed.
+      setFileTimesHiRes (cachePath config) (now - 7200) (now - 7200)
+      readSince (cachePath config) (now - 3600) `shouldReturn` Just Nothing
+      readSince (cachePath config) (now - 7200) `shouldReturn` Just (Just cacheData)
+
     it "returns Nothing for a missing cache file" $ \config ->
       readSince (cachePath config) 0 `shouldReturn` Just Nothing
 

@@ -58,7 +58,7 @@ import           Repository.Build
 import           Repository.Encoding (encodeRepository)
 import           Repository.Scan
 import           Repository.State
-import           Utils.Timestamp    (timestampToPOSIX)
+import           Utils.Timestamp    (statusLastTouch, timestampToPOSIX)
 import           Utils.Yaml         (maxYamlSize)
 import           TestImport
 
@@ -781,8 +781,7 @@ spec = parallel $ do
             timestampToPOSIX (inodeCTime ii) `shouldBe` statusChangeTimeHiRes st
             inodeCTime ii `shouldSatisfy` (> inodeMTime ii)
             -- What the cache freshness checks compare with.
-            touched <- filePathLastTouch path
-            max (inodeMTime ii) (inodeCTime ii) `shouldBe` touched
+            max (inodeMTime ii) (inodeCTime ii) `shouldBe` statusLastTouch st
           _ -> expectationFailure $ "expected one file, got " ++ show (map inodeName files)
       it "skips symbolic links and special files" $ \ctx -> do
         let config = ctxConfig ctx

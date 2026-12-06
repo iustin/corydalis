@@ -39,7 +39,7 @@ module Pics
   , movieToServe
   , displaySizeForImage
 #ifdef TEST
-  , filePathLastTouch
+  , filePathModified
   , findBestSize
   , embeddedImagePath
   , scaledImagePath
@@ -120,9 +120,9 @@ newtype ImageSize = ImageSize Int
 fileLastTouch :: File -> Timestamp
 fileLastTouch f = fileMTime f `max` fileCTime f
 
--- | Retun the last time a path on disk has been touched.
-filePathLastTouch :: FilePath -> IO Timestamp
-filePathLastTouch p = statusLastTouch <$> getSymbolicLinkStatus p
+-- | Returns the modification time of a cache file (see 'modifiedAt').
+filePathModified :: FilePath -> IO Timestamp
+filePathModified p = statusMTime <$> getSymbolicLinkStatus p
 
 -- | The endings of the cache files' names in use: those of the
 -- previews of the configured sizes, of the viewable versions (see
@@ -180,7 +180,8 @@ scaledImagePath :: Config -> FilePath -> Int -> String
 scaledImagePath config path res =
   cachedBasename config path (previewEnding config res)
 
--- | Whether a cache file is missing, empty, or older than the source mtime.
+-- | Whether a cache file is missing, empty, or older (by its
+-- modification time) than the given time of its source.
 --
 -- An empty file is never a valid image. Such files were left behind by
 -- failed conversions (before previews were written via a temporary
@@ -195,8 +196,8 @@ scaledImagePath config path res =
 cacheFileNeedsBuild :: FilePath -> Timestamp -> IO Bool
 cacheFileNeedsBuild fpath mtime = isNothing <$> upToDateCacheFile fpath mtime
 
--- | The last time an up to date cache file was touched (see
--- 'filePathLastTouch'), or 'Nothing' if it needs building (see
+-- | The modification time of an up to date cache file (see
+-- 'filePathModified'), or 'Nothing' if it needs building (see
 -- 'cacheFileNeedsBuild'), from a single look at the file, so that it
 -- can't change in between.
 upToDateCacheFile :: FilePath -> Timestamp -> IO (Maybe Timestamp)
@@ -205,7 +206,7 @@ upToDateCacheFile fpath mtime = do
   return $ case stat of
     Right st | statusMTime st >= mtime,
                System.Posix.Files.fileSize st /= 0 ->
-      Just $ statusLastTouch st
+      Just $ statusMTime st
     _ -> Nothing
 
 -- | Whether a scaled preview for this request size needs generating.
@@ -736,9 +737,9 @@ copyOrientation slot orientation image =
 -- The extracted image is required to be a JPEG, otherwise it is not
 -- saved, and the next tag is tried; if none gives one, the errors of
 -- all of them are returned. A previously extracted image is reused,
--- unless it is older than the given modification time of the source
--- file. The image gets the given orientation of the file, if it has
--- none (see 'copyOrientation').
+-- unless it is older than the given time of the source file (its last
+-- change, see 'fileLastTouch'). The image gets the given orientation
+-- of the file, if it has none (see 'copyOrientation').
 --
 -- All the tags are tried in one tool slot, so that they share its time
 -- limit (see 'withToolSlot'): after a tag's extraction was stopped at
@@ -835,7 +836,7 @@ firstFrameArgs demuxer path output = [
 -- | Extracts and saves the first frame from a movie, as a JPEG.
 --
 -- As for embedded images, a previously extracted frame is reused,
--- unless it is older than the given modification time of the movie.
+-- unless it is older than the given time of the movie.
 extractFirstFrame :: ToolLimits -> Config -> FilePath -> Timestamp
                   -> IO (Either Text (MimeType, FilePath))
 extractFirstFrame tools config path mtime =
@@ -968,7 +969,7 @@ getViewableVersion tools logfn config img = do
         -- The file can disappear meanwhile (e.g. removed from the cache
         -- directory by hand): a failure for this image only.
         mtime <- either (const . throwIO $ ImageError "The extracted preview can't be read") return
-                   =<< tryIO (filePathLastTouch epath)
+                   =<< tryIO (filePathModified epath)
         return (f, epath, extractedDecoder, mime, mtime)
   case kind of
     ViewAsIs ->

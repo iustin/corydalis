@@ -34,6 +34,7 @@ import           System.Directory (createDirectoryIfMissing, doesDirectoryExist,
                                    doesFileExist, listDirectory, renameFile)
 import           System.Exit      (ExitCode (..))
 import           System.FilePath  (splitFileName, takeDirectory, takeFileName)
+import           Data.Time.Clock.POSIX (getPOSIXTime)
 import           System.Posix.Files (createNamedPipe, createSymbolicLink)
 import           Control.Monad.Logger (LogLevel (..))
 import           System.Log.FastLogger (fromLogStr)
@@ -1343,9 +1344,10 @@ spec = parallel $ do
         -- Empty files are never valid images.
         upToDateCacheFile path (Timestamp 0) `shouldReturn` Nothing
         writeNonEmpty path
-        -- The time of its last change (as filePathLastTouch).
-        touched <- filePathLastTouch path
-        upToDateCacheFile path (Timestamp 0) `shouldReturn` Just touched
+        -- Its modification time (as filePathModified), not the time of
+        -- its last status change: a rename doesn't make it newer.
+        modified <- filePathModified path
+        upToDateCacheFile path (Timestamp 0) `shouldReturn` Just modified
         -- Older than its source.
         upToDateCacheFile path farFutureTime `shouldReturn` Nothing
 
@@ -1401,6 +1403,22 @@ spec = parallel $ do
         writeNonEmpty (embeddedImagePath config path)
         shouldPend ctx (rawImage ctx raw) sizes
         mapM_ (writeNonEmpty . scaledImagePath config path) sizes
+        shouldPend ctx (rawImage ctx raw) []
+      it "keeps the previews of an extracted preview renamed since" $ \ctx -> do
+        let config = ctxConfig ctx
+            raw = rawFile ctx
+            path = fileFullPath raw
+            sizes = autoSizeList ctx
+            extracted = embeddedImagePath config path
+        sizes `shouldNotBe` []
+        writeFile path ("raw" :: ByteString)
+        writeNonEmpty extracted
+        mapM_ (writeNonEmpty . scaledImagePath config path) sizes
+        -- The previews were written after the extracted preview's
+        -- contents, but its status changed last, as when renamed.
+        now <- getPOSIXTime
+        forM_ sizes $ \size -> setTimes (scaledImagePath config path size) (now - 100)
+        setTimes extracted (now - 200)
         shouldPend ctx (rawImage ctx raw) []
       it "rebuilds everything from a stale extracted preview" $ \ctx -> do
         let config = ctxConfig ctx
@@ -1471,6 +1489,29 @@ spec = parallel $ do
               mime `shouldBe` "image/jpeg"
               path `shouldBe` epath
             Left err -> expectationFailure $ "unexpected error: " ++ show err
+      it "serves the previews of an extracted preview renamed since" $ \ctx -> do
+        let config = ctxConfig ctx
+            raw = rawFile ctx
+            path = fileFullPath raw
+            epath = embeddedImagePath config path
+        case autoSizeList ctx of
+          [] -> expectationFailure "expected automatic sizes"
+          size:_ -> do
+            let preview = scaledImagePath config path size
+            writeFile path ("not a picture" :: ByteString)
+            writeNonEmpty epath
+            writeNonEmpty preview
+            -- The preview was written after the extracted preview's
+            -- contents, but its status changed last, as when renamed:
+            -- the preview is served as it is (it isn't a picture, so
+            -- building it again would fail).
+            now <- getPOSIXTime
+            setTimes preview (now - 100)
+            setTimes epath (now - 200)
+            imageAtRes (ctxRenderToolLimits ctx) noLog config (rawImage ctx raw)
+                       (Just (ImageSize size)) >>= \case
+              Right (built, _, served) -> (built, served) `shouldBe` (False, preview)
+              Left err -> expectationFailure $ "unexpected error: " ++ show err
       it "gives the extracted preview the orientation of the scanned file" $ \ctx -> do
         requireExifTool
         requireConvert

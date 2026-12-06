@@ -94,6 +94,8 @@ import           Data.Time                      (LocalTime (..),
 import qualified Data.Text.Short                as TS
 import           Formatting
 import           Network.Wai.Test               (simpleHeaders)
+import           Data.Time.Clock.POSIX          (POSIXTime)
+import qualified System.Posix.Files             as Files
 import           System.Posix.Types             (FileOffset)
 import           Control.Concurrent.STM.TSem    (waitTSem)
 import           GHC.Conc                       (BlockReason (..),
@@ -980,3 +982,8 @@ otherCacheVersion encoded =
          prefix <> BS.cons (b `xor` 1) rest'
        _ -> error "otherCacheVersion: no format version where expected"
   where versionLength = Data.Store.encode (20 :: Int)
+
+-- | Sets a file's access and modification times; its status-change
+-- time becomes now (later than the times set in the past).
+setTimes :: FilePath -> POSIXTime -> IO ()
+setTimes path t = Files.setFileTimesHiRes path t t
