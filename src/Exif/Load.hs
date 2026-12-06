@@ -155,8 +155,9 @@ data ExifLoad = ExifLoad
 -- caches (see 'isNameTooLongError').
 --
 -- Such a file gets no exif data at all: it would otherwise be read by
--- exiftool at every scan, as nothing can be cached for it. Its
--- previews can't be cached either, and fail as image errors.
+-- exiftool at every scan, as its raw exif cache can't be written. Its
+-- larger previews can't be cached either (their endings are longer
+-- still), and fail as image errors.
 nameTooLongMessage :: Text
 nameTooLongMessage =
   "the file's name is too long for the cache, so it has no exif data " <>
@@ -176,10 +177,12 @@ ifNameFits = fmap (either (const Nothing) Just) . tryJust (guard . isNameTooLong
 --
 -- A file whose name is too long for its exif caches (found when reading
 -- or writing one) gets no exif data, and is listed apart, for the scan
--- to report (see 'nameTooLongMessage'). This is checked at each step:
--- the two caches have endings of different lengths, and a missing raw
--- cache stops the reading before the binary one is looked at, so the
--- binary cache's name may only be found too long when it is written.
+-- to report (see 'nameTooLongMessage'). This is checked at each step: a
+-- name is found too long where it is first looked at, which depends on
+-- the caches there are (e.g. while a folder's cache directory doesn't
+-- exist yet, looking up a cache file finds it missing before its name
+-- is checked, so a name is only found too long when the raw cache is
+-- written) and on the lengths of their endings.
 getExif :: LogFn
         -> ToolLimits  -- ^ The limits of the scan's exiftool runs.
         -> Config -> FilePath -> [(FilePath, Timestamp)]
@@ -298,11 +301,11 @@ runExifToolBatch logfn tools config dir (acc, long) batch = do
 
 exifPath :: Config -> FilePath -> FilePath
 exifPath config path =
-  cachedBasename config path "exif"
+  cachedBasename config path exifCacheEnding
 
 bExifPath :: Config -> FilePath -> FilePath
 bExifPath config path =
-  cachedBasename config path "bexif"
+  cachedBasename config path bExifCacheEnding
 
 -- | Builds the exiftool command line for paths relative to its working
 -- directory.

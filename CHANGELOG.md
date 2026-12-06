@@ -2,6 +2,19 @@
 
 ## vNext
 
+### Upgrading
+
+- The cache files have new names, each ending in the extension of its
+  format: `photo.jpg.scaled1024.jpg` and `photo.jpg.thumb64.png` for
+  the previews (was `photo.jpg-1024` and `photo.jpg-64`),
+  `photo.jpg.exif.json` and `photo.jpg.exif.bin` for the exif data
+  (was `-exif` and `-bexif`), and `photo.nef.viewable.jpg` for the
+  images extracted from raw files and movies (was `-embedded2`). The
+  first scan's cache cleanup deletes the files with the old names, and
+  they are built again: the exif data by the scan, the previews when
+  they are next shown or pre-built. The repository cache keeps its
+  name (`repo-cache`).
+
 ### Improvements
 
 - Container images: `ghcr.io/iustin/corydalis`, and
@@ -433,11 +446,11 @@
   the files of the Folder events pages), a single quote in a name is
   escaped (as `'\''`), and several spaces in a row, tabs and newlines
   are shown, and copied, as they are, instead of as one space.
-- The binary exif cache files (`*-bexif` in the cache directory) now
+- The binary exif cache files (`*.exif.bin` in the cache directory) now
   have a format version, as the repository cache does. A file written
   with another format, which could be decoded into wrong values, is
   now ignored: the exif data is read again from the raw exif cache
-  (`*-exif`), without running exiftool, and the binary file is
+  (`*.exif.json`), without running exiftool, and the binary file is
   rewritten. After upgrading, the first scan (at the first start, as
   the repository cache is ignored too, see above) does this for every
   file, so it takes somewhat longer.
@@ -518,8 +531,8 @@
   are now turned when built. Thumbnails already in the cache are only
   rebuilt when their picture changes (or, for raw files, with their
   extracted preview, see above): removing the thumbnail files (those
-  of the sizes up to the `thumbnailsize` setting, e.g. `*-64` in the
-  cache directory) rebuilds them all.
+  of the sizes up to the `thumbnailsize` setting, e.g. `*.thumb64.png`
+  in the cache directory) rebuilds them all.
 - Pictures with an orientation (e.g. taken upright with a phone, and now
   also raw pictures, whose previews get their file's orientation, see
   above) were turned twice in the image viewer, so shown on their side,
@@ -536,8 +549,8 @@
   orientation the scan read is now written into them once built.
   Previews already in the cache are only rebuilt when their picture
   changes: removing the scaled previews of TIFF pictures (those of the
-  sizes above the `thumbnailsize` setting, e.g. `*-1920` in the cache
-  directory) rebuilds them. With ImageMagick 6, the previews of PNG and
+  sizes above the `thumbnailsize` setting, e.g. `*.scaled1920.jpg` in
+  the cache directory) rebuilds them. With ImageMagick 6, the previews of PNG and
   WebP pictures taken upright are still shown on their side: use
   ImageMagick 7, which keeps their orientation.
 - Exiftool no longer loads a configuration file (`.ExifTool_config`,
@@ -563,10 +576,10 @@
   then goes back to the page they were on, instead of trying to start
   a rescan, which was refused; on public sites, so is the curate page's
   "reload the cache" button.
-- A file whose name is too long for its cache files (the name plus an
-  ending such as `-bexif`, over the file system's limit of 255 bytes)
-  no longer stops the whole scan: it is kept, without exif data, and
-  listed as an error on the status page. The user manual has a new
+- A file whose name is too long for its exif cache files (the name
+  plus an ending such as `.exif.json`, over the file system's limit of
+  255 bytes) no longer stops the whole scan: it is kept, without exif
+  data, and listed as an error on the status page. The user manual has a new
   "Known limitations" section, which explains it.
 
 ### Internal changes

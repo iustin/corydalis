@@ -801,16 +801,21 @@ are in [Composite images](composite-images.md).
 
 Corydalis keeps its cache files (the previews, and the exif data) in
 the cache directory, each named after its picture's file, with an
-ending (e.g. `-1024` for a preview, or `-exif`) of up to 10 bytes.
-Most file systems limit a file name to 255 bytes, so a picture whose
-name is longer than about 245 bytes (fewer characters for names with
-accents or other non-ASCII letters, which take several bytes each)
-can't have cache files.
+ending of up to about 15 bytes (e.g. `.scaled1024.jpg` for a preview,
+or `.exif.json` for the exif data). Most file systems limit a file
+name to 255 bytes (fewer characters for names with accents or other
+non-ASCII letters, which take several bytes each), so a picture with a
+long name can't have all its cache files:
 
-Such a picture is still listed, but without exif data (so without its
-date, camera, or other details), and its previews can't be built. Each
-scan lists it as an error on the status page. Renaming the file to a
-shorter name fixes it.
+- over about 240 bytes, some of its previews (the larger ones) can't
+  be built, and, for raw files and movies, neither can the image they
+  are shown from;
+- over 245 bytes, it has no exif data either (so no date, camera, or
+  other details), and each scan lists it as an error on the status
+  page.
+
+Such a picture is still listed. Renaming the file to a shorter name
+fixes it.
 
 ## Old concepts
 

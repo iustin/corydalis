@@ -165,15 +165,17 @@ spec = parallel $ do
       let ending f = length (takeFileName (f config "/x")) - 1
           (short, long) = (min (ending exifPath) (ending bExifPath),
                            max (ending exifPath) (ending bExifPath))
-          -- Too long with either ending, and with only the longer one:
-          -- this one fits when reading the cache with the shorter
-          -- ending, and is found too long for the other one later.
+          -- Too long with either ending, and with only the longer one.
+          -- The first scan, before the folder's cache directory exists,
+          -- finds them when writing the raw cache, after exiftool ran;
+          -- the next one when looking at the raw cache.
           tooLong = replicate 251 'a' ++ ".jpg"
           tooLongForOne = replicate (255 - short - 4) 'b' ++ ".jpg"
           names = [tooLong, tooLongForOne, "normal.jpg"]
       short `shouldSatisfy` (< long)
       dir <- populateSourceDir config $ map (, minimalJpeg) names
-      ExifLoad _ exifs listed <- getExif noLog tools config dir (untimed names)
+      ExifLoad firstRuns exifs listed <- getExif noLog tools config dir (untimed names)
+      firstRuns `shouldBe` length names
       sort listed `shouldBe` sort [tooLong, tooLongForOne]
       lookup (pack tooLong) exifs `shouldBe` Just (Left nameTooLongMessage)
       lookup (pack tooLongForOne) exifs `shouldBe` Just (Left nameTooLongMessage)

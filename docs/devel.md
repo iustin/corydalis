@@ -213,8 +213,8 @@ as well.
 ## The binary exif cache's format version
 
 Each media file's exif data is cached twice: as exiftool's JSON
-output (`<file>-exif`), and, once decoded, encoded with `store`
-(`<file>-bexif`), which a scan reads first. The binary files have a
+output (`<file>.exif.json`), and, once decoded, encoded with `store`
+(`<file>.exif.bin`), which a scan reads first. The binary files have a
 format version too, computed the same way, from the shape of
 `CachedExif` (in `Exif`). A file with another version, or from before
 versions, isn't used: the scan reads the JSON file instead, without

@@ -124,21 +124,22 @@ fileLastTouch f = fileMTime f `max` fileCTime f
 filePathLastTouch :: FilePath -> IO Timestamp
 filePathLastTouch p = statusLastTouch <$> getSymbolicLinkStatus p
 
--- | The endings of the cache files' names in use: "-" and the suffix of
--- the configured sizes, the embedded images (and movie frames), and the
--- exif caches (see 'cachedBasename'). The dash is included, so that it
--- isn't added again for each cache file the cleanup checks.
+-- | The endings of the cache files' names in use: those of the
+-- previews of the configured sizes, of the viewable versions (see
+-- 'viewableEnding') and of the exif caches, each with the dot before it
+-- (see 'cachedBasename'). The dot is included, so that it isn't added
+-- again for each cache file the cleanup checks.
 --
 -- A new kind of cache file must be added here, as the cache cleanup
--- deletes the files with any other suffix. The repository cache (see
+-- deletes the files with any other ending. The repository cache (see
 -- "Repository.Scan") isn't, as it is at the root of the cache
 -- directory, which the cleanup doesn't visit.
 cacheFileEndings :: Config -> [Text]
 cacheFileEndings config =
-  map ("-" <>) $
-    Text.pack embeddedSuffix :
-    map (Text.pack . show) (Set.toList (cfgAllImageSizes config)) ++
-    ["exif", "bexif"]
+  map (Text.pack . ('.':)) $
+    viewableEnding :
+    map (previewEnding config) (Set.toList (cfgAllImageSizes config)) ++
+    [exifCacheEnding, bExifCacheEnding]
 
 -- | Computes optimal image preview size.
 --
@@ -149,26 +150,35 @@ cacheFileEndings config =
 findBestSize :: ImageSize -> Set Int -> Maybe Int
 findBestSize (ImageSize i) = Set.lookupLE i
 
--- | The suffix of the cache files holding the images extracted from a
--- file (see 'embeddedImagePath').
---
--- Changed (from @embedded@) when the extracted previews started to get
--- the orientation of their file (see 'copyOrientation'), so that the
--- ones extracted before are extracted again, and the previews scaled
--- from them built again (as they are older than the new extracted
--- file); the cache cleanup removes the old files. The first frames of
--- movies, which use the same name (see 'extractFirstFrame'), were not
--- affected, but are extracted again too.
-embeddedSuffix :: String
-embeddedSuffix = "embedded2"
+-- | The ending of the cache files holding the viewable versions of
+-- files that can't be shown as they are: the images extracted from raw
+-- files, and the first frames of movies (see 'embeddedImagePath').
+viewableEnding :: String
+viewableEnding = "viewable.jpg"
 
 embeddedImagePath :: Config -> FilePath -> String
 embeddedImagePath config path =
-  cachedBasename config path embeddedSuffix
+  cachedBasename config path viewableEnding
+
+-- | The kind of the previews of a size: thumbnails up to the
+-- @thumbnailsize@ setting, scaled-down images above it.
+previewFormatFor :: Config -> Int -> PreviewFormat
+previewFormatFor config res
+  | res <= cfgThumbnailSize config = PreviewThumbnail
+  | otherwise                      = PreviewScaled
+
+-- | The ending of the cache files holding the previews of a size: what
+-- they are and their size, then the extension of their format, e.g.
+-- @thumb64.png@ or @scaled1024.jpg@.
+previewEnding :: Config -> Int -> String
+previewEnding config res =
+  case previewFormatFor config res of
+    PreviewThumbnail -> "thumb" ++ show res ++ ".png"
+    PreviewScaled    -> "scaled" ++ show res ++ ".jpg"
 
 scaledImagePath :: Config -> FilePath -> Int -> String
 scaledImagePath config path res =
-  cachedBasename config path (show res)
+  cachedBasename config path (previewEnding config res)
 
 -- | Whether a cache file is missing, empty, or older than the source mtime.
 --
@@ -260,9 +270,7 @@ loadCachedOrBuild tools config origPath bytesPath decoder orientation mime mtime
     Nothing -> return (False, mime, bytesPath)
     Just res' -> do
       let fpath = scaledImagePath config origPath res'
-          kind = if res' <= cfgThumbnailSize config
-                   then PreviewThumbnail
-                   else PreviewScaled
+          kind = previewFormatFor config res'
       -- Note: this calls getFileStatus not getSymbolicLinkStatus
       -- since this is a file, not a directory, so symlinks to
       -- somewhere else are OK-ish; we do not recurse into the target
@@ -298,8 +306,8 @@ loadCachedOrBuild tools config origPath bytesPath decoder orientation mime mtime
 -- All failures are thrown as an 'ImageError', which is what the
 -- callers expect: any other exception (e.g. if the temporary file
 -- can't be created, as the picture's name is too long once the cache
--- suffix is added) would fail the request, or stop the rendering of all
--- the other pictures (see 'toImageError').
+-- ending is added) would fail the request, or stop the rendering of
+-- all the other pictures (see 'toImageError').
 buildPreviewFile :: ToolLimits -> Config -> PreviewFormat
                  -> FilePath  -- ^ The cache file to build.
                  -> FilePath  -- ^ The picture.

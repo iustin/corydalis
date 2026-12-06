@@ -158,27 +158,33 @@ spec = parallel $ do
     describe "isLiveCacheFile" $ do
       let files = Set.fromList ["/p/a.nef", "/p/a.nef copy.jpg"]
           live config = isLiveCacheFile (cacheFileEndings config) files
-      it "accepts a file's path, a dash, and a suffix in use" $ \config -> do
+      it "accepts a file's path, a dot, and an ending in use" $ \config -> do
+        let thumb = cfgThumbnailSize config
         forM_ (Set.toList (cfgAllImageSizes config)) $ \size ->
-          live config ("/p/a.nef-" <> tshow size) `shouldBe` True
-        forM_ ["embedded2", "exif", "bexif"] $ \suffix ->
-          live config ("/p/a.nef-" <> suffix) `shouldBe` True
-      it "refuses the images extracted before they got an orientation" $ \config ->
-        -- So that the cleanup removes them (see 'embeddedSuffix').
-        live config "/p/a.nef-embedded" `shouldBe` False
+          live config ("/p/a.nef." <> (if size <= thumb then "thumb" else "scaled")
+                         <> tshow size <> (if size <= thumb then ".png" else ".jpg"))
+            `shouldBe` True
+        forM_ ["viewable.jpg", "exif.json", "exif.bin"] $ \ending ->
+          live config ("/p/a.nef." <> ending) `shouldBe` True
+      it "refuses the names used before the endings got their extensions" $ \config -> do
+        -- So that the cleanup removes them, if they weren't renamed.
+        forM_ (Set.toList (cfgAllImageSizes config)) $ \size ->
+          live config ("/p/a.nef-" <> tshow size) `shouldBe` False
+        forM_ ["embedded2", "embedded", "exif", "bexif"] $ \suffix ->
+          live config ("/p/a.nef-" <> suffix) `shouldBe` False
       it "accepts the files of a picture another's name starts with" $ \config -> do
-        -- "a.nef copy.jpg" sorts between "a.nef" and "a.nef-exif", which
-        -- defeated the earlier check (the largest repository path not
-        -- after the cache file's had to be its prefix).
-        live config "/p/a.nef-exif" `shouldBe` True
-        live config "/p/a.nef copy.jpg-exif" `shouldBe` True
+        -- "a.nef copy.jpg" sorts between "a.nef" and "a.nef.exif.json",
+        -- which defeated an earlier check (the largest repository path
+        -- not after the cache file's had to be its prefix).
+        live config "/p/a.nef.exif.json" `shouldBe` True
+        live config "/p/a.nef copy.jpg.exif.json" `shouldBe` True
       it "refuses the files of files not in the repository" $ \config -> do
-        live config "/p/b.nef-exif" `shouldBe` False
+        live config "/p/b.nef.exif.json" `shouldBe` False
         -- Paths starting with a repository file's path, which the
         -- earlier check kept.
-        live config "/p/a.nef copy 2.jpg-exif" `shouldBe` False
+        live config "/p/a.nef copy 2.jpg.exif.json" `shouldBe` False
         isLiveCacheFile (cacheFileEndings config) (Set.singleton "/p/a")
-          "/p/a.nef-exif" `shouldBe` False
+          "/p/a.nef.exif.json" `shouldBe` False
       it "accepts the paths of all kinds of cache files" $ \config -> do
         let picture = "/p/a.nef"
             -- The paths without the cache directory, as the cleanup
@@ -192,11 +198,15 @@ spec = parallel $ do
                         (Set.toList (cfgAllImageSizes config))
         forM_ paths $ \path ->
           (path, live config (pack (relative path))) `shouldBe` (path, True)
-      it "refuses suffixes not in use" $ \config -> do
+      it "refuses endings not in use" $ \config -> do
         let unused = Set.findMax (cfgAllImageSizes config) + 1
-        live config ("/p/a.nef-" <> tshow unused) `shouldBe` False
-        live config "/p/a.nef-other" `shouldBe` False
-        live config "/p/a.nef-exif-dev" `shouldBe` False
+            thumb = cfgThumbnailSize config
+        live config ("/p/a.nef.scaled" <> tshow unused <> ".jpg") `shouldBe` False
+        -- A size with the other kind's ending.
+        live config ("/p/a.nef.scaled" <> tshow thumb <> ".jpg") `shouldBe` False
+        live config ("/p/a.nef.thumb" <> tshow unused <> ".png") `shouldBe` False
+        live config "/p/a.nef.other" `shouldBe` False
+        live config "/p/a.nef.exif.json-dev" `shouldBe` False
         live config "/p/a.nef" `shouldBe` False
       it "refuses the temporary files left by older versions" $ \config ->
         live config "/p/a.nef-exif123456.tmp" `shouldBe` False
@@ -451,7 +461,7 @@ spec = parallel $ do
                            , scaledImagePath config (srcDir </> "a.jpg copy 2.jpg") size
                            , scaledImagePath config picture size ++ "123456.tmp"
                            ]
-                beingWritten = cacheTempDir config </> ("a.jpg-" ++ show size ++ "123.tmp")
+                beingWritten = cacheTempDir config </> ("a.jpg.scaled" ++ show size ++ ".jpg123.tmp")
             createDirectoryIfMissing True srcDir
             writeRealJpeg picture
             writeRealJpeg other
@@ -512,13 +522,13 @@ spec = parallel $ do
           _ -> expectationFailure "expected an output directory and image sizes"
       it "keeps its estimated goal 5% above the files examined" $ \ctx -> do
         let config = ctxConfig ctx
-            path = "dir" </> "a.jpg-64"
+            path = "dir" </> "a.jpg.thumb64.png"
             iset = Set.singleton (Text.pack $ pathSeparator : "dir" </> "a.jpg")
             examine n pg = do
               progress <- newTVarIO pg
               -- A file in use, so that nothing is deleted.
               replicateM_ n $
-                examineCacheFile (cfgCacheDir config) progress ["-64"] iset
+                examineCacheFile (cfgCacheDir config) progress [".thumb64.png"] iset
                   (\_ _ -> return ()) path
               readTVarIO progress
         raised <- examine 40 def { pgGoal = 1 }
