@@ -795,6 +795,23 @@ counted, and listed in the list of the folder's page, and a search by file name
 or problem shows them as they are. The full rules, with examples,
 are in [Composite images](composite-images.md).
 
+## Known limitations
+
+### Names too long for the cache
+
+Corydalis keeps its cache files (the previews, and the exif data) in
+the cache directory, each named after its picture's file, with an
+ending (e.g. `-1024` for a preview, or `-exif`) of up to 10 bytes.
+Most file systems limit a file name to 255 bytes, so a picture whose
+name is longer than about 245 bytes (fewer characters for names with
+accents or other non-ASCII letters, which take several bytes each)
+can't have cache files.
+
+Such a picture is still listed, but without exif data (so without its
+date, camera, or other details), and its previews can't be built. Each
+scan lists it as an error on the status page. Renaming the file to a
+shorter name fixes it.
+
 ## Old concepts
 
 ### Outdated outputs

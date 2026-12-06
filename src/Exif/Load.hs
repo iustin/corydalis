@@ -28,6 +28,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- for the files exiftool read, and the binary one again for those read
 -- from the raw one.
 module Exif.Load ( getExif
+                 , ExifLoad (..)
+                 , nameTooLongMessage
 #ifdef TEST
                  , exifToolBatchSize
                  , chunkPaths
@@ -102,10 +104,14 @@ readBExif config fileTime path = do
                 _                      -> return Nothing
   return $ contents >>= either (const Nothing) Just . decodeBExif
 
+-- | The file (relative to its folder) of an exiftool result.
+rawExifPath :: ERawExif -> FilePath
+rawExifPath = either freFilePath (Text.unpack . rExifSrcFile)
+
 -- | Writes the exif caches (raw and binary) for a given file.
 writeExifs :: Config -> FilePath -> ERawExif -> IO (FilePath, EExif)
 writeExifs config dir er = do
-  let rpath = either freFilePath (Text.unpack . rExifSrcFile) er
+  let rpath = rawExifPath er
       fpath = buildPath dir rpath
       ro    = either (fmap Data.Aeson.encode . freValue)
                      (Just . Data.Aeson.encode . rExifRaw) er
@@ -133,50 +139,95 @@ insertForced m k e = do
   e' <- evaluate $ force e
   return $! Map.insert k e' m
 
+-- | The exif data of a folder's files (see 'getExif').
+data ExifLoad = ExifLoad
+  { elExifRuns :: !Int
+    -- ^ How many files exiftool was run on.
+  , elExifs    :: !(Map Text EExif)
+    -- ^ The exif data of each file (relative to the folder), or why
+    -- there is none.
+  , elTooLong  :: ![FilePath]
+    -- ^ The files (relative to the folder) whose names are too long
+    -- for their exif caches (see 'nameTooLongMessage').
+  }
+
+-- | Why a file has no exif data when its name is too long for its exif
+-- caches (see 'isNameTooLongError').
+--
+-- Such a file gets no exif data at all: it would otherwise be read by
+-- exiftool at every scan, as nothing can be cached for it. Its
+-- previews can't be cached either, and fail as image errors.
+nameTooLongMessage :: Text
+nameTooLongMessage =
+  "the file's name is too long for the cache, so it has no exif data " <>
+  "(see Known limitations in the manual)"
+
+-- | Runs a cache operation for a file, giving 'Nothing' if the file's
+-- name is too long for its cache files (see 'isNameTooLongError').
+ifNameFits :: IO a -> IO (Maybe a)
+ifNameFits = fmap (either (const Nothing) Just) . tryJust (guard . isNameTooLongError)
+
 -- | Try to get an exif value for a path, either from cache or from filesystem.
 --
 -- The files are given (relative to the directory) with their last
 -- change, the later of their modification and status change times (see
 -- 'touchedAt'), as the scan found them: the caches older than that are
 -- not used.
+--
+-- A file whose name is too long for its exif caches (found when reading
+-- or writing one) gets no exif data, and is listed apart, for the scan
+-- to report (see 'nameTooLongMessage'). This is checked at each step:
+-- the two caches have endings of different lengths, and a missing raw
+-- cache stops the reading before the binary one is looked at, so the
+-- binary cache's name may only be found too long when it is written.
 getExif :: LogFn
         -> ToolLimits  -- ^ The limits of the scan's exiftool runs.
         -> Config -> FilePath -> [(FilePath, Timestamp)]
-        -> IO (Int, Map Text EExif)
+        -> IO ExifLoad
 getExif logfn tools config dir files = do
   logfn LevelDebug $ "getExif " <> toLogStr dir <> ": " <>
     toLogStr (show (length files)) <> " paths"
-  (cache1, m1) <- foldM (\(c, m) f@(p, ftime) -> do
+  (cache1, m1, long1) <- foldM (\(c, m, l) f@(p, ftime) -> do
                             let fpath = buildPath dir p
-                            exif <- readBExif config ftime fpath
+                            exif <- ifNameFits $ readBExif config ftime fpath
                             case exif of
-                              Nothing -> return (c, f:m)
-                              Just e  -> do
+                              Nothing -> return (c, m, p:l)
+                              Just Nothing -> return (c, f:m, l)
+                              Just (Just e) -> do
                                 c' <- insertForced c (Text.pack p) e
-                                return (c', m)
-                        ) (Map.empty, []) files
+                                return (c', m, l)
+                        ) (Map.empty, [], []) files
   logfn LevelDebug $ "getExif " <> toLogStr dir <> ": bexif hits=" <>
     toLogStr (show (Map.size cache1)) <> " misses=" <>
     toLogStr (show (length m1))
-  (cache2, m2) <- foldM (\(c, m) (p, ftime) -> do
+  (cache2, m2, long2) <- foldM (\(c, m, l) (p, ftime) -> do
                             let fpath = buildPath dir p
-                            exif <- readExif config ftime fpath
+                            exif <- ifNameFits $ readExif config ftime fpath
                             case exif of
+                              Nothing -> return (c, m, p:l)
                               -- missing, unreadable, not a regular file, or stale.
-                              Nothing -> return (c, p:m)
+                              Just Nothing -> return (c, p:m, l)
                               -- found file, but parsing might have failed.
-                              Just v -> do
+                              Just (Just v) -> do
                                 e <- evaluate $ force $ second (exifFromRaw config) v
-                                writeBExif config fpath e
-                                c' <- insertForced c (Text.pack p) e
-                                return (c', m)
-                 ) (cache1, []) m1
+                                written <- ifNameFits $ writeBExif config fpath e
+                                case written of
+                                  Nothing -> return (c, m, p:l)
+                                  Just () -> do
+                                    c' <- insertForced c (Text.pack p) e
+                                    return (c', m, l)
+                 ) (cache1, [], long1) m1
   logfn LevelDebug $ "getExif " <> toLogStr dir <> ": json hits=" <>
     toLogStr (show (Map.size cache2 - Map.size cache1)) <> " exiftool=" <>
     toLogStr (show (length m2))
-  cache3 <- foldM (runExifToolBatch logfn tools config dir) cache2
-              (chunkPaths m2)
-  return (length m2, cache3)
+  (cache3, long3) <- foldM (runExifToolBatch logfn tools config dir) (cache2, long2)
+                       (chunkPaths m2)
+  cache4 <- foldM (\c p -> insertForced c (Text.pack p) (Left nameTooLongMessage))
+              cache3 long3
+  return ExifLoad { elExifRuns = length m2
+                  , elExifs    = cache4
+                  , elTooLong  = reverse long3
+                  }
 
 -- | Max files per exiftool invocation.
 --
@@ -194,7 +245,8 @@ chunkPaths xs =
   in h : chunkPaths t
 
 -- | Runs exiftool on a batch of files, within the given limits, and
--- adds their exif data to the given map.
+-- adds their exif data to the given map, or the files to the given
+-- list if their names are too long for their exif caches.
 --
 -- If the run fails (e.g. exiftool can't be started, is stopped for
 -- running too long, or its output can't be parsed), all the files of
@@ -203,9 +255,12 @@ chunkPaths xs =
 -- it isn't about the files themselves, so the next scan runs exiftool
 -- on them again (and, if the same file makes it fail again, fails the
 -- whole batch again).
-runExifToolBatch :: LogFn -> ToolLimits -> Config -> FilePath -> Map Text EExif
-                 -> [FilePath] -> IO (Map Text EExif)
-runExifToolBatch logfn tools config dir acc batch = do
+runExifToolBatch :: LogFn -> ToolLimits -> Config -> FilePath
+                 -> (Map Text EExif, [FilePath])  -- ^ The exif data so far,
+                                                 -- and the files whose
+                                                 -- names are too long.
+                 -> [FilePath] -> IO (Map Text EExif, [FilePath])
+runExifToolBatch logfn tools config dir (acc, long) batch = do
   let failed msg = do
         logfn LevelError $ "exiftool batch failed in " <> toLogStr dir <>
           ": " <> toLogStr msg
@@ -227,14 +282,19 @@ runExifToolBatch logfn tools config dir acc batch = do
     Left msg -> do
       -- Evaluated, as it can hold the exception it was built from.
       msg' <- evaluate $ force msg
-      foldM (\m p -> insertForced m (Text.pack p) (Left msg')) acc batch
+      acc' <- foldM (\m p -> insertForced m (Text.pack p) (Left msg')) acc batch
+      return (acc', long)
     Right parsed -> do
       logfn LevelDebug $ "extractExifs: parsed " <> toLogStr (show (length parsed)) <>
         " results for " <> toLogStr dir
-      foldM (\m r -> do
-               (path, e) <- writeExifs config dir r
-               insertForced m (Text.pack path) e
-            ) acc parsed
+      foldM (\(m, l) r -> do
+               written <- ifNameFits $ writeExifs config dir r
+               case written of
+                 Nothing -> return (m, rawExifPath r : l)
+                 Just (path, e) -> do
+                   m' <- insertForced m (Text.pack path) e
+                   return (m', l)
+            ) (acc, long) parsed
 
 exifPath :: Config -> FilePath -> FilePath
 exifPath config path =
