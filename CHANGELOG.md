@@ -474,6 +474,18 @@
 
 ### Fixed bugs
 
+- A request for an image of a size between the configured ones (as the
+  image viewer makes, for its own size) now gets the next larger size,
+  built on demand if it is one of `demandimgsizes`, instead of the next
+  smaller one, which the viewer then showed scaled up (e.g. 2560 pixel
+  previews on a 4K screen). A request larger than all the sizes now
+  gets the original file instead of the largest size, if browsers can
+  show it (JPEG, PNG, WebP, GIF or AVIF), so that the viewer shows a
+  large picture in full detail without its sizes being configured;
+  other files (e.g. TIFF or HEIC) still get the largest size. A
+  request smaller than all the sizes now gets the smallest size instead
+  of the original. On a public site without on-demand sizes, viewers
+  larger than the largest automatic size now load the originals.
 - In the folders list, a folder's cover picture now links to the
   folder when the search doesn't match that picture (e.g. when a
   search matches a folder via two different pictures, or when the only

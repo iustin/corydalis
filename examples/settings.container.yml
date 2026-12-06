@@ -160,12 +160,18 @@ config:
   # "thumbnailsize" and "browsingsize" above are automatically added to
   # this list.
   autoimgsizes: [1920, 2560]
-  # Other image sizes that will be generated and saved to cachedir,
-  # but only on demand. If a value appears both here and in
-  # autoimgsizes, the entry here will have no effect. On a site
-  # anonymous visitors can browse (built with the public-site flag),
-  # anyone can request these for every picture, and fill the cache:
-  # consider an empty list ([]) there.
+  # Other image sizes that will be generated and saved to cachedir, but
+  # only on demand. If a value appears both here and in autoimgsizes,
+  # the entry here will have no effect. A request for an image of some
+  # size (e.g. the image viewer asks for its own size) gets the smallest
+  # of all the sizes (thumbnailsize, browsingsize, autoimgsizes and
+  # these) that is at least as large; if none is, the original file if
+  # browsers can show it (JPEG, PNG, WebP, GIF, AVIF), else the largest
+  # size. On a site anonymous visitors can browse (built with the
+  # public-site flag), anyone can request these for every picture, and
+  # fill the cache: consider an empty list ([]) there, which serves the
+  # originals (if browsers can show them) to viewers larger than the
+  # largest automatic size.
   demandimgsizes: [3840, 7680]
   # Page size to use when browsing images. Should be kept low to speed
   # up initial page load.

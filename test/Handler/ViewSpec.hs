@@ -32,6 +32,7 @@ import           Data.Aeson
 import qualified Data.Aeson                     as Aeson (Key)
 import           Data.Aeson.Types               (parseMaybe)
 import qualified Data.ByteString                as BS
+import qualified Data.Set                       as Set
 import qualified Data.Text.Short                as TS
 import           Data.Time.LocalTime            (getZonedTime)
 import           Network.HTTP.Types.Header      (HeaderName)
@@ -410,14 +411,34 @@ spec = parallel $ do
         login
         get $ ImageBytesR untrustedFolder "photo"
         checkRawContents "image/jpeg"
-      it "does not serve an SVG image as SVG for a too small size" $ do
+      it "does not serve an SVG image as SVG for a too large size" $ do
+        addUntrustedFolder
+        config <- ctxConfig . appContext <$> getTestYesod
+        login
+        -- Larger than all configured sizes, so the original is returned.
+        request $ do
+          setUrl $ ImageBytesR untrustedFolder "photo"
+          addGetParam "res" (tshow (Set.findMax (cfgAllImageSizes config) + 1))
+        checkRawContents "image/jpeg"
+      it "serves the largest size, not the TIFF file, for a too large size" $ do
+        addUntrustedFolder
+        config <- ctxConfig . appContext <$> getTestYesod
+        login
+        -- Browsers can't show TIFF images, so the original isn't served.
+        request $ do
+          setUrl $ ImageBytesR untrustedFolder "scan"
+          addGetParam "res" (tshow (Set.findMax (cfgAllImageSizes config) + 1))
+        checkRawContents "image/jpeg"
+      it "builds the smallest size for a request below all sizes" $ do
         addUntrustedFolder
         login
-        -- Smaller than all configured sizes, so the original is returned.
+        -- The smallest size, built from the file: here, it fails.
         request $ do
           setUrl $ ImageBytesR untrustedFolder "photo"
           addGetParam "res" "1"
-        checkRawContents "image/jpeg"
+        statusIs 200
+        bodyContains "Error:"
+        bodyNotContains "alert(1)"
       it "does not serve an HTML movie as HTML" $ do
         addUntrustedFolder
         login
