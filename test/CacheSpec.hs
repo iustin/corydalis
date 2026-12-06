@@ -29,7 +29,8 @@ import           Data.Bits          ((.&.))
 import           Data.Time.Clock.POSIX (POSIXTime, getPOSIXTime)
 import           System.Directory
 import           System.FilePath    (takeDirectory)
-import           System.Posix.Files (accessModes, createNamedPipe, fileMode,
+import           System.Posix.Files (accessModes, createNamedPipe,
+                                     createSymbolicLink, fileMode,
                                      getFileStatus, ownerModes, setFileMode,
                                      setFileTimesHiRes)
 import           System.Posix.IO    (LockRequest (..), OpenMode (..), closeFd,
@@ -348,6 +349,13 @@ spec = parallel $ withConfig $ do
         Left msg -> do
           msg `shouldSatisfy` isInfixOf "Cannot take the lock"
           msg `shouldSatisfy` isInfixOf (pack path)
+    it "doesn't follow a symbolic link in place of the lock file" $ \config -> do
+      let target = cfgCacheDir config </> "elsewhere"
+      createSymbolicLink target (cacheLockFile config)
+      lockCache config >>= \case
+        Right other -> releaseCache other >> expectationFailure "locked through a link"
+        Left msg -> msg `shouldSatisfy` isInfixOf (pack (cacheLockFile config))
+      doesFileExist target `shouldReturn` False
     it "refuses a second lock while the first is held, naming the directory" $ \config -> do
       lock <- lockCache config >>= locked
       again <- lockCache config

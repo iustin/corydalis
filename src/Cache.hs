@@ -176,25 +176,34 @@ newtype CacheLock = CacheLock Handle
 -- the same directory is refused too (by GHC's own lock of open files,
 -- when the file is opened).
 --
--- Any other error (e.g. a cache directory the user can't write, or a
--- lock file of another user) is given too, as the lock can't be taken.
--- On NFS, the lock depends on the server's lock daemon.
+-- A symbolic link in place of the lock file isn't followed, so that
+-- the lock can't be made to create or lock another file. Asynchronous
+-- exceptions are masked while the file is opened and locked, so that
+-- its descriptor can't be lost in between.
+--
+-- Any other error (e.g. a cache directory the user can't write, a lock
+-- file of another user, or a symbolic link) is given too, as the lock
+-- can't be taken. On NFS, the lock depends on the server's lock
+-- daemon.
 lockCache :: Config -> IO (Either Text CacheLock)
 lockCache config = do
   let dir = cfgCacheDir config
       path = cacheLockFile config
   result <- tryIO $ do
     createDirectoryIfMissing True dir
-    fd <- openFd path ReadWrite defaultFileFlags { creat = Just 0o600, cloexec = True }
-    opened <- tryJust (guard . isAlreadyInUseError) (fdToHandle fd)
-                `onException` closeFd fd
-    case opened of
-      Left () -> closeFd fd >> return Nothing
-      Right h -> do
-        taken <- hTryLock h ExclusiveLock `onException` hClose h
-        if taken
-          then return . Just $ CacheLock h
-          else hClose h >> return Nothing
+    mask_ $ do
+      fd <- openFd path ReadWrite defaultFileFlags { creat = Just 0o600
+                                                   , cloexec = True
+                                                   , nofollow = True }
+      opened <- tryJust (guard . isAlreadyInUseError) (fdToHandle fd)
+                  `onException` closeFd fd
+      case opened of
+        Left () -> closeFd fd >> return Nothing
+        Right h -> do
+          taken <- hTryLock h ExclusiveLock `onException` hClose h
+          if taken
+            then return . Just $ CacheLock h
+            else hClose h >> return Nothing
   return $ case result of
     Right (Just lock) -> Right lock
     Right Nothing -> Left $ "The cache directory " <> pack dir <> " is in use by " <>
