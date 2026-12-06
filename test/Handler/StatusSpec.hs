@@ -88,6 +88,7 @@ spec = do
   pageSpec
   liveSpec
   rescanSpec
+  problemsSpec
   settingsWarningsSpec
 
 remainingTimeSpec :: Spec
@@ -409,6 +410,52 @@ rescanSpec = parallel $ withApp $ describe "the rescan button" $ do
       -- The status icon tells it from a finished rescan.
       lsHtml failed `shouldSatisfy` isInfixOf "fa-triangle-exclamation"
 
+-- | Checks the navigation bar's status link: its icon (a selector of
+-- the icon's classes), and its title, if any.
+checkStatusLink :: Text -> Maybe Text -> YesodExample App ()
+checkStatusLink icon title = do
+  checkRoute HomeR
+  htmlCount ("#rescan-status a[href$=/status] " <> icon) 1
+  case title of
+    Just t  -> bodyContains . unpack $ "title=\"" <> t <> "\""
+    Nothing -> htmlCount "#rescan-status a[href$=/status][title]" 0
+
+problemsSpec :: Spec
+problemsSpec = parallel $ withApp $ describe "the status link's problems" $ do
+  it "shows a finished rescan without errors as done" $ do
+    setRepoStatus $ \now -> RepoFinished (done now) (done now) (done now)
+    login
+    checkStatusLink ".fa-check-double" Nothing
+  it "warns about the errors of a finished rescan" $ do
+    setRepoStatus $ \now ->
+      RepoFinished (doneWithErrors [ProgressError "a.jpg" "bad scan"] now)
+                   (doneWithErrors [ProgressError "b.jpg" "bad render"] now)
+                   (done now)
+    login
+    checkStatusLink ".fa-circle-exclamation.text-warning"
+      (Just "Status: 2 errors in the last rescan")
+  it "says a single error in the singular" $ do
+    setRepoStatus $ \now ->
+      RepoFinished (done now) (done now)
+                   (doneWithErrors [ProgressError "c.jpg" "bad clean"] now)
+    login
+    checkStatusLink ".fa-circle-exclamation"
+      (Just "Status: 1 error in the last rescan")
+  it "shows a failed scan as a danger" $ do
+    setRepoStatus . const $ RepoError "disk on fire"
+    login
+    checkStatusLink ".fa-triangle-exclamation.text-danger"
+      (Just "Status: the repository scan failed")
+  it "updates the problems in place" $ do
+    setRepoStatus $ \now ->
+      RepoFinished (doneWithErrors [ProgressError "a.jpg" "bad scan"] now)
+                   (done now) (done now)
+    login
+    live <- getLive StatusRescanR
+    liftIO $ do
+      lsHtml live `shouldSatisfy` isInfixOf "fa-circle-exclamation"
+      lsHtml live `shouldSatisfy` isInfixOf "Status: 1 error in the last rescan"
+
 -- | The configuration's warnings, with secure session cookies on a
 -- plain HTTP site (see 'insecureApprootWarning').
 settingsWarningsSpec :: Spec
@@ -423,3 +470,19 @@ settingsWarningsSpec =
       -- It names the setting, and the value at fault.
       htmlAnyContain "#configuration-warnings li" "secure-sessions"
       htmlAnyContain "#configuration-warnings li" "http://photos.example.com"
+    it "show alone in the status link" $ do
+      -- The start-up scan of the test repository finds no errors.
+      login
+      checkStatusLink ".fa-circle-exclamation.text-warning"
+        (Just "Status: 1 configuration warning")
+    it "show in the status link" $ do
+      setRepoStatus $ \now ->
+        RepoFinished (doneWithErrors [ProgressError "a.jpg" "bad scan"] now)
+                     (done now) (done now)
+      login
+      checkStatusLink ".fa-circle-exclamation"
+        (Just "Status: 1 configuration warning, 1 error in the last rescan")
+    it "give way to the progress of a rescan" $ do
+      setRepoStatus $ \now -> RepoScanning (WorkStart now)
+      login
+      checkStatusLink ".fa-hourglass-half" Nothing

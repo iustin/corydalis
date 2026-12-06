@@ -69,7 +69,7 @@ $doctype 5
             $# them, the link (a .nav-link) being a block.
             $if is_auth
               <span #rescan-status .d-flex data-live-url=@{StatusRescanR} data-active=#{rescanActive}>
-                ^{rescanStatus (Just repoState) rescan}
+                ^{rescanStatus (Just summary) rescan}
             $else
               ^{rescanStatus Nothing Nothing}
             <a .nav-item .nav-link href=@{CurateR}>
