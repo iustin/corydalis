@@ -31,6 +31,10 @@ module Cache ( cachedBasename
              , touchedAt
              , deleteCacheFile
              , isNameTooLongError
+             , CacheLock
+             , cacheLockFile
+             , lockCache
+             , releaseCache
              ) where
 
 import qualified Data.ByteString       as BS (ByteString, readFile, writeFile)
@@ -38,6 +42,7 @@ import qualified Data.ByteString.Lazy  as BSL (ByteString, writeFile)
 import           Data.List.NonEmpty    hiding (isPrefixOf, zip)
 import           Foreign.C.Error       (Errno (..), eNAMETOOLONG)
 import           GHC.IO.Exception      (IOException (..))
+import           GHC.IO.Handle.Lock    (LockMode (..), hTryLock)
 import           System.Directory      (canonicalizePath,
                                         createDirectoryIfMissing,
                                         removeFile, removePathForcibly)
@@ -45,6 +50,9 @@ import           System.FilePath       (splitFileName)
 import           System.IO.Error
 import           System.Posix.Directory (createDirectory)
 import           System.Posix.Files
+import           System.Posix.IO       (OpenFileFlags (..), OpenMode (..),
+                                        closeFd, defaultFileFlags, fdToHandle,
+                                        openFd)
 
 import           Import.NoFoundation   hiding (path, tail, toList)
 import           Utils.Storage         (isWithinDir)
@@ -77,7 +85,8 @@ cacheTempDir config = cfgCacheDir config </> ".tmp"
 -- 'createCacheTempDir').
 --
 -- This must be done at startup, before anything writes a cache file
--- through it; no other instance may use the same cache directory.
+-- through it, and once the cache directory is locked (see 'lockCache'):
+-- no other instance may use it.
 resetCacheTempDir :: Config -> IO ()
 resetCacheTempDir config = do
   removePathForcibly (cacheTempDir config)
@@ -109,6 +118,68 @@ createCacheTempDir config = do
           "Cache temporary directory exists but is not a directory"
           Nothing (Just dir)
   return dir
+
+-- | The lock file of a cache directory, at its root (see 'lockCache').
+cacheLockFile :: Config -> FilePath
+cacheLockFile config = cfgCacheDir config </> ".lock"
+
+-- | The lock on a cache directory (see 'lockCache'). It must be kept
+-- (and so referenced) for as long as the cache is used: once it is
+-- garbage collected, its file is closed, which releases it.
+newtype CacheLock = CacheLock Handle
+
+-- | Takes the lock on the cache directory, without waiting, giving why
+-- not if another process (or another application in this process)
+-- holds it, or if it can't be taken.
+--
+-- Only one process may use a cache directory at a time: each empties
+-- the temporary directory at start-up (see 'resetCacheTempDir'), each
+-- one's cleanup deletes the cache files of the sizes only the other's
+-- configuration has, and both write the repository cache. So every
+-- program that writes to the cache takes this lock first, before
+-- anything else touches the cache.
+--
+-- The lock is an open file description lock where the system has them
+-- (as on Linux), else a @flock@ lock, on 'cacheLockFile' (created if
+-- needed, holding nothing): not a plain @fcntl@ lock, which a process
+-- loses as soon as it closes any descriptor of the file. It is held
+-- until 'releaseCache', or until the process ends, crash included, so
+-- that there is no stale lock to remove. The file is opened close on
+-- exec, so that the tools run (e.g. convert) don't keep it, and the
+-- lock, after the process ended. Within one process, a second lock on
+-- the same directory is refused too (by GHC's own lock of open files,
+-- when the file is opened).
+--
+-- Any other error (e.g. a cache directory the user can't write, or a
+-- lock file of another user) is given too, as the lock can't be taken.
+-- On NFS, the lock depends on the server's lock daemon.
+lockCache :: Config -> IO (Either Text CacheLock)
+lockCache config = do
+  let dir = cfgCacheDir config
+      path = cacheLockFile config
+  result <- tryIO $ do
+    createDirectoryIfMissing True dir
+    fd <- openFd path ReadWrite defaultFileFlags { creat = Just 0o600, cloexec = True }
+    opened <- tryJust (guard . isAlreadyInUseError) (fdToHandle fd)
+                `onException` closeFd fd
+    case opened of
+      Left () -> closeFd fd >> return Nothing
+      Right h -> do
+        taken <- hTryLock h ExclusiveLock `onException` hClose h
+        if taken
+          then return . Just $ CacheLock h
+          else hClose h >> return Nothing
+  return $ case result of
+    Right (Just lock) -> Right lock
+    Right Nothing -> Left $ "The cache directory " <> pack dir <> " is in use by " <>
+                     "another Corydalis instance (it holds the lock on " <> pack path <> ")"
+    Left e -> Left $ "Cannot take the lock on the cache directory " <> pack dir <>
+              " (on " <> pack path <> "; the directory must be writable by " <>
+              "the application's user): " <> tshow e
+
+-- | Releases the lock on the cache directory (see 'lockCache').
+releaseCache :: CacheLock -> IO ()
+releaseCache (CacheLock h) = hClose h
 
 -- | Types that can be written as cache file contents.
 class WritableContent a where

@@ -224,7 +224,8 @@ and the 20-byte hash), as a file is only rewritten when a scan reads
 it, so files with different versions can be in the cache at the same
 time: for example those of a source directory taken out of the
 configuration and added back later, or when builds of different
-versions share a cache directory.
+versions use a cache directory in turn (one at a time, see the cache
+lock in the installation documentation).
 
 The expected hash is pinned in `bExifCacheVersion` (`src/Exif.hs`),
 and updated as for the repository cache. As the repository cache

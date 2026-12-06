@@ -52,7 +52,8 @@ import           Application                          (defaultCacheControl,
                                                        makeFoundation,
                                                        makeLogFn,
                                                        redactPassword,
-                                                       requestLoggerSettings)
+                                                       requestLoggerSettings,
+                                                       shutdownApp)
 import           Cache                                (cacheTempDir)
 import           Settings                             (AppSettings (..),
                                                        RequestLogging (..))
@@ -60,6 +61,7 @@ import           Settings.Development                 (SiteKind (..),
                                                        builtSite,
                                                        siteKindName)
 import           System.Directory                     (createDirectoryIfMissing,
+                                                       doesFileExist,
                                                        listDirectory)
 import           TestImport
 
@@ -138,6 +140,20 @@ spec = do
         `shouldThrow` (\e -> all ((`isInfixOf` show (e :: IOException)) .
                                   siteKindName)
                                  [builtSite, other])
+  it "refuses to start on a cache directory in use, until it is released" $
+    bracket setTempDir cleanupTempDir $ \tempDir -> do
+      settings <- loadSettings >>= updateSettings tempDir
+      running <- makeFoundation settings
+      -- A preview being written by the running one.
+      let writing = cacheTempDir (appConfig settings) </> "a.jpg.scaled1024.jpg123.tmp"
+      writeFile writing ("x" :: ByteString)
+      makeFoundation settings
+        `shouldThrow` (\e -> all (`isInfixOf` show (e :: IOException))
+                                 [cfgCacheDir (appConfig settings), "not starting"])
+      -- Refused before emptying the temporary directory.
+      doesFileExist writing `shouldReturn` True
+      shutdownApp running
+      makeFoundation settings >>= shutdownApp
   it "gives the previews and the scan their configured tool limits" $
     bracket setTempDir cleanupTempDir $ \tempDir -> do
       settings <- loadSettings >>= updateSettings tempDir

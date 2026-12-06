@@ -29,6 +29,7 @@ module TestImport
     ) where
 
 import           Application                    (appMiddlewares, makeFoundation,
+                                                 shutdownApp,
                                                  makeLogFn, makeLogWare)
 import           ClassyPrelude                  as X hiding (Handler, delete,
                                                       deleteBy)
@@ -334,9 +335,16 @@ openTempAppWith change = do
   logWare <- liftIO $ makeLogWare foundation
   return (tempDir, (foundation, logWare . appMiddlewares settings))
 
+-- | Stops a temporary app (releasing its lock on the cache directory,
+-- see 'shutdownApp'), and removes its directory.
+closeTempApp :: (FilePath, TestApp App) -> IO ()
+closeTempApp (tempDir, (foundation, _)) = do
+  shutdownApp foundation
+  cleanupTempDir tempDir
+
 -- | Runs an action with a temporary app.
 withApp' :: (TestApp App -> IO ())  -> IO ()
-withApp' action = bracket openTempApp (cleanupTempDir . fst) (action . snd)
+withApp' action = bracket openTempApp closeTempApp (action . snd)
 
 -- | Spec definition for with app.
 withApp :: SpecWith (TestApp App) -> Spec
@@ -346,7 +354,7 @@ withApp = around withApp'
 withAppSettings :: (AppSettings -> AppSettings) -> SpecWith (TestApp App)
                 -> Spec
 withAppSettings change =
-  around $ bracket (openTempAppWith change) (cleanupTempDir . fst) . (. snd)
+  around $ bracket (openTempAppWith change) closeTempApp . (. snd)
 
 -- | Spec definition for with app, whose scans build no previews.
 --

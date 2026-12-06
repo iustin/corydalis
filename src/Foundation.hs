@@ -87,6 +87,7 @@ import qualified Data.Map.Strict      as Map
 import qualified Data.Text.Short      as TS
 
 
+import           Cache                (CacheLock)
 import           Handler.Cookies
 import           Indexer
 import           Repository
@@ -111,6 +112,7 @@ data App = App
     , appLogger      :: Logger
     , appContext     :: Context Repository SearchCache
     , appDummyLoginUser :: User -- ^ See 'makeDummyLoginUser'.
+    , appCacheLock   :: CacheLock -- ^ Held while the application runs.
     }
 
 -- This is where we define all of the routes in our application. For a full

@@ -93,10 +93,10 @@ update = do
     start done = do
         (wsettings, site, app) <- getApplicationRepl
         forkIO (finally (runSettings wsettings app)
-                        -- Note that this implies concurrency
-                        -- between shutdownApp and the next app that is starting.
-                        -- Normally this should be fine
-                        (putMVar done () >> shutdownApp site))
+                        -- The application is shut down (releasing the
+                        -- cache's lock) before the next one, waiting
+                        -- for done, starts.
+                        (shutdownApp site `finally` putMVar done ()))
 
 -- | kill the server
 shutdown :: IO ()
