@@ -63,7 +63,7 @@ import           Data.Time.LocalTime
 import           Debug.Trace.String
 import           System.Directory        hiding (isSymbolicLink)
 import           System.FilePath
-import           System.Log.FastLogger   (toLogStr)
+import           System.Log.FastLogger   (LogStr, toLogStr)
 import           System.Mem              (performMajorGC)
 import qualified System.Posix.Files      (fileSize)
 import           System.Posix.Files      hiding (fileSize)
@@ -78,7 +78,8 @@ import           UnliftIO.Exception
 
 import           Cache
 import           Compat.Orphans          ()
-import           Exif.Load               (getExif)
+import           Exif.Load               (ExifLoad (..), getExif,
+                                          nameTooLongMessage)
 import           Import.NoFoundation     hiding (fileName, fileSize, path)
 import           Utils.Storage           (resolveStorageDirs)
 import           Utils.Timestamp
@@ -147,11 +148,24 @@ reportSkipped :: Ctx
               -> FilePath            -- ^ The directory holding the entries.
               -> [(FilePath, Text)]  -- ^ The skipped entries and reasons.
               -> IO ()
-reportSkipped _ _ [] = return ()
-reportSkipped ctx root skipped = do
-  let errs = skippedErrors root skipped
+reportSkipped = reportErrors "Skipping "
+
+-- | Reports problems with files that are kept (logging them, and adding
+-- them to the scan's errors).
+reportFileErrors :: Ctx
+                 -> FilePath            -- ^ The directory holding the files.
+                 -> [(FilePath, Text)]  -- ^ The files and their problems.
+                 -> IO ()
+reportFileErrors = reportErrors "Problem with "
+
+-- | Logs entries of a directory with a problem, after the given prefix,
+-- and adds them to the scan's errors (see 'skippedErrors').
+reportErrors :: LogStr -> Ctx -> FilePath -> [(FilePath, Text)] -> IO ()
+reportErrors _ _ _ [] = return ()
+reportErrors prefix ctx root entries = do
+  let errs = skippedErrors root entries
   mapM_ (\(ProgressError item reason) ->
-           ctxLogger ctx LevelWarn $ "Skipping " <> toLogStr item <>
+           ctxLogger ctx LevelWarn $ prefix <> toLogStr item <>
              ": " <> toLogStr reason) errs
   atomically $ modifyTVar' (ctxScanProgress ctx) (incProgress errs 0 0)
 
@@ -335,9 +349,14 @@ loadFolder ctx name path isSource = do
   logfn LevelDebug $ "loadFolder scanned " <> toLogStr path <> " (" <>
     toLogStr (show (length contents)) <> " inodes)"
   let known = filter (isKnownMediaInode config) contents
-  (readexifs, lcache) <- getExif logfn (ctxScanToolLimits ctx) config path $
-                           map (\i -> (inodeFullName i, inodeMTime i `max` inodeCTime i))
-                               known
+  exifs <- getExif logfn (ctxScanToolLimits ctx) config path $
+             map (\i -> (inodeFullName i, inodeMTime i `max` inodeCTime i)) known
+  let readexifs = elExifRuns exifs
+      lcache = elExifs exifs
+  -- A file whose name is too long for the cache is kept, without exif
+  -- data, and reported as a scan error, so that it shows on the status
+  -- page.
+  reportFileErrors ctx path $ map (, nameTooLongMessage) (elTooLong exifs)
   logfn LevelDebug $ "loadFolder yaml " <> toLogStr path
   -- An ignored file is a scan error, so that a mistake in it shows on
   -- the status page, not only in the logs; the folder keeps it too, for

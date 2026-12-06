@@ -555,6 +555,11 @@
   then goes back to the page they were on, instead of trying to start
   a rescan, which was refused; on public sites, so is the curate page's
   "reload the cache" button.
+- A file whose name is too long for its cache files (the name plus an
+  ending such as `-bexif`, over the file system's limit of 255 bytes)
+  no longer stops the whole scan: it is kept, without exif data, and
+  listed as an error on the status page. The user manual has a new
+  "Known limitations" section, which explains it.
 
 ### Internal changes
 

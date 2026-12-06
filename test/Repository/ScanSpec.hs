@@ -51,7 +51,7 @@ import           System.Log.FastLogger (fromLogStr)
 
 import           Cache              (cacheTempDir, cachedBasename)
 import           Exif
-import           Exif.Load          (bExifPath, exifPath)
+import           Exif.Load          (bExifPath, exifPath, nameTooLongMessage)
 import           Pics
 import           Repository
 import           Repository.Build
@@ -856,6 +856,16 @@ spec = parallel $ do
         writeFile (folder </> "corydalis.yaml") ("kind: day-to-day\n" :: ByteString)
         pic <- loadFolder ctx "2024-04-04-day" folder True
         pdEvent pic `shouldBe` DayToDay (TS.fromString (folder </> "corydalis.yaml"))
+      it "keeps, and reports, a file whose name is too long for the cache" $ \ctx -> do
+        requireExifTool
+        let folder = sourceDir ctx </> "2024-07-07-long"
+            name = replicate 251 'a'
+        touchFile (folder </> name <.> "jpg")
+        touchFile (folder </> "b.jpg")
+        pic <- loadFolder ctx "2024-07-07-long" folder True
+        Map.member (fromString name) (pdImages pic) `shouldBe` True
+        errs <- map (peItem &&& peError) . pgErrors <$> getProgress ctx
+        errs `shouldBe` [(pack (folder </> name <.> "jpg"), nameTooLongMessage)]
       describe "with an unusable corydalis.yaml" $ do
         let checkIgnored name setup = it name $ \ctx -> do
               let folder = sourceDir ctx </> "2024-05-05-yaml"

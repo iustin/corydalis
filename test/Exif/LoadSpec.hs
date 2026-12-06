@@ -36,6 +36,7 @@ import qualified Data.Store
 import           Data.Either         (isLeft, isRight)
 import qualified Data.Map            as Map
 import           Data.Time.Clock.POSIX (getPOSIXTime)
+import           System.FilePath     (takeFileName)
 import           System.Directory    (createDirectory, doesFileExist,
                                       listDirectory, removeFile)
 import           Control.Concurrent.STM.TSem (signalTSem, waitTSem)
@@ -138,7 +139,7 @@ spec = parallel $ do
       tools <- testToolLimits
       let names = ["-Comment=x.jpg", "-Directory=moved.jpg", "normal.jpg"]
       dir <- populateSourceDir config $ map (, minimalJpeg) names
-      (readCount, exifs) <- getExif noLog tools config dir (untimed names)
+      ExifLoad readCount exifs _ <- getExif noLog tools config dir (untimed names)
       -- Nothing was renamed, moved or backed-up by a write mode run.
       (sort <$> listDirectory dir) `shouldReturn` sort names
       forM_ names $ \name ->
@@ -153,10 +154,35 @@ spec = parallel $ do
       let names = ["-empty.jpg", "normal.jpg"]
       dir <- populateSourceDir config
                [("-empty.jpg", BS.empty), ("normal.jpg", minimalJpeg)]
-      (_, exifs) <- getExif noLog tools config dir (untimed names)
+      ExifLoad _ exifs _ <- getExif noLog tools config dir (untimed names)
       Map.keys exifs `shouldBe` map pack (sort names)
       (isLeft <$> lookup "-empty.jpg" exifs) `shouldBe` Just True
       (isRight <$> lookup "normal.jpg" exifs) `shouldBe` Just True
+
+    it "gives no exif data to files whose names are too long for the cache" $ \config -> do
+      requireExifTool
+      tools <- testToolLimits
+      let ending f = length (takeFileName (f config "/x")) - 1
+          (short, long) = (min (ending exifPath) (ending bExifPath),
+                           max (ending exifPath) (ending bExifPath))
+          -- Too long with either ending, and with only the longer one:
+          -- this one fits when reading the cache with the shorter
+          -- ending, and is found too long for the other one later.
+          tooLong = replicate 251 'a' ++ ".jpg"
+          tooLongForOne = replicate (255 - short - 4) 'b' ++ ".jpg"
+          names = [tooLong, tooLongForOne, "normal.jpg"]
+      short `shouldSatisfy` (< long)
+      dir <- populateSourceDir config $ map (, minimalJpeg) names
+      ExifLoad _ exifs listed <- getExif noLog tools config dir (untimed names)
+      sort listed `shouldBe` sort [tooLong, tooLongForOne]
+      lookup (pack tooLong) exifs `shouldBe` Just (Left nameTooLongMessage)
+      lookup (pack tooLongForOne) exifs `shouldBe` Just (Left nameTooLongMessage)
+      (isRight <$> lookup "normal.jpg" exifs) `shouldBe` Just True
+      -- The next scan finds them again, without running exiftool.
+      ExifLoad runs exifs' listed' <- getExif noLog tools config dir (untimed names)
+      runs `shouldBe` 0
+      sort listed' `shouldBe` sort listed
+      exifs' `shouldBe` exifs
 
     it "stores the real file name in the raw exif cache" $ \config -> do
       requireExifTool
@@ -172,15 +198,15 @@ spec = parallel $ do
       requireExifTool
       tools <- testToolLimits
       dir <- populateSourceDir config [("normal.jpg", minimalJpeg)]
-      (initial, _) <- getExif noLog tools config dir (untimed ["normal.jpg"])
+      ExifLoad initial _ _ <- getExif noLog tools config dir (untimed ["normal.jpg"])
       initial `shouldBe` 1
       written <- getPOSIXTime
       -- Not changed since: read from the cache.
-      (fromCache, exifs) <- getExif noLog tools config dir [("normal.jpg", timestampFromPOSIX (written - 3600))]
+      ExifLoad fromCache exifs _ <- getExif noLog tools config dir [("normal.jpg", timestampFromPOSIX (written - 3600))]
       fromCache `shouldBe` 0
       (isRight <$> lookup "normal.jpg" exifs) `shouldBe` Just True
       -- Changed after the caches were written: read again.
-      (reread, exifs') <- getExif noLog tools config dir [("normal.jpg", timestampFromPOSIX (written + 3600))]
+      ExifLoad reread exifs' _ <- getExif noLog tools config dir [("normal.jpg", timestampFromPOSIX (written + 3600))]
       reread `shouldBe` 1
       (isRight <$> lookup "normal.jpg" exifs') `shouldBe` Just True
 
@@ -195,13 +221,13 @@ spec = parallel $ do
           readAgain = getExif noLog tools config dir [("normal.jpg", timestampFromPOSIX (now - 7200))]
       -- A binary cache telling apart where the result comes from.
       BS.writeFile (bExifPath config picture) (encodeBExif stale)
-      (fromBinary, exifs) <- readAgain
+      ExifLoad fromBinary exifs _ <- readAgain
       fromBinary `shouldBe` 0
       lookup "normal.jpg" exifs `shouldBe` Just stale
       -- The raw cache now newer than the binary one.
       let later = now + 3600
       setFileTimesHiRes (exifPath config picture) later later
-      (fromRaw, exifs') <- readAgain
+      ExifLoad fromRaw exifs' _ <- readAgain
       -- Read from the raw cache, not by exiftool.
       fromRaw `shouldBe` 0
       (isRight <$> lookup "normal.jpg" exifs') `shouldBe` Just True
@@ -214,7 +240,7 @@ spec = parallel $ do
         requireExifTool
         tools <- testToolLimits
         dir <- populateSourceDir config [("normal.jpg", minimalJpeg)]
-        (_, initial) <- getExif noLog tools config dir (untimed ["normal.jpg"])
+        ExifLoad _ initial _ <- getExif noLog tools config dir (untimed ["normal.jpg"])
         now <- getPOSIXTime
         let picture = dir </> "normal.jpg"
             expected = lookup "normal.jpg" initial
@@ -222,7 +248,7 @@ spec = parallel $ do
         (isRight <$> expected) `shouldBe` Just True
         -- Telling apart where the result comes from.
         BS.writeFile (bExifPath config picture) contents
-        (fromRaw, exifs) <- readAgain
+        ExifLoad fromRaw exifs _ <- readAgain
         -- Read from the raw cache, not by exiftool.
         fromRaw `shouldBe` 0
         lookup "normal.jpg" exifs `shouldBe` expected
@@ -236,7 +262,7 @@ spec = parallel $ do
         let later = now + 3600
         BS.writeFile (exifPath config picture) "not JSON"
         setFileTimesHiRes (bExifPath config picture) later later
-        (fromBinary, exifs') <- readAgain
+        ExifLoad fromBinary exifs' _ <- readAgain
         fromBinary `shouldBe` 0
         lookup "normal.jpg" exifs' `shouldBe` expected
 
@@ -249,7 +275,7 @@ spec = parallel $ do
         _ <- getExif noLog tools config dir (untimed ["normal.jpg"])
         now <- getPOSIXTime
         removeFile (exifPath config (dir </> "normal.jpg"))
-        (reread, exifs) <- getExif noLog tools config dir [("normal.jpg", timestampFromPOSIX (timeOf now))]
+        ExifLoad reread exifs _ <- getExif noLog tools config dir [("normal.jpg", timestampFromPOSIX (timeOf now))]
         reread `shouldBe` 1
         (isRight <$> lookup "normal.jpg" exifs) `shouldBe` Just True
 
@@ -264,7 +290,7 @@ spec = parallel $ do
                   getExif noLog tools config dir (untimed ["normal.jpg", "pipe.jpg"])
       case result of
         Nothing -> expectationFailure "exiftool wasn't stopped"
-        Just (_, exifs) -> do
+        Just (ExifLoad _ exifs _) -> do
           Map.keys exifs `shouldBe` ["normal.jpg", "pipe.jpg"]
           forM_ exifs $ \e -> e `shouldBeLeftWithMessage` "timed out"
       -- The error isn't cached, and the next scan tries again.
@@ -274,7 +300,7 @@ spec = parallel $ do
       -- With the default limits: exiftool can take longer than the
       -- short one above to start, e.g. when the machine is busy.
       defaultTools <- testToolLimits
-      (_, retried) <- getExif noLog defaultTools config dir (untimed ["normal.jpg"])
+      ExifLoad _ retried _ <- getExif noLog defaultTools config dir (untimed ["normal.jpg"])
       (isRight <$> lookup "normal.jpg" retried) `shouldBe` Just True
 
     it "writes exiftool's output in the cache's temporary directory" $ \config -> do
@@ -313,7 +339,7 @@ spec = parallel $ do
         -- With a last resort time limit, in case it never finishes.
         result <- timeout (30 * 1000000) (wait running)
         case result of
-          Just (_, exifs) -> (isRight <$> lookup "normal.jpg" exifs) `shouldBe` Just True
+          Just (ExifLoad _ exifs _) -> (isRight <$> lookup "normal.jpg" exifs) `shouldBe` Just True
           Nothing -> expectationFailure "exiftool never finished"
 
   describe "binary exif cache encoding" $ do

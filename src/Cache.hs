@@ -30,11 +30,14 @@ module Cache ( cachedBasename
              , readCacheFileSince
              , touchedAt
              , deleteCacheFile
+             , isNameTooLongError
              ) where
 
 import qualified Data.ByteString       as BS (ByteString, readFile, writeFile)
 import qualified Data.ByteString.Lazy  as BSL (ByteString, writeFile)
 import           Data.List.NonEmpty    hiding (isPrefixOf, zip)
+import           Foreign.C.Error       (Errno (..), eNAMETOOLONG)
+import           GHC.IO.Exception      (IOException (..))
 import           System.Directory      (canonicalizePath,
                                         createDirectoryIfMissing,
                                         removeFile, removePathForcibly)
@@ -149,6 +152,17 @@ writeCacheFile config path fn contents = do
       (parent, _) = splitFileName rpath
   createDirectoryIfMissing True parent
   writeContents rpath contents
+
+-- | Whether an error is that of a name too long: a component of the
+-- path longer than the file system allows (255 bytes on most), or the
+-- whole path longer than the system's limit (4,096 bytes on Linux).
+--
+-- A cache file's name is that of its file, plus an ending (see
+-- 'cachedBasename'), so a file can have a name too long for its cache
+-- files. GHC reports this as an invalid argument, which isn't specific
+-- enough: other errors (e.g. a name with an invalid encoding) are too.
+isNameTooLongError :: IOError -> Bool
+isNameTooLongError e = (Errno <$> ioe_errno e) == Just eNAMETOOLONG
 
 -- | Returns the status of a path, or 'Nothing' if missing or
 -- inaccessible (permission denied).
