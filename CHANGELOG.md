@@ -57,6 +57,10 @@
   reloaded while moving between images, also shows a rescan that
   started after it was opened.
 
+- Warnings about the configuration (so far, secure session cookies on
+  a plain HTTP application root) are listed on the status page, besides
+  the server's log at start-up.
+
 - Messages to the user are now notifications that disappear after a few
   seconds (warnings stay longer, errors until closed), at the bottom of
   the page, instead of a banner at its top, and are no longer kept in
