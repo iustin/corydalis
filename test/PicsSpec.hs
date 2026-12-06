@@ -1190,8 +1190,8 @@ spec = parallel $ do
           `shouldBe` named config (".scaled" ++ show size ++ ".jpg")
       it "names the viewable versions as JPEG" $ \config ->
         embeddedImagePath config picture `shouldBe` named config ".viewable.jpg"
-      it "keeps the name of the repository cache" $ \config ->
-        repoCachePath config `shouldBe` cfgCacheDir config </> "repo-cache"
+      it "names the repository cache by its format" $ \config ->
+        repoCachePath config `shouldBe` cfgCacheDir config </> "repository.bin"
 
     describe "scaled cache freshness" $ do
       it "treats a missing cache file as needing a rebuild" $ \config ->

@@ -116,14 +116,18 @@ spec = parallel $ withConfig $ do
             -- In a directory whose name looks like an old one.
           , (folder config </> "trip-07" </> "d.jpg-exif",
              folder config </> "trip-07" </> "d.jpg.exif.json")
+            -- The repository cache, at the root.
+          , (cfgCacheDir config </> "repo-cache",
+             cfgCacheDir config </> "repository.bin")
           ]
         -- Left as they are.
         kept config =
           [ folder config </> "a.nef-embedded"
           , folder config </> "a.jpg.scaled2560.jpg"
           , folder config </> "a.jpg-exif123456.tmp"
-          , cfgCacheDir config </> "repo-cache"
           , cfgCacheDir config </> "root-1024"
+            -- Only the one at the root is the repository cache.
+          , folder config </> "repo-cache"
           , cacheTempDir config </> "a.jpg-1920"
           ]
         -- Left as they are, as their new names are taken.
@@ -151,7 +155,7 @@ spec = parallel $ withConfig $ do
     it "renames the files with old names, keeping their contents" $ \config -> do
       populate config
       (counts, logged) <- events config False
-      counts `shouldBe` RenameCounts { rcRenamed = 6, rcExisting = 1, rcTooLong = 0, rcFailed = 0 }
+      counts `shouldBe` RenameCounts { rcRenamed = 7, rcExisting = 1, rcTooLong = 0, rcFailed = 0 }
       sort [ (old, new) | Renamed old new <- logged ] `shouldBe` sort (renamed config)
       [ (old, new) | TargetExists old new <- logged ] `shouldBe` [taken config]
       forM_ (renamed config) $ \(old, new) -> do

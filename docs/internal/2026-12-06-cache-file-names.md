@@ -43,8 +43,9 @@ Two other problems surfaced while looking at the names:
   `photo.nef.viewable.jpg` for the extracted images and frames. A
   change of format changes the name, so the old files are never served
   as the new format, and the cleanup deletes them. The repository
-  cache, at the root of the cache directory, keeps its name
-  (`repo-cache`).
+  cache, at the root of the cache directory, follows the same rule:
+  `repository.bin` (was `repo-cache`), the whole word, as `repo.bin`
+  reads as cryptic.
 - The longest ending with the sample settings, `.scaled7680.jpg`, is
   15 bytes, so a picture's name can be up to 240 bytes. A longer name
   is a known limitation (see the manual): over 240 bytes, the larger
@@ -80,9 +81,10 @@ Two other problems surfaced while looking at the names:
   `db-util rename-cache`, run with the server stopped (it takes the
   lock). It looks only at the names: the ending after a name's last
   dash (`exif`, `bexif`, `embedded2`, or any number, a preview's
-  size, configured or not) becomes the current one; files at the root
-  of the cache directory, the temporary directory, links, special
-  files, and the images extracted before `embedded2` are left alone. A
+  size, configured or not) becomes the current one, and the
+  repository cache is renamed; the other files at the root of the
+  cache directory, the temporary directory, links, special files, and
+  the images extracted before `embedded2` are left alone. A
   file whose new name is taken, or too long, is left alone and
   reported; only failed renames and unreadable directories make it
   exit with an error. A missing cache directory is an error (a

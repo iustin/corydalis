@@ -155,7 +155,7 @@ copies them on each change).
 
 ## The repository cache's format version
 
-The repository cache (`repo-cache` in the cache directory) holds the
+The repository cache (`repository.bin` in the cache directory) holds the
 configuration and the repository, encoded with `store`, behind a format
 version: a hash of the shape of the cached types, computed at compile
 time by `Data.Store.Version` from their `Data` instances. The shape is

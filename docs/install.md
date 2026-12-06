@@ -578,7 +578,8 @@ rename-cache` before starting the new version (`--dry-run` lists what
 it would rename, without changing anything, and can run while the
 application runs). It renames each file whose name has an older
 ending (e.g. `photo.jpg-1024` becomes `photo.jpg.scaled1024.jpg`),
-and leaves a file alone if its new name is taken, or too long (see
+and the repository cache at the root (`repo-cache` becomes
+`repository.bin`), and leaves a file alone if its new name is taken, or too long (see
 "Known limitations" in the user manual); it uses neither the database
 nor the picture directories. It exits with an error if a rename
 failed, or a directory couldn't be read.

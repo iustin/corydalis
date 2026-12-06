@@ -22,8 +22,10 @@
   the new image (see "Picture and cache directories" and "Running in a
   container" in the installation documentation). This keeps the
   thumbnails and the TIFF previews that the fixes below rebuild only
-  when removed (by their new names). The repository cache keeps its
-  name (`repo-cache`).
+  when removed (by their new names). The repository cache is now
+  `repository.bin` (was `repo-cache`), which `rename-cache` renames
+  too; without it, the new version scans everything at its start, and
+  the old file can be deleted.
 
   The new endings are longer, so a file whose name is longer than
   about 240 bytes no longer gets all its previews, and over about 245
