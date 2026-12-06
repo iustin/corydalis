@@ -64,27 +64,18 @@ folderCoverImage atom folder =
       images = matching ++ filter (not . isHiddenComponent) all_images
   in listToMaybe $ filter (not . null . allViewableImageFiles) images ++ images
 
-folderCover :: Int -> Bool -> UrlParams -> Atom -> PicDir -> Widget
-folderCover size browsing params atom folder = do
-  let name = pdName folder
-      bytes_fn = if browsing
-        then imageBytesForFolder
-        else imageBytesForList
-      -- FIXME: this function is called in a loop, with the same atom, so
+-- | The cover of a folder in a list (see 'imageBytesForList'), linking
+-- to the folder, or to the picture if the search is about the files.
+folderCover :: Int -> UrlParams -> Atom -> PicDir -> Widget
+folderCover size params atom folder = do
+  let -- FIXME: this function is called in a loop, with the same atom, so
       -- this if block is called repeatedly. [performance]
       link_wrapper = if atomFindsFiles atom
         then imageLinkWrapper
         else folderLinkWrapper
   case folderCoverImage atom folder of
-    Nothing  -> if browsing
-             then toWidget [hamlet|<div .card .mx-1 .my-1>
-                                    <div .card-header>
-                                      #{name}
-                                    <div .card-body>
-                                      Folder '#{name}' contains no viewable images
-                                      |]
-             else toWidget [hamlet|<span .disabled>N/A|]
-    Just img -> link_wrapper img params $ bytes_fn size img
+    Nothing  -> toWidget [hamlet|<span .disabled>N/A|]
+    Just img -> link_wrapper img params $ imageBytesForList size img
 
 -- | Wraps a widget in a link to an image.
 imageLinkWrapper :: Image -> [(Text, Text)] -> Widget -> Widget
@@ -115,13 +106,6 @@ imageBytesForList size img =
                       src="@?{imageBytesAtRes img size}"
                       loading="lazy" alt="Cover"
                       >|]
-
-imageBytesForFolder :: Int -> Image -> Widget
-imageBytesForFolder size img =
-  toWidget [hamlet|<img
-                      .img-fluid
-                       src="@?{imageBytesAtRes img size}"
-                       >|]
 
 -- | The tab of a view, for 'viewsToolbar'.
 data ViewTab = ViewTab

@@ -134,16 +134,14 @@ spec = parallel $ withApp $ do
   describe "folder covers" $ do
     it "shows a folder without viewable images" $ do
       let dir = createTestPicDir "empty-folder"
-      browsing <- renderWidget $ folderCover 100 True [] (All []) dir
-      browsing `shouldContainAll` ["Folder 'empty-folder' contains no viewable images"]
-      listing <- renderWidget $ folderCover 100 False [] (All []) dir
+      listing <- renderWidget $ folderCover 100 [] (All []) dir
       listing `shouldContainAll` ["N/A"]
     it "shows a hidden component only for a search about the files" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       -- d_01 comes first by name, but is hidden by d_01-03.
       let dir = compositeFolder config [[("d_01.nef", 10), ("d_02.nef", 10)]]
                   [[("d_01-03.jpg", 50)]]
-      cover <- renderWidget $ folderCover 100 True [] (All []) dir
+      cover <- renderWidget $ folderCover 100 [] (All []) dir
       cover `shouldContainAll` ["/f/d_01-03"]
       cover `shouldContainNone` ["/f/d_01?"]
       -- A search that finds only a hidden component shows its
@@ -151,11 +149,11 @@ spec = parallel $ withApp $ do
       let dir' = compositeFolderWith (Map.fromList [("d_02.nef", Right def { exifISO = Just 200 })])
                    config [[("d_01.nef", 10), ("d_02.nef", 10)]]
                    [[("a.jpg", 5), ("d_01-03.jpg", 50)]]
-      found <- renderWidget $ folderCover 100 True [] (Iso (OpEq 200)) dir'
+      found <- renderWidget $ folderCover 100 [] (Iso (OpEq 200)) dir'
       found `shouldContainAll` ["/f/d_01-03"]
       found `shouldContainNone` ["/f/a?", "/f/d_02?"]
       -- But one about the files shows the hidden component itself.
-      named <- renderWidget $ folderCover 100 True [] (FileName (OpEqual "d_02")) dir'
+      named <- renderWidget $ folderCover 100 [] (FileName (OpEqual "d_02")) dir'
       named `shouldContainAll` ["/f/d_02?"]
       named `shouldContainNone` ["/f/a?", "/f/d_01-03"]
   describe "image grid" $ do
