@@ -109,10 +109,13 @@ newCacheName config name = do
 -- them.
 --
 -- This names the format the file has, not the one a preview of that
--- size is built in today (see 'scaledImagePath'): if the thumbnails
--- change format, an old PNG thumbnail must keep a PNG name, which the
--- server then doesn't look for, and the cache cleanup deletes, instead
--- of being served as the new format.
+-- size is built in today (see 'scaledImagePath'): the thumbnails are
+-- now JPEG images, so an old PNG thumbnail keeps a PNG name, which the
+-- server doesn't look for, and the cache cleanup deletes, instead of
+-- being served as a JPEG image. It does so only as long as the
+-- configured thumbnail size is the one the old version ran with: with
+-- a larger one, the old scaled previews up to it get a PNG name too,
+-- and are deleted, so the upgrade notes ask to run the renaming first.
 oldPreviewEnding :: Config -> Int -> String
 oldPreviewEnding config size
   | size <= cfgThumbnailSize config = "thumb" ++ show size ++ ".png"

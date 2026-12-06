@@ -157,6 +157,8 @@ spec = parallel $ withApp $ do
       htmlCount "#m2024-03 .folder-tile" 2
       htmlCount "#m2023-12 .folder-tile" 1
       htmlCount ".folder-tile .cover img" 4
+      -- Of the browsing size, unlike the list's.
+      htmlCount (".folder-tile .cover img[src$=?res=" <> tshow (cfgBrowsingSize config) <> "]") 4
       -- The names are shown without their date, unless only a date;
       -- the filters go by the whole name.
       htmlAnyContain "#m2024-03 .tile-name" "Hike"
@@ -467,7 +469,7 @@ spec = parallel $ withApp $ do
         [ dated config "2024-05-20" "1" 2024 5 20
         , exifImage config "No date" "1" id ]
       login
-      let coversize = tshow (cfgBrowsingSize config)
+      let coversize = tshow (cfgThumbnailSize config)
       checkRouteIsWithParams ListFoldersR [("year", "2024")] 200
       htmlCount "table#folderlist.sortable tbody tr" 2
       -- An event: its name without the date, which has its own
@@ -481,8 +483,8 @@ spec = parallel $ withApp $ do
       htmlAllContain (trip <> " td[data-text=2024-05-01]") "4 days"
       htmlAllContain (trip <> " td[data-text=Getaway]") "Getaway"
       htmlCount (trip <> " td[data-text=Getaway] .kind-icon") 1
-      -- Its picture, which is the cover of the other view.
-      htmlCount (trip <> " td a img[loading=lazy][src*=res=" <> coversize <> "]") 1
+      -- Its picture, the thumbnail of the cover of the other view.
+      htmlCount (trip <> " td a img[loading=lazy][src$=?res=" <> coversize <> "]") 1
       -- A day-to-day folder: a lesser row, without an icon.
       let day = "tr.minor[data-kind=day-to-day][data-name=2024-05-20]"
       htmlCount day 1
@@ -603,6 +605,10 @@ spec = parallel $ withApp $ do
     login
     checkRoute ListImagesR
     bodyContains "img1"
+    -- The thumbnail, in the box of the style sheet, whatever its size.
+    let thumb = "img.list-thumb[src$=?res=" <> tshow (cfgThumbnailSize config) <> "]"
+    htmlCount thumb 1
+    htmlCount "#imagelist img[width], #imagelist img[height], #imagelist col[style]" 0
   describe "checks that wrong filter image list shows search impossible" $
     forM_ [minBound..maxBound] $ \fclass ->
       it ("validates folder class " ++ show fclass) $ do

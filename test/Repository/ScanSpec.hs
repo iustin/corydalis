@@ -162,7 +162,7 @@ spec = parallel $ do
         let thumb = cfgThumbnailSize config
         forM_ (Set.toList (cfgAllImageSizes config)) $ \size ->
           live config ("/p/a.nef." <> (if size <= thumb then "thumb" else "scaled")
-                         <> tshow size <> (if size <= thumb then ".png" else ".jpg"))
+                         <> tshow size <> ".jpg")
             `shouldBe` True
         forM_ ["viewable.jpg", "exif.json", "exif.bin"] $ \ending ->
           live config ("/p/a.nef." <> ending) `shouldBe` True
@@ -172,6 +172,11 @@ spec = parallel $ do
           live config ("/p/a.nef-" <> tshow size) `shouldBe` False
         forM_ ["embedded2", "embedded", "exif", "bexif"] $ \suffix ->
           live config ("/p/a.nef-" <> suffix) `shouldBe` False
+      it "refuses the thumbnails of before they were JPEG images" $ \config ->
+        -- So that the cleanup removes them, as their name is the only
+        -- thing telling them apart.
+        live config ("/p/a.nef.thumb" <> tshow (cfgThumbnailSize config) <> ".png")
+          `shouldBe` False
       it "accepts the files of a picture another's name starts with" $ \config -> do
         -- "a.nef copy.jpg" sorts between "a.nef" and "a.nef.exif.json",
         -- which defeated an earlier check (the largest repository path
@@ -204,7 +209,7 @@ spec = parallel $ do
         live config ("/p/a.nef.scaled" <> tshow unused <> ".jpg") `shouldBe` False
         -- A size with the other kind's ending.
         live config ("/p/a.nef.scaled" <> tshow thumb <> ".jpg") `shouldBe` False
-        live config ("/p/a.nef.thumb" <> tshow unused <> ".png") `shouldBe` False
+        live config ("/p/a.nef.thumb" <> tshow unused <> ".jpg") `shouldBe` False
         live config "/p/a.nef.other" `shouldBe` False
         live config "/p/a.nef.exif.json-dev" `shouldBe` False
         live config "/p/a.nef" `shouldBe` False

@@ -32,6 +32,8 @@ module Settings
   , RequestLogging(..)
   , checkSite
   , insecureApprootWarning
+  , smallThumbnailWarning
+  , minThumbnailSize
   , settingsWarnings
   , newRenderToolLimits
   , newScanToolLimits
@@ -282,12 +284,36 @@ checkSite (Just wanted) built
       pack (siteKindName built) <> " build; not starting"
 
 -- | The warnings about the settings as a whole: values that load, but
--- can't work as meant. The server logs them at start-up, and the
--- status page lists them (the navigation bar's status icon counts
--- them), as a start-up log is easy to miss. Unlike a scan's errors,
--- they are about no file, and last as long as the server runs.
+-- can't work as meant, or work less well than they should. The server
+-- logs them at start-up, and the status page lists them (the navigation
+-- bar's status icon counts them), as a start-up log is easy to miss.
+-- Unlike a scan's errors, they are about no file, and last as long as
+-- the server runs.
 settingsWarnings :: AppSettings -> [Text]
-settingsWarnings settings = catMaybes [insecureApprootWarning settings]
+settingsWarnings settings = catMaybes
+  [ insecureApprootWarning settings
+  , smallThumbnailWarning settings
+  ]
+
+-- | The smallest thumbnail size with which the lists' pictures are sharp
+-- on high-density screens: the lists show them in boxes of 64 CSS
+-- pixels (see the style sheet), so 128 device pixels on a screen of
+-- twice the density; a 3:2 picture cropped to the folders list's box
+-- needs a longest side of about 144 (a 16:9 one, 171), so this leaves a
+-- margin.
+minThumbnailSize :: Int
+minThumbnailSize = 192
+
+-- | Returns a warning if the thumbnails are smaller than
+-- 'minThumbnailSize': the lists use them as they are.
+smallThumbnailWarning :: AppSettings -> Maybe Text
+smallThumbnailWarning settings = do
+  let size = cfgThumbnailSize (appConfig settings)
+  guard $ size < minThumbnailSize
+  return $ "The thumbnail size (thumbnailsize) is " <> tshow size <>
+    ", below " <> tshow minThumbnailSize <> ": the pictures of the lists " <>
+    "look soft on high-density screens; set it to " <>
+    tshow minThumbnailSize
 
 -- | Returns a warning if the session cookies are secure, but the
 -- configured application root is a plain HTTP URL, other than on

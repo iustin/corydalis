@@ -35,5 +35,6 @@ nav:
   - internal/2026-12-04-container-images.md
   - internal/2026-12-04-event-kinds-and-categories.md
   - internal/2026-12-06-cache-file-names.md
+  - internal/2026-12-06-table-thumbnails.md
 - TODOs: todo.md
 - Changelog: changelog.md

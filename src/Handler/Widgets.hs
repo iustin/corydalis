@@ -71,31 +71,22 @@ folderCoverChoice atom folder =
 folderCoverImage :: Atom -> PicDir -> Maybe Image
 folderCoverImage atom = fmap fst . folderCoverChoice atom
 
-folderCover :: Int -> Bool -> UrlParams -> Atom -> PicDir -> Widget
-folderCover size browsing params atom folder = do
-  let name = pdName folder
-      bytes_fn = if browsing
-        then imageBytesForFolder
-        else imageBytesForList
+-- | The cover of a folder in a list (see 'imageBytesForList'), linking
+-- to the folder, or to the picture if the search is about the files and
+-- shows that picture (the viewer refuses one that isn't part of its
+-- search, so a cover that didn't come from the search's matching
+-- images links to the folder).
+folderCover :: Int -> UrlParams -> Atom -> PicDir -> Widget
+folderCover size params atom folder =
   case folderCoverChoice atom folder of
-    Nothing  -> if browsing
-             then toWidget [hamlet|<div .card .mx-1 .my-1>
-                                    <div .card-header>
-                                      #{name}
-                                    <div .card-body>
-                                      Folder '#{name}' contains no viewable images
-                                      |]
-             else toWidget [hamlet|<span .disabled>N/A|]
+    Nothing  -> toWidget [hamlet|<span .disabled>N/A|]
     Just (img, matched) ->
-      -- The viewer refuses an image that is not part of its search, so
-      -- fall back to the folder link when the cover didn't come from
-      -- the search's matching images.
       -- FIXME: this function is called in a loop, with the same atom, so
       -- atomFindsFiles is called repeatedly. [performance]
       let link_wrapper = if atomFindsFiles atom && matched
             then imageLinkWrapper
             else folderLinkWrapper
-      in link_wrapper img params $ bytes_fn size img
+      in link_wrapper img params $ imageBytesForList size img
 
 -- | Wraps a widget in a link to an image.
 imageLinkWrapper :: Image -> [(Text, Text)] -> Widget -> Widget
@@ -108,31 +99,24 @@ folderLinkWrapper Image{imgParent = folder} params w = do
   folderR <- handlerToWidget getFolderRoute
   [whamlet|<a href=@?{(folderR folder, params)}>^{w}|]
 
+-- | The picture of a row of the technical image list, at the given size
+-- (the thumbnail size); the style sheet sets the box it is shown in
+-- (@.list-thumb@), whatever the size.
 imageBytes :: Int -> Image -> Widget
 imageBytes thumbsize img =
-  toWidget [hamlet|<img
+  toWidget [hamlet|<img .list-thumb
                       src="@?{imageBytesAtRes img thumbsize}"
-                      width=#{thumbsize} height=#{thumbsize}
                       loading="lazy"
                       >|]
 
--- | The picture of an item of a list, which the style sheet crops to
--- the shape of the list's pictures. So it has to be asked for at a
--- size that keeps the picture's shape, such as the browsing size:
--- the thumbnails are padded to a square.
+-- | The picture of an item of a list (usually its thumbnail), which the
+-- style sheet crops to the shape of the list's pictures.
 imageBytesForList :: Int -> Image -> Widget
 imageBytesForList size img =
   toWidget [hamlet|<img
                       src="@?{imageBytesAtRes img size}"
                       loading="lazy" alt="Cover"
                       >|]
-
-imageBytesForFolder :: Int -> Image -> Widget
-imageBytesForFolder size img =
-  toWidget [hamlet|<img
-                      .img-fluid
-                       src="@?{imageBytesAtRes img size}"
-                       >|]
 
 -- | The tab of a view, for 'viewsToolbar'.
 data ViewTab = ViewTab
