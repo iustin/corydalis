@@ -68,8 +68,8 @@ twice the density, the 64 pixel thumbnails were soft too.
 ## Alternatives
 
 - **Thumbnails of 256.** They only help screens of three times the
-  density, phones, where these lists are hardly used, for nearly twice
-  the bytes of 192.
+  density, phones, where these lists are hardly used, for about 60%
+  more bytes than 192 (1.4–1.75 times, picture by picture).
 - **PNG thumbnails without padding.** About three times the size of
   JPEG ones for photographs, with no visible difference.
 - **A new size between the thumbnails and the browsing size (e.g.
