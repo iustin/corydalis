@@ -308,6 +308,15 @@ relative ones would depend on the current directory, which can differ
 between Corydalis and the other tools reading the same settings (such
 as the scanner).
 
+The `site` setting says which build the site must run: `private`,
+where all pages need a login, or `public`, a build with the
+`public-site` flag, where anonymous visitors can browse the read-only
+pages. Corydalis refuses to start if the binary is the other build
+(`./corydalis --version` says which one it is), so that a public site
+build can't be started by mistake where a private site is meant. The
+sample settings have `site: private`; without the setting, the build
+isn't checked.
+
 The application uses a database to store users for authentication;
 normally I expect only one or at most a few users - family - to be
 defined, but it was easier to use a database than (e.g.) something
@@ -622,12 +631,13 @@ as user 10001 by default, and expects:
 
 Start the settings from `examples/settings.container.yml`, a copy of
 the sample settings where the values that differ in a container are
-marked `CONTAINER:` (the picture and cache paths, the policy's, and
-`https: false`: the image has no certificate, so a reverse proxy on the
-host should serve HTTPS). Copy it to the configuration directory as
-`settings.yml`, then adjust it as for a plain installation (see
-[Basic configuration](#basic-configuration)). The server listens on
-port 3000, or on a Unix socket (see below).
+marked `CONTAINER:` (the picture and cache paths, the policy's, `site`,
+and `https: false`: the image has no certificate, so a reverse proxy on
+the host should serve HTTPS). Copy it to the configuration directory as
+`settings.yml`, then adjust it as for a plain installation (see [Basic
+configuration](#basic-configuration)); for the `corydalis-public`
+image, set `site: public`. The server listens on port 3000, or on a
+Unix socket (see below).
 
 The container's time zone, which decides the day of the "On this
 day" pictures and the times the status page shows, is UTC; set the
