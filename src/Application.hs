@@ -188,13 +188,14 @@ makeFoundation appSettings = do
 
     -- Refuse to start if another process uses the cache directory,
     -- before touching it (see 'lockCache'). The lock is kept in the
-    -- foundation, for as long as the application runs.
-    appCacheLock <- lockCache config >>=
-      either (throwIO . userError . unpack . (<> "; not starting")) return
-
-    -- Released if anything below fails, for a retry in the same process
-    -- (see "DevelMain").
-    flip onException (releaseCache appCacheLock) $ do
+    -- foundation, for as long as the application runs, and released if
+    -- anything below fails, for a retry in the same process (see
+    -- "DevelMain"); taking it, and setting up its release, can't be
+    -- interrupted in between.
+    bracketOnError
+      (lockCache config >>=
+         either (throwIO . userError . unpack . (<> "; not starting")) return)
+      releaseCache $ \appCacheLock -> do
       -- Empty the directory of the cache files being written, before
       -- anything writes one: what's there was left behind by a crash. A
       -- failure isn't fatal: the pages and the existing cache files can
