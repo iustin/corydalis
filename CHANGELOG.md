@@ -467,12 +467,13 @@
   picture whole in a square, which suits landscapes and portraits
   alike, so its rows are a little taller.
 
-- The image grid offers the browser every automatic size
-  (`autoimgsizes` and `thumbnailsize`), so that it loads the smallest
-  preview that is sharp, no longer the browsing size at the least:
-  smaller pictures, phones and grids with many pictures per row load
-  much less. Pictures of unknown dimensions get the same choice, as if
-  they were square, instead of always the browsing size.
+- The image grid and the covers of the folders list offer the browser
+  every automatic size (`autoimgsizes` and `thumbnailsize`), so that
+  it loads the smallest preview that is sharp, no longer the browsing
+  size at the least (the covers always got the browsing size): small
+  pictures, phones, and the four small covers of a month's folded
+  folders load much less. Pictures of unknown dimensions get the same
+  choice, as if they were square, instead of always the browsing size.
 
 - A dedicated landscape icon replaces the stock Yesod favicon, with a
   vector SVG favicon, a multi-size ICO fallback, an Apple touch icon,
