@@ -453,6 +453,12 @@
 
 ### Fixed bugs
 
+- In the folders list, a folder's cover picture now links to the
+  folder when the search doesn't match that picture (e.g. when a
+  search matches a folder via two different pictures, or when the only
+  matching picture isn't viewable and the cover falls back to another
+  one); before, it linked to the viewer with the search, which led to
+  a "not found" error.
 - The list pages (e.g. `/list/countries`) counted the row of the
   items without a value (pictures without a country, say) as one of
   the values, in the number they start with.

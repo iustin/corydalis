@@ -24,6 +24,7 @@ module Handler.ListSpec (spec) where
 
 import qualified Data.ByteString      as BS
 import           Data.Default         (def)
+import qualified Data.Set             as Set
 import           System.Directory     (createDirectoryIfMissing)
 
 import           Exif                 (Exif (..))
@@ -568,6 +569,34 @@ spec = parallel $ withApp $ do
         htmlAnyContain ".jump-menu a" "2024"
         htmlAnyContain ".jump-menu a" "No date"
         bodyContains "href=\"#undated\""
+    it "links a folder's cover to the folder when the cover picture doesn't match the search" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      -- A folder matched by two people on different pictures (no single
+      -- picture matches), and a folder whose only matching picture is
+      -- unviewable so the cover falls back to another viewable picture.
+      let orphan = mkImage config "a" "2024-03-01 Mix" Nothing
+                     (Just (simpleFile "a.xmp")) [] Nothing [] [] Nothing MediaImage def
+      injectImages
+        [ exifImage config "2024-02-01 Party" "p1" $ \e ->
+            e { exifPeople = Set.singleton (mkSym "Ann") }
+        , exifImage config "2024-02-01 Party" "p2" $ \e ->
+            e { exifPeople = Set.singleton (mkSym "Bob") }
+        , orphan
+        , exifImage config "2024-03-01 Mix" "b" id
+        ]
+      login
+      checkRouteIsWithParams ListFoldersR [("person", "Ann"), ("person", "Bob")] 200
+      htmlCount "table#folderlist tbody tr" 1
+      htmlCount "table#folderlist a[href*=/view/]" 0
+      htmlCount "table#folderlist a[href*=/folder/2024-02-01%20Party?][href*=person=Ann][href*=person=Bob]" 2
+      checkRouteIsWithParams (ViewR "2024-02-01 Party" "p1") [("person", "Ann"), ("person", "Bob")] 404
+      checkRouteIsWithParams (FolderR "2024-02-01 Party") [("person", "Ann"), ("person", "Bob")] 200
+      checkRouteIsWithParams ListFoldersR [("status", "orphaned")] 200
+      htmlCount "table#folderlist tbody tr" 1
+      htmlCount "table#folderlist a[href*=/view/]" 0
+      htmlCount "table#folderlist a[href$=/folder/2024-03-01%20Mix?status=orphaned]" 2
+      checkRouteIsWithParams (ViewR "2024-03-01 Mix" "b") [("status", "orphaned")] 404
+      checkRouteIsWithParams (FolderR "2024-03-01 Mix") [("status", "orphaned")] 200
   it "lists images" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages [exifImage config "list-a" "img1" id]

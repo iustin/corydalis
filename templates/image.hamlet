@@ -19,7 +19,7 @@
             <a href=@{folderR (imgParent img)}>#{imgParent img}
         <tr>
           <td>Actions
-          <td>^{actionsWidget params img}
+          <td>^{actionsWidget viewParams img}
         <tr>
           <td>Flag image for review
           <td>
