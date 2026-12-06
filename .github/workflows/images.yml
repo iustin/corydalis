@@ -337,8 +337,17 @@ jobs:
           PUBLIC: ${{ steps.build.outputs.public }}
         run: |
           set -euo pipefail
-          for image in "$NORMAL" "$PUBLIC"; do
+          for check in "$NORMAL private" "$PUBLIC public"; do
+            read -r image site <<< "$check"
             ref="$image:${TAGS%% *}"
+            # The image holds its own variant's binaries.
+            for tool in corydalis db-util; do
+              version=$(docker run --rm --entrypoint "$tool" "$ref" --version)
+              if [[ "$version" != *" ($site site)" ]]; then
+                echo "::error::$ref's $tool is not the $site site build: $version"
+                exit 1
+              fi
+            done
             for tool in convert exiftool ffmpeg db-util corydalis; do
               docker run --rm --entrypoint sh "$ref" -c "command -v $tool"
             done
