@@ -18,7 +18,8 @@
   whether the binary is a `public-site` build ("public site") or not
   ("private site"); `corydalis` also has `--help`. An option that
   `corydalis` doesn't know is now an error, instead of being read as
-  the name of a settings file.
+  the name of a settings file. The server also logs its version and
+  build at start-up (at the `info` level).
 
 - The source and output directories no longer need a fixed two-level
   structure (e.g. `year/folder`): any directory whose name matches the
