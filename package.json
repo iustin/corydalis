@@ -19,7 +19,7 @@
     "jsdom": "^31.0.1",
     "oxlint": "^1.95.0",
     "oxlint-tsgolint": "^7.0.2009",
-    "plotly.js-cartesian-dist": "^4.3.0",
+    "plotly.js-cartesian-dist": "^4.3.1",
     "prettier": "3.10.1",
     "screenfull": "6.0.2",
     "typescript": "^7.0.2"
