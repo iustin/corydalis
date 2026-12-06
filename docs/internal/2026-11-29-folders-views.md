@@ -278,7 +278,9 @@ by month as sections 3,959 px, month rows 2,681 px.
   folded folders are loaded only when a filter shows them. The list
   shows the same files, cropped to its pictures' shape by the style
   sheet: the small thumbnails it had are padded to a square, so they
-  can't be cropped to one shape.
+  can't be cropped to one shape. (Changed on 2026-12-06: the list
+  shows the thumbnails, no longer padded; see [Thumbnails for the
+  lists of pictures](2026-12-06-table-thumbnails.md).)
 - The e2e library declares two of its folders as events, so that the
   kinds, the switch and the filters can be tested there.
 - Other pages with a table and something to choose outside it can use
@@ -354,7 +356,9 @@ components of composite images are left out.
 
 **The list is the table of the images**, in the folders list's
 style (`.dtable`): a picture (the browsing-size preview, shown
-whole, as one looks for a particular picture; it opens the viewer),
+whole, as one looks for a particular picture; it opens the viewer;
+changed on 2026-12-06 to the thumbnail, in a square box, see
+[Thumbnails for the lists of pictures](2026-12-06-table-thumbnails.md)),
 the name (to the image page), sub-folder (only with sub-folders;
 sorted and grouped by it at first), time, camera, lens, exposure,
 focal length, rating (only if any image has one) and status. It has
