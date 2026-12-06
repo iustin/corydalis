@@ -426,13 +426,21 @@ develMain = develMainHelper getApplicationDev
 -- | The @main@ function for an executable running this site, with
 -- the settings files to load (a setting in several files is taken from
 -- the first one).
+--
+-- The foundation is shut down (releasing the cache lock, see
+-- 'shutdownApp') when the server stops, or fails.
 appMain :: [FilePath] -> IO ()
 appMain settingsFiles = do
     -- Get the settings from all relevant sources
     settings <- loadYamlSettings settingsFiles [] useEnv
 
-    -- Generate the foundation from the settings
-    foundation <- makeFoundation settings
+    -- Generate the foundation from the settings, and serve it
+    bracket (makeFoundation settings) shutdownApp runFoundation
+
+-- | Serves the application of a foundation, until the server stops.
+runFoundation :: App -> IO ()
+runFoundation foundation = do
+    let settings = appSettings foundation
 
     -- Generate a WAI Application from the foundation
     app <- makeApplication foundation
