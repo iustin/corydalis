@@ -146,32 +146,24 @@ config:
   # so 192 keeps them sharp on high-density screens; a smaller size is
   # reported as a configuration warning.
   thumbnailsize: 192
-  # Browsing image size. This is the longest-side size that images
-  # will be rendered at in browsing mode; they will be scaled down
-  # based on browser view-port size, so this should be large enough to
-  # accommodate enough images without white-space. Currently in large
-  # size (bootstrap 'xl', i.e. > 1200px width), the templates will
-  # generate 3 columns, so ensure this is ≥ display_size/3.
-  browsingsize: 1024
   # Automatically-generated image sizes; recommended to include common
   # resolutions the pictures will be viewed at. You can list the
   # entries in any order (they will be used in sorted order), but it's
-  # more readable to list them sorted as well. Note that the values
-  # "thumbnailsize" and "browsingsize" above are automatically added to
-  # this list.
-  autoimgsizes: [1920, 2560]
+  # more readable to list them sorted as well. Note that the value of
+  # "thumbnailsize" above is automatically added to this list.
+  autoimgsizes: [1024, 1920, 2560]
   # Other image sizes that will be generated and saved to cachedir, but
   # only on demand. If a value appears both here and in autoimgsizes,
   # the entry here will have no effect. A request for an image of some
   # size (e.g. the image viewer asks for its own size) gets the smallest
-  # of all the sizes (thumbnailsize, browsingsize, autoimgsizes and
-  # these) that is at least as large; if none is, the original file if
-  # browsers can show it (JPEG, PNG, WebP, GIF, AVIF), else the largest
-  # size. On a site anonymous visitors can browse (built with the
-  # public-site flag), anyone can request these for every picture, and
-  # fill the cache: consider an empty list ([]) there, which serves the
-  # originals (if browsers can show them) to viewers larger than the
-  # largest automatic size.
+  # of all the sizes (thumbnailsize, autoimgsizes and these) that is at
+  # least as large; if none is, the original file if browsers can show
+  # it (JPEG, PNG, WebP, GIF, AVIF), else the largest size. On a site
+  # anonymous visitors can browse (built with the public-site flag),
+  # anyone can request these for every picture, and fill the cache:
+  # consider an empty list ([]) there, which serves the originals (if
+  # browsers can show them) to viewers larger than the largest automatic
+  # size.
   demandimgsizes: [3840, 7680]
   # Page size to use when browsing images. Should be kept low to speed
   # up initial page load.

@@ -33,6 +33,7 @@ module Settings
   , checkSite
   , insecureApprootWarning
   , smallThumbnailWarning
+  , browsingSizeWarning
   , minThumbnailSize
   , settingsWarnings
   , newRenderToolLimits
@@ -293,6 +294,7 @@ settingsWarnings :: AppSettings -> [Text]
 settingsWarnings settings = catMaybes
   [ insecureApprootWarning settings
   , smallThumbnailWarning settings
+  , browsingSizeWarning settings
   ]
 
 -- | The smallest thumbnail size with which the lists' pictures are sharp
@@ -314,6 +316,18 @@ smallThumbnailWarning settings = do
     ", below " <> tshow minThumbnailSize <> ": the pictures of the lists " <>
     "look soft on high-density screens; set it to " <>
     tshow minThumbnailSize
+
+-- | Returns a warning if the settings still have the browsing size
+-- (browsingsize), which no page uses any more: it is only added to the
+-- automatic sizes, for configurations that rely on it for one they
+-- don't list, and the next release won't read it.
+browsingSizeWarning :: AppSettings -> Maybe Text
+browsingSizeWarning settings = do
+  size <- cfgBrowsingSize (appConfig settings)
+  return $ "The browsing size (browsingsize) is no longer used, and the " <>
+    "next release won't read it: add " <> tshow size <> " to the " <>
+    "automatic sizes (autoimgsizes), if they don't have it, and remove " <>
+    "browsingsize"
 
 -- | Returns a warning if the session cookies are secure, but the
 -- configured application root is a plain HTTP URL, other than on
