@@ -51,7 +51,7 @@ import           System.Posix.Files (getSymbolicLinkStatus, isDirectory,
 
 import           Cache
 import           Import.NoFoundation hiding (path)
-import           Pics                (previewEnding, viewableEnding)
+import           Pics                (viewableEnding)
 
 -- | What happened to one cache file with an old name, or would happen
 -- in a dry run. The paths are absolute.
@@ -80,10 +80,8 @@ data RenameCounts = RenameCounts
 
 -- | The current name of a cache file with an old name, if it has one:
 -- the ending after the name's last dash, @exif@, @bexif@, @embedded2@,
--- or a positive number of up to nine digits (a preview's size, which
--- gives a thumbnail's or a scaled preview's ending depending on the
--- configured thumbnail size, see 'previewEnding'), becomes the current
--- ending.
+-- or a positive number of up to nine digits (a preview's size, see
+-- 'oldPreviewEnding'), becomes the current ending.
 --
 -- The images extracted before @embedded2@ (named @-embedded@) didn't
 -- get the orientation of their file, so they keep their name, for the
@@ -100,10 +98,25 @@ newCacheName config name = do
     "embedded2" -> Just viewableEnding
     _ | not (null suffix), length suffix <= 9, all isDigit suffix ->
           case readMay suffix of
-            Just size | size > 0 -> Just $ previewEnding config size
+            Just size | size > 0 -> Just $ oldPreviewEnding config size
             _                    -> Nothing
       | otherwise -> Nothing
   return $ stem ++ "." ++ ending
+
+-- | The ending, in the current names, of a preview of the given size
+-- with an old name: a thumbnail up to the configured thumbnail size, a
+-- PNG, and a scaled preview above, a JPEG, as the old versions built
+-- them.
+--
+-- This names the format the file has, not the one a preview of that
+-- size is built in today (see 'scaledImagePath'): if the thumbnails
+-- change format, an old PNG thumbnail must keep a PNG name, which the
+-- server then doesn't look for, and the cache cleanup deletes, instead
+-- of being served as the new format.
+oldPreviewEnding :: Config -> Int -> String
+oldPreviewEnding config size
+  | size <= cfgThumbnailSize config = "thumb" ++ show size ++ ".png"
+  | otherwise                       = "scaled" ++ show size ++ ".jpg"
 
 -- | The old name of the repository cache, at the root of the cache
 -- directory, now 'repositoryCacheName'.
