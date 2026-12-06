@@ -140,6 +140,15 @@ table.vmiddle tr td {
     vertical-align: middle;
 }
 
+/* The pictures of the technical image list: each whole, in a square.
+ * The thumbnail size only chooses the file shown in it. */
+img.list-thumb {
+    display: block;
+    width: 64px;
+    height: 64px;
+    object-fit: contain;
+}
+
 footer {
     font-style: italic;
 }

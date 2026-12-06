@@ -88,11 +88,13 @@ folderLinkWrapper Image{imgParent = folder} params w = do
   folderR <- handlerToWidget getFolderRoute
   [whamlet|<a href=@?{(folderR folder, params)}>^{w}|]
 
+-- | The picture of a row of the technical image list, at the given size
+-- (the thumbnail size); the style sheet sets the box it is shown in
+-- (@.list-thumb@), whatever the size.
 imageBytes :: Int -> Image -> Widget
 imageBytes thumbsize img =
-  toWidget [hamlet|<img
+  toWidget [hamlet|<img .list-thumb
                       src="@?{imageBytesAtRes img thumbsize}"
-                      width=#{thumbsize} height=#{thumbsize}
                       loading="lazy"
                       >|]
 

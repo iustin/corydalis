@@ -574,6 +574,10 @@ spec = parallel $ withApp $ do
     login
     checkRoute ListImagesR
     bodyContains "img1"
+    -- The thumbnail, in the box of the style sheet, whatever its size.
+    let thumb = "img.list-thumb[src$=?res=" <> tshow (cfgThumbnailSize config) <> "]"
+    htmlCount thumb 1
+    htmlCount "#imagelist img[width], #imagelist img[height], #imagelist col[style]" 0
   describe "checks that wrong filter image list shows search impossible" $
     forM_ [minBound..maxBound] $ \fclass ->
       it ("validates folder class " ++ show fclass) $ do
