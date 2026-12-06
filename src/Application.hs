@@ -147,6 +147,8 @@ makeFoundation appSettings = do
     let logfn = makeLogFn (appLogLevel appSettings) appLogger
         config = appConfig appSettings
 
+    logfn LevelInfo . toLogStr $ "Starting " <> corydalisVersionInfo
+
     -- Secure session cookies can't work on a plain HTTP site.
     mapM_ (logfn LevelWarn . toLogStr) $ insecureApprootWarning appSettings
 
