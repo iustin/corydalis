@@ -39,8 +39,7 @@ import           Test.QuickCheck    (Gen, arbitrary, chooseInt, elements,
 
 import           Cache
 import           Cache.Rename
-import           Pics               (cacheFileEndings, previewEnding,
-                                     viewableEnding)
+import           Pics               (cacheFileEndings, viewableEnding)
 import           TestImport
 
 -- | A file name: any characters but the separator and NUL.
@@ -48,13 +47,19 @@ genFileName :: Gen FilePath
 genFileName = listOf1 (arbitrary `suchThat` (`notElem` ['/', '\0']))
 
 -- | An old suffix (without its dash), and the current ending it becomes.
+--
+-- A size keeps the format the old versions built it in: a PNG
+-- thumbnail up to the thumbnail size, a scaled JPEG above, whatever
+-- format the previews of that size are built in today.
 genOldSuffix :: Config -> Gen (String, String)
 genOldSuffix config = oneof
   [ elements [ ("exif", exifCacheEnding), ("bexif", bExifCacheEnding)
              , ("embedded2", viewableEnding) ]
-  , (\size -> (show size, previewEnding config size)) <$>
-      chooseInt (1, 999_999_999)
+  , (\size -> (show size, oldFormat size)) <$> chooseInt (1, 999_999_999)
   ]
+  where oldFormat size
+          | size <= cfgThumbnailSize config = "thumb" ++ show size ++ ".png"
+          | otherwise = "scaled" ++ show size ++ ".jpg"
 
 -- | All the files under a directory, with their contents.
 filesUnder :: FilePath -> IO [(FilePath, ByteString)]
