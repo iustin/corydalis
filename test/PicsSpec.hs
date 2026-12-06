@@ -1173,6 +1173,25 @@ spec = parallel $ do
       findBestSize (ImageSize 32) sizes `shouldBe` Nothing
 
   withConfig $ do
+    describe "cache file names" $ do
+      let picture = "/p/a.nef"
+          -- The picture's absolute path, after the cache directory.
+          named config ending = cfgCacheDir config ++ "/" ++ picture ++ ending
+      it "names the thumbnails, up to the thumbnail size, as PNG" $ \config -> do
+        let size = cfgThumbnailSize config
+        scaledImagePath config picture size
+          `shouldBe` named config (".thumb" ++ show size ++ ".png")
+        scaledImagePath config picture 1
+          `shouldBe` named config ".thumb1.png"
+      it "names the larger previews as scaled JPEG" $ \config -> do
+        let size = cfgThumbnailSize config + 1
+        scaledImagePath config picture size
+          `shouldBe` named config (".scaled" ++ show size ++ ".jpg")
+      it "names the viewable versions as JPEG" $ \config ->
+        embeddedImagePath config picture `shouldBe` named config ".viewable.jpg"
+      it "keeps the name of the repository cache" $ \config ->
+        repoCachePath config `shouldBe` cfgCacheDir config </> "repo-cache"
+
     describe "scaled cache freshness" $ do
       it "treats a missing cache file as needing a rebuild" $ \config ->
         cacheFileNeedsBuild (cfgCacheDir config </> "missing") (Timestamp 0) `shouldReturn` True
@@ -1244,15 +1263,15 @@ spec = parallel $ do
       it "writes a file whose name is near the length limit" $ \config -> do
         -- 251 bytes: valid, but too long once the temporary file's
         -- random part is added to it.
-        let long = cfgCacheDir config </> "sub" </> (replicate 245 'a' ++ ".jpg-64")
+        let long = cfgCacheDir config </> "sub" </> (replicate 235 'a' ++ ".jpg.thumb64.png")
         writeViaTempFile config long $ \tmp ->
           writeFile tmp ("contents" :: ByteString)
         readFile long `shouldReturn` ("contents" :: ByteString)
       it "keeps files of the same name, written at once, apart" $ \config -> do
         -- The temporary files of all the directories are in the same
         -- one, so files of the same name must still get their own.
-        let one = cfgCacheDir config </> "x" </> "a.jpg-64"
-            two = cfgCacheDir config </> "y" </> "a.jpg-64"
+        let one = cfgCacheDir config </> "x" </> "a.jpg.thumb64.png"
+            two = cfgCacheDir config </> "y" </> "a.jpg.thumb64.png"
         writeViaTempFile config one $ \tmp1 -> do
           writeFile tmp1 ("first" :: ByteString)
           writeViaTempFile config two $ \tmp2 -> do

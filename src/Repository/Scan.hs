@@ -791,8 +791,12 @@ forceBuildThumbCaches ctx repo = do
 repoDiskFile :: String
 repoDiskFile = "repo"
 
+-- | The path of a file at the root of the cache directory, named
+-- @NAME-cache@ (unlike the cache files of the pictures, see
+-- 'cachedBasename', so that the name of the repository cache doesn't
+-- change with theirs).
 repoDiskPath :: Config -> FilePath -> FilePath
-repoDiskPath config path = cachedBasename config path "cache"
+repoDiskPath config path = cfgCacheDir config </> (path ++ "-cache")
 
 -- | The path of the repository cache.
 repoCachePath :: Config -> FilePath

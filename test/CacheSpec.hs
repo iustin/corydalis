@@ -69,9 +69,9 @@ dirMode path = (.&. accessModes) . fileMode <$> getFileStatus path
 spec :: Spec
 spec = parallel $ withConfig $ do
   describe "cachedBasename" $ do
-    it "builds cache basename from cache dir, path, and suffix" $ \config -> do
-      cachedBasename config "foo/bar" "thumb"
-        `shouldBe` (cfgCacheDir config ++ "/foo/bar-thumb")
+    it "builds cache basename from cache dir, path, and ending" $ \config -> do
+      cachedBasename config "foo/bar.jpg" "thumb64.png"
+        `shouldBe` (cfgCacheDir config ++ "/foo/bar.jpg.thumb64.png")
 
   describe "writeCacheFile/readCacheFile" $ do
     let sourceRoot config = fromMaybe (error "No source directory in test config")
@@ -294,9 +294,9 @@ spec = parallel $ withConfig $ do
       dirMode tmpDir `shouldReturn` ownerModes
     it "empties it, leaving the rest of the cache alone" $ \config -> do
       let tmpDir = cacheTempDir config
-          cached = cfgCacheDir config </> "pics" </> "a.jpg-1024"
+          cached = cfgCacheDir config </> "pics" </> "a.jpg.scaled1024.jpg"
       createDirectoryIfMissing True (tmpDir </> "sub")
-      writeSome (tmpDir </> "a.jpg-1024123.tmp")
+      writeSome (tmpDir </> "a.jpg.scaled1024.jpg123.tmp")
       writeSome (tmpDir </> "sub" </> "file")
       writeSome cached
       resetCacheTempDir config

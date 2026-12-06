@@ -21,6 +21,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE OverloadedStrings #-}
 
 module Cache ( cachedBasename
+             , exifCacheEnding
+             , bExifCacheEnding
              , cacheTempDir
              , resetCacheTempDir
              , createCacheTempDir
@@ -58,13 +60,28 @@ import           Import.NoFoundation   hiding (path, tail, toList)
 import           Utils.Storage         (isWithinDir)
 import           Utils.Timestamp       (Timestamp (..), statusLastTouch)
 
--- | Builds a cache file path from an original path and a suffix.
+-- | Builds a cache file path from an original path and an ending.
+--
+-- The ending names what the file holds, then its format, as an
+-- extension (e.g. @scaled1024.jpg@, @exif.json@); it is added after a
+-- dot, so that the cache file's name ends in the extension of its
+-- format.
 cachedBasename :: Config   -- ^ Application configuration (cache directory).
                -> FilePath -- ^ Original file path, used as the cache key.
-               -> String   -- ^ Suffix identifying the kind of cache file.
-               -> String   -- ^ Cache path: @cachedir/path-suffix@.
-cachedBasename config path suffix =
-  cfgCacheDir config ++ "/" ++ path ++ "-" ++ suffix
+               -> String   -- ^ Ending identifying the kind of cache file.
+               -> String   -- ^ Cache path: @cachedir/path.ending@.
+cachedBasename config path ending =
+  cfgCacheDir config ++ "/" ++ path ++ "." ++ ending
+
+-- | The ending of the raw exif cache files: exiftool's output, as JSON
+-- (see "Exif.Load").
+exifCacheEnding :: String
+exifCacheEnding = "exif.json"
+
+-- | The ending of the binary exif cache files: the decoded exif data,
+-- encoded with @store@ (see "Exif.Load").
+bExifCacheEnding :: String
+bExifCacheEnding = "exif.bin"
 
 -- | The directory holding the cache files written via a temporary file
 -- (the previews, and the images extracted from raw pictures and movies)
