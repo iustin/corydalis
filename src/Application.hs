@@ -155,8 +155,9 @@ makeFoundation appSettings = do
 
     logfn LevelInfo . toLogStr $ "Starting " <> corydalisVersionInfo
 
-    -- Secure session cookies can't work on a plain HTTP site.
-    mapM_ (logfn LevelWarn . toLogStr) $ insecureApprootWarning appSettings
+    -- Settings that can't work as meant (e.g. secure session cookies
+    -- on a plain HTTP site).
+    mapM_ (logfn LevelWarn . toLogStr) $ settingsWarnings appSettings
 
     -- Restrict the directories holding private files, before anything
     -- creates them: the session key (created by the session backend) and

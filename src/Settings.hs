@@ -32,6 +32,7 @@ module Settings
   , RequestLogging(..)
   , checkSite
   , insecureApprootWarning
+  , settingsWarnings
   , newRenderToolLimits
   , newScanToolLimits
   , widgetFile
@@ -279,6 +280,13 @@ checkSite (Just wanted) built
   | otherwise = Left $ "The settings are for a " <> pack (siteKindName wanted) <>
       " (site: " <> siteSettingValue wanted <> "), but this binary is a " <>
       pack (siteKindName built) <> " build; not starting"
+
+-- | The warnings about the settings as a whole: values that load, but
+-- can't work as meant. The server logs them at start-up. Unlike a
+-- scan's errors, they are about no file, and last as long as the
+-- server runs.
+settingsWarnings :: AppSettings -> [Text]
+settingsWarnings settings = catMaybes [insecureApprootWarning settings]
 
 -- | Returns a warning if the session cookies are secure, but the
 -- configured application root is a plain HTTP URL, other than on
