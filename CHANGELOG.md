@@ -702,8 +702,9 @@
   libraries: the image grid is laid out by the style sheet.
 - vector-hashtables needs the fix for
   [#43](https://github.com/klapaucius/vector-hashtables/issues/43)
-  (`alter` losing keys), released in 0.1.2.2, which is not yet in the
-  Stackage LTS; `stack.yaml` adds it as an extra-dep.
+  (`alter` losing keys), released in 0.1.2.2, which the Stackage LTS
+  now has: it is now 24.70 (from 24.68), and `stack.yaml` no longer
+  adds vector-hashtables as an extra-dep.
 - symbolize needs a fix for its global table being broken when a thread
   is killed while it interns a name (the table was updated with
   asynchronous exceptions unmasked), not yet released; `stack.yaml` pins
