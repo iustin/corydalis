@@ -123,8 +123,6 @@ Maybe generic (1 val, 2 val, 3 val, N val) auto-compute?
 
 ## Dependencies status
 
-- wai-logger 2.5.1 (which escapes the Apache request log fields) is an
-  extra-dep in `stack.yaml`; drop it once the Stackage LTS has it.
 - symbolize is pinned from git in `stack.yaml` (a fork,
   iustin/haskell-symbolize) for its table being updated with
   asynchronous exceptions unmasked (a killed interning thread leaves it
