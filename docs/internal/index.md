@@ -66,6 +66,7 @@ each with these sections.
 - 2026-12-03: [One definition per search symbol](2026-12-03-search-symbol-definitions.md)
 - 2026-12-04: [Container images built from signed release tags](2026-12-04-container-images.md)
 - 2026-12-04: [Event kinds and categories](2026-12-04-event-kinds-and-categories.md)
+- 2026-12-06: [Cache file names, the cache lock, and renaming the cache](2026-12-06-cache-file-names.md)
 
 The records dated before 2026-11-28 were written on that day, after
 the fact, from the pull requests, commit messages and investigation
