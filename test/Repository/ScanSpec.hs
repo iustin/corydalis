@@ -873,8 +873,14 @@ spec = parallel $ do
         touchFile (folder </> "b.jpg")
         pic <- loadFolder ctx "2024-07-07-long" folder True
         Map.member (fromString name) (pdImages pic) `shouldBe` True
-        errs <- map (peItem &&& peError) . pgErrors <$> getProgress ctx
-        errs `shouldBe` [(pack (folder </> name <.> "jpg"), nameTooLongMessage)]
+        progress <- getProgress ctx
+        map (peItem &&& peError) (pgErrors progress)
+          `shouldBe` [(pack (folder </> name <.> "jpg"), nameTooLongMessage)]
+        -- Counted once, as an error, as each file is, also by the next
+        -- scan, which finds it before running exiftool.
+        pgTotal progress `shouldBe` 2
+        _ <- loadFolder ctx "2024-07-07-long" folder True
+        pgTotal <$> getProgress ctx `shouldReturn` 4
       describe "with an unusable corydalis.yaml" $ do
         let checkIgnored name setup = it name $ \ctx -> do
               let folder = sourceDir ctx </> "2024-05-05-yaml"

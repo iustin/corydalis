@@ -381,8 +381,10 @@ loadFolder ctx name path isSource = do
         either (ignoreYaml . pack)
                (\decl -> return (curationFromDecl (TS.fromString name) (TS.fromString fpath) decl, []))
   logfn LevelDebug $ "loadFolder build " <> toLogStr path
+  -- A file whose name is too long counts as an error (reported above),
+  -- not also as a file without changes.
   let totalitems = length contents
-      noopexifs = max (totalitems - readexifs) 0
+      noopexifs = max (totalitems - readexifs - length (elTooLong exifs)) 0
       folder = (buildFolderFromInodes config name path isSource contents lcache curation)
                  { pdEventErrors = skippedYaml ++ eventErrors }
   logfn LevelDebug $ "loadFolder progress " <> toLogStr path

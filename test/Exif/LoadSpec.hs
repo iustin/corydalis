@@ -176,7 +176,9 @@ spec = parallel $ do
       short `shouldSatisfy` (< long)
       dir <- populateSourceDir config $ map (, minimalJpeg) names
       ExifLoad firstRuns exifs listed <- getExif noLog tools config dir (untimed names)
-      firstRuns `shouldBe` length names
+      -- Only the normal one counts as read: exiftool also ran on the
+      -- others, but they get no exif data.
+      firstRuns `shouldBe` 1
       sort listed `shouldBe` sort [tooLong, tooLongForOne]
       lookup (pack tooLong) exifs `shouldBe` Just (Left nameTooLongMessage)
       lookup (pack tooLongForOne) exifs `shouldBe` Just (Left nameTooLongMessage)
