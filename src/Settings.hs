@@ -283,9 +283,9 @@ checkSite (Just wanted) built
 
 -- | The warnings about the settings as a whole: values that load, but
 -- can't work as meant. The server logs them at start-up, and the
--- status page lists them, as a start-up log is easy to miss. Unlike a
--- scan's errors, they are about no file, and last as long as the
--- server runs.
+-- status page lists them (the navigation bar's status icon counts
+-- them), as a start-up log is easy to miss. Unlike a scan's errors,
+-- they are about no file, and last as long as the server runs.
 settingsWarnings :: AppSettings -> [Text]
 settingsWarnings settings = catMaybes [insecureApprootWarning settings]
 

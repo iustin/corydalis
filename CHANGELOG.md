@@ -59,7 +59,10 @@
 
 - Warnings about the configuration (so far, secure session cookies on
   a plain HTTP application root) are listed on the status page, besides
-  the server's log at start-up.
+  the server's log at start-up. Once a rescan has finished, the
+  navigation bar's status icon shows them, and the errors of that
+  rescan, as a warning, with a tooltip saying how many; a failed scan
+  is now shown in red.
 
 - Messages to the user are now notifications that disappear after a few
   seconds (warnings stay longer, errors until closed), at the bottom of

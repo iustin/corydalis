@@ -24,12 +24,16 @@ $nothing
       <span .fa-solid .fa-arrows-rotate>
       <span .d-none .d-xl-inline>
         Rescan
-<a .nav-item .nav-link href=@{StatusR}>
-  $# As for the repository status in the page, don't show the state
-  $# (e.g. a failed scan) to anonymous visitors.
-  $maybe st <- status
-    <span class="#{repoStatusIcon st}">
-  $nothing
+$# As for the repository status in the page, don't show the state
+$# (e.g. a failed scan) to anonymous visitors.
+$maybe st <- status
+  $with (icon, why) <- statusLinkIcon st
+    <a .nav-item .nav-link href=@{StatusR} :isJust why:title=#{fromMaybe "" why}>
+      <span class="#{icon}">
+      <span .d-none .d-xl-inline>
+        Status
+$nothing
+  <a .nav-item .nav-link href=@{StatusR}>
     <span .fa-solid .fa-server>
-  <span .d-none .d-xl-inline>
-    Status
+    <span .d-none .d-xl-inline>
+      Status

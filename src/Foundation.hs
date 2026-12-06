@@ -307,7 +307,9 @@ instance Yesod App where
     defaultLayout widget = do
         is_auth <- isJust <$> maybeAuthId
         repo <- getPics
+        settings <- appSettings <$> getYesod
         let repoState = repoStatus repo
+            summary = statusSummary settings repo
         -- As for the repository status, only logged in users see a
         -- rescan in progress.
         rescan <- if is_auth then rescanProgress repo else return Nothing
@@ -322,7 +324,7 @@ instance Yesod App where
         -- passed to hamletToRepHtml cannot be a widget, this allows
         -- you to use normal widget features in default-layout.
 
-        secureCookies <- appSecureSessions . appSettings <$> getYesod
+        let secureCookies = appSecureSessions settings
         route <- getCurrentRoute
         forM_ (route >>= viewMode) (setViewMode secureCookies)
         keepView <- isJust <$> lookupGetParam keepViewParam
@@ -824,23 +826,86 @@ rescanProgress repo = do
                 RepoError {}     -> Nothing
   return $ (`RescanProgress` overallPercent st progresses) <$> phase
 
+-- | What the navigation bar's status link tells: the repository's
+-- status, and the problems the status page shows.
+data StatusSummary = StatusSummary
+  { ssRepo     :: !RepoStatus
+  , ssWarnings :: !Int
+    -- ^ The configuration's warnings (see 'settingsWarnings').
+  , ssErrors   :: !Int
+    -- ^ The errors of the rescan, once it has finished (see
+    -- 'finishedErrors').
+  }
+
+-- | The status summary of a repository, under the given settings.
+statusSummary :: AppSettings -> Repository -> StatusSummary
+statusSummary settings repo =
+  StatusSummary { ssRepo     = st
+                , ssWarnings = length (settingsWarnings settings)
+                , ssErrors   = finishedErrors st
+                }
+  where st = repoStatus repo
+
+-- | The errors of a finished rescan, in all its phases (as listed on
+-- the errors page); none while a rescan is in progress, or once it
+-- failed (which the status shows as a whole).
+finishedErrors :: RepoStatus -> Int
+finishedErrors RepoFinished { rsScanResults = s
+                            , rsRenderResults = r
+                            , rsCleanResults = c } =
+  sum $ map (pgNumErrors . wrDone) [s, r, c]
+finishedErrors _ = 0
+
 -- | The navigation bar's rescan button and status link, given the
--- repository's status (Nothing for anonymous visitors, who don't see
--- it, and get a link to the login page instead of the button) and the
+-- status summary (Nothing for anonymous visitors, who don't see it,
+-- and get a link to the login page instead of the button) and the
 -- rescan in progress, if any: the button then spins, and says how far
 -- the rescan is.
-rescanStatus :: Maybe RepoStatus -> Maybe RescanProgress -> HtmlUrl (Route App)
+rescanStatus :: Maybe StatusSummary -> Maybe RescanProgress -> HtmlUrl (Route App)
 rescanStatus status rescan = $(hamletFile "templates/rescan-status.hamlet")
 
 -- | The rescan button and status link for a logged in user, and
 -- whether they still change, i.e. while a rescan is in progress; for
 -- updating them in place (see js/live-update.ts). Once the rescan is
--- done, the status icon tells a finished rescan from a failed one.
+-- done, the status icon tells a finished rescan from a failed one,
+-- and one with problems.
 liveRescanStatus :: Handler (Widget, Bool)
 liveRescanStatus = do
   repo <- getPics
+  settings <- appSettings <$> getYesod
   rescan <- rescanProgress repo
-  return (toWidget $ rescanStatus (Just $ repoStatus repo) rescan, isJust rescan)
+  return ( toWidget $ rescanStatus (Just $ statusSummary settings repo) rescan
+         , isJust rescan)
+
+-- | The status link's icon (its classes), and the title saying why,
+-- if it isn't the plain status.
+--
+-- A failed scan shows as a danger, hiding any other problem; the
+-- configuration's warnings and the errors of a finished rescan show
+-- as a warning. While a rescan is in progress (also the first one,
+-- after start-up), the icon shows its progress instead: the
+-- configuration's warnings show once it has finished, and its errors
+-- are only known then.
+statusLinkIcon :: StatusSummary -> (Text, Maybe Text)
+statusLinkIcon StatusSummary { ssRepo = st
+                             , ssWarnings = warnings
+                             , ssErrors = errors }
+  | RepoError {} <- st =
+      ( repoStatusIcon st <> " text-danger"
+      , Just "Status: the repository scan failed")
+  | not (repoStatusBusy st), not (null problems) =
+      ( "fa-solid fa-circle-exclamation text-warning"
+      , Just $ "Status: " <> intercalate ", " problems)
+  | otherwise = (repoStatusIcon st, Nothing)
+  where
+    problems =
+      [ counted warnings "configuration warning" "configuration warnings"
+      | warnings > 0 ] ++
+      [ counted errors "error in the last rescan" "errors in the last rescan"
+      | errors > 0 ]
+    counted :: Int -> Text -> Text -> Text
+    counted 1 one _ = "1 " <> one
+    counted n _ others = tshow n <> " " <> others
 
 repoStatusIcon :: RepoStatus -> Text
 repoStatusIcon RepoEmpty        = "fa-solid fa-question"
