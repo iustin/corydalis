@@ -30,8 +30,12 @@ import qualified Data.Map.Strict               as Map
 import qualified Data.Set                      as Set
 import qualified Data.Text                     as Text
 import           Data.Time                     (LocalTime (..), midnight)
+import           Test.QuickCheck               (NonEmptyList (..), Positive (..),
+                                                conjoin, counterexample,
+                                                property, (===))
 
 import           Exif
+import           Settings                      (AppSettings (appConfig))
 import           Handler.Widgets
 import           Indexer                       (Atom (..), NumOp (..), StrOp (..))
 import           Repository                    (Image (..), MediaType (..),
@@ -56,7 +60,55 @@ shouldContainNone :: Text -> [Text] -> YesodExample App ()
 shouldContainNone html = liftIO . mapM_ (\t -> html `shouldNotSatisfy` isInfixOf t)
 
 spec :: Spec
-spec = parallel $ withApp $ do
+spec = do
+  previewWidthsSpec
+  appSpec
+
+-- | Properties of the previews offered for a picture, for any sizes and
+-- dimensions.
+previewWidthsSpec :: Spec
+previewWidthsSpec = describe "previewWidths" . beforeAll (appConfig <$> loadSettings) $ do
+  let withSizes sizes config =
+        config { cfgAutoImageSizes = Set.fromList (map getPositive (getNonEmpty sizes)) }
+      dimensions :: Maybe (Positive Int, Positive Int) -> Maybe (Int, Int)
+      dimensions = fmap (bimap getPositive getPositive)
+  it "offers some of the automatic sizes, the smallest first" $ \config ->
+    property $ \sizes dims ->
+      let config' = withSizes sizes config
+          offered = map fst $ previewWidths config' (dimensions dims)
+      in conjoin [ offered === sort (ordNub offered)
+                 , all (`member` cfgAutoImageSizes config') offered === True
+                 , headMay offered === Just (Set.findMin (cfgAutoImageSizes config'))
+                 ]
+  it "offers previews of growing width, never wider than the picture" $ \config ->
+    property $ \sizes dims ->
+      let config' = withSizes sizes config
+          widths = map snd $ previewWidths config' (dimensions dims)
+      in conjoin [ widths === sort (ordNub widths)
+                 , all (>= 1) widths === True
+                 , all (<= maybe maxBound fst (dimensions dims)) widths === True
+                 ]
+  it "leaves out only the sizes that give an offered width" $ \config ->
+    property $ \sizes dims ->
+      let config' = withSizes sizes config
+          widths = map snd $ previewWidths config' (dimensions dims)
+          alone size = map snd $ previewWidths config' { cfgAutoImageSizes = Set.singleton size }
+                                               (dimensions dims)
+      in conjoin [ counterexample (show size) $ all (`elem` widths) (alone size)
+                 | size <- Set.toList (cfgAutoImageSizes config') ]
+  it "takes a picture of unknown dimensions to be square" $ \config ->
+    property $ \sizes (Positive extra) ->
+      let config' = withSizes sizes config
+          side = Set.findMax (cfgAutoImageSizes config') + extra
+      in previewWidths config' Nothing === previewWidths config' (Just (side, side))
+  it "uses one of the offered previews for the src attribute" $ \config ->
+    property $ \sizes dims ->
+      let config' = withSizes sizes config
+          previews = previewWidths config' (dimensions dims)
+      in previewSrcSize config' previews `elem` map fst previews
+
+appSpec :: Spec
+appSpec = parallel $ withApp $ do
   describe "showExif" $ do
     it "shows missing information" $ do
       html <- renderWidget $ showExif def
@@ -217,39 +269,69 @@ spec = parallel $ withApp $ do
       -- as tall as wide.
       gridSizes 0.2 `shouldBe` "(max-width: 575.98px) 100vw, (min-width: 1800px) 90px, 5.0vw"
       gridSizes 0.05 `shouldBe` gridSizes 0.2
-    it "offers the previews from the browsing size up, with their widths" $ do
-      config <- ctxConfig . appContext <$> getTestYesod
+    let -- The test settings' sizes may change; these tests use
+        -- their own: a thumbnail of 192, and previews of 1024, 1920
+        -- and 2560.
+        withSizes :: Config -> Config
+        withSizes config =
+          config { cfgThumbnailSize = 192
+                 , cfgAutoImageSizes = Set.fromList [192, 1024, 1920, 2560] }
+        sizedConfig :: YesodExample App Config
+        sizedConfig = withSizes . ctxConfig . appContext <$> getTestYesod
+        preview :: ImageName -> Int -> Text
+        preview name res = render (ImageBytesR "f" name) [("res", tshow res)]
+        candidate :: ImageName -> (Int, Int) -> Text
+        candidate name (res, width) = preview name res <> " " <> tshow width <> "w"
+    it "offers every automatic size, the thumbnail's too, with their widths" $ do
+      config <- sizedConfig
       liftIO $ do
-        -- The test settings: thumbnails of 192, browsing at 1024, and
-        -- previews of 1920 and 2560 too.
-        gridPreviewWidths config (3000, 2000)
-          `shouldBe` [(1024, 1024), (1920, 1920), (2560, 2560)]
+        previewWidths config (Just (3000, 2000))
+          `shouldBe` [(192, 192), (1024, 1024), (1920, 1920), (2560, 2560)]
         -- A size bounds the longest side.
-        gridPreviewWidths config (2000, 3000)
-          `shouldBe` [(1024, 683), (1920, 1280), (2560, 1707)]
+        previewWidths config (Just (2000, 3000))
+          `shouldBe` [(192, 128), (1024, 683), (1920, 1280), (2560, 1707)]
         -- Previews are never larger than the picture.
-        gridPreviewWidths config (2000, 1000)
-          `shouldBe` [(1024, 1024), (1920, 1920), (2560, 2000)]
-        gridPreviewWidths config (800, 600) `shouldBe` [(1024, 800)]
-        gridPreviewWidths config (1, 5000) `shouldBe` [(1024, 1)]
-    it "gives no attributes to a picture of unknown dimensions" $ do
-      config <- ctxConfig . appContext <$> getTestYesod
-      liftIO $ gridItemAttrs config render (simpleRawImage config) `shouldBe` ([], [])
+        previewWidths config (Just (2000, 1000))
+          `shouldBe` [(192, 192), (1024, 1024), (1920, 1920), (2560, 2000)]
+        previewWidths config (Just (800, 600)) `shouldBe` [(192, 192), (1024, 800)]
+        previewWidths config (Just (1, 5000)) `shouldBe` [(192, 1)]
+    it "offers every automatic size for a picture of unknown dimensions, as for a square" $ do
+      config <- sizedConfig
+      liftIO $ previewWidths config Nothing
+        `shouldBe` [(192, 192), (1024, 1024), (1920, 1920), (2560, 2560)]
+    it "uses the middle preview for the src attribute" $ do
+      config <- sizedConfig
+      liftIO $ do
+        previewSrcSize config (previewWidths config Nothing) `shouldBe` 1920
+        previewSrcSize config [(192, 100), (1024, 600), (1920, 900)] `shouldBe` 1024
+        previewSrcSize config [(192, 100)] `shouldBe` 192
+        previewSrcSize config { cfgThumbnailSize = 100 } [] `shouldBe` 100
+    it "offers the previews of a picture of unknown dimensions, without an aspect ratio" $ do
+      config <- sizedConfig
+      let squares = [ (s, s) | s <- [192, 1024, 1920, 2560] ]
+      liftIO $ gridItemAttrs config render (exifImage config "f" "a" id) `shouldBe`
+        ( []
+        , [ ("src", preview "a" 1920)
+          , ("srcset", intercalate ", " $ map (candidate "a") squares)
+          , ("sizes", gridSizes defaultAspect) ] )
     it "gives the aspect ratio and the previews of a picture" $ do
-      config <- ctxConfig . appContext <$> getTestYesod
-      let img = exifImage config "f" "a" (sized 3000 2000)
-          preview :: Int -> Text
-          preview res = render (ImageBytesR "f" "a") [("res", tshow res)] <> " " <> tshow res <> "w"
+      config <- sizedConfig
+      -- Smaller than the largest size, so its previews aren't those
+      -- of a picture of unknown dimensions.
+      let img = exifImage config "f" "a" (sized 2000 1500)
       liftIO $ gridItemAttrs config render img `shouldBe`
-        ( [("style", "--ar: 1.5000")]
-        , [ ("srcset", intercalate ", " $ map preview [1024, 1920, 2560])
-          , ("sizes", gridSizes 1.5) ] )
-    it "gives only the aspect ratio to a picture with a single preview" $ do
-      config <- ctxConfig . appContext <$> getTestYesod
-      let img = exifImage config "f" "a" (sized 400 800)
-      liftIO $ gridItemAttrs config render img `shouldBe` ([("style", "--ar: 0.5000")], [])
+        ( [("style", "--ar: 1.3333")]
+        , [ ("src", preview "a" 1920)
+          , ("srcset", intercalate ", " $ map (candidate "a")
+                         [(192, 192), (1024, 1024), (1920, 1920), (2560, 2000)])
+          , ("sizes", gridSizes (4 / 3)) ] )
+    it "gives only the aspect ratio and the src to a picture with a single preview" $ do
+      config <- sizedConfig
+      let img = exifImage config "f" "a" (sized 100 150)
+      liftIO $ gridItemAttrs config render img `shouldBe`
+        ([("style", "--ar: 0.6667")], [("src", preview "a" 192)])
     it "uses the size the picture is shown at, for a picture on its side" $ do
-      config <- ctxConfig . appContext <$> getTestYesod
+      config <- sizedConfig
       let img = exifImage config "f" "a" $ \e ->
                   (sized 3000 2000 e) { exifOrientation = OrientationRightTop }
           (itemAttrs, imageAttrs) = gridItemAttrs config render img
@@ -257,25 +339,30 @@ spec = parallel $ withApp $ do
         itemAttrs `shouldBe` [("style", "--ar: 0.6667")]
         lookup "srcset" imageAttrs `shouldSatisfy` maybe False (isInfixOf " 683w")
     it "renders the items in order, linked to the viewer" $ do
-      config <- ctxConfig . appContext <$> getTestYesod
+      config <- sizedConfig
       let known = exifImage config "f" "a" (sized 3000 2000)
           unknown' = exifImage config "f" "b" id
-      html <- renderWidget $ imageGrid config 1024 [("q", "x")] [known, unknown']
+      html <- renderWidget $ imageGrid config [("q", "x")] [known, unknown']
       html `shouldContainAll`
         [ "class=\"grid\"", "style=\"" <> gridStyle <> "\""
         , "/view/f/a?q=x\""
         , "--ar: 1.5000"
-        , "/image/bytes/f/a?res=1024\""
+        , "/image/bytes/f/a?res=1920\""
         , "/image/bytes/f/a?res=2560 2560w"
         , "sizes=\"" <> gridSizes 1.5 <> "\""
         , "loading=\"lazy\"", "alt=\"a\""
-        , "/view/f/b?q=x\"", "alt=\"b\"" ]
-      -- One of each for the picture of known dimensions only.
-      liftIO $ forM_ ["--ar:", "srcset=", "sizes="] $ \t ->
-        length (splitSeq t html) `shouldBe` 2
+        , "/view/f/b?q=x\"", "alt=\"b\""
+        , "/image/bytes/f/b?res=1920\""
+        , "/image/bytes/f/b?res=2560 2560w" ]
+      -- The aspect ratio for the picture of known dimensions only; the
+      -- previews for both.
+      liftIO $ do
+        length (splitSeq "--ar:" html) `shouldBe` 2
+        forM_ [" src=", "srcset=", "sizes="] $ \t ->
+          length (splitSeq t html) `shouldBe` 3
       let (upToB, fromB) = Text.breakOn "/view/f/b" html
       upToB `shouldContainAll` ["/view/f/a"]
-      fromB `shouldContainNone` ["/view/f/a"]
+      fromB `shouldContainNone` ["/view/f/a", "--ar:"]
       -- Each on its element: the aspect ratio on the item, the previews
       -- on its image.
       let (item, image) = Text.breakOn "<img" upToB

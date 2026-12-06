@@ -327,7 +327,6 @@ getFolderR name = do
       -- A folder without sub-folders needs no header for its only
       -- group.
       withHeads = withSubFolders groups
-      imagesize = cfgBrowsingSize pgConfig
   defaultLayout $ do
     setHtmlTitle $ "folder " <> TS.toText name
     $(widgetFile "folder")

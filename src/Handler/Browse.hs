@@ -79,7 +79,6 @@ browseImages onlyPage page = do
         | otherwise = drop (fromInteger pageStart) upToPage
       -- The first page among the images sent.
       firstPage = if onlyPage then page else 0
-      imagesize = cfgBrowsingSize config
       nextPage = page + 1
       can_find_elems = atomFindsFiles atom
   debug <- encodeToLazyText . appShouldLogAll . appSettings <$> getYesod
