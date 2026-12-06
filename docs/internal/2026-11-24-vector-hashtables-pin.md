@@ -181,6 +181,6 @@ machine:
 - The fix still has to be offered upstream; drop the symbolize pin,
   and its notes in the changelog and the todo list, once a fixed
   release is in the Stackage LTS. Drop the vector-hashtables extra-dep
-  once the LTS has 0.1.2.2.
+  once the LTS has 0.1.2.2 (done on 2026-12-07, with lts-24.70).
 - A regression of this kind shows up as the test program crashing,
   not as a failing test with a name.

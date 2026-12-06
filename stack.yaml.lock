@@ -19,13 +19,6 @@ packages:
   original:
     hackage: wai-logger-2.5.1@sha256:b3de7fabd22920255ba9bb87a9dd4f0ba5b076bb8dac6841a8c4ce46b450433f,1443
 - completed:
-    hackage: vector-hashtables-0.1.2.2@sha256:1e740eb67503a1e58e26f411fed45811137583ccdc378c1cff985110b5cd8a8a,2731
-    pantry-tree:
-      sha256: 7ab07396859410eb3c7546eb3495d901d819a1410ed84116e2e6369d961c5ff8
-      size: 814
-  original:
-    hackage: vector-hashtables-0.1.2.2@sha256:1e740eb67503a1e58e26f411fed45811137583ccdc378c1cff985110b5cd8a8a,2731
-- completed:
     commit: bf4b418b93203b39776b975bd89bf6133a5c7bd8
     git: https://github.com/iustin/haskell-symbolize.git
     name: symbolize
@@ -38,7 +31,7 @@ packages:
     git: https://github.com/iustin/haskell-symbolize.git
 snapshots:
 - completed:
-    sha256: 28449a09208357da94e1976558ede508780271a076375ce89b9fdfd463fabb69
-    size: 731899
-    url: https://raw.githubusercontent.com/commercialhaskell/stackage-snapshots/master/lts/24/68.yaml
-  original: lts-24.68
+    sha256: 54d96d7f7b73fac39a82d73c3211c3436065cfdfa045061ffcadcf881bc40a07
+    size: 731898
+    url: https://raw.githubusercontent.com/commercialhaskell/stackage-snapshots/master/lts/24/70.yaml
+  original: lts-24.70

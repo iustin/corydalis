@@ -15,7 +15,7 @@
 # resolver:
 #  name: custom-snapshot
 #  location: "./custom-snapshot.yaml"
-resolver: lts-24.68
+resolver: lts-24.70
 
 # User packages to be built.
 # Various formats can be used as shown in the example below.
@@ -42,11 +42,6 @@ extra-deps:
   - lrucaching-0.3.5@sha256:27bf853283f36d4ce3c268842288c11d1b03e35445ba9ad615674f9ecc0ecd2a,2015
   # Escapes the request fields in the Apache logs (logger#226).
   - wai-logger-2.5.1@sha256:b3de7fabd22920255ba9bb87a9dd4f0ba5b076bb8dac6841a8c4ce46b450433f,1443
-  # The first release with the fix for `alter` deleting keys that share a
-  # bucket (vector-hashtables#43), which breaks symbolize's interning: after
-  # a symbol is finalized, equal texts can intern to different symbols. Drop
-  # this once the Stackage LTS has it.
-  - vector-hashtables-0.1.2.2@sha256:1e740eb67503a1e58e26f411fed45811137583ccdc378c1cff985110b5cd8a8a,2731
   # symbolize 1.0.3.1 plus a fix for its global table being broken when a
   # thread is killed while interning a name (it was updated with asynchronous
   # exceptions unmasked): e.g. a cancelled scan could leave it writing past
