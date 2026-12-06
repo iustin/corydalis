@@ -321,7 +321,7 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
       coverAttrs img =
         let ar = fromMaybe defaultAspect aspect
             box = if folded then FoldedTile else CoverTile
-        in previewAttrs fpConfig renderer img (coverSizes box ar ar)
+        in previewAttrs fpConfig renderer img (coverSizes box ar)
       untracked = fiUntracked info
       untrackedFiles = counted untracked "untracked file" "untracked files"
       contents = folderContents info
@@ -374,7 +374,7 @@ foldedTile FoldersPage{..} anchor folded = do
       coverAttrs img =
         let ar = maybe defaultAspect (\(width, height) -> fromIntegral width / fromIntegral height)
                    (displaySizeForImage img)
-        in previewAttrs fpConfig renderer img (coverSizes MosaicCover mosaicAspect ar)
+        in previewAttrs fpConfig renderer img (coverSizes MosaicCover ar)
   [whamlet|
     <a .folder-tile .rest-tile href="@?{(ListFoldersR, fpParams ++ [(keepViewParam, "1")])}##{anchor}"
        title="Show these folders in the list">

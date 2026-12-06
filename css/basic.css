@@ -998,7 +998,7 @@ a.folder-tile:hover .tile-name {
  * are taken out of the layout and their covers become the items of
  * the whole view. */
 .folder-covers.flat {
-    /* The server has the same numbers (see filteredCoverRowHeight in
+    /* The server has the same numbers (see filteredCoverRowPx in
      * src/Handler/Widgets.hs). */
     --cover-row-height: min(13vw, 200px);
     display: flex;

@@ -235,18 +235,18 @@ gridSizes ar
     itemAr = max gridMinAspect ar
     vw = itemAr * fromIntegral gridRowVw * gridRowStretch
 
--- | The target height of the rows of folder covers in the folders
--- list, as a share of the viewport width (in percent) up to a bound (in
--- pixels): the style sheet (@css\/basic.css@) has the same numbers,
--- in @--cover-row-height@ of @.folder-covers@ (see 'coverSizes').
-coverRowHeight :: (Int, Int)
-coverRowHeight = (10, 150)
+-- | The upper bound of the target height of the rows of folder covers
+-- in the folders list, in pixels: the style sheet (@css\/basic.css@)
+-- has the same number, in @--cover-row-height@ of @.folder-covers@
+-- (see 'coverSizes').
+coverRowPx :: Double
+coverRowPx = 150
 
--- | The target height of the rows of folder covers in the filtered
--- view of the folders list (see 'coverRowHeight'): the style sheet's
--- @--cover-row-height@ of @.folder-covers.flat@.
-filteredCoverRowHeight :: (Int, Int)
-filteredCoverRowHeight = (13, 200)
+-- | The upper bound of the target height of the rows of folder covers
+-- in the filtered view of the folders list (see 'coverRowPx'): the
+-- style sheet's @--cover-row-height@ of @.folder-covers.flat@.
+filteredCoverRowPx :: Double
+filteredCoverRowPx = 200
 
 -- | The aspect ratio of the item of the folded folders of a month,
 -- the mosaic of their covers: the style sheet's @--ar@ of
@@ -266,42 +266,45 @@ data CoverBox
   deriving (Eq, Show, Enum, Bounded)
 
 -- | The @sizes@ attribute of a folder's cover in the folders list (see
--- 'previewAttrs'): an estimate of the width its picture is shown at,
--- given where it is shown, the aspect ratio of its tile (the tile's
--- @--ar@: the picture's own, or 'mosaicAspect'), and that of the
--- picture. It follows the style sheet (the @.folder-tile@ rules in
--- @css\/basic.css@): a tile's aspect ratio is its @--ar@ between 1 and
--- 1.8, it is as wide as that times the target row height (see
--- 'coverRowHeight', and 'filteredCoverRowHeight' for the folded
--- folders, which only the filtered view shows), and rows are stretched
--- to fill the width, like those of the image grid (see
--- 'gridRowStretch'); on phones (see 'gridNarrowPx'), tiles are 3:2,
--- two per row. A mosaic's pictures each take a quarter of its tile,
--- half as wide and as tall. A picture fills its box and is cropped to
--- it, so one wider than its box is shown wider than the box, by as
--- much. A tile that isn't folded is shown larger in the filtered view
--- too, which this ignores: the browser has usually chosen its preview
--- before the filters are used.
-coverSizes :: CoverBox -> Double -> Double -> Text
-coverSizes box tileAr ar =
-  sformat ("(max-width: " % int % ".98px) " % fixed 1 % "vw, (min-width: " %
-           int % "px) " % int % "px, " % fixed 1 % "vw")
+-- 'previewAttrs'), given where it is shown and the aspect ratio of its
+-- picture: an estimate of the width the picture is shown at.
+--
+-- A cover's picture fills its box and is cropped to it, so it is shown
+-- as tall as the box, and as wide as the box's height times the wider
+-- of the two aspect ratios, the box's and the picture's. The boxes
+-- follow the style sheet (the @.folder-tile@ rules in
+-- @css\/basic.css@):
+--
+-- * a tile is as tall as its row, stretched to fill the width like the
+--   image grid's rows ('gridRowStretch'); its aspect ratio is its
+--   picture's, but at least 1, so the wider of the two is the
+--   picture's, or 1;
+-- * a folded folder's tile is only shown in the filtered view, which
+--   has taller rows ('filteredCoverRowPx');
+-- * a mosaic's covers are each a quarter of its tile, so half as tall,
+--   with the tile's aspect ratio ('mosaicAspect');
+-- * on phones (see 'gridNarrowPx'), tiles are 3:2 and half the
+--   viewport wide, so a third of its width tall, and a mosaic's
+--   covers half that.
+--
+-- Rows are as tall as their upper bound ('coverRowPx'), which they are
+-- only in windows at least 1500 pixels wide: in narrower ones they are
+-- lower (10vw), so this overestimates, and the browser may load one
+-- size larger than needed, never a softer one.
+coverSizes :: CoverBox -> Double -> Text
+coverSizes box ar =
+  sformat ("(max-width: " % int % ".98px) " % fixed 1 % "vw, " % int % "px")
     (gridNarrowPx - 1)
-    (50 * part * wider narrowAr)
-    (rowMaxPx * 100 `div` rowVw)
-    (ceiling (fromIntegral rowMaxPx * stretched) :: Int)
-    (fromIntegral rowVw * stretched)
+    (phoneVw * max 1.5 ar)
+    (round (rowPx * gridRowStretch * max boxAr ar) :: Int)
   where
-    (rowVw, rowMaxPx)
-      | box == FoldedTile = filteredCoverRowHeight
-      | otherwise = coverRowHeight
-    part = if box == MosaicCover then 0.5 else 1
-    itemAr = min 1.8 (max 1 tileAr)
-    narrowAr = 1.5
-    -- How much wider than its box a picture is shown, for a box of
-    -- the given aspect ratio.
-    wider boxAr = max 1 (ar / boxAr)
-    stretched = itemAr * gridRowStretch * part * wider itemAr
+    -- The height of the box: its row's in pixels (at most), and in
+    -- percent of the viewport width on phones; and its aspect ratio
+    -- (outside phones).
+    (rowPx, phoneVw, boxAr) = case box of
+      CoverTile   -> (coverRowPx,         100 / 3, 1)
+      FoldedTile  -> (filteredCoverRowPx, 100 / 3, 1)
+      MosaicCover -> (coverRowPx / 2,     50 / 3,  mosaicAspect)
 
 -- | The aspect ratio (width over height) that the style sheet
 -- (@css\/basic.css@) gives a picture of unknown dimensions, in the

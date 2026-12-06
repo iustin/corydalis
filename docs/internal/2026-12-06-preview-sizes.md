@@ -37,22 +37,27 @@ loaded 1,920 where about 1,350 was needed.
   browser loads the smallest one that is sharp. One function builds
   these attributes (`previewAttrs`). The tables keep a single small
   picture, the thumbnail, and the viewer asks for its own size.
-- **The covers' `sizes` follow the style sheet** (`coverSizes`): a
-  tile is as wide as its aspect ratio (between 1 and 1.8) times the
-  target row height (`min(10vw, 150px)`), stretched like the grid's
-  rows; on phones, two 3:2 tiles per row; a mosaic's covers are each
-  half as wide. A cover fills its box and is cropped to it, so a
-  picture wider than its box is shown wider than the box, by as much,
-  and asks for that width. The filtered view shows the covers about a
-  third larger (rows of `min(13vw, 200px)`): the covers of folded
-  folders are hidden until a filter shows them, so they are only ever
-  loaded there, and get that view's estimate. Other covers keep the
-  first estimate, as they are usually loaded before a filter is used;
-  one first scrolled to in the filtered view gets a preview chosen for
-  about three quarters of its width. The row heights stay in the style
-  sheet, which switches them for the filtered view, with comments
-  pointing to the server's copies, and a test checks that both have
-  the same numbers.
+- **The covers' `sizes` follow the style sheet** (`coverSizes`). A
+  cover's picture fills its box and is cropped to it, so it is shown
+  as tall as the box, and as wide as the box's height times the wider
+  of the box's and the picture's aspect ratios. A tile is as tall as
+  its row (`min(10vw, 150px)`), stretched like the grid's rows, and
+  at least as wide as tall; a mosaic's covers are half as tall, with
+  the mosaic's 1.6; on phones, tiles are 3:2, two per row. The
+  estimate takes the rows at their upper bound in pixels: in windows
+  narrower than 1,500 pixels they are lower, so the browser may load
+  one size larger than needed there, never a softer one. That keeps
+  the estimate to one line and a table of three boxes; matching the
+  style sheet's `vw` too would state it twice. The filtered view shows
+  the covers about a third larger (rows of `min(13vw, 200px)`): the
+  covers of folded folders are hidden until a filter shows them, so
+  they are only ever loaded there, and get that view's estimate. Other
+  covers keep the first estimate, as they are usually loaded before a
+  filter is used; one first scrolled to in the filtered view gets a
+  preview chosen for about three quarters of its width. The row
+  heights stay in the style sheet, which switches them for the
+  filtered view, with comments pointing to the server's copies, and a
+  test checks that both have the same numbers.
 - **Pictures of unknown dimensions** get a `srcset` too, taking the
   picture to be square: each preview is then as wide as its size. The
   `sizes` use the style sheet's default aspect ratio for them (3:2).
@@ -129,6 +134,11 @@ brackets, the pixels loaded over the pixels needed):
 - **A small fixed size (e.g. 512) for the covers.** Simpler, but too
   small for tiles on high-density screens and too large for a mosaic
   on others; a `srcset` fits both.
+- **A fixed `sizes` per kind of cover** (e.g. 280 pixels for a tile,
+  the width of a 3:2 one). Simplest to read, but a square or portrait
+  tile (about 190 pixels) then loads one size too large, and a 3:1
+  panorama (about 560) one or two sizes too small: soft on a screen of
+  twice the density, where panoramas are noticed most.
 - **`sizes="auto"`**, which lets the browser use the laid-out width of
   a lazily loaded picture. It gives the box's width, not the width a
   cropped wide picture is shown at, and browsers without it still need
