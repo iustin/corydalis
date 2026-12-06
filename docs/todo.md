@@ -93,12 +93,6 @@ Maybe generic (1 val, 2 val, 3 val, N val) auto-compute?
 - convert's warnings are dropped when it succeeds (e.g. "Premature end
   of JPEG file" for a truncated picture, whose preview is still built
   and cached); log them.
-- The MIME type of a cached preview comes from the current
-  configuration (`thumbnailsize`), not from the file: after changing
-  `thumbnailsize` past an existing cached size, that preview is served
-  with the wrong type (PNG vs. JPEG) until it is rebuilt. Naming cache
-  files by format, or checking the signature when serving, would fix
-  it.
 - The output of the external tools (`runToolWith`: their error output,
   and the output of those not writing to a file) is kept in memory in
   full while they run, with no limit: a tool writing a lot (e.g. many
