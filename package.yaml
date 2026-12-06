@@ -135,6 +135,7 @@ library:
     - Application
     - AtomTypes
     - Cache
+    - Cache.Rename
     - Exif
     - Exif.Load
     - Foundation
