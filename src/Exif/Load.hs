@@ -164,7 +164,7 @@ data ExifLoad = ExifLoad
 nameTooLongMessage :: Text
 nameTooLongMessage =
   "the file's name is too long for the cache, so it has no exif data " <>
-  "(see Known limitations in the manual)"
+  "(see 'Known limitations' in the manual)"
 
 -- | Runs a cache operation for a file, giving 'Nothing' if the file's
 -- name is too long for its cache files (see 'isNameTooLongError').
