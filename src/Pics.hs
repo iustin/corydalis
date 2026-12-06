@@ -55,6 +55,7 @@ module Pics
   , checkPreviewFile
   , tryImageError
   , writeViaTempFile
+  , cacheNameTooLongMessage
   , convertProcess
   , jpegMagic
   , pngMagic
@@ -537,10 +538,22 @@ readFileStart path n =
 -- to the umask), as a newly created file would; if it replaces an
 -- existing file, it does not keep that file's permissions (the cache
 -- files are all created by this code, so they have the default ones).
+--
+-- A file whose name is too long for the file system (see
+-- 'isNameTooLongError') fails with an 'ImageError' before the writing
+-- action runs: renaming the temporary file would fail only once the
+-- tool writing it had finished, each time the file is asked for (e.g.
+-- at each scan's rendering).
 writeViaTempFile :: Config -> FilePath -> (FilePath -> IO ()) -> IO ()
 writeViaTempFile config path write = do
   let (dir, name) = splitFileName path
   createDirectoryIfMissing True dir
+  -- Checked once the directory exists: before, looking up the file
+  -- finds its directory missing, before its name is checked.
+  existing <- tryIO $ getSymbolicLinkStatus path
+  case existing of
+    Left e | isNameTooLongError e -> throwIO . ImageError $ cacheNameTooLongMessage path
+    _ -> return ()
   tmpDir <- createCacheTempDir config
   bracketOnError
     (do (tmpPath, h) <- System.IO.openTempFileWithDefaultPermissions tmpDir
@@ -549,6 +562,13 @@ writeViaTempFile config path write = do
         return tmpPath)
     (void . tryIO . removeFile)
     (\tmpPath -> write tmpPath >> renameFile tmpPath path)
+
+-- | Why a cache file can't be written when its name is too long (see
+-- 'writeViaTempFile'), naming the cache file.
+cacheNameTooLongMessage :: FilePath -> Text
+cacheNameTooLongMessage =
+  sformat ("The name of the cache file " % string % " is too long " %
+           "(see 'Known limitations' in the manual)")
 
 -- | Builds the process configuration for running ImageMagick's convert.
 --
