@@ -182,7 +182,7 @@ spec = parallel $ withApp $ do
     it "offers the previews from the browsing size up, with their widths" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       liftIO $ do
-        -- The test settings: thumbnails of 64, browsing at 1024, and
+        -- The test settings: thumbnails of 192, browsing at 1024, and
         -- previews of 1920 and 2560 too.
         gridPreviewWidths config (3000, 2000)
           `shouldBe` [(1024, 1024), (1920, 1920), (2560, 2560)]

@@ -5,8 +5,8 @@
 ### Upgrading
 
 - The cache files have new names, each ending in the extension of its
-  format: `photo.jpg.scaled1024.jpg` and `photo.jpg.thumb64.jpg` for
-  the previews (was `photo.jpg-1024` and `photo.jpg-64`),
+  format: `photo.jpg.scaled1024.jpg` for the scaled previews (was
+  `photo.jpg-1024`) and `photo.jpg.thumb192.jpg` for the thumbnails,
   `photo.jpg.exif.json` and `photo.jpg.exif.bin` for the exif data
   (was `-exif` and `-bexif`), and `photo.nef.viewable.jpg` for the
   images extracted from raw files and movies (was `-embedded`; these
@@ -32,6 +32,16 @@
   The new endings are longer, so a file whose name is longer than
   about 240 bytes no longer gets all its previews, and over about 245
   bytes, no exif data (see "Known limitations" in the user manual).
+
+- Set `thumbnailsize` to 192, the sample configuration's new value
+  (was 64): the thumbnails are now the pictures of all the lists (see
+  "Improvements"), shown in boxes of 64 CSS pixels, so 64 pixel
+  thumbnails look soft on high-density screens. A smaller size still
+  works, and is reported as a configuration warning. If you run
+  `rename-cache`, run it before changing the setting: it takes the
+  previews up to the configured size for old PNG thumbnails, so scaled
+  previews between the old size and 192 (e.g. 128) would be deleted
+  instead of kept.
 
 ### Improvements
 
