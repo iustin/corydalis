@@ -99,6 +99,11 @@ jobs:
       - name: Install hlint
         run: stack install hlint
 
+      # As the release builds do (make release); before the build, as
+      # it doesn't need it, and takes only about 30 seconds.
+      - name: Lint the Haskell code
+        run: make lint
+
       - name: Build the dependencies
         run: stack build --only-dependencies
 
