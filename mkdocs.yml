@@ -34,5 +34,6 @@ nav:
   - internal/2026-12-03-search-symbol-definitions.md
   - internal/2026-12-04-container-images.md
   - internal/2026-12-04-event-kinds-and-categories.md
+  - internal/2026-12-06-cache-file-names.md
 - TODOs: todo.md
 - Changelog: changelog.md
