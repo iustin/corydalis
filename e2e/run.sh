@@ -132,20 +132,21 @@ start normal "$WORK/bin" 3001
 start public "$WORK/public-bin" 3002
 
 # Checks that a command refuses to run on a library's cache directory
-# while its server runs (the lock is taken by another process here,
-# unlike in the unit tests).
+# while its server runs, naming the lock file as in use (the lock is
+# taken by another process here, unlike in the unit tests).
 refuses_locked() {
-  local out status=0
+  local lock=$1 out status=0
+  shift
   out=$(timeout 60 "$@" 2>&1) || status=$?
-  if [ "$status" -ne 1 ] || [[ "$out" != *"is in use by another Corydalis instance"* ]]; then
-    echo "Expected exit status 1 and a refusal, got $status; output:"
+  if [ "$status" -ne 1 ] || [[ "$out" != *"$lock"* ]] || [[ "$out" != *"in use"* ]]; then
+    echo "Expected exit status 1 and a refusal naming $lock as in use, got $status; output:"
     echo "$out"
     return 1
   fi
 }
-check "second server refuses a cache in use" refuses_locked \
+check "second server refuses a cache in use" refuses_locked "$WORK/normal/lib/cache/.lock" \
   env PORT=3009 "$WORK/bin/corydalis" "$WORK/normal/settings.yml"
-check "cache rename refuses a cache in use" refuses_locked \
+check "cache rename refuses a cache in use" refuses_locked "$WORK/normal/lib/cache/.lock" \
   "$WORK/bin/db-util" -c "$WORK/normal/settings.yml" rename-cache
 
 # A dry run changes nothing, so it doesn't take the lock.

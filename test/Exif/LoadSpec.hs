@@ -43,7 +43,9 @@ import           Control.Concurrent.STM.TSem (signalTSem, waitTSem)
 import           Cache               (cacheTempDir)
 import           Cache.Rename        (RenameCounts (..), renameCacheFiles)
 import qualified System.IO
-import           System.Posix.Files  (createNamedPipe, setFileTimesHiRes)
+import           System.Posix.Files  (createNamedPipe, getFileStatus,
+                                      setFileTimesHiRes,
+                                      statusChangeTimeHiRes)
 import           System.Process.Typed (createPipe, getStdin, getStdout, proc,
                                        setStdin, setStdout, withProcessWait)
 
@@ -269,9 +271,16 @@ spec = parallel $ do
           planted = Left "planted binary cache" :: EExif
       BS.writeFile (bExifPath config picture) (encodeBExif planted)
       -- The binary cache was written after the raw cache's contents,
-      -- but the raw cache's status changed last, as when renamed.
+      -- but the raw cache's status changed last, as when renamed:
+      -- strictly later, so that comparing the status change times
+      -- would refuse the binary cache, also with a coarse clock.
       setTimes (bExifPath config picture) (now - 100)
-      setTimes raw (now - 200)
+      let changedAt file = statusChangeTimeHiRes <$> getFileStatus file
+          touchRaw = do
+            setTimes raw (now - 200)
+            later <- (<) <$> changedAt (bExifPath config picture) <*> changedAt raw
+            unless later touchRaw
+      touchRaw
       ExifLoad runs exifs _ <-
         getExif noLog tools config dir [("normal.jpg", timestampFromPOSIX (now - 7200))]
       runs `shouldBe` 0
