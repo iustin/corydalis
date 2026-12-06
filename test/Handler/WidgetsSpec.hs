@@ -34,7 +34,9 @@ import           Data.Time                     (LocalTime (..), midnight)
 import           Exif
 import           Handler.Widgets
 import           Indexer                       (Atom (..), NumOp (..), StrOp (..))
-import           Repository                    (Image (..), MediaType (..))
+import           Repository                    (Image (..), MediaType (..),
+                                                PicDir (..),
+                                                allViewableImageFiles, mkImage)
 import           TestImport
 
 -- | Renders a widget's body.
@@ -158,6 +160,42 @@ spec = parallel $ withApp $ do
       named <- renderWidget $ folderCover 100 True [] (FileName (OpEqual "d_02")) dir'
       named `shouldContainAll` ["/f/d_02?"]
       named `shouldContainNone` ["/f/a?", "/f/d_01-03"]
+    it "links a matching cover to the viewer with the search, and a fallback cover to the folder" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      -- A folder matched by two people appearing on different pictures:
+      -- no single picture matches, so the cover falls back to one of
+      -- them and links to the folder instead of a 404 viewer URL.
+      let p1 = exifImage config "2024-02-01 Party" "p1" $ \e ->
+                 e { exifPeople = Set.singleton (mkSym "Ann") }
+          p2 = exifImage config "2024-02-01 Party" "p2" $ \e ->
+                 e { exifPeople = Set.singleton (mkSym "Bob") }
+          partyDir = (createTestPicDir "2024-02-01 Party")
+            { pdImages = Map.fromList [(imgName p1, p1), (imgName p2, p2)] }
+          twoPeople = And (Person (OpEqual "Ann")) (Person (OpEqual "Bob"))
+      splitMatchFallback <- renderWidget $
+        folderCover 100 False [("person", "Ann"), ("person", "Bob")] twoPeople partyDir
+      splitMatchFallback `shouldContainAll` ["/folder/2024-02-01%20Party?person=Ann&amp;person=Bob"]
+      splitMatchFallback `shouldContainNone` ["/view/"]
+      -- When the only matching picture isn't viewable and the cover
+      -- picks another viewable picture instead, it also links to the
+      -- folder rather than to a 404 viewer URL.
+      let orphan = mkImage config "a" "mix" Nothing (Just (simpleFile "a.xmp")) []
+                     Nothing [] [] Nothing MediaImage def
+          viewable = exifImage config "mix" "b" id
+          mixDir = (createTestPicDir "mix")
+            { pdImages = Map.fromList [(imgName orphan, orphan), (imgName viewable, viewable)] }
+      liftIO $ do
+        imgStatus orphan `shouldBe` ImageOrphaned
+        allViewableImageFiles orphan `shouldBe` []
+      unviewableFallback <- renderWidget $
+        folderCover 100 False [("status", "orphaned")] (Status ImageOrphaned) mixDir
+      unviewableFallback `shouldContainAll` ["/folder/mix?status=orphaned", "/image/bytes/mix/b?"]
+      unviewableFallback `shouldContainNone` ["/view/"]
+      -- When the cover image itself matches, it still links to the
+      -- viewer with the search parameters.
+      matched <- renderWidget $
+        folderCover 100 False [("status", "unprocessed")] (Status ImageUnprocessed) mixDir
+      matched `shouldContainAll` ["/view/mix/b?status=unprocessed"]
   describe "image grid" $ do
     let render :: Route App -> [(Text, Text)] -> Text
         render r ps = tshow r <> tshow ps
