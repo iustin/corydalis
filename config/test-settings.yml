@@ -34,7 +34,7 @@ config:
   outputdirs: []
   blacklisteddirs: [".thumbnails"]
   cachedir: "/pics/cache"
-  thumbnailsize: 64
+  thumbnailsize: 192
   browsingsize: 1024
   autoimgsizes: [1920, 2560]
   demandimgsizes: [3840, 7680, 1920]

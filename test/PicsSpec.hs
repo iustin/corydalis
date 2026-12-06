@@ -27,6 +27,7 @@ import qualified Data.ByteString.Lazy as BSL
 import           Data.Default
 import           Data.Either      (isLeft, isRight)
 import qualified Data.Set         as Set
+import qualified Data.Text        as T
 import qualified Control.Exception
 import           Control.Exception (AsyncException (ThreadKilled))
 import           Control.Concurrent.STM.TSem (signalTSem, waitTSem)
@@ -109,8 +110,12 @@ imageProperty path format = do
     expectationFailure ("Failed to read " ++ format ++ " of " ++ path ++ ": " ++ show err)
   return . unpack $ (decodeUtf8 (toStrict out) :: Text)
 
--- | Whether a single-image file is red, judging by its centre (as a
--- thumbnail can be padded).
+-- | The bytes every PNG image starts with (its signature): an image of
+-- another format than the previews'.
+pngMagic :: LByteString
+pngMagic = BSL.pack [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
+
+-- | Whether a single-image file is red, judging by its centre.
 isRedImage :: FilePath -> IO Bool
 isRedImage path =
   (== "1") <$> imageProperty path
@@ -154,22 +159,6 @@ readOrientation path = do
   unless (code == ExitSuccess) $
     expectationFailure ("Failed to read the orientation: " ++ show err)
   return . readMay . filter (/= '\n') . unpack . decodeUtf8 $ toStrict out
-
--- | The types of the chunks of a PNG image, in order (empty if it isn't
--- a PNG image).
-pngChunkTypes :: ByteString -> [ByteString]
-pngChunkTypes contents
-  | pngSignature `isPrefixOf` contents = go (drop (length pngSignature) contents)
-  | otherwise = []
-  where pngSignature = "\x89PNG\r\n\x1a\n"
-        -- Each chunk: its data's length (4 bytes, big endian), its type
-        -- (4 bytes), its data, and a checksum (4 bytes).
-        go :: ByteString -> [ByteString]
-        go rest
-          | length rest < 8 = []
-          | otherwise =
-              let size = foldl' (\acc b -> acc * 256 + fromIntegral b) 0 (unpack (take 4 rest)) :: Int
-              in take 4 (drop 4 rest) : go (drop (12 + size) rest)
 
 -- | Creates a (non-empty) directory where an output file is expected,
 -- so that the file can't be written (moved) there.
@@ -272,17 +261,20 @@ shouldBeOnlyPreviewOf config path result = do
   jpegMagic `BSL.isPrefixOf` preview `shouldBe` True
   return expected
 
--- | The coders that the shipped ImageMagick policy allows reading.
+-- | The coders that the shipped ImageMagick policy grants a right
+-- (@read@ or @write@).
 --
--- This is a simple text scan of the coder rules granting read rights,
--- which is all the shipped policy uses.
-policyReadableCoders :: IO [Text]
-policyReadableCoders = do
+-- This is a simple text scan of the coder rules, one per line, with
+-- their coders in braces, which is all the shipped policy uses.
+policyCoders :: Text -> IO [Text]
+policyCoders right = do
   policy <- readFileUtf8 "config/magick/policy.xml"
   return [ coder
          | line <- lines policy
          , "domain=\"coder\"" `isInfixOf` line
-         , "rights=\"read" `isInfixOf` line
+         , let granted = takeWhile (/= '"') . drop 1 . dropWhile (/= '"') .
+                         snd $ T.breakOn "rights=" line
+         , right `elem` words (omap (\c -> if c == '|' then ' ' else c) granted)
          , let coders = takeWhile (/= '}') . drop 1 . dropWhile (/= '{') $ line
          , coder <- splitElem ',' coders
          ]
@@ -350,7 +342,7 @@ spec = parallel $ do
           succeeded = either (const False) (\(c, _, _) -> c == ExitSuccess)
       writePreviewJpeg path
       bracket (openFd path ReadOnly defaultFileFlags) closeFd $ \fd -> do
-        pconfig <- convertProcess config ["jpeg:/dev/fd/" ++ show fd, "png:" ++ path ++ ".png"]
+        pconfig <- convertProcess config ["jpeg:/dev/fd/" ++ show fd, "jpeg:" ++ path ++ ".out"]
         -- The file can be read by convert if it gets it.
         readToolProcess (setCloseFds False pconfig) >>= (`shouldSatisfy` succeeded)
         readToolProcess pconfig >>= (`shouldSatisfy` not . succeeded)
@@ -363,7 +355,7 @@ spec = parallel $ do
         Left e -> expectationFailure ("Failed to build thumbnail: " ++ show e)
         Right (built, mime, thumb) -> do
           built `shouldBe` True
-          mime `shouldBe` "image/png"
+          mime `shouldBe` "image/jpeg"
           doesFileExist thumb `shouldReturn` True
     forM_ [("SVG", svgDocument), ("PostScript", postScriptDocument)] $ \(kind, contents) ->
       it ("does not decode a " ++ kind ++ " document named as a JPEG") $ \config -> do
@@ -389,42 +381,38 @@ spec = parallel $ do
         forM_ [PreviewScaled, PreviewThumbnail] $ \kind ->
           previewNeedsOrientation kind decoder `shouldBe` False
     it "reads the first image from the standard input, and writes to the standard output" $ \_ ->
-      forM_ [(PreviewScaled, "jpeg:"), (PreviewThumbnail, "png:")] $ \(kind, coder) -> do
+      forM_ [PreviewScaled, PreviewThumbnail] $ \kind -> do
         let args = previewArgs kind "tiff" 800
         headMay args `shouldBe` Just "tiff:/dev/fd/0[0]"
-        lastMay args `shouldBe` Just (coder ++ "/dev/fd/1")
+        lastMay args `shouldBe` Just "jpeg:/dev/fd/1"
         -- Never enlarged.
         args `shouldSatisfy` elem "800x800>"
-    it "removes the picture's path from thumbnails" $ \_ -> do
+    it "removes the picture's path from thumbnails, and fixes their quality" $ \_ -> do
       let pairs xs = zip xs (drop 1 xs)
           thumbnail = previewArgs PreviewThumbnail "jpeg" 64
           scaled = previewArgs PreviewScaled "jpeg" 800
       -- After -thumbnail, which records it.
       dropWhile (/= "-thumbnail") thumbnail `shouldSatisfy` (("+set", "Thumb::URI") `elem`) . pairs
+      thumbnail `shouldSatisfy` (("-quality", "92") `elem`) . pairs
       scaled `shouldSatisfy` notElem "-thumbnail"
-    it "accepts previews of the expected format" $ \_ -> do
-      checkPreviewImage PreviewScaled jpegMagic `shouldBe` Right ()
-      checkPreviewImage PreviewThumbnail pngMagic `shouldBe` Right ()
-    it "refuses empty previews" $ \_ -> do
-      checkPreviewImage PreviewScaled "" `shouldSatisfy` isLeft
-      checkPreviewImage PreviewThumbnail "" `shouldSatisfy` isLeft
-    it "refuses previews of another format" $ \_ -> do
-      checkPreviewImage PreviewScaled pngMagic `shouldBeLeftWithMessage` "JPEG"
-      checkPreviewImage PreviewThumbnail jpegMagic `shouldBeLeftWithMessage` "PNG"
-    it "refuses previews with only part of the signature" $ \_ -> do
-      checkPreviewImage PreviewScaled (BSL.take 2 jpegMagic) `shouldSatisfy` isLeft
-      checkPreviewImage PreviewThumbnail (BSL.take 4 pngMagic) `shouldSatisfy` isLeft
+      scaled `shouldSatisfy` notElem "-quality"
+    it "accepts JPEG previews" $ \_ ->
+      checkPreviewImage jpegMagic `shouldBe` Right ()
+    it "refuses empty previews" $ \_ ->
+      checkPreviewImage "" `shouldSatisfy` isLeft
+    it "refuses previews of another format" $ \_ ->
+      checkPreviewImage pngMagic `shouldBeLeftWithMessage` "JPEG"
+    it "refuses previews with only part of the signature" $ \_ ->
+      checkPreviewImage (BSL.take 2 jpegMagic) `shouldSatisfy` isLeft
     it "checks the preview file written by convert" $ \config -> do
       let path = cfgCacheDir config </> "preview"
-          check kind contents = do
+          check contents = do
             writeFile path (toStrict contents)
-            checkPreviewFile kind path
-      check PreviewScaled (jpegMagic <> "rest") `shouldReturn` Right ()
-      check PreviewThumbnail (pngMagic <> "rest") `shouldReturn` Right ()
-      check PreviewScaled "" >>= (`shouldSatisfy` isLeft)
-      check PreviewScaled (BSL.take 2 jpegMagic) >>= (`shouldSatisfy` isLeft)
-      check PreviewScaled (pngMagic <> "rest") >>= (`shouldSatisfy` isLeft)
-      check PreviewThumbnail (jpegMagic <> "rest") >>= (`shouldSatisfy` isLeft)
+            checkPreviewFile path
+      check (jpegMagic <> "rest") `shouldReturn` Right ()
+      check "" >>= (`shouldSatisfy` isLeft)
+      check (BSL.take 2 jpegMagic) >>= (`shouldSatisfy` isLeft)
+      check (pngMagic <> "rest") >>= (`shouldSatisfy` isLeft)
     describe "with a stand-in for convert" $ do
       -- A shell script, which gets the picture as its standard input,
       -- and writes the preview to its standard output.
@@ -434,7 +422,7 @@ spec = parallel $ do
             let target = cfgCacheDir config </> "dir" </> "preview"
                 picture = cfgCacheDir config </> "picture"
             writeFile picture ("the picture" :: ByteString)
-            result <- try . buildPreviewFile tools config PreviewScaled target picture tag $
+            result <- try . buildPreviewFile tools config target picture tag $
                         proc "sh" ["-c", script]
             return (target, result :: Either ImageError ())
           build config = buildTagged config Nothing
@@ -480,7 +468,7 @@ spec = parallel $ do
         createNamedPipe picture 0o600
         -- The time limit is only a last resort, so that a regression
         -- fails the test instead of blocking the whole test suite.
-        result <- timeout lastResort . try . buildPreviewFile tools config PreviewScaled target picture Nothing $
+        result <- timeout lastResort . try . buildPreviewFile tools config target picture Nothing $
                     proc "sh" ["-c", "cat"]
         case result of
           Just (Left (ImageError msg)) -> msg `shouldSatisfy` (pack picture `isInfixOf`)
@@ -499,7 +487,7 @@ spec = parallel $ do
         createNamedPipe started 0o600
         withBinaryFile started ReadWriteMode $ \h -> do
           -- Also stopped if the test fails before cancelling it.
-          withAsync (buildPreviewFile tools config PreviewScaled target picture Nothing $
+          withAsync (buildPreviewFile tools config target picture Nothing $
                        proc "sh" ["-c", "echo started > \"$0\"; exec sleep 1000", started]) $
             \running -> do
               -- With a last resort time limit, in case the tool never runs.
@@ -517,7 +505,7 @@ spec = parallel $ do
             picture = cfgCacheDir config </> "picture"
         writeFile picture ("the picture" :: ByteString)
         result <- waitsForSlotFirst config target $ \tools ->
-          buildPreviewFile tools config PreviewScaled target picture Nothing $
+          buildPreviewFile tools config target picture Nothing $
             proc "sh" ["-c", "printf '\\377\\330\\377rest'"]
         result `shouldSatisfy` isRight
         readFile target `shouldReturn` "\255\216\255rest"
@@ -525,7 +513,7 @@ spec = parallel $ do
         tools <- testToolLimits
         let target = cfgCacheDir config </> "dir" </> "preview"
             picture = cfgCacheDir config </> "missing"
-        result <- try . buildPreviewFile tools config PreviewScaled target picture Nothing $
+        result <- try . buildPreviewFile tools config target picture Nothing $
                     proc "sh" ["-c", "cat"]
         case result of
           Left (ImageError msg) -> msg `shouldSatisfy` (pack picture `isInfixOf`)
@@ -585,18 +573,36 @@ spec = parallel $ do
       frames `shouldBe` Just (30 :: Int)
       preview <- buildPreviewOf config path "webp" >>= shouldBeOnlyPreviewOf config path
       isRedImage preview `shouldReturn` True
-    it "pads a thumbnail to a square, with transparency" $ \config -> do
+    it "keeps the picture's shape in its thumbnail, a JPEG" $ \config -> do
       requireConvert
       let path = cfgCacheDir config </> "wide.png"
-          thumb = scaledImagePath config path (cfgThumbnailSize config)
-          size = show (cfgThumbnailSize config)
-      convertTestImage ["-size", "256x128", "xc:red", "png:" ++ path]
+          thumb = scaledImagePath config path size
+          size = cfgThumbnailSize config
+      -- Larger than any thumbnail, so always scaled down.
+      convertTestImage ["-size", show (size * 4) ++ "x" ++ show (size * 2), "xc:red", "png:" ++ path]
       result <- buildThumbnail config path (Right "png")
-      void $ shouldBeOnlyPreview result thumb
-      imageProperty thumb "%wx%h" `shouldReturn` (size ++ "x" ++ size)
+      contents <- shouldBeOnlyPreview result thumb
+      contents `shouldSatisfy` (jpegMagic `BSL.isPrefixOf`)
+      imageProperty thumb "%wx%h" `shouldReturn` (show size ++ "x" ++ show (size `div` 2))
       isRedImage thumb `shouldReturn` True
-      -- Above the (scaled down) picture, in the middle.
-      imageProperty thumb "%[fx:p{w/2,h/8}.a<0.2]" `shouldReturn` "1"
+    it "writes thumbnails at quality 92" $ \config -> do
+      requireConvert
+      let path = cfgCacheDir config </> "photo.jpg"
+          thumb = scaledImagePath config path (cfgThumbnailSize config)
+      -- A picture of another quality, which convert would otherwise keep
+      -- (for other pictures, its default is 92 already).
+      convertTestImage ["-size", "512x512", "plasma:", "-quality", "75", "jpeg:" ++ path]
+      buildThumbnail config path (Right "jpeg") >>= void . (`shouldBeOnlyPreview` thumb)
+      imageProperty thumb "%Q" `shouldReturn` "92"
+    it "doesn't enlarge a picture smaller than the thumbnails" $ \config -> do
+      requireConvert
+      let path = cfgCacheDir config </> "small.png"
+          thumb = scaledImagePath config path (cfgThumbnailSize config)
+      convertTestImage ["-size", "64x32", "xc:red", "png:" ++ path]
+      result <- buildThumbnail config path (Right "png")
+      contents <- shouldBeOnlyPreview result thumb
+      contents `shouldSatisfy` (jpegMagic `BSL.isPrefixOf`)
+      imageProperty thumb "%wx%h" `shouldReturn` "64x32"
     forM_ ([((4000, 100), (1920, 48)), ((64, 32), (64, 32))] :: [((Int, Int), (Int, Int))]) $
       \((w, h), expected) ->
       it ("scales a " ++ show w ++ "x" ++ show h ++ " picture down, but never up") $ \config -> do
@@ -621,14 +627,16 @@ spec = parallel $ do
       requireExifTool
       let path = cfgCacheDir config </> "photo.jpg"
           thumb = scaledImagePath config path (cfgThumbnailSize config)
-      -- A wide picture, taken upright: its thumbnail is tall, so padded
-      -- at the sides, not at the top.
-      convertTestImage ["-size", "128x64", "xc:red", "jpeg:" ++ path]
+          size = cfgThumbnailSize config
+      -- A wide picture, taken upright: its thumbnail is tall, and has no
+      -- orientation left for browsers to turn it again by. (Larger than
+      -- any thumbnail, so always scaled down.)
+      convertTestImage ["-size", show (size * 4) ++ "x" ++ show (size * 2), "xc:red", "jpeg:" ++ path]
       setOrientation 6 path
       result <- buildThumbnail config path (Right "jpeg")
       void $ shouldBeOnlyPreview result thumb
-      imageProperty thumb "%[fx:p{w/2,2}.a]" `shouldReturn` "1"
-      imageProperty thumb "%[fx:p{2,h/2}.a]" `shouldReturn` "0"
+      imageProperty thumb "%wx%h" `shouldReturn` (show (size `div` 2) ++ "x" ++ show size)
+      readOrientation thumb `shouldReturn` Nothing
     it "keeps the orientation of the picture in its scaled preview" $ \config -> do
       requireConvert
       requireExifTool
@@ -667,26 +675,35 @@ spec = parallel $ do
       result <- buildThumbnail config path (Right "jpeg")
       contents <- toStrict <$> shouldBeOnlyPreview result thumb
       -- -thumbnail records the name of its input in the Thumb::URI
-      -- property, a PNG text chunk, compressed when long (so that the
-      -- path wouldn't be found as such); its key never is.
+      -- property, which a format with text chunks (PNG) would hold.
       contents `shouldSatisfy` not . ("Thumb::URI" `isInfixOf`)
       contents `shouldSatisfy` not . (encodeUtf8 (pack (cfgCacheDir config)) `isInfixOf`)
-    it "writes no metadata text in thumbnails" $ \config -> do
+    it "writes no metadata in thumbnails" $ \config -> do
       requireConvert
       requireExifTool
       let path = cfgCacheDir config </> "photo.jpg"
           thumb = scaledImagePath config path (cfgThumbnailSize config)
       writePreviewJpeg path
-      -- Exif data, which ImageMagick writes as text chunks otherwise.
+      -- Exif data and a comment, which a scaled preview would keep.
       (code, _, err) <- readProcess (exifToolProcess ["-q", "-overwrite_original",
                                                        "-Artist=Someone", "-Make=Maker",
                                                        "-Comment=A comment", path])
       unless (code == ExitSuccess) $
         expectationFailure ("Failed to set the exif data: " ++ show err)
       result <- buildThumbnail config path (Right "jpeg")
-      chunks <- pngChunkTypes . toStrict <$> shouldBeOnlyPreview result thumb
-      chunks `shouldSatisfy` elem "IDAT"
-      filter (`elem` ["tEXt", "zTXt", "iTXt", "tIME"]) chunks `shouldBe` []
+      void $ shouldBeOnlyPreview result thumb
+      let metadata file = do
+            (tagCode, tags, tagErr) <- readProcess (exifToolProcess
+              ["-s3", "-EXIF:all", "-XMP:all", "-IPTC:all", "-Comment", file])
+            unless (tagCode == ExitSuccess) $
+              expectationFailure ("Failed to read the metadata of " ++ file ++ ": " ++
+                                  show tagErr)
+            return (decodeUtf8 (toStrict tags) :: Text)
+      -- The same reading finds the picture's.
+      found <- metadata path
+      forM_ ["Someone", "Maker", "A comment"] $ \tag ->
+        found `shouldSatisfy` isInfixOf tag
+      metadata thumb `shouldReturn` ""
     it "reads the given file, and names the preview after the picture" $ \config -> do
       requireConvert
       -- As for a raw file, whose preview is built from its extracted
@@ -763,7 +780,7 @@ spec = parallel $ do
       let config' = config { cfgMagickPolicyDir = Just (cfgCacheDir config) }
       checkMagickPolicy config' >>= (`shouldBeLeftWithMessage` "not found")
     it "allows reading with all the default decoders" $ \_ -> do
-      readable <- map toUpper <$> policyReadableCoders
+      readable <- map toUpper <$> policyCoders "read"
       forM_ (setFromList (toList defaultImageDecoders) :: Set Text) $ \decoder ->
         readable `shouldContain` [toUpper decoder]
     it "refuses other decoders, even if passed explicitly" $ \config -> do
@@ -771,6 +788,8 @@ spec = parallel $ do
       let path = cfgCacheDir config </> "document.ps"
       writeFile path postScriptDocument
       buildThumbnail config path (Right "ps") >>= shouldFailToBuild config path
+    it "allows writing only JPEG, the format of the previews" $ \_ ->
+      policyCoders "write" `shouldReturn` ["JPEG"]
     it "allows writing JPEG previews" $ \config -> do
       requireConvert
       let path = cfgCacheDir config </> "photo.jpg"
@@ -1178,12 +1197,12 @@ spec = parallel $ do
       let picture = "/p/a.nef"
           -- The picture's absolute path, after the cache directory.
           named config ending = cfgCacheDir config ++ "/" ++ picture ++ ending
-      it "names the thumbnails, up to the thumbnail size, as PNG" $ \config -> do
+      it "names the thumbnails, up to the thumbnail size, as JPEG" $ \config -> do
         let size = cfgThumbnailSize config
         scaledImagePath config picture size
-          `shouldBe` named config (".thumb" ++ show size ++ ".png")
+          `shouldBe` named config (".thumb" ++ show size ++ ".jpg")
         scaledImagePath config picture 1
-          `shouldBe` named config ".thumb1.png"
+          `shouldBe` named config ".thumb1.jpg"
       it "names the larger previews as scaled JPEG" $ \config -> do
         let size = cfgThumbnailSize config + 1
         scaledImagePath config picture size

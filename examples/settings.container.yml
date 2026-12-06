@@ -137,11 +137,15 @@ config:
   # Where to store the generated thumbnails and small size previews
   # CONTAINER: the cache/ volume.
   cachedir: "/srv/corydalis/cache"
-  # Thumbnail size. Previews at this size or lower will be generated
-  # in an optimised way (see ImageMagick convert's "-thumbnail"
-  # option), stripping unneeded information, and saved as PNGs; images
-  # above will be saved as JPEGs.
-  thumbnailsize: 64
+  # Thumbnail size: the longest side of the thumbnails, the small
+  # pictures of the lists (the technical image list, a folder's List
+  # tab, the folders list's List view). Previews up to this size are
+  # built as thumbnails (see ImageMagick convert's "-thumbnail"
+  # option), quickly and without metadata; all previews are JPEG
+  # images. The lists show the thumbnails in boxes of 64 CSS pixels,
+  # so 192 keeps them sharp on high-density screens; a smaller size is
+  # reported as a configuration warning.
+  thumbnailsize: 192
   # Browsing image size. This is the longest-side size that images
   # will be rendered at in browsing mode; they will be scaled down
   # based on browser view-port size, so this should be large enough to
@@ -150,11 +154,11 @@ config:
   # generate 3 columns, so ensure this is ≥ display_size/3.
   browsingsize: 1024
   # Automatically-generated image sizes; recommended to include common
-  # resolutions the pictures will be viewed at and thumbnail sizes
-  # (64×64, 128×128). You can list the entries in any order (they will
-  # be used in sorted order), but it's more readable to list them
-  # sorted as well. Note that the values "thumbnailsize" and
-  # "browsingsize" above are automatically added to this list.
+  # resolutions the pictures will be viewed at. You can list the
+  # entries in any order (they will be used in sorted order), but it's
+  # more readable to list them sorted as well. Note that the values
+  # "thumbnailsize" and "browsingsize" above are automatically added to
+  # this list.
   autoimgsizes: [1920, 2560]
   # Other image sizes that will be generated and saved to cachedir,
   # but only on demand. If a value appears both here and in

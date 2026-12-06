@@ -381,8 +381,8 @@ list, also add it to `moviedemuxers`.
 
 As a second layer of protection, the `magickpolicydir` setting points
 ImageMagick to a restrictive security policy, which allows reading only
-the decoders in the default `imagedecoders` list, writing only JPEG and
-PNG (for the previews), and running no external programs such as
+the decoders in the default `imagedecoders` list, writing only JPEG
+(for the previews), and running no external programs such as
 Ghostscript. The sample configuration uses the policy installed above,
 in `config/magick`.
 

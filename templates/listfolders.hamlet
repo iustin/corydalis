@@ -22,7 +22,7 @@ $else
       $forall f <- fpFolders
         <tr :not (fiIsEvent f):.minor *{rowAttrs f}>
           <td>
-            ^{folderCover coversize False fpParams fpAtom (fiFolder f)}
+            ^{folderCover coversize fpParams fpAtom (fiFolder f)}
           <td data-text="#{fiTitle f}">
             <a href="@?{(fpFolderR (pdName (fiFolder f)), fpParams)}" title="#{fiName f}">#{fiTitle f}
             <div .sub .d-sm-none>

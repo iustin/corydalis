@@ -817,6 +817,15 @@ long name can't have all its cache files:
 Such a picture is still listed. Renaming the file to a shorter name
 fixes it.
 
+### Transparent pictures
+
+The previews and thumbnails are JPEG images, which can't be
+transparent: the transparent areas of a picture (e.g. a PNG, WebP or
+HEIC image with transparency) come out black in them, or, in a preview
+of a picture that is no larger, in whatever colour the picture stores
+under them. The image viewer shows the original file when asked for
+its full resolution.
+
 ## Old concepts
 
 ### Outdated outputs

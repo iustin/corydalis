@@ -26,13 +26,17 @@ import           Data.Aeson            (Value (..), encode, object, (.=))
 import qualified Data.ByteString.Lazy  as BSL
 import           Control.Monad.Logger  (LogLevel (..))
 import           Yesod.Default.Config2 (loadYamlSettings, useEnv)
+import           Data.Char             (isDigit)
+import           Test.QuickCheck       (choose, forAll)
 
 import           Settings              (AppSettings (..),
                                         RequestLogging (..), checkSite,
                                         insecureApprootWarning,
+                                        minThumbnailSize,
                                         newRenderToolLimits,
                                         newScanToolLimits,
-                                        settingsWarnings)
+                                        settingsWarnings,
+                                        smallThumbnailWarning)
 import           Settings.Development  (SiteKind (..), siteKindName)
 import           TestImport
 
@@ -62,6 +66,7 @@ spec = do
   unixSocketSpec
   insecureApprootSpec
   settingsWarningsSpec
+  smallThumbnailSpec
   storageDirsSpec
   renderToolsSpec
   scanToolsSpec
@@ -182,6 +187,29 @@ settingsWarningsSpec = describe "settingsWarnings" $ do
     settingsWarnings settings `shouldSatisfy` (not . null)
     settingsWarnings settings `shouldBe`
       maybeToList (insecureApprootWarning settings)
+
+smallThumbnailSpec :: Spec
+smallThumbnailSpec = describe "smallThumbnailWarning" $
+  beforeAll (loadSettingsWith []) $ do
+  let withSize size settings =
+        settings { appConfig = (appConfig settings) { cfgThumbnailSize = size } }
+      -- The numbers in a text.
+      numbers = words . omap (\c -> if isDigit c then c else ' ')
+  it "warns about thumbnails too small for high-density screens" $ \settings ->
+    forAll (choose (1, minThumbnailSize - 1)) $ \size ->
+      case smallThumbnailWarning (withSize size settings) of
+        Nothing -> expectationFailure "No warning"
+        Just found -> do
+          -- It names the setting, its value, and the one to set.
+          found `shouldSatisfy` isInfixOf "thumbnailsize"
+          numbers found `shouldContain` [tshow size]
+          numbers found `shouldContain` [tshow minThumbnailSize]
+  it "accepts thumbnails large enough" $ \settings ->
+    forAll (choose (minThumbnailSize, 100000)) $ \size ->
+      smallThumbnailWarning (withSize size settings) `shouldBe` Nothing
+  it "is one of the configuration's warnings" $ \settings -> do
+    let small = withSize 64 settings
+    settingsWarnings small `shouldBe` maybeToList (smallThumbnailWarning small)
 
 storageDirsSpec :: Spec
 storageDirsSpec = describe "storage directories" $ do

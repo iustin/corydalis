@@ -1,5 +1,4 @@
         <table #imagelist .sortable .table .table-sm .vmiddle data-sortlist="#{sortColumnsEnc}">
-              <col style="width: #{thumbsize}px;">
               <thead>
                 $# See js/tablesort-logic.ts for the column classes. The
                 $# .filter-select options are built as text, not HTML, so

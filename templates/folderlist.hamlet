@@ -26,7 +26,7 @@ $else
           <tr .#{imgRowClass img} data-sub="#{sfAnchor sub}">
             <td>
               <a href="@?{(ViewR pgName name, pgPicParams img)}">
-                <img src="@?{imageBytesAtRes img coversize}" loading="lazy" alt="#{imageBaseName name}">
+                <img src="@?{imageBytesAtRes img thumbsize}" loading="lazy" alt="#{imageBaseName name}">
             <td data-text="#{imageBaseName name}">
               <a href="@{ImageR pgName name}" title="#{name}">#{imageBaseName name}
               <div .sub .d-sm-none>#{rowSummary taken camera e}
