@@ -1,6 +1,17 @@
 <h1>Corydalis
   <small> - status page
 
+$# The configuration's warnings: they last as long as the server
+$# runs, so they aren't part of the live part below.
+$if not (null warnings)
+  <div #configuration-warnings .card .border-warning .mb-3>
+    <div .card-header .text-warning-emphasis>
+      <span .fa-solid .fa-circle-exclamation .text-warning>
+      Configuration warnings
+    <ul .list-group .list-group-flush>
+      $forall warning <- warnings
+        <li .list-group-item>#{warning}
+
 $# Updated in place while the repository is being scanned, see
 $# js/live-update.ts.
 <div #status-live data-live-url=@{StatusLiveR} data-active=#{activeText}>

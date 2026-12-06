@@ -282,7 +282,8 @@ checkSite (Just wanted) built
       pack (siteKindName built) <> " build; not starting"
 
 -- | The warnings about the settings as a whole: values that load, but
--- can't work as meant. The server logs them at start-up. Unlike a
+-- can't work as meant. The server logs them at start-up, and the
+-- status page lists them, as a start-up log is easy to miss. Unlike a
 -- scan's errors, they are about no file, and last as long as the
 -- server runs.
 settingsWarnings :: AppSettings -> [Text]

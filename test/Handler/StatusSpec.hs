@@ -31,6 +31,7 @@ import           Data.Time.LocalTime (LocalTime (..), TimeOfDay (..),
 
 import           Handler.Status      (ProgressKind (..), remainingTime)
 import           Repository          (RepoStatus (..), Repository (..))
+import           Settings            (AppSettings (..))
 
 -- | Sets the state of the repository, as shown by the status page.
 --
@@ -87,6 +88,7 @@ spec = do
   pageSpec
   liveSpec
   rescanSpec
+  settingsWarningsSpec
 
 remainingTimeSpec :: Spec
 remainingTimeSpec = describe "remainingTime" $ do
@@ -204,6 +206,10 @@ pageSpec = parallel $ withApp $ describe "the status page" $ do
   it "shows a failed scan" $ do
     setRepoStatus . const $ RepoError "disk on fire"
     checkStatusPage [ "Repository scanning failed", "disk on fire"] 0
+  it "shows no configuration warnings when there are none" $ do
+    login
+    checkRoute StatusR
+    htmlCount "#configuration-warnings" 0
   errorsSpec
 
 -- | Work finished at the given time, with the given errors.
@@ -402,3 +408,18 @@ rescanSpec = parallel $ withApp $ describe "the rescan button" $ do
       lsActive failed `shouldBe` False
       -- The status icon tells it from a finished rescan.
       lsHtml failed `shouldSatisfy` isInfixOf "fa-triangle-exclamation"
+
+-- | The configuration's warnings, with secure session cookies on a
+-- plain HTTP site (see 'insecureApprootWarning').
+settingsWarningsSpec :: Spec
+settingsWarningsSpec =
+  withAppSettings (\s -> s { appRoot = Just "http://photos.example.com"
+                           , appSecureSessions = True }) $
+  describe "the configuration's warnings" $ do
+    it "are listed on the status page" $ do
+      login
+      checkRoute StatusR
+      htmlCount "#configuration-warnings li" 1
+      -- It names the setting, and the value at fault.
+      htmlAnyContain "#configuration-warnings li" "secure-sessions"
+      htmlAnyContain "#configuration-warnings li" "http://photos.example.com"
