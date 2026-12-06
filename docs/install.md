@@ -77,8 +77,9 @@ backend part.
 This step will generate three binaries:
 
 - `corydalis`, the main application; this is what you will run later.
-- `db-util`, a tool to set the users in the database; you will need
-  this to initialise the first user(s).
+- `db-util`, a tool to set the users in the database (you will need
+  this to initialise the first user(s)), and to rename the cache files
+  when an upgrade changes their names.
 - `scanner`, which is an internal tool and shouldn't be of much use.
 
 ## Completing the installation
@@ -557,13 +558,30 @@ there too). They are then moved into place by renaming them, so the
 cache directory must be a single filesystem (with no other filesystem
 mounted inside it).
 
-This is enforced: the application takes a lock on the `.lock` file at
-the root of the cache directory at startup, and refuses to start if
-another process holds it (the message says so). The lock is released
-when the application stops, also on a crash, so there is nothing to
-remove by hand; the file itself stays, and means nothing. The lock
-works across containers sharing the cache directory from one host; on
-NFS, it depends on the server's lock daemon.
+That each instance has its own cache directory is enforced: the
+application takes a lock on the `.lock` file at the root of the cache
+directory at startup, and refuses to start if another process holds
+it (the message says so). The lock is released when the application
+stops, also on a crash, so there is nothing to remove by hand; the
+file itself stays, and means nothing. The lock works across containers
+sharing the cache directory from one host; on NFS, it depends on the
+server's lock daemon. The `scanner` tool and `db-util rename-cache`
+(see below) take the same lock; run them as the application's user,
+as the lock file must stay writable by it.
+
+When an upgrade changes the names of the cache files (the changelog
+says so), the first scan's cache cleanup deletes the files with the
+old names, and they are built again: the exif data by the scan, the
+previews when they are next shown or pre-built. To keep them instead,
+stop the application, and run `db-util -c /path/to/settings.yml
+rename-cache` before starting the new version (`--dry-run` lists what
+it would rename, without changing anything, and can run while the
+application runs). It renames each file whose name has an older
+ending (e.g. `photo.jpg-1024` becomes `photo.jpg.scaled1024.jpg`),
+and leaves a file alone if its new name is taken, or too long (see
+"Known limitations" in the user manual); it uses neither the database
+nor the picture directories. It exits with an error if a rename
+failed, or a directory couldn't be read.
 
 On a site built with the `public-site` flag, where anonymous visitors
 can browse, anyone can request the on-demand sizes (`demandimgsizes`)
@@ -655,6 +673,19 @@ The first user is added with `db-util`, in the running container,
 e.g.:
 
     podman exec -it corydalis db-util add <user>
+
+Renaming the cache files on an upgrade (see [Picture and cache
+directories](#picture-and-cache-directories)) needs the server
+stopped, so it runs in a new container of the new image, with the
+configuration and cache volumes, e.g. with Docker Compose:
+
+    docker compose pull
+    docker compose stop corydalis
+    docker compose run --rm --entrypoint db-util corydalis rename-cache
+    docker compose up -d
+
+With automatic updates of the image (see below), the new version
+starts without that step, and builds the cache files again.
 
 ### With rootless Podman
 

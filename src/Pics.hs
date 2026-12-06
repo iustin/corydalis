@@ -38,6 +38,8 @@ module Pics
   , imageAtRes
   , movieToServe
   , displaySizeForImage
+  , previewEnding
+  , viewableEnding
 #ifdef TEST
   , filePathModified
   , findBestSize

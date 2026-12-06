@@ -20,10 +20,11 @@
 # directories), makes the two sample libraries, checks that each binary
 # refuses to start with the other build's site setting, starts a server
 # for each (checking that a second one on the same cache refuses to
-# start), runs the tests (Playwright Test, see playwright.config.ts)
-# and the recording scripts against them, and stops the servers. Exits
-# with an error if any of them failed. Run from the root of the
-# repository, after the frontend bundles were built (npm run build).
+# start, as does renaming the cache files), runs the tests (Playwright
+# Test, see playwright.config.ts) and the recording scripts against
+# them, and stops the servers. Exits with an error if any of them
+# failed. Run from the root of the repository, after the frontend
+# bundles were built (npm run build).
 #
 # Usage: e2e/run.sh [WORKDIR]   (default: _run/e2e, recreated)
 #
@@ -130,19 +131,34 @@ start() {
 start normal "$WORK/bin" 3001
 start public "$WORK/public-bin" 3002
 
-# Checks that a second server on a library's settings refuses to start
-# while the first one runs, as it would share its cache directory (the
-# lock is taken by another process here, unlike in the unit tests).
+# Checks that a command refuses to run on a library's cache directory
+# while its server runs (the lock is taken by another process here,
+# unlike in the unit tests).
 refuses_locked() {
-  local name=$1 bin=$2 out status=0
-  out=$(PORT=3009 timeout 60 "$bin/corydalis" "$WORK/$name/settings.yml" 2>&1) || status=$?
+  local out status=0
+  out=$(timeout 60 "$@" 2>&1) || status=$?
   if [ "$status" -ne 1 ] || [[ "$out" != *"is in use by another Corydalis instance"* ]]; then
     echo "Expected exit status 1 and a refusal, got $status; output:"
     echo "$out"
     return 1
   fi
 }
-check "second server refuses a cache in use" refuses_locked normal "$WORK/bin"
+check "second server refuses a cache in use" refuses_locked \
+  env PORT=3009 "$WORK/bin/corydalis" "$WORK/normal/settings.yml"
+check "cache rename refuses a cache in use" refuses_locked \
+  "$WORK/bin/db-util" -c "$WORK/normal/settings.yml" rename-cache
+
+# A dry run changes nothing, so it doesn't take the lock.
+rename_dry_run() {
+  local out
+  out=$(timeout 60 "$WORK/bin/db-util" -c "$WORK/normal/settings.yml" \
+          rename-cache --dry-run 2>&1) || { echo "$out"; return 1; }
+  if [[ "$out" != *"Would rename 0 cache files"* ]]; then
+    echo "Unexpected output: $out"
+    return 1
+  fi
+}
+check "cache rename dry run while serving" rename_dry_run
 
 export CORYDALIS_URL=http://localhost:3001
 export CORYDALIS_PASSWORD_FILE=$WORK/normal/password

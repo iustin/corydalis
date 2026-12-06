@@ -38,9 +38,10 @@ import qualified Data.Map            as Map
 import           Data.Time.Clock.POSIX (getPOSIXTime)
 import           System.FilePath     (takeFileName)
 import           System.Directory    (createDirectory, doesFileExist,
-                                      listDirectory, removeFile)
+                                      listDirectory, removeFile, renameFile)
 import           Control.Concurrent.STM.TSem (signalTSem, waitTSem)
 import           Cache               (cacheTempDir)
+import           Cache.Rename        (RenameCounts (..), renameCacheFiles)
 import qualified System.IO
 import           System.Posix.Files  (createNamedPipe, setFileTimesHiRes)
 import           System.Process.Typed (createPipe, getStdin, getStdout, proc,
@@ -233,6 +234,27 @@ spec = parallel $ do
       -- Read from the raw cache, not by exiftool.
       fromRaw `shouldBe` 0
       (isRight <$> lookup "normal.jpg" exifs') `shouldBe` Just True
+
+    it "uses the exif caches renamed from the names of older versions" $ \config -> do
+      requireExifTool
+      tools <- testToolLimits
+      dir <- populateSourceDir config [("normal.jpg", minimalJpeg)]
+      _ <- getExif noLog tools config dir (untimed ["normal.jpg"])
+      now <- getPOSIXTime
+      let picture = dir </> "normal.jpg"
+          old suffix = cfgCacheDir config ++ "/" ++ picture ++ suffix
+          planted = Left "planted binary cache" :: EExif
+      -- As an older version left them: the raw cache, then the binary
+      -- one, which the rename then renames first.
+      renameFile (exifPath config picture) (old "-exif")
+      renameFile (bExifPath config picture) (old "-bexif")
+      BS.writeFile (old "-bexif") (encodeBExif planted)
+      counts <- renameCacheFiles False config (const $ return ())
+      counts `shouldBe` RenameCounts { rcRenamed = 2, rcExisting = 0, rcTooLong = 0, rcFailed = 0 }
+      ExifLoad runs exifs _ <-
+        getExif noLog tools config dir [("normal.jpg", timestampFromPOSIX (now - 7200))]
+      runs `shouldBe` 0
+      lookup "normal.jpg" exifs `shouldBe` Just planted
 
     it "uses a binary exif cache whose raw one was renamed since" $ \config -> do
       requireExifTool

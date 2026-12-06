@@ -9,11 +9,25 @@
   the previews (was `photo.jpg-1024` and `photo.jpg-64`),
   `photo.jpg.exif.json` and `photo.jpg.exif.bin` for the exif data
   (was `-exif` and `-bexif`), and `photo.nef.viewable.jpg` for the
-  images extracted from raw files and movies (was `-embedded2`). The
-  first scan's cache cleanup deletes the files with the old names, and
-  they are built again: the exif data by the scan, the previews when
-  they are next shown or pre-built. The repository cache keeps its
+  images extracted from raw files and movies (was `-embedded`; these
+  are extracted again anyway, see the previews of raw pictures under
+  "Fixed bugs"). The first scan's cache cleanup deletes the files with
+  the old names, and they are built again: the exif data by the scan,
+  the previews when they are next shown or pre-built.
+
+  To keep them, stop the old version and run
+  `db-util -c /path/to/settings.yml rename-cache` (new; `--dry-run`
+  lists what it would rename) as the application's user, before
+  starting the new one; in a container, run it in a new container of
+  the new image (see "Picture and cache directories" and "Running in a
+  container" in the installation documentation). This keeps the
+  thumbnails and the TIFF previews that the fixes below rebuild only
+  when removed (by their new names). The repository cache keeps its
   name (`repo-cache`).
+
+  The new endings are longer, so a file whose name is longer than
+  about 240 bytes no longer gets all its previews, and over about 245
+  bytes, no exif data (see "Known limitations" in the user manual).
 
 ### Improvements
 
@@ -83,7 +97,8 @@
   temporary directory at startup) and cache (each one's cleanup deletes
   the previews of the sizes only the other uses). A lock is taken on
   the `.lock` file at the root of the cache directory, and released
-  when the application stops, also on a crash.
+  when the application stops, also on a crash; `db-util rename-cache`
+  takes it too (but not with `--dry-run`).
 
 - Messages to the user are now notifications that disappear after a few
   seconds (warnings stay longer, errors until closed), at the bottom of
