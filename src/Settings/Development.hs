@@ -40,6 +40,26 @@ development =
 production :: Bool
 production = not development
 
+-- | The two builds: a private site, where all pages need a login, or
+-- a public site (the public-site flag), where read-only pages don't.
+data SiteKind = PrivateSite | PublicSite
+  deriving (Eq, Show)
+
+-- | Which of the two this binary is, from the same define as the
+-- authorization's (in Foundation).
+builtSite :: SiteKind
+builtSite =
+#if PUBLIC_SITE
+  PublicSite
+#else
+  PrivateSite
+#endif
+
+-- | The name of a site kind, as --version shows it.
+siteKindName :: SiteKind -> String
+siteKindName PrivateSite = "private site"
+siteKindName PublicSite  = "public site"
+
 gitVersion :: String
 gitVersion =
   $(addDependentFile "git-version" >>
@@ -52,3 +72,9 @@ buildDate = __DATE__
 
 corydalisVersion :: String
 corydalisVersion = gitVersion ++ ", built on " ++ buildDate
+
+-- | The version and the build's variant, for the executables'
+-- --version option.
+corydalisVersionInfo :: String
+corydalisVersionInfo =
+  "Corydalis " ++ corydalisVersion ++ " (" ++ siteKindName builtSite ++ ")"

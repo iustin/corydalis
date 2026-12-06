@@ -127,7 +127,9 @@ app cmd = do
 
 main :: IO ()
 main = do
-    opts <- execParser (info (helper <*> parseOptions) $ progDesc "Corydalis database maintenance")
+    let versionOption = infoOption corydalisVersionInfo
+                          (long "version" <> help "Show the version and exit")
+    opts <- execParser (info (helper <*> versionOption <*> parseOptions) $ progDesc "Corydalis database maintenance")
 
     -- Get the settings from all relevant sources
     settings <- loadYamlSettings [optSettingsFile opts] [] useEnv

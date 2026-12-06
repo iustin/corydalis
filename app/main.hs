@@ -20,10 +20,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import           Application         (appMain)
 import           Options.Applicative
 import           Prelude
+import           Settings.Development (corydalisVersionInfo)
 
--- | The settings files, given as arguments (--help is added in main).
--- The RTS options (+RTS ... -RTS) are taken out of the arguments before
--- they get here.
+-- | The settings files, given as arguments (--version and --help are
+-- added in main). The RTS options (+RTS ... -RTS) are taken out of the
+-- arguments before they get here.
 parseSettingsFiles :: Parser [FilePath]
 parseSettingsFiles =
   some (argument str (metavar "SETTINGS..." <>
@@ -33,6 +34,8 @@ parseSettingsFiles =
 main :: IO ()
 main = do
   files <- execParser $
-    info (helper <*> parseSettingsFiles)
+    info (helper <*> versionOption <*> parseSettingsFiles)
          (progDesc "Corydalis, a photo library browser")
   appMain files
+  where versionOption = infoOption corydalisVersionInfo
+                          (long "version" <> help "Show the version and exit")
