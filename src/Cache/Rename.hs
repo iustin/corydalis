@@ -31,13 +31,15 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- the sub-directories of the cache directory (as the pictures' paths
 -- are absolute), and each one with an old ending is renamed, whether
 -- its picture still exists or not (the cache cleanup deletes those of
--- the pictures that are gone). The files at the root of the cache
--- directory (the repository cache, the lock) and its temporary
+-- the pictures that are gone). Of the files at the root of the cache
+-- directory, only the repository cache is renamed (see
+-- 'oldRepositoryCacheName'); the others (the lock) and the temporary
 -- directory are left alone.
 module Cache.Rename
   ( RenameEvent (..)
   , RenameCounts (..)
   , newCacheName
+  , oldRepositoryCacheName
   , renameCacheFiles
   ) where
 
@@ -103,6 +105,11 @@ newCacheName config name = do
       | otherwise -> Nothing
   return $ stem ++ "." ++ ending
 
+-- | The old name of the repository cache, at the root of the cache
+-- directory, now 'repositoryCacheName'.
+oldRepositoryCacheName :: FilePath
+oldRepositoryCacheName = "repo-cache"
+
 -- | Renames the cache files with old names (see 'newCacheName'), or, in
 -- a dry run, only reports what would be renamed.
 --
@@ -155,13 +162,18 @@ renameCacheFiles dryRun config report = do
                               either (renameFailed old new)
                                      (const . record $ Renamed old new)
                  | otherwise -> renameFailed old new e
-  -- Only the directories at the root: its files and the temporary
-  -- directory aren't the cache files of pictures.
+  -- At the root, the directories, and the repository cache: its other
+  -- files and the temporary directory aren't the cache files of
+  -- pictures.
   rootEntries <- entriesOf root
   forM_ rootEntries $ \name -> do
     let path = root </> name
     unless (path == cacheTempDir config) $
       tryIO (getSymbolicLinkStatus path) >>= \case
         Left e -> unreadable path e
-        Right st -> when (isDirectory st) $ visit path
+        Right st
+          | isDirectory st -> visit path
+          | isRegularFile st && name == oldRepositoryCacheName ->
+              renameOne path (root </> repositoryCacheName)
+          | otherwise -> return ()
   readIORef counts

@@ -788,15 +788,13 @@ forceBuildThumbCaches ctx repo = do
         ) pending
   readTVarIO renderProgress
 
-repoDiskFile :: String
-repoDiskFile = "repo"
+repoDiskFile :: FilePath
+repoDiskFile = repositoryCacheName
 
--- | The path of a file at the root of the cache directory, named
--- @NAME-cache@ (unlike the cache files of the pictures, see
--- 'cachedBasename', so that the name of the repository cache doesn't
--- change with theirs).
+-- | The path of a file at the root of the cache directory (unlike the
+-- cache files of the pictures, see 'cachedBasename').
 repoDiskPath :: Config -> FilePath -> FilePath
-repoDiskPath config path = cfgCacheDir config </> (path ++ "-cache")
+repoDiskPath config name = cfgCacheDir config </> name
 
 -- | The path of the repository cache.
 repoCachePath :: Config -> FilePath

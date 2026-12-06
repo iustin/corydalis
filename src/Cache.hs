@@ -22,6 +22,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Cache ( cachedBasename
              , exifCacheEnding
+             , repositoryCacheName
              , bExifCacheEnding
              , cacheTempDir
              , resetCacheTempDir
@@ -84,6 +85,12 @@ exifCacheEnding = "exif.json"
 -- encoded with @store@ (see "Exif.Load").
 bExifCacheEnding :: String
 bExifCacheEnding = "exif.bin"
+
+-- | The name of the repository cache, at the root of the cache
+-- directory: the repository found by the last scan, encoded with
+-- @store@ (see "Repository.Scan").
+repositoryCacheName :: FilePath
+repositoryCacheName = "repository.bin"
 
 -- | The directory holding the cache files written via a temporary file
 -- (the previews, and the images extracted from raw pictures and movies)
