@@ -12,7 +12,7 @@
   restrict, but also allow, more.
 
   Only the decoders in the imagedecoders setting are needed for reading,
-  and only JPEG and PNG for writing the previews. If you add a decoder
+  and only JPEG for writing the previews. If you add a decoder
   to imagedecoders, also add it to the read list below.
 -->
 <policymap>
@@ -24,8 +24,8 @@
   <!-- These must come after the rules above, as the last matching rule
        wins; for the same reason, each coder must appear in only one of
        the lists below. -->
-  <policy domain="coder" rights="read" pattern="{HEIC,TIFF,WEBP}"/>
-  <policy domain="coder" rights="read | write" pattern="{JPEG,PNG}"/>
+  <policy domain="coder" rights="read" pattern="{HEIC,PNG,TIFF,WEBP}"/>
+  <policy domain="coder" rights="read | write" pattern="{JPEG}"/>
   <!-- Resource limits, as in the Debian/Ubuntu policy: a crafted image
        can claim huge dimensions, and decoding it would then use as much
        memory and disk. Unlike the rules above, these replace the limits

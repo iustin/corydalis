@@ -58,7 +58,6 @@ module Pics
   , cacheNameTooLongMessage
   , convertProcess
   , jpegMagic
-  , pngMagic
   , checkEmbeddedImage
   , embeddedArgs
   , orientationArgs
@@ -171,11 +170,11 @@ previewFormatFor config res
 
 -- | The ending of the cache files holding the previews of a size: what
 -- they are and their size, then the extension of their format, e.g.
--- @thumb64.png@ or @scaled1024.jpg@.
+-- @thumb192.jpg@ or @scaled1024.jpg@.
 previewEnding :: Config -> Int -> String
 previewEnding config res =
   case previewFormatFor config res of
-    PreviewThumbnail -> "thumb" ++ show res ++ ".png"
+    PreviewThumbnail -> "thumb" ++ show res ++ ".jpg"
     PreviewScaled    -> "scaled" ++ show res ++ ".jpg"
 
 scaledImagePath :: Config -> FilePath -> Int -> String
@@ -284,9 +283,9 @@ loadCachedOrBuild tools config origPath bytesPath decoder orientation mime mtime
         let tag = if previewNeedsOrientation kind decoder'
                     then Just orientation
                     else Nothing
-        buildPreviewFile tools config kind fpath bytesPath tag
+        buildPreviewFile tools config fpath bytesPath tag
           =<< convertProcess config (previewArgs kind decoder' res')
-      return (needsGen, previewMimeType kind, fpath)
+      return (needsGen, previewMimeType, fpath)
 
 -- | Builds a preview into the given cache file, running the given tool
 -- with the picture as its standard input, and its standard output going
@@ -297,9 +296,8 @@ loadCachedOrBuild tools config origPath bytesPath decoder orientation mime mtime
 -- picture open.
 --
 -- The temporary file is moved in place only if the tool succeeded and
--- the file starts with the signature of the expected format (see
--- 'checkPreviewImage'): a failed, empty or partial preview must not be
--- served. If the tool fails, or its preview is refused, its error
+-- the file starts with the JPEG signature (see 'checkPreviewImage'): a
+-- failed, empty or partial preview must not be served. If the tool fails, or its preview is refused, its error
 -- output is added to the error.
 --
 -- If an orientation is given, it is then written into the preview, if
@@ -311,13 +309,13 @@ loadCachedOrBuild tools config origPath bytesPath decoder orientation mime mtime
 -- can't be created, as the picture's name is too long once the cache
 -- ending is added) would fail the request, or stop the rendering of
 -- all the other pictures (see 'toImageError').
-buildPreviewFile :: ToolLimits -> Config -> PreviewFormat
+buildPreviewFile :: ToolLimits -> Config
                  -> FilePath  -- ^ The cache file to build.
                  -> FilePath  -- ^ The picture.
                  -> Maybe Orientation  -- ^ The orientation to write, if any.
                  -> ProcessConfig stdin stdout stderr  -- ^ The tool.
                  -> IO ()
-buildPreviewFile tools config kind fpath input tag pconfig =
+buildPreviewFile tools config fpath input tag pconfig =
   either (throwIO . toImageError) return =<<
   tryAny (withToolSlot tools $ \slot -> writeViaTempFile config fpath $ \tmpPath -> do
     let openInput = openRegularFile input `catchIO`
@@ -330,7 +328,7 @@ buildPreviewFile tools config kind fpath input tag pconfig =
                        | otherwise = msg <> ": " <> output
     unless (exitCode == ExitSuccess) . throwIO . ImageError . withOutput $
       sformat ("convert failed (" % shown % ")") exitCode
-    checkPreviewFile kind tmpPath >>= either (throwIO . ImageError . withOutput) return
+    checkPreviewFile tmpPath >>= either (throwIO . ImageError . withOutput) return
     forM_ tag $ \orientation -> copyOrientation slot orientation tmpPath)
 
 -- | Whether a preview must get the orientation of its picture written
@@ -375,31 +373,26 @@ openRegularFile path = mask_ $ do
         sformat ("Cannot read the image to scale: " % string % " is not a regular file") path
       fdToHandle fd) `onException` closeFd fd
 
--- | The kinds of previews built by convert.
+-- | The kinds of previews built by convert, both JPEG images scaled
+-- down (never enlarged), keeping the picture's shape: they differ in
+-- how they are built (see 'previewArgs').
 data PreviewFormat
-  = PreviewThumbnail  -- ^ A thumbnail: a PNG, scaled down and padded
-                      -- to a square with transparency.
-  | PreviewScaled     -- ^ A scaled-down (never enlarged) image: a JPEG.
+  = PreviewThumbnail  -- ^ A thumbnail, for the lists of pictures: built
+                      -- quickly, turned upright, without metadata.
+  | PreviewScaled     -- ^ A scaled-down image, for browsing and viewing.
   deriving (Show, Eq)
 
--- | The ImageMagick coder for a preview's output.
+-- | The ImageMagick coder for the previews' output.
 --
--- These are the canonical coder names, as the ImageMagick policy lists
+-- This is the canonical coder name, as the ImageMagick policy lists
 -- them: ImageMagick 6 checks the name as given, so e.g. @jpg@ would be
 -- refused by a policy allowing only @JPEG@.
-previewCoder :: PreviewFormat -> String
-previewCoder PreviewThumbnail = "png"
-previewCoder PreviewScaled    = "jpeg"
+previewCoder :: String
+previewCoder = "jpeg"
 
--- | The MIME type of a preview.
-previewMimeType :: PreviewFormat -> MimeType
-previewMimeType PreviewThumbnail = "image/png"
-previewMimeType PreviewScaled    = "image/jpeg"
-
--- | The bytes a preview of the given kind starts with.
-previewMagic :: PreviewFormat -> LByteString
-previewMagic PreviewThumbnail = pngMagic
-previewMagic PreviewScaled    = jpegMagic
+-- | The MIME type of the previews.
+previewMimeType :: MimeType
+previewMimeType = "image/jpeg"
 
 -- | The convert arguments for building a preview, reading the picture
 -- from the standard input, and writing the preview to the standard
@@ -430,17 +423,25 @@ previewMagic PreviewScaled    = jpegMagic
 -- seen as a regular file, not a link, in a container whose
 -- @\/dev\/fd@ was fine. systemd's @PrivateDevices@ keeps @\/dev\/fd@.
 --
--- @-thumbnail@ records the name of its input in the thumbnail (its
--- @Thumb::URI@ property); here, it only names @\/dev\/fd\/0@, but it
--- is removed anyway, as it would disclose the picture's path to anyone
--- who can see the thumbnails if a path were ever given.
+-- Thumbnails are built by @-thumbnail@: a resize made for small
+-- images, which first samples a large picture down cheaply, and drops
+-- its metadata profiles (EXIF, XMP, IPTC), keeping its colour profile.
+-- They are shown many at a time, in the lists of pictures, so they
+-- should be small. It also records the name of its input in the
+-- thumbnail (its @Thumb::URI@ property, which a JPEG image doesn't
+-- hold anyway); here, it only names @\/dev\/fd\/0@, but it is
+-- removed, as it would disclose the picture's path to anyone who can
+-- see the thumbnails if a path were ever given and written.
 --
--- Thumbnails are also written without the PNG chunks holding text
--- (where ImageMagick writes the picture's exif data, and properties
--- such as @Thumb::URI@) or a time: they are shown many at a time, e.g.
--- in the image lists, so they should be small, and the text can be a
--- large part of such a small image. The chunks describing the colours
--- are kept, unlike with @-strip@.
+-- Thumbnails get a fixed quality, 92: without one, ImageMagick uses the
+-- estimated quality of a JPEG picture, as for the scaled previews, and
+-- below 90, it also halves the resolution of the colours (which a JPEG
+-- picture's thumbnail takes from the picture instead). They keep the
+-- picture's shape: the lists show them in a box of their own, which
+-- crops or fits them (see the style sheet). A picture's transparent
+-- areas lose their transparency, as JPEG images have none (as in the
+-- scaled previews): they come out black if the picture is scaled down,
+-- and otherwise in the colour stored under them.
 --
 -- @-thumbnail@ also drops the picture's EXIF profile, the binary data
 -- with the orientation by which browsers turn an image, so thumbnails
@@ -456,13 +457,11 @@ previewArgs :: PreviewFormat  -- ^ The kind of preview.
             -> Int            -- ^ The size to scale down to (if larger).
             -> [String]
 previewArgs kind decoder size =
-  [decoder ++ ":/dev/fd/0[0]"] ++ operators ++ [previewCoder kind ++ ":/dev/fd/1"]
+  [decoder ++ ":/dev/fd/0[0]"] ++ operators ++ [previewCoder ++ ":/dev/fd/1"]
   where geom = show size ++ "x" ++ show size ++ ">"
         operators = case kind of
-          PreviewThumbnail -> ["-thumbnail", geom, "-auto-orient", "-background", "none",
-                               "-gravity", "center", "-extent", geom,
-                               "+set", "Thumb::URI",
-                               "-define", "png:exclude-chunk=tEXt,zTXt,iTXt,tIME"]
+          PreviewThumbnail -> ["-thumbnail", geom, "-auto-orient",
+                               "+set", "Thumb::URI", "-quality", "92"]
           PreviewScaled    -> ["-resize", geom]
 
 -- | Checks a preview written by convert, from its first bytes.
@@ -472,23 +471,22 @@ previewArgs kind decoder size =
 -- used, see 'previewArgs'); an empty preview, or one that doesn't
 -- start with the signature of the format it is served as, must not be
 -- cached.
-checkPreviewImage :: PreviewFormat
-                  -> LByteString  -- ^ The preview's first bytes (as many
-                                  -- as its 'previewMagic' has, or all of
-                                  -- them if it is shorter).
+checkPreviewImage :: LByteString  -- ^ The preview's first bytes (as many
+                                  -- as 'jpegMagic' has, or all of them
+                                  -- if it is shorter).
                   -> Either Text ()
-checkPreviewImage kind start
+checkPreviewImage start
   | BSL.null start = Left "Building the preview produced no image"
-  | not (previewMagic kind `BSL.isPrefixOf` start) =
+  | not (jpegMagic `BSL.isPrefixOf` start) =
       Left $ sformat ("Building the preview produced something other than a " %
-                      string % " image") (toUpper $ previewCoder kind)
+                      string % " image") (toUpper previewCoder)
   | otherwise = Right ()
 
 -- | Checks the preview written by convert to the given file (see
 -- 'checkPreviewImage').
-checkPreviewFile :: PreviewFormat -> FilePath -> IO (Either Text ())
-checkPreviewFile kind path =
-  checkPreviewImage kind . snd <$> readFileStart path (BSL.length $ previewMagic kind)
+checkPreviewFile :: FilePath -> IO (Either Text ())
+checkPreviewFile path =
+  checkPreviewImage . snd <$> readFileStart path (BSL.length jpegMagic)
 
 -- | The 'ImageError' for a failure to build a cache file: the exception
 -- itself if it is one, or else the exception, shown after \"Failed to
@@ -635,10 +633,6 @@ minImageSize = 512
 -- with @FF@.
 jpegMagic :: LByteString
 jpegMagic = BSL.pack [0xFF, 0xD8, 0xFF]
-
--- | The bytes every PNG image starts with (its signature).
-pngMagic :: LByteString
-pngMagic = BSL.pack [0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]
 
 -- | Checks the result of extracting an embedded image with exiftool.
 --

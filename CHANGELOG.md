@@ -5,7 +5,7 @@
 ### Upgrading
 
 - The cache files have new names, each ending in the extension of its
-  format: `photo.jpg.scaled1024.jpg` and `photo.jpg.thumb64.png` for
+  format: `photo.jpg.scaled1024.jpg` and `photo.jpg.thumb64.jpg` for
   the previews (was `photo.jpg-1024` and `photo.jpg-64`),
   `photo.jpg.exif.json` and `photo.jpg.exif.bin` for the exif data
   (was `-exif` and `-bexif`), and `photo.nef.viewable.jpg` for the
@@ -20,9 +20,11 @@
   lists what it would rename) as the application's user, before
   starting the new one; in a container, run it in a new container of
   the new image (see "Picture and cache directories" and "Running in a
-  container" in the installation documentation). This keeps the
-  thumbnails and the TIFF previews that the fixes below rebuild only
-  when removed (by their new names). The repository cache is now
+  container" in the installation documentation). This keeps the exif
+  data and the scaled previews, including the TIFF previews that the
+  fixes below rebuild only when removed (by their new names); the
+  thumbnails are built again anyway, as JPEG images (see
+  "Improvements"). The repository cache is now
   `repository.bin` (was `repo-cache`), which `rename-cache` renames
   too; without it, the new version scans everything at its start, and
   the old file can be deleted.
@@ -441,11 +443,14 @@
   length's symbol), e.g. *f*/2.8, in the image viewer and a folder's
   list (which used a ƒ), the exif table and the lens page.
 
-- Thumbnails are written without the text chunks where ImageMagick
-  wrote the picture's exif data, and a time, making them smaller; they
-  are shown many at a time, e.g. in the image lists. Thumbnails already
-  in the cache keep them until they are rebuilt (see the orientation
-  of thumbnails, below).
+- Thumbnails are JPEG images at quality 92, keeping their picture's
+  shape, no longer PNG images padded to a square with transparency:
+  for photographs, about three times smaller than PNG images of the
+  same size, without the picture's metadata, and shown by the lists in
+  a box of their own. They are all built again after upgrading (the
+  cache cleanup removes the PNG ones). A transparent picture's
+  thumbnail is no longer transparent, as its scaled previews already
+  weren't (see "Known limitations" in the user manual).
 
 - A dedicated landscape icon replaces the stock Yesod favicon, with a
   vector SVG favicon, a multi-size ICO fallback, an Apple touch icon,
@@ -545,11 +550,8 @@
   cleanup.
 - The thumbnails of pictures taken upright (in the image lists) were
   shown on their side, as building them dropped the orientation; they
-  are now turned when built. Thumbnails already in the cache are only
-  rebuilt when their picture changes (or, for raw files, with their
-  extracted preview, see above): removing the thumbnail files (those
-  of the sizes up to the `thumbnailsize` setting, e.g. `*.thumb64.png`
-  in the cache directory) rebuilds them all.
+  are now turned when built (and the thumbnails are all built again
+  after upgrading, see the JPEG thumbnails above).
 - Pictures with an orientation (e.g. taken upright with a phone, and now
   also raw pictures, whose previews get their file's orientation, see
   above) were turned twice in the image viewer, so shown on their side,
