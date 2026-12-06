@@ -125,13 +125,12 @@ spec = do
       createDirectoryIfMissing True (tmpDir </> "sub")
       writeFile (tmpDir </> "a.jpg-64123.tmp") ("x" :: ByteString)
       writeFile (tmpDir </> "sub" </> "file") ("x" :: ByteString)
-      _ <- makeFoundation settings
-      listDirectory tmpDir `shouldReturn` []
+      bracket (makeFoundation settings) shutdownApp $ \_ ->
+        listDirectory tmpDir `shouldReturn` []
   it "starts with the site setting of the build" $
     bracket setTempDir cleanupTempDir $ \tempDir -> do
       settings <- loadSettings >>= updateSettings tempDir
-      _ <- makeFoundation settings { appSite = Just builtSite }
-      return ()
+      makeFoundation settings { appSite = Just builtSite } >>= shutdownApp
   it "refuses to start with the site setting of the other build" $
     bracket setTempDir cleanupTempDir $ \tempDir -> do
       settings <- loadSettings >>= updateSettings tempDir
@@ -157,12 +156,13 @@ spec = do
   it "gives the previews and the scan their configured tool limits" $
     bracket setTempDir cleanupTempDir $ \tempDir -> do
       settings <- loadSettings >>= updateSettings tempDir
-      foundation <- makeFoundation settings { appRenderToolTimeout = 7000000
-                                            , appScanToolTimeout = 11000000
-                                            }
-      let ctx = appContext foundation
-      tlTimeout (ctxRenderToolLimits ctx) `shouldBe` 7000000
-      tlTimeout (ctxScanToolLimits ctx) `shouldBe` 11000000
+      let limited = settings { appRenderToolTimeout = 7000000
+                             , appScanToolTimeout = 11000000
+                             }
+      bracket (makeFoundation limited) shutdownApp $ \foundation -> do
+        let ctx = appContext foundation
+        tlTimeout (ctxRenderToolLimits ctx) `shouldBe` 7000000
+        tlTimeout (ctxScanToolLimits ctx) `shouldBe` 11000000
  describe "request logging" $ do
   it "doesn't log the password in the detailed format" $ do
     logged <- logOfLogin False RequestLoggingDetailed
