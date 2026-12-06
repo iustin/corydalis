@@ -33,6 +33,9 @@ import qualified Types
 
 import           Handler.FolderGroups (foldMinFolders)
 import           Handler.List         (getListItemsR)
+import           Handler.Widgets      (CoverBox (..), coverSizes,
+                                       defaultAspect, mosaicAspect,
+                                       previewSrcSize, previewWidths)
 import           Indexer
 import           Repository
 import           Repository.Build     (hintMinPics)
@@ -43,6 +46,12 @@ import           Utils.Timestamp      (Timestamp (..))
 dated :: Config -> Text -> Text -> Integer -> Int -> Int -> Image
 dated config folder name y m d =
   exifImage config folder name $ \e -> e { exifCreateDate = Just (exifDate y m d) }
+
+-- | A dated picture (see 'dated') of 3.2:1, a panorama.
+datedWide :: Config -> Text -> Text -> Integer -> Int -> Int -> Image
+datedWide config folder name y m d =
+  exifImage config folder name $ \e ->
+    e { exifCreateDate = Just (exifDate y m d), exifWidth = Just 3200, exifHeight = Just 1000 }
 
 spec :: Spec
 spec = parallel $ withApp $ do
@@ -157,8 +166,11 @@ spec = parallel $ withApp $ do
       htmlCount "#m2024-03 .folder-tile" 2
       htmlCount "#m2023-12 .folder-tile" 1
       htmlCount ".folder-tile .cover img" 4
-      -- Of the browsing size, unlike the list's.
-      htmlCount (".folder-tile .cover img[src$=?res=" <> tshow (cfgBrowsingSize config) <> "]") 4
+      -- A choice of previews, unlike the list's thumbnails: these
+      -- pictures have no dimensions, so are taken to be square.
+      let src = previewSrcSize config (previewWidths config Nothing)
+      htmlCount (".folder-tile .cover img[srcset][src$=?res=" <> tshow src <> "]") 4
+      bodyContains . unpack $ "sizes=\"" <> coverSizes CoverTile defaultAspect defaultAspect <> "\""
       -- The names are shown without their date, unless only a date;
       -- the filters go by the whole name.
       htmlAnyContain "#m2024-03 .tile-name" "Hike"
@@ -304,7 +316,7 @@ spec = parallel $ withApp $ do
       config <- ctxConfig . appContext <$> getTestYesod
       let numDays = foldMinFolders
       injectImages $
-        [ dated config ("2024-01-01 day " <> tshow i) "1" 2024 1 1
+        [ datedWide config ("2024-01-01 day " <> tshow i) "1" 2024 1 1
         | i <- [1..numDays] ] ++
         [ dated config "2024-01-10 Trip" (tshow d) 2024 1 (10 + d) | d <- [1..4] ] ++
         [ dated config "2024-02-01 alone" "1" 2024 2 1 ]
@@ -317,6 +329,13 @@ spec = parallel $ withApp $ do
       htmlCount "#m2024-01 .folder-tile.folded[hidden]" numDays
       htmlCount "#m2024-01 .folder-tile" (numDays + 2)
       htmlCount "#m2024-01 .folder-tile[data-kind=getaway]" 1
+      -- Its four covers, each a quarter of it, the panoramas shown
+      -- wider than that; the folded folders' own covers are shown only
+      -- in the filtered view.
+      htmlCount "#m2024-01 .rest-tile .mosaic img[srcset]" 4
+      bodyContains . unpack $ "sizes=\"" <> coverSizes MosaicCover mosaicAspect 3.2 <> "\""
+      htmlCount "#m2024-01 .folder-tile.folded[style=--ar: 3.2000] img[srcset]" numDays
+      bodyContains . unpack $ "sizes=\"" <> coverSizes FoldedTile 3.2 3.2 <> "\""
       -- The item leads to the month in the list view, which is not
       -- to become the view shown next time.
       htmlCount "#m2024-01 a.rest-tile[href*=/search/folders/list]" 1

@@ -836,7 +836,10 @@ table.sortable tr.group-header .group-count {
 .folder-covers {
     --grid-gap: calc(var(--bs-gutter-x, 1.5rem) * 0.5);
     /* The target height of the covers; lower than a picture's in the
-     * image grid, as a cover only stands for its folder. */
+     * image grid, as a cover only stands for its folder. The server
+     * estimates the covers' widths from the same numbers, to choose
+     * their previews (see coverSizes in src/Handler/Widgets.hs, which
+     * also follows the .folder-tile rules below). */
     --cover-row-height: min(10vw, 150px);
 }
 
@@ -920,7 +923,8 @@ table.sortable tr.group-header .group-count {
 }
 
 /* The item standing for the folded folders of a month: four of their
- * covers. */
+ * covers (the server has the same aspect ratio, see mosaicAspect in
+ * src/Handler/Widgets.hs). */
 .folder-tile.rest-tile {
     --ar: 1.6;
 }
@@ -994,6 +998,8 @@ a.folder-tile:hover .tile-name {
  * are taken out of the layout and their covers become the items of
  * the whole view. */
 .folder-covers.flat {
+    /* The server has the same numbers (see filteredCoverRowHeight in
+     * src/Handler/Widgets.hs). */
     --cover-row-height: min(13vw, 200px);
     display: flex;
     flex-wrap: wrap;
@@ -1052,6 +1058,8 @@ a.folder-tile:hover .tile-name {
         margin-top: 0.4rem;
     }
 
+    /* The server has the same shape and width (see coverSizes in
+     * src/Handler/Widgets.hs). */
     .folder-tile {
         --item-ar: 1.5;
         flex: 0 0 calc(50% - var(--grid-gap) / 2);

@@ -235,10 +235,78 @@ gridSizes ar
     itemAr = max gridMinAspect ar
     vw = itemAr * fromIntegral gridRowVw * gridRowStretch
 
+-- | The target height of the rows of folder covers in the folders
+-- list, as a share of the viewport width (in percent) up to a bound (in
+-- pixels): the style sheet (@css\/basic.css@) has the same numbers,
+-- in @--cover-row-height@ of @.folder-covers@ (see 'coverSizes').
+coverRowHeight :: (Int, Int)
+coverRowHeight = (10, 150)
+
+-- | The target height of the rows of folder covers in the filtered
+-- view of the folders list (see 'coverRowHeight'): the style sheet's
+-- @--cover-row-height@ of @.folder-covers.flat@.
+filteredCoverRowHeight :: (Int, Int)
+filteredCoverRowHeight = (13, 200)
+
+-- | The aspect ratio of the item of the folded folders of a month,
+-- the mosaic of their covers: the style sheet's @--ar@ of
+-- @.folder-tile.rest-tile@.
+mosaicAspect :: Double
+mosaicAspect = 1.6
+
+-- | Where a folder's cover is shown in the folders list (see
+-- 'coverSizes').
+data CoverBox
+  = CoverTile     -- ^ A folder's tile, in its month's row.
+  | FoldedTile    -- ^ The tile of a folder folded into its month's
+                  -- item: hidden until the page's filters show it, in
+                  -- the filtered view.
+  | MosaicCover   -- ^ One of the four covers of a month's item of
+                  -- folded folders.
+  deriving (Eq, Show, Enum, Bounded)
+
+-- | The @sizes@ attribute of a folder's cover in the folders list (see
+-- 'previewAttrs'): an estimate of the width its picture is shown at,
+-- given where it is shown, the aspect ratio of its tile (the tile's
+-- @--ar@: the picture's own, or 'mosaicAspect'), and that of the
+-- picture. It follows the style sheet (the @.folder-tile@ rules in
+-- @css\/basic.css@): a tile's aspect ratio is its @--ar@ between 1 and
+-- 1.8, it is as wide as that times the target row height (see
+-- 'coverRowHeight', and 'filteredCoverRowHeight' for the folded
+-- folders, which only the filtered view shows), and rows are stretched
+-- to fill the width, like those of the image grid (see
+-- 'gridRowStretch'); on phones (see 'gridNarrowPx'), tiles are 3:2,
+-- two per row. A mosaic's pictures each take a quarter of its tile,
+-- half as wide and as tall. A picture fills its box and is cropped to
+-- it, so one wider than its box is shown wider than the box, by as
+-- much. A tile that isn't folded is shown larger in the filtered view
+-- too, which this ignores: the browser has usually chosen its preview
+-- before the filters are used.
+coverSizes :: CoverBox -> Double -> Double -> Text
+coverSizes box tileAr ar =
+  sformat ("(max-width: " % int % ".98px) " % fixed 1 % "vw, (min-width: " %
+           int % "px) " % int % "px, " % fixed 1 % "vw")
+    (gridNarrowPx - 1)
+    (50 * part * wider narrowAr)
+    (rowMaxPx * 100 `div` rowVw)
+    (ceiling (fromIntegral rowMaxPx * stretched) :: Int)
+    (fromIntegral rowVw * stretched)
+  where
+    (rowVw, rowMaxPx)
+      | box == FoldedTile = filteredCoverRowHeight
+      | otherwise = coverRowHeight
+    part = if box == MosaicCover then 0.5 else 1
+    itemAr = min 1.8 (max 1 tileAr)
+    narrowAr = 1.5
+    -- How much wider than its box a picture is shown, for a box of
+    -- the given aspect ratio.
+    wider boxAr = max 1 (ar / boxAr)
+    stretched = itemAr * gridRowStretch * part * wider itemAr
+
 -- | The aspect ratio (width over height) that the style sheet
 -- (@css\/basic.css@) gives a picture of unknown dimensions, in the
--- image grid and as a folder's cover, until the page's script corrects
--- it.
+-- image grid (whose script corrects it once the picture loads) and as
+-- a folder's cover.
 defaultAspect :: Double
 defaultAspect = 1.5
 
@@ -248,8 +316,12 @@ defaultAspect = 1.5
 -- (a size bounds the longest side, and previews are never larger than
 -- the picture). Sizes that give the same preview as a smaller one are
 -- left out. A picture of unknown dimensions is taken to be square, so
--- each preview is as wide as its size: a landscape then gets the
--- preview it needs, a portrait one a size larger.
+-- each preview is as wide as its size, and its @sizes@ use the default
+-- shape ('defaultAspect'). In the image grid, whose script gives it its
+-- real shape once it loads, a landscape up to that shape then gets the
+-- preview it needs, a portrait one a size larger, and a wider picture
+-- less than it needs. A folder's cover keeps the default shape, so
+-- there a portrait, filling the box's width, gets less than it needs.
 previewWidths :: Config -> Maybe (Int, Int) -> [(Int, Int)]
 previewWidths config dimensions =
   case dimensions of

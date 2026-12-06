@@ -309,6 +309,7 @@ monthName month =
 -- them isn't, so that its parts can say more when pointed at.
 folderTile :: FoldersPage -> Bool -> FolderInfo -> Widget
 folderTile FoldersPage{..} folded info@FolderInfo{..} = do
+  renderer <- getUrlRenderParams
   let name = pdName fiFolder
       aspect = do
         (width, height) <- fiCover >>= displaySizeForImage
@@ -317,6 +318,10 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
       year = maybe "" (pack . formatTime defaultTimeLocale " %Y") fiDay
       style :: Text
       style = maybe "" (sformat ("--ar: " % fixed 4)) aspect
+      coverAttrs img =
+        let ar = fromMaybe defaultAspect aspect
+            box = if folded then FoldedTile else CoverTile
+        in previewAttrs fpConfig renderer img (coverSizes box ar ar)
       untracked = fiUntracked info
       untrackedFiles = counted untracked "untracked file" "untracked files"
       contents = folderContents info
@@ -326,7 +331,7 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
       <a .tile-link href="@?{(fpFolderR name, fpParams)}" title="#{fiName}">
         <div .cover>
           $maybe img <- fiCover
-            <img src="@?{imageBytesAtRes img (cfgBrowsingSize fpConfig)}" loading="lazy" alt="">
+            <img *{coverAttrs img} loading="lazy" alt="">
           $nothing
             <span .no-cover .fa-regular .fa-folder aria-hidden="true">
         <div .tile-name>#{fiTitle}
@@ -363,14 +368,19 @@ nameFilter = [whamlet|
 -- view that was chosen.
 foldedTile :: FoldersPage -> Text -> [FolderInfo] -> Widget
 foldedTile FoldersPage{..} anchor folded = do
+  renderer <- getUrlRenderParams
   let covers = take 4 $ mapMaybe fiCover folded
       pictures = sum $ map fiPics folded
+      coverAttrs img =
+        let ar = maybe defaultAspect (\(width, height) -> fromIntegral width / fromIntegral height)
+                   (displaySizeForImage img)
+        in previewAttrs fpConfig renderer img (coverSizes MosaicCover mosaicAspect ar)
   [whamlet|
     <a .folder-tile .rest-tile href="@?{(ListFoldersR, fpParams ++ [(keepViewParam, "1")])}##{anchor}"
        title="Show these folders in the list">
       <div .cover .mosaic>
         $forall img <- covers
-          <img src="@?{imageBytesAtRes img (cfgBrowsingSize fpConfig)}" loading="lazy" alt="">
+          <img *{coverAttrs img} loading="lazy" alt="">
       <div .tile-name>#{sformat commas (length folded)} day-to-day
       <div .tile-info>#{countedPictures pictures}
   |]
