@@ -135,8 +135,9 @@ spec = do
       settings <- loadSettings >>= updateSettings tempDir
       let other = if builtSite == PrivateSite then PublicSite else PrivateSite
       makeFoundation settings { appSite = Just other }
-        `shouldThrow` (\e -> all (`isInfixOf` show (e :: IOException))
-                                 (map siteKindName [builtSite, other]))
+        `shouldThrow` (\e -> all ((`isInfixOf` show (e :: IOException)) .
+                                  siteKindName)
+                                 [builtSite, other])
   it "gives the previews and the scan their configured tool limits" $
     bracket setTempDir cleanupTempDir $ \tempDir -> do
       settings <- loadSettings >>= updateSettings tempDir
