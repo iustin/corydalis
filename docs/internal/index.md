@@ -68,6 +68,7 @@ each with these sections.
 - 2026-12-04: [Event kinds and categories](2026-12-04-event-kinds-and-categories.md)
 - 2026-12-06: [Cache file names, the cache lock, and renaming the cache](2026-12-06-cache-file-names.md)
 - 2026-12-06: [Thumbnails for the lists of pictures](2026-12-06-table-thumbnails.md)
+- 2026-12-06: [Preview sizes: a srcset everywhere, no browsing size](2026-12-06-preview-sizes.md)
 
 The records dated before 2026-11-28 were written on that day, after
 the fact, from the pull requests, commit messages and investigation

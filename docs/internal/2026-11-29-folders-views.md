@@ -280,7 +280,9 @@ by month as sections 3,959 px, month rows 2,681 px.
   sheet: the small thumbnails it had are padded to a square, so they
   can't be cropped to one shape. (Changed on 2026-12-06: the list
   shows the thumbnails, no longer padded; see [Thumbnails for the
-  lists of pictures](2026-12-06-table-thumbnails.md).)
+  lists of pictures](2026-12-06-table-thumbnails.md). The covers offer
+  every automatic size; see [Preview sizes: a srcset everywhere, no
+  browsing size](2026-12-06-preview-sizes.md).)
 - The e2e library declares two of its folders as events, so that the
   kinds, the switch and the filters can be tested there.
 - Other pages with a table and something to choose outside it can use

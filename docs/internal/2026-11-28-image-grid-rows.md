@@ -83,7 +83,10 @@ rows), laid out by the style sheet alone:
 - each picture offers the previews from the browsing size up (`srcset`
   and `sizes`), so that the browser picks a larger one when the
   picture is shown wider than the browsing size, e.g. on a
-  high-density screen;
+  high-density screen (changed on 2026-12-06: every automatic size,
+  the thumbnail's included, and pictures of unknown dimensions too;
+  see [Preview sizes: a srcset everywhere, no browsing
+  size](2026-12-06-preview-sizes.md));
 - Infinite Scroll stays, to fetch further pages, add them to the grid
   and show the loading, last page and error messages; it isn't set up
   on a last page, as it only learns that there are no more pages by
