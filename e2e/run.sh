@@ -19,7 +19,8 @@
 # binaries (normal and public site, unoptimised, in their own stack work
 # directories), makes the two sample libraries, checks that each binary
 # refuses to start with the other build's site setting, starts a server
-# for each, runs the tests (Playwright Test, see playwright.config.ts)
+# for each (checking that a second one on the same cache refuses to
+# start), runs the tests (Playwright Test, see playwright.config.ts)
 # and the recording scripts against them, and stops the servers. Exits
 # with an error if any of them failed. Run from the root of the
 # repository, after the frontend bundles were built (npm run build).
@@ -128,6 +129,20 @@ start() {
 # Not 3000, so as not to conflict with a development server.
 start normal "$WORK/bin" 3001
 start public "$WORK/public-bin" 3002
+
+# Checks that a second server on a library's settings refuses to start
+# while the first one runs, as it would share its cache directory (the
+# lock is taken by another process here, unlike in the unit tests).
+refuses_locked() {
+  local name=$1 bin=$2 out status=0
+  out=$(PORT=3009 timeout 60 "$bin/corydalis" "$WORK/$name/settings.yml" 2>&1) || status=$?
+  if [ "$status" -ne 1 ] || [[ "$out" != *"is in use by another Corydalis instance"* ]]; then
+    echo "Expected exit status 1 and a refusal, got $status; output:"
+    echo "$out"
+    return 1
+  fi
+}
+check "second server refuses a cache in use" refuses_locked normal "$WORK/bin"
 
 export CORYDALIS_URL=http://localhost:3001
 export CORYDALIS_PASSWORD_FILE=$WORK/normal/password

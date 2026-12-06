@@ -64,6 +64,14 @@
   rescan, as a warning, with a tooltip saying how many; a failed scan
   is now shown in red.
 
+- The application refuses to start on a cache directory that another
+  instance uses (see the installation documentation): two instances
+  sharing one broke each other's previews (each empties the cache's
+  temporary directory at startup) and cache (each one's cleanup deletes
+  the previews of the sizes only the other uses). A lock is taken on
+  the `.lock` file at the root of the cache directory, and released
+  when the application stops, also on a crash.
+
 - Messages to the user are now notifications that disappear after a few
   seconds (warnings stay longer, errors until closed), at the bottom of
   the page, instead of a banner at its top, and are no longer kept in

@@ -557,6 +557,14 @@ there too). They are then moved into place by renaming them, so the
 cache directory must be a single filesystem (with no other filesystem
 mounted inside it).
 
+This is enforced: the application takes a lock on the `.lock` file at
+the root of the cache directory at startup, and refuses to start if
+another process holds it (the message says so). The lock is released
+when the application stops, also on a crash, so there is nothing to
+remove by hand; the file itself stays, and means nothing. The lock
+works across containers sharing the cache directory from one host; on
+NFS, it depends on the server's lock daemon.
+
 On a site built with the `public-site` flag, where anonymous visitors
 can browse, anyone can request the on-demand sizes (`demandimgsizes`)
 of every picture, and so fill the cache directory with large previews:

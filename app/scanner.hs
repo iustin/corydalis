@@ -20,6 +20,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
+import           Cache (lockCache, releaseCache)
 import           Import
 import           Repository
 import           Repository.Scan
@@ -73,5 +74,10 @@ main = do
 
     let config = appConfig settings
 
-    withFastLogger (LogStdout defaultBufSize) $ \logger ->
-        benchmark config logger
+    -- Scanning writes to the cache, as the server does (see
+    -- 'lockCache'). The lock is released (by the bracket, which also
+    -- keeps it from being garbage collected) once done.
+    bracket (lockCache config >>= either (throwIO . userError . unpack) return)
+            releaseCache $ \_ ->
+      withFastLogger (LogStdout defaultBufSize) $ \logger ->
+          benchmark config logger

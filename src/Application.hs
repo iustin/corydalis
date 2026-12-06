@@ -96,6 +96,8 @@ import           Utils.Logging                             (sanitizeLogLines,
                                                             sanitizeLogStr)
 
 import           Cache                                     (cacheTempDir,
+                                                            lockCache,
+                                                            releaseCache,
                                                             resetCacheTempDir)
 import           Pics                                      (checkMagickPolicy)
 import           Repository.State                          (initContext)
@@ -184,47 +186,56 @@ makeFoundation appSettings = do
         either (throwIO . userError . unpack)
                (const . logfn LevelInfo . toLogStr $ "Using the ImageMagick policy in " <> dir)
 
-    -- Empty the directory of the cache files being written, before
-    -- anything writes one: what's there was left behind by a crash. A
-    -- failure isn't fatal: the pages and the existing cache files can
-    -- still be served, and building new previews then fails with the
-    -- reason, if it fails too.
-    tryIO (resetCacheTempDir config) >>= either
-      (\e -> logfn LevelWarn . toLogStr $ "Cannot empty the directory " <>
-             cacheTempDir config <> " (temporary cache files): " <> show e)
-      return
+    -- Refuse to start if another process uses the cache directory,
+    -- before touching it (see 'lockCache'). The lock is kept in the
+    -- foundation, for as long as the application runs.
+    appCacheLock <- lockCache config >>=
+      either (throwIO . userError . unpack . (<> "; not starting")) return
 
-    appContext <- atomically $ do
-      renderTools <- newRenderToolLimits appSettings
-      scanTools <- newScanToolLimits appSettings
-      initContext config logfn renderTools scanTools
-    -- The user to check unknown users' passwords against, at login.
-    appDummyLoginUser <- makeDummyLoginUser
+    -- Released if anything below fails, for a retry in the same process
+    -- (see "DevelMain").
+    flip onException (releaseCache appCacheLock) $ do
+      -- Empty the directory of the cache files being written, before
+      -- anything writes one: what's there was left behind by a crash. A
+      -- failure isn't fatal: the pages and the existing cache files can
+      -- still be served, and building new previews then fails with the
+      -- reason, if it fails too.
+      tryIO (resetCacheTempDir config) >>= either
+        (\e -> logfn LevelWarn . toLogStr $ "Cannot empty the directory " <>
+               cacheTempDir config <> " (temporary cache files): " <> show e)
+        return
 
-    -- We need a log function to create a connection pool. We need a connection
-    -- pool to create our foundation. And we need our foundation to get a
-    -- logging function. To get out of this loop, we initially create a
-    -- temporary foundation without a real connection pool, get a log function
-    -- from there, and then create the real foundation.
-    let mkFoundation appConnPool = App {..}
-        -- The App {..} syntax is an example of record wild cards. For more
-        -- information, see:
-        -- https://ocharles.org.uk/blog/posts/2014-12-04-record-wildcards.html
-        tempFoundation = mkFoundation $ error "connPool forced in tempFoundation"
-        logFunc = messageLoggerSource tempFoundation appLogger
+      appContext <- atomically $ do
+        renderTools <- newRenderToolLimits appSettings
+        scanTools <- newScanToolLimits appSettings
+        initContext config logfn renderTools scanTools
+      -- The user to check unknown users' passwords against, at login.
+      appDummyLoginUser <- makeDummyLoginUser
 
-    -- Create the database connection pool
-    pool <- flip runLoggingT logFunc $ createSqlitePool
-        (sqlDatabase $ appDatabaseConf appSettings)
-        (sqlPoolSize $ appDatabaseConf appSettings)
+      -- We need a log function to create a connection pool. We need a connection
+      -- pool to create our foundation. And we need our foundation to get a
+      -- logging function. To get out of this loop, we initially create a
+      -- temporary foundation without a real connection pool, get a log function
+      -- from there, and then create the real foundation.
+      let mkFoundation appConnPool = App {..}
+          -- The App {..} syntax is an example of record wild cards. For more
+          -- information, see:
+          -- https://ocharles.org.uk/blog/posts/2014-12-04-record-wildcards.html
+          tempFoundation = mkFoundation $ error "connPool forced in tempFoundation"
+          logFunc = messageLoggerSource tempFoundation appLogger
 
-    -- Perform database migration using our application's logging settings.
-    statements <- runLoggingT (runSqlPool (runMigrationQuiet migrateAll) pool) logFunc
-    let prefix = toLogStr ("Migration: "::String)
-    mapM_ (\m -> logfn LevelInfo $ prefix <> toLogStr m) statements
+      -- Create the database connection pool
+      pool <- flip runLoggingT logFunc $ createSqlitePool
+          (sqlDatabase $ appDatabaseConf appSettings)
+          (sqlPoolSize $ appDatabaseConf appSettings)
 
-    -- Return the foundation
-    return $ mkFoundation pool
+      -- Perform database migration using our application's logging settings.
+      statements <- runLoggingT (runSqlPool (runMigrationQuiet migrateAll) pool) logFunc
+      let prefix = toLogStr ("Migration: "::String)
+      mapM_ (\m -> logfn LevelInfo $ prefix <> toLogStr m) statements
+
+      -- Return the foundation
+      return $ mkFoundation pool
 
 -- | Convert our foundation to a WAI Application by calling @toWaiAppPlain@ and
 -- applying some additional middlewares.
@@ -452,17 +463,22 @@ appMain settingsFiles = do
 getApplicationRepl :: IO (Settings, App, Application)
 getApplicationRepl = getApplicationHelper
 
+-- | Stops what the application holds, for another one to start in the
+-- same process (see "DevelMain"), or a test to end: the lock on the
+-- cache directory.
 shutdownApp :: App -> IO ()
-shutdownApp _ = return ()
+shutdownApp = releaseCache . appCacheLock
 
 
 ---------------------------------------------
 -- Functions for use in development with GHCi
 ---------------------------------------------
 
--- | Run a handler
+-- | Run a handler (with an application of its own, which takes the
+-- cache's lock, so not while the development server runs).
 handler :: Handler a -> IO a
-handler h = getAppSettings >>= makeFoundation >>= flip unsafeHandler h
+handler h = bracket (getAppSettings >>= makeFoundation) shutdownApp
+                    (`unsafeHandler` h)
 
 -- | Run DB queries
 db :: ReaderT SqlBackend (HandlerFor App) a -> IO a

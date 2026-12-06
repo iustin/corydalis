@@ -17,6 +17,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 -}
 
+{-# LANGUAGE LambdaCase        #-}
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE ViewPatterns      #-}
@@ -31,6 +32,8 @@ import           System.FilePath    (takeDirectory)
 import           System.Posix.Files (accessModes, createNamedPipe, fileMode,
                                      getFileStatus, ownerModes, setFileMode,
                                      setFileTimesHiRes)
+import           System.Posix.IO    (LockRequest (..), OpenMode (..), closeFd,
+                                     defaultFileFlags, openFd, setLock)
 import           System.Posix.Types (FileMode)
 
 import           Cache
@@ -308,3 +311,45 @@ spec = parallel $ withConfig $ do
       resetCacheTempDir config
       listDirectory tmpDir `shouldReturn` []
       pathShouldExist outside
+
+  describe "lockCache" $ do
+    let locked :: Either Text CacheLock -> IO CacheLock
+        locked = either (\e -> expectationFailure (unpack e) >> error "not locked") return
+    it "locks a cache directory, creating it and the lock file" $ \config -> do
+      let new = config { cfgCacheDir = cfgCacheDir config </> "new" }
+      lock <- lockCache new >>= locked
+      doesFileExist (cacheLockFile new) `shouldReturn` True
+      releaseCache lock
+    it "holds a lock that other processes see" $ \config -> do
+      -- A lock from another process is refused (as in e2e/run.sh); a
+      -- plain fcntl lock on another descriptor conflicts with it the
+      -- same way, also in this process, while the second lock above is
+      -- refused by GHC's own lock of open files.
+      lock <- lockCache config >>= locked
+      let other = bracket (openFd (cacheLockFile config) ReadWrite defaultFileFlags) closeFd
+                    (\fd -> tryIO $ setLock fd (WriteLock, AbsoluteSeek, 0, 0))
+      other >>= either (const $ return ()) (const $ expectationFailure "not held")
+      releaseCache lock
+      other >>= either (expectationFailure . show) return
+    it "says why it can't take the lock" $ \config -> do
+      -- The cache directory is a regular file.
+      let path = cfgCacheDir config </> "file"
+      writeFile path ("x" :: ByteString)
+      lockCache config { cfgCacheDir = path } >>= \case
+        Right other -> releaseCache other >> expectationFailure "locked a file"
+        Left msg -> do
+          msg `shouldSatisfy` isInfixOf "Cannot take the lock"
+          msg `shouldSatisfy` isInfixOf (pack path)
+    it "refuses a second lock while the first is held, naming the directory" $ \config -> do
+      lock <- lockCache config >>= locked
+      again <- lockCache config
+      case again of
+        Right other -> releaseCache other >> expectationFailure "locked twice"
+        Left msg -> msg `shouldSatisfy` isInfixOf (pack (cfgCacheDir config))
+      releaseCache lock
+    it "locks it again once released" $ \config -> do
+      lockCache config >>= locked >>= releaseCache
+      lockCache config >>= locked >>= releaseCache
+    it "keeps the lock file once released" $ \config -> do
+      lockCache config >>= locked >>= releaseCache
+      doesFileExist (cacheLockFile config) `shouldReturn` True
