@@ -146,24 +146,40 @@ config:
   # so 192 keeps them sharp on high-density screens; a smaller size is
   # reported as a configuration warning.
   thumbnailsize: 192
-  # Automatically-generated image sizes; recommended to include common
-  # resolutions the pictures will be viewed at. You can list the
-  # entries in any order (they will be used in sorted order), but it's
-  # more readable to list them sorted as well. Note that the value of
-  # "thumbnailsize" above is automatically added to this list.
-  autoimgsizes: [1024, 1920, 2560]
+  # Automatically built image sizes: the longest side, in pixels, of
+  # the previews built for every picture at each rescan (the value of
+  # "thumbnailsize" above is added to them). The image grid and the
+  # folders' covers offer them all to the browser, which loads the
+  # smallest one that is sharp at the size the picture is shown. More
+  # sizes, closer together, make lighter pages, at the cost of storage
+  # and rescan time, nearly all of which goes to the largest sizes. Two
+  # suggested sets:
+  # - cheap storage, light pages (the default): each size 1.33 to 1.4
+  #   times the one below, so 1.8 to 2 times its bytes;
+  #     autoimgsizes: [512, 720, 1024, 1440, 1920, 2560]
+  # - fast network, less storage (a little over half of the above):
+  #     autoimgsizes: [512, 1024, 2560]
+  autoimgsizes: [512, 720, 1024, 1440, 1920, 2560]
   # Other image sizes that will be generated and saved to cachedir, but
   # only on demand. If a value appears both here and in autoimgsizes,
   # the entry here will have no effect. A request for an image of some
   # size (e.g. the image viewer asks for its own size) gets the smallest
   # of all the sizes (thumbnailsize, autoimgsizes and these) that is at
   # least as large; if none is, the original file if browsers can show
-  # it (JPEG, PNG, WebP, GIF, AVIF), else the largest size. On a site
-  # anonymous visitors can browse (built with the public-site flag),
-  # anyone can request these for every picture, and fill the cache:
-  # consider an empty list ([]) there, which serves the originals (if
-  # browsers can show them) to viewers larger than the largest automatic
-  # size.
+  # it (JPEG, PNG, WebP, GIF, AVIF), else the largest size.
+  #
+  # Only the viewer asks for sizes above 2560: about 3840 on a 4K
+  # screen, and 5120 on a 5K one at twice the density. A picture's
+  # first view at such a size waits for it to be built. If the library
+  # is viewed mostly on 4K screens and storage is cheap, move 3840 to
+  # autoimgsizes (it alone takes about as much as the default automatic
+  # sizes together); for 5K screens, add 5120 here, or they get 7680.
+  #
+  # On a site anonymous visitors can browse (built with the public-site
+  # flag), anyone can request these for every picture, and fill the
+  # cache: consider an empty list ([]) there, which serves the originals
+  # (if browsers can show them) to viewers larger than the largest
+  # automatic size.
   demandimgsizes: [3840, 7680]
   # Page size to use when browsing images. Should be kept low to speed
   # up initial page load.

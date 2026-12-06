@@ -35,7 +35,7 @@ config:
   blacklisteddirs: [".thumbnails"]
   cachedir: "/pics/cache"
   thumbnailsize: 192
-  autoimgsizes: [1024, 1920, 2560]
+  autoimgsizes: [512, 720, 1024, 1440, 1920, 2560]
   demandimgsizes: [3840, 7680, 1920]
   pagesize: 16
   rawexts: ["nef", "raf", "orf", "crw", "tif", "tiff", "dng"]
