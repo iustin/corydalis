@@ -691,9 +691,11 @@ table.sortable tr.group-header .group-count {
     object-fit: cover;
 }
 
-/* A list of pictures shows each of them whole, and its names are
- * short: the other columns get the room. */
+/* A list of pictures shows each of them whole, in a square (which
+ * fits landscapes and portraits alike), and its names are short: the
+ * other columns get the room. */
 .dtable.pictures td img {
+    height: 64px;
     object-fit: contain;
 }
 

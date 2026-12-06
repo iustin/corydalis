@@ -452,6 +452,12 @@
   thumbnail is no longer transparent, as its scaled previews already
   weren't (see "Known limitations" in the user manual).
 
+- The small pictures of a folder's List tab and of the folders list's
+  List view are thumbnails, no longer previews of the browsing size,
+  so these pages download much less. A folder's List tab shows each
+  picture whole in a square, which suits landscapes and portraits
+  alike, so its rows are a little taller.
+
 - A dedicated landscape icon replaces the stock Yesod favicon, with a
   vector SVG favicon, a multi-size ICO fallback, an Apple touch icon,
   and PNG icons in the web app manifest (`manifest.json`).

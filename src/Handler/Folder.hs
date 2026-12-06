@@ -380,7 +380,9 @@ getFolderListR name = do
       sortColumns :: [[Int]]
       sortColumns = [ [subColumn, 0] | withSubs ] ++ [[dateColumn, 0], [1, 0]]
       sortColumnsEnc = encodeToLazyText (toJSON sortColumns)
-      coversize = cfgBrowsingSize pgConfig
+      -- The rows' pictures are thumbnails, which the style sheet fits
+      -- in a square.
+      thumbsize = cfgThumbnailSize pgConfig
       rows = [ (img, imgExif img, sub) | sub <- pgSubs, img <- sfImages sub ]
   defaultLayout $ do
     setHtmlTitle $ "folder " <> TS.toText name

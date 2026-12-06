@@ -517,6 +517,9 @@ pageSpec = do
       -- and the picture leading to the viewer.
       htmlAllContain "td[data-text=h1] a[href$=/folder/trip/images/hills/h1][title=hills/h1]" "h1"
       htmlCount "tr[data-sub=sub-3] td a[href$=/view/trip/hills/h1] img[loading=lazy][alt=h1]" 1
+      -- Each picture's thumbnail.
+      config <- ctxConfig . appContext <$> getTestYesod
+      htmlCount ("table#imagelist img[src$=?res=" <> tshow (cfgThumbnailSize config) <> "]") 6
       -- When it was taken, as the table sorts it.
       htmlCount "td[data-text=2024-07-12 09:00:00]" 1
       -- Sorted by sub-folder, then date, then name; the table's script

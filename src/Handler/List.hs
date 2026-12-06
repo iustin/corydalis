@@ -436,9 +436,9 @@ getListFoldersR = do
         | otherwise = Just folding
       tools = foldersTools page groups eventsSwitch
       firstpic = maybe "" (formatTime defaultTimeLocale "%Y-%m-%d") . fiDay
-      -- The pictures of the rows are the covers of the other view,
-      -- cropped by the style sheet.
-      coversize = cfgBrowsingSize fpConfig
+      -- The pictures of the rows are the thumbnails of the covers of
+      -- the other view, cropped by the style sheet.
+      coversize = cfgThumbnailSize fpConfig
       -- What the page's script filters and finds the rows by. The
       -- kind is named as 'folderKindData' names it (the script knows the
       -- name of the day-to-day folders, @DAY_TO_DAY@), and the month

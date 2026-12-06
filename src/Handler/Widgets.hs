@@ -98,10 +98,8 @@ imageBytes thumbsize img =
                       loading="lazy"
                       >|]
 
--- | The picture of an item of a list, which the style sheet crops to
--- the shape of the list's pictures. So it has to be asked for at a
--- size that keeps the picture's shape, such as the browsing size:
--- the thumbnails are padded to a square.
+-- | The picture of an item of a list (usually its thumbnail), which the
+-- style sheet crops to the shape of the list's pictures.
 imageBytesForList :: Int -> Image -> Widget
 imageBytesForList size img =
   toWidget [hamlet|<img
