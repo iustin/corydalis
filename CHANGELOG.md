@@ -51,6 +51,17 @@
   the next one will ignore it, and a site that relied on it for a size
   would lose that size.
 
+- Consider the sample configuration's new automatic sizes
+  (`autoimgsizes`): 512, 720, 1024, 1440, 1920 and 2560 (was 1920 and
+  2560, plus the browsing size, 1024). With the sizes closer together,
+  the browser loads a preview nearer to what it needs: e.g. a laptop
+  of twice the density loads a 1440 for the image grid, no longer a
+  1920. The next rescan builds the new sizes: three more previews per
+  picture, about a quarter more storage than the old three sizes. The
+  sample also has a set for less storage, 512, 1024 and 2560 (about
+  0.7 times the old sizes' storage), and says when sizes above 2560
+  are worth building ahead of time.
+
 ### Improvements
 
 - Container images: `ghcr.io/iustin/corydalis`, and
