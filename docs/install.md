@@ -588,7 +588,9 @@ On a site built with the `public-site` flag, where anonymous visitors
 can browse, anyone can request the on-demand sizes (`demandimgsizes`)
 of every picture, and so fill the cache directory with large previews:
 set `demandimgsizes: []` there, or put the cache directory on a
-filesystem limited in size (or with a quota).
+filesystem limited in size (or with a quota). Without on-demand sizes,
+a request larger than the largest automatic size (e.g. the image viewer
+on a large screen) gets the original file, if browsers can show it.
 
 The contents: pictures and movies often come from elsewhere (downloads,
 or files received from others), and a crafted file can try to exploit

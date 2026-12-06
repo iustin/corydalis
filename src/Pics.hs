@@ -42,6 +42,8 @@ module Pics
 #ifdef TEST
   , filePathModified
   , findBestSize
+  , previewSizeFor
+  , browserImageTypes
   , embeddedImagePath
   , scaledImagePath
   , cacheFileNeedsBuild
@@ -142,14 +144,32 @@ cacheFileEndings config =
     map (previewEnding config) (Set.toList (cfgAllImageSizes config)) ++
     [exifCacheEnding, bExifCacheEnding]
 
--- | Computes optimal image preview size.
---
--- Assuming the passed list is sorted, the function computes the
--- smallest size that is larger or equal than the required image
--- size. If none is found, it means we're requesting a size larger
--- than any of our allowed-to-be-cached sizes, so return Nothing.
+-- | The smallest of the given sizes that is at least as large as the
+-- requested one, if any (see 'previewSizeFor').
 findBestSize :: ImageSize -> Set Int -> Maybe Int
-findBestSize (ImageSize i) = Set.lookupLE i
+findBestSize (ImageSize i) = Set.lookupGE i
+
+-- | The preview size that serves a request for an image of the given
+-- size, whose viewable file has the given MIME type: the smallest
+-- configured size that is at least as large, so that a preview is
+-- never smaller than asked for when a size allows it (e.g. the viewer
+-- asks for its canvas' longest side).
+--
+-- A request larger than all the sizes gets the original file (Nothing)
+-- if browsers can show it (see 'browserImageTypes'), so that the viewer
+-- can show a large picture in full detail without its sizes being
+-- configured; other files (e.g. TIFF, HEIC) get the largest size.
+previewSizeFor :: Config -> MimeType -> ImageSize -> Maybe Int
+previewSizeFor config mime size =
+  case findBestSize size sizes of
+    Nothing | Text.toLower mime `notElem` browserImageTypes -> Set.lookupMax sizes
+    found -> found
+  where sizes = cfgAllImageSizes config
+
+-- | The MIME types of the images that browsers show (see
+-- 'previewSizeFor').
+browserImageTypes :: [MimeType]
+browserImageTypes = ["image/jpeg", "image/png", "image/webp", "image/gif", "image/avif"]
 
 -- | The ending of the cache files holding the viewable versions of
 -- files that can't be shown as they are: the images extracted from raw
@@ -214,9 +234,9 @@ upToDateCacheFile fpath mtime = do
 --
 -- Snaps @size@ through 'findBestSize' onto 'cfgAllImageSizes' so the
 -- check uses the same cache path as 'loadCachedOrBuild'. For auto
--- sizes (already in that set) the snap is identity. Returns 'False'
--- when no cached size applies (request smaller than every configured
--- size).
+-- sizes (already in that set, the only ones it is asked about) the
+-- snap is identity. Returns 'False' when no cached size applies
+-- (request larger than every configured size).
 scaledCacheNeedsBuild :: Config -> FilePath -> Timestamp -> ImageSize -> IO Bool
 scaledCacheNeedsBuild config origPath mtime size =
   case findBestSize size (cfgAllImageSizes config) of
@@ -267,7 +287,7 @@ loadCachedOrBuild :: ToolLimits -> Config -> FilePath -> FilePath -> Either Text
                   -> Orientation -> MimeType -> Timestamp -> ImageSize
                   -> IO (Bool, MimeType, FilePath)
 loadCachedOrBuild tools config origPath bytesPath decoder orientation mime mtime size = do
-  let res = findBestSize size (cfgAllImageSizes config)
+  let res = previewSizeFor config mime size
   case res of
     Nothing -> return (False, mime, bytesPath)
     Just res' -> do
@@ -1002,7 +1022,9 @@ getViewableVersion tools logfn config img = do
 --
 -- If there was no specific size requested, return the path to an
 -- unscaled variant. If a size was requested, return the smallest
--- rendering at a size larger-or-equal than the requested one.
+-- rendering at a size larger-or-equal than the requested one, or above
+-- them all, the unscaled variant if browsers show it (see
+-- 'previewSizeFor').
 --
 -- In case the image requested doesn't already have a valid jpeg
 -- variant, try to extract an embedded preview from one of the raw

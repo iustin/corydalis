@@ -43,7 +43,8 @@ import           System.Posix.IO   (OpenMode (..), closeFd, defaultFileFlags,
                                    openFd)
 import qualified System.IO
 import           System.Process.Typed (proc, readProcess, setCloseFds)
-import           Test.QuickCheck  (property)
+import           Test.QuickCheck  (choose, elements, forAll, property,
+                                   (===))
 
 import           Cache            (cacheTempDir)
 import           Exif
@@ -603,6 +604,18 @@ spec = parallel $ do
       contents <- shouldBeOnlyPreview result thumb
       contents `shouldSatisfy` (jpegMagic `BSL.isPrefixOf`)
       imageProperty thumb "%wx%h" `shouldReturn` "64x32"
+    it "builds the next larger size for a request between two sizes" $ \config -> do
+      requireConvert
+      let path = cfgCacheDir config </> "photo.jpg"
+          sizes = Set.toList (cfgAllImageSizes config)
+      -- The two largest sizes, the larger one maybe built only on demand.
+      (lower, upper) <- maybe (expectationFailure "Expected two sizes" >> return (0, 0))
+                          return (lastMay (zip sizes (drop 1 sizes)))
+      writePreviewJpeg path
+      result <- try $ testToolLimits >>= \tools ->
+        loadCachedOrBuild tools config path path (Right "jpeg") def "image/jpeg"
+                          (Timestamp 0) (ImageSize (lower + 1))
+      void $ shouldBeOnlyPreview result (scaledImagePath config path upper)
     forM_ ([((4000, 100), (1920, 48)), ((64, 32), (64, 32))] :: [((Int, Int), (Int, Int))]) $
       \((w, h), expected) ->
       it ("scales a " ++ show w ++ "x" ++ show h ++ " picture down, but never up") $ \config -> do
@@ -1185,12 +1198,37 @@ spec = parallel $ do
 
   describe "findBestSize" $ do
     let sizes = Set.fromList [64, 1024, 1920]
-    it "returns the greatest size not above the request" $
+    it "returns a size equal to the request" $
       findBestSize (ImageSize 1024) sizes `shouldBe` Just 1024
-    it "steps down when the request is between sizes" $
-      findBestSize (ImageSize 1000) sizes `shouldBe` Just 64
-    it "returns Nothing when the request is below all sizes" $
-      findBestSize (ImageSize 32) sizes `shouldBe` Nothing
+    it "steps up when the request is between sizes" $
+      findBestSize (ImageSize 1000) sizes `shouldBe` Just 1024
+    it "returns the smallest size when the request is below all sizes" $
+      findBestSize (ImageSize 32) sizes `shouldBe` Just 64
+    it "returns Nothing when the request is above all sizes" $
+      findBestSize (ImageSize 2000) sizes `shouldBe` Nothing
+    it "returns the smallest size not below the request, if any" $
+      property $ \given wanted ->
+        let all' = Set.fromList given
+        in case findBestSize (ImageSize wanted) all' of
+             Just size -> size `Set.member` all' && size >= wanted &&
+                          all (\s -> s < wanted || s >= size) all'
+             Nothing   -> all (< wanted) all'
+
+  withConfig $ describe "previewSizeFor" $ do
+    let above config = ImageSize (Set.findMax (cfgAllImageSizes config) + 1)
+    it "serves the original above all sizes for the images browsers show" $ \config ->
+      forM_ ("IMAGE/JPEG" : browserImageTypes) $ \mime ->
+        previewSizeFor config mime (above config) `shouldBe` Nothing
+    it "serves the largest size above all sizes for other images" $ \config ->
+      forM_ ["image/tiff", "image/heic", "image/x-nikon-nef"] $ \mime ->
+        previewSizeFor config mime (above config)
+          `shouldBe` Just (Set.findMax (cfgAllImageSizes config))
+    it "serves the smallest size not below the request, whatever the type" $ \config ->
+      let sizes = cfgAllImageSizes config
+      in forAll (choose (0, Set.findMax sizes)) $ \wanted ->
+           forAll (elements ("image/tiff" : browserImageTypes)) $ \mime ->
+             previewSizeFor config mime (ImageSize wanted) ===
+               findBestSize (ImageSize wanted) sizes
 
   withConfig $ do
     describe "cache file names" $ do
@@ -1235,10 +1273,12 @@ spec = parallel $ do
         touchFile path
         cacheFileNeedsBuild path (Timestamp 0) `shouldReturn` True
       it "does not need a scaled cache when no configured size applies" $ \config ->
-        -- Note: this works as long as size 1 is not in the test image sizes.
-        scaledCacheNeedsBuild config "x.jpg" (Timestamp 0) (ImageSize 1) `shouldReturn` False
+        -- Larger than all the sizes: the original is served.
+        scaledCacheNeedsBuild config "x.jpg" (Timestamp 0)
+          (ImageSize (Set.findMax (cfgAllImageSizes config) + 1)) `shouldReturn` False
       it "needs a rebuild when the scaled cache is missing" $ \config ->
-        -- Note: this again works if the 1920 or smaller is in the test sizes.
+        -- Note: this works as long as a size of 1920 or more is in the
+        -- test sizes.
         scaledCacheNeedsBuild config (cfgCacheDir config </> "src.jpg") (Timestamp 0) (ImageSize 1920)
           `shouldReturn` True
       it "is up to date when the scaled cache is newer than the source" $ \config -> do
