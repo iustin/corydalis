@@ -31,6 +31,7 @@ module Cache ( cachedBasename
              , readCacheFile
              , readCacheFileSince
              , touchedAt
+             , modifiedAt
              , deleteCacheFile
              , isNameTooLongError
              , CacheLock
@@ -58,7 +59,8 @@ import           System.Posix.IO       (OpenFileFlags (..), OpenMode (..),
 
 import           Import.NoFoundation   hiding (path, tail, toList)
 import           Utils.Storage         (isWithinDir)
-import           Utils.Timestamp       (Timestamp (..), statusLastTouch)
+import           Utils.Timestamp       (Timestamp (..), statusLastTouch,
+                                        statusMTime)
 
 -- | Builds a cache file path from an original path and an ending.
 --
@@ -270,6 +272,19 @@ statusOf path =
 touchedAt :: FilePath -> IO (Maybe Timestamp)
 touchedAt path = fmap statusLastTouch <$> statusOf path
 
+-- | Returns the modification time of a cache file, or 'Nothing' if
+-- missing or inaccessible.
+--
+-- The cache files are compared by their modification times, which
+-- Corydalis sets by writing them, and not by their status-change times
+-- (unlike the files they are built from, see 'touchedAt'): renaming a
+-- cache file, or changing its permissions, doesn't make it newer than
+-- the cache files built from it. ('readCacheFile', for the repository
+-- cache, still compares the times of the last change, also of the
+-- cache file.)
+modifiedAt :: FilePath -> IO (Maybe Timestamp)
+modifiedAt path = fmap statusMTime <$> statusOf path
+
 -- | Returns the last time a path was touched, or 0 if missing or
 -- inaccessible (see 'touchedAt').
 lastTouch :: FilePath     -- ^ Path to stat.
@@ -313,8 +328,9 @@ readCacheFile config path fn validate extras = do
     then return Nothing
     else readContents rpath
 
--- | Reads a cache file, if it is at least as new (see 'touchedAt') as
--- the given time, e.g. that of the file it was built from.
+-- | Reads a cache file, if its modification time (see 'modifiedAt') is
+-- at least the given time, e.g. the last change of the file it was
+-- built from (see 'touchedAt').
 --
 -- This is the cheaper form of 'readCacheFile', for reading many small
 -- cache files (e.g. the exif caches, during a scan): the time of the
@@ -322,14 +338,15 @@ readCacheFile config path fn validate extras = do
 --
 -- Only a regular file is read (reading a pipe would wait for a writer).
 -- A missing or unreadable file (permission denied), one that isn't a
--- regular file, and one older than the given time give nothing.
+-- regular file, and one older than the given time (by its modification
+-- time, see 'modifiedAt') give nothing.
 readCacheFileSince :: FilePath   -- ^ Path to the cache file.
                    -> Timestamp  -- ^ The time it must not be older than.
                    -> IO (Maybe BS.ByteString)
 readCacheFileSince path since = do
   stat <- statusOf path
   case stat of
-    Just st | isRegularFile st && statusLastTouch st >= since -> readContents path
+    Just st | isRegularFile st && statusMTime st >= since -> readContents path
     _ -> return Nothing
 
 -- | Deletes a cache file, given that it lies under the cache directory.

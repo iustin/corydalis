@@ -90,15 +90,16 @@ writeBExif config path =
 -- | Tries to read the (binary) exif cache for a given file, given the
 -- file's last change (see 'touchedAt').
 --
--- The cache is used only if it is at least as new as the raw exif cache,
--- itself at least as new as the file; without the raw exif cache (missing
--- or unreadable), it isn't used. Nor is one that doesn't decode, e.g.
--- one with another format version (see 'bExifCacheVersion'), or from
--- before versions; 'getExif' then reads the raw exif cache, and writes
--- the binary one again.
+-- The cache is used only if it is at least as new as the raw exif cache
+-- (by their modification times, see 'modifiedAt'), itself at least as
+-- new as the file; without the raw exif cache (missing or unreadable),
+-- it isn't used. Nor is one that doesn't decode, e.g. one with another
+-- format version (see 'bExifCacheVersion'), or from before versions;
+-- 'getExif' then reads the raw exif cache, and writes the binary one
+-- again.
 readBExif :: Config -> Timestamp -> FilePath -> IO (Maybe EExif)
 readBExif config fileTime path = do
-  rawTime <- touchedAt (exifPath config path)
+  rawTime <- modifiedAt (exifPath config path)
   contents <- case rawTime of
                 Just t | fileTime <= t -> readCacheFileSince (bExifPath config path) t
                 _                      -> return Nothing

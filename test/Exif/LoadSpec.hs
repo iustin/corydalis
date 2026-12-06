@@ -234,6 +234,25 @@ spec = parallel $ do
       fromRaw `shouldBe` 0
       (isRight <$> lookup "normal.jpg" exifs') `shouldBe` Just True
 
+    it "uses a binary exif cache whose raw one was renamed since" $ \config -> do
+      requireExifTool
+      tools <- testToolLimits
+      dir <- populateSourceDir config [("normal.jpg", minimalJpeg)]
+      _ <- getExif noLog tools config dir (untimed ["normal.jpg"])
+      now <- getPOSIXTime
+      let picture = dir </> "normal.jpg"
+          raw = exifPath config picture
+          planted = Left "planted binary cache" :: EExif
+      BS.writeFile (bExifPath config picture) (encodeBExif planted)
+      -- The binary cache was written after the raw cache's contents,
+      -- but the raw cache's status changed last, as when renamed.
+      setTimes (bExifPath config picture) (now - 100)
+      setTimes raw (now - 200)
+      ExifLoad runs exifs _ <-
+        getExif noLog tools config dir [("normal.jpg", timestampFromPOSIX (now - 7200))]
+      runs `shouldBe` 0
+      lookup "normal.jpg" exifs `shouldBe` Just planted
+
     let planted = Left "planted binary cache" :: EExif
     forM_ [ ("from before the format version", Data.Store.encode planted)
           , ("of another format version", otherCacheVersion (encodeBExif planted))
