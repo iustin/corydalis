@@ -12,4 +12,4 @@ $else
               <span .fa-regular .fa-folder aria-hidden="true">
               #{sfLabel sub}
             <span .group-meta>#{subFolderSummary (sfImages sub)}
-        ^{imageGridWith pgConfig imagesize pgPicParams (sfImages sub)}
+        ^{imageGridWith pgConfig pgPicParams (sfImages sub)}

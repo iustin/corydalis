@@ -150,12 +150,11 @@
   On a phone (a window narrower than 576 pixels), the pictures are
   below each other, each as wide as the screen, as before, but at
   most four fifths of its height. A picture narrower than 1:5 or
-  wider than 12:1 is cropped to that. The grid also asks for a larger
-  preview (from the ones in `autoimgsizes`) when a picture is shown
-  wider than the browsing size, e.g. a panorama on a high-density
-  screen; the rows are laid out before the pictures load, from the
-  dimensions in the metadata; and further pages are loaded two window
-  heights ahead of the scrolling. Before, a page was asked for 400
+  wider than 12:1 is cropped to that. The grid also asks for the
+  preview that fits the size a picture is shown at (see below); the
+  rows are laid out before the pictures load, from the dimensions in
+  the metadata; and further pages are loaded two window heights ahead
+  of the scrolling. Before, a page was asked for 400
   pixels before the end, so that fast scrolling stopped there until it
   arrived, and nothing more was loaded when the first page left
   nothing to scroll. Reloading the grid after scrolling, or coming
@@ -467,6 +466,13 @@
   so these pages download much less. A folder's List tab shows each
   picture whole in a square, which suits landscapes and portraits
   alike, so its rows are a little taller.
+
+- The image grid offers the browser every automatic size
+  (`autoimgsizes` and `thumbnailsize`), so that it loads the smallest
+  preview that is sharp, no longer the browsing size at the least:
+  smaller pictures, phones and grids with many pictures per row load
+  much less. Pictures of unknown dimensions get the same choice, as if
+  they were square, instead of always the browsing size.
 
 - A dedicated landscape icon replaces the stock Yesod favicon, with a
   vector SVG favicon, a multi-size ICO fallback, an Apple touch icon,

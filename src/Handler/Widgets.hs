@@ -235,66 +235,101 @@ gridSizes ar
     itemAr = max gridMinAspect ar
     vw = itemAr * fromIntegral gridRowVw * gridRowStretch
 
--- | The previews to offer for a picture of the image grid with the
--- given display dimensions (see 'displaySizeForImage'): the
--- automatically built sizes from the browsing size up, each with the
--- width of its preview (a size bounds the longest side, and previews
--- are never larger than the picture).
--- Sizes that give the same preview as a smaller one are left out.
-gridPreviewWidths :: Config -> (Int, Int) -> [(Int, Int)]
-gridPreviewWidths config (width, height) =
-  map swap . Map.toAscList . Map.fromListWith min $
-    [ (previewWidth size, size)
-    | size <- Set.toList (cfgAutoImageSizes config)
-    , size >= cfgBrowsingSize config
-    ]
-  where
-    longest = max width height
-    previewWidth :: Int -> Int
-    previewWidth size
-      | longest <= size = width
-      | otherwise = max 1 . round $
-          (fromIntegral width * fromIntegral size / fromIntegral longest :: Double)
+-- | The aspect ratio (width over height) that the style sheet
+-- (@css\/basic.css@) gives a picture of unknown dimensions, in the
+-- image grid and as a folder's cover, until the page's script corrects
+-- it.
+defaultAspect :: Double
+defaultAspect = 1.5
 
--- | The attributes of a picture of the image grid that depend on its
--- dimensions: for its item, the aspect ratio (as the @--ar@ custom
--- property, from which the style sheet sizes it), and for the image,
--- the previews to choose from (@srcset@ and @sizes@), if there are
--- several. None for a picture of unknown dimensions, which the style
--- sheet gives a default aspect ratio, corrected once the picture loads
--- (see @js\/grid.ts@).
+-- | The previews to offer for a picture with the given display
+-- dimensions (see 'displaySizeForImage'): every automatically built
+-- size, the thumbnail's included, each with the width of its preview
+-- (a size bounds the longest side, and previews are never larger than
+-- the picture). Sizes that give the same preview as a smaller one are
+-- left out. A picture of unknown dimensions is taken to be square, so
+-- each preview is as wide as its size: a landscape then gets the
+-- preview it needs, a portrait one a size larger.
+previewWidths :: Config -> Maybe (Int, Int) -> [(Int, Int)]
+previewWidths config dimensions =
+  case dimensions of
+    Nothing -> [ (size, size) | size <- sizes ]
+    Just (width, height) ->
+      let longest = max width height
+          previewWidth :: Int -> Int
+          previewWidth size
+            | longest <= size = width
+            | otherwise = max 1 . round $
+                (fromIntegral width * fromIntegral size / fromIntegral longest :: Double)
+      in map swap . Map.toAscList . Map.fromListWith min $
+           [ (previewWidth size, size) | size <- sizes ]
+  where
+    sizes = Set.toList (cfgAutoImageSizes config)
+
+-- | The size of the preview for the @src@ attribute of a picture, given
+-- the previews offered for it (see 'previewWidths'): the middle one.
+-- Browsers that know @srcset@ ignore @src@ when the candidates give
+-- their widths, so this only matters to the others. Without previews to
+-- offer (no automatic sizes, as only tests configure), the thumbnail.
+previewSrcSize :: Config -> [(Int, Int)] -> Int
+previewSrcSize config previews =
+  maybe (cfgThumbnailSize config) fst . headMay $
+    drop (length previews `div` 2) previews
+
+-- | The attributes of a picture's image that choose its preview: the
+-- @src@ (see 'previewSrcSize') and, if there are several previews to
+-- offer (see 'previewWidths'), the @srcset@ of them, with the given
+-- @sizes@ (an estimate of the width the picture is shown at), for the
+-- browser to choose the smallest one that is sharp.
+previewAttrs :: Config
+             -> (Route App -> [(Text, Text)] -> Text)
+             -> Image
+             -> Text
+             -> [(Text, Text)]
+previewAttrs config renderer img sizes =
+  ("src", url (previewSrcSize config previews)) : srcset
+  where
+    previews = previewWidths config (displaySizeForImage img)
+    url = uncurry renderer . imageBytesAtRes img
+    candidate (res, width) = sformat (stext % " " % int % "w") (url res) width
+    srcset
+      | length previews > 1 =
+          [ ("srcset", Text.intercalate ", " $ map candidate previews)
+          , ("sizes", sizes)
+          ]
+      | otherwise = []
+
+-- | The attributes of a picture of the image grid: for its item, the
+-- aspect ratio (as the @--ar@ custom property, from which the style
+-- sheet sizes it), and for the image, the previews to choose from (see
+-- 'previewAttrs', with 'gridSizes'). A picture of unknown dimensions
+-- gets no aspect ratio, as the style sheet gives it a default one
+-- ('defaultAspect'), corrected once the picture loads (see
+-- @js\/grid.ts@).
 gridItemAttrs :: Config
               -> (Route App -> [(Text, Text)] -> Text)
               -> Image
               -> ([(Text, Text)], [(Text, Text)])
 gridItemAttrs config renderer img =
-  case displaySizeForImage img of
-    Nothing -> ([], [])
-    Just size@(width, height) ->
-      let ar = fromIntegral width / fromIntegral height :: Double
-          candidate (res, w) =
-            sformat (stext % " " % int % "w")
-              (uncurry renderer (imageBytesAtRes img res)) w
-          previews = gridPreviewWidths config size
-          imageAttrs
-            | length previews > 1 =
-                [ ("srcset", Text.intercalate ", " $ map candidate previews)
-                , ("sizes", gridSizes ar)
-                ]
-            | otherwise = []
-      in ([("style", sformat ("--ar: " % fixed 4) ar)], imageAttrs)
+  ( maybe [] (\ar -> [("style", sformat ("--ar: " % fixed 4) ar)]) aspect
+  , previewAttrs config renderer img . gridSizes $ fromMaybe defaultAspect aspect
+  )
+  where
+    aspect = do
+      (width, height) <- displaySizeForImage img
+      return (fromIntegral width / fromIntegral height :: Double)
 
 -- | The image grid of the browse page: the pictures in rows of equal
 -- height, in order, each as wide as its aspect ratio asks for (see
 -- the @.grid@ rules in @css\/basic.css@). Each leads to the viewer,
 -- with the given parameters (the search it is part of).
-imageGrid :: Config -> Int -> UrlParams -> [Image] -> Widget
-imageGrid config imagesize params = imageGridWith config imagesize (const params)
+imageGrid :: Config -> UrlParams -> [Image] -> Widget
+imageGrid config params = imageGridWith config (const params)
 
 -- | An image grid (see 'imageGrid') whose pictures each lead to the
 -- viewer with parameters of their own.
-imageGridWith :: Config -> Int -> (Image -> UrlParams) -> [Image] -> Widget
-imageGridWith config imagesize params images = do
+imageGridWith :: Config -> (Image -> UrlParams) -> [Image] -> Widget
+imageGridWith config params images = do
   renderer <- getUrlRenderParams
   let items = [ (img, gridItemAttrs config renderer img) | img <- images ]
   [whamlet|
@@ -303,7 +338,6 @@ imageGridWith config imagesize params images = do
          <a .grid-item href=@?{(ViewR p (imgName img), params img)} *{itemAttrs}>
            <img
              .grid-item-image
-             src="@?{imageBytesAtRes img imagesize}"
              *{imageAttrs}
              loading="lazy"
              alt="#{imgName img}"
