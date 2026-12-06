@@ -30,7 +30,7 @@ import qualified Data.Map.Strict               as Map
 import qualified Data.Set                      as Set
 import qualified Data.Text                     as Text
 import           Data.Time                     (LocalTime (..), midnight)
-import           Formatting                    (int, shortest, sformat, (%))
+import           Formatting                    (shortest, sformat, (%))
 import           Test.QuickCheck               (NonEmptyList (..), Positive (..),
                                                 conjoin, counterexample,
                                                 property, (===))
@@ -285,32 +285,33 @@ appSpec = parallel $ withApp $ do
         candidate name (res, width) = preview name res <> " " <> tshow width <> "w"
     -- These pin the folder covers' layout, from the style sheet.
     it "gives the shown width of a folder's cover" $ pureCheck $ do
-      coverSizes CoverTile 1.5 1.5 `shouldBe` "(max-width: 575.98px) 50.0vw, (min-width: 1500px) 282px, 18.8vw"
+      coverSizes CoverTile 1.5 `shouldBe` "(max-width: 575.98px) 50.0vw, 281px"
       -- A tile is never taller than wide, and a portrait fills its
       -- width.
-      coverSizes CoverTile 0.5 0.5 `shouldBe` "(max-width: 575.98px) 50.0vw, (min-width: 1500px) 188px, 12.5vw"
+      coverSizes CoverTile 0.5 `shouldBe` "(max-width: 575.98px) 50.0vw, 188px"
     it "gives the shown width of a cover wider than its tile" $ pureCheck $ do
-      -- A tile is at most 1.8 times as wide as tall, and a picture of
-      -- 3:1 fills its height, so it is shown wider than the tile by
-      -- 3 / 1.8; on phones, wider than 3:2 tiles by 2.
-      coverSizes CoverTile 3 3 `shouldBe` "(max-width: 575.98px) 100.0vw, (min-width: 1500px) 563px, 37.5vw"
-    it "gives the shown width of a folded folder's cover, in the filtered view" $ pureCheck $ do
-      coverSizes FoldedTile 1.5 1.5 `shouldBe` "(max-width: 575.98px) 50.0vw, (min-width: 1538px) 375px, 24.4vw"
+      -- A picture of 3:1 fills the tile's height, so it is shown as
+      -- wide as three times that, whatever the tile's shape; on
+      -- phones, twice as wide as a 3:2 tile.
+      coverSizes CoverTile 3 `shouldBe` "(max-width: 575.98px) 100.0vw, 562px"
+    it "gives the shown width of a folded folder's cover, in the filtered view" $ pureCheck $
+      coverSizes FoldedTile 1.5 `shouldBe` "(max-width: 575.98px) 50.0vw, 375px"
+    it "gives the shown width of a mosaic's cover" $ pureCheck $ do
+      coverSizes MosaicCover 1.5 `shouldBe` "(max-width: 575.98px) 25.0vw, 150px"
+      -- A panorama is shown wider than its quarter of the tile.
+      coverSizes MosaicCover 3.2 `shouldBe` "(max-width: 575.98px) 53.3vw, 300px"
     it "uses the cover layout of the style sheet" $ pureCheck $ do
       css <- readFileUtf8 "css/basic.css"
       let -- The declarations of a rule.
           rule selector = takeWhile (/= '}') . snd $ Text.breakOn (selector <> " {") css
-          rowHeight (vw, px) = sformat ("--cover-row-height: min(" % int % "vw, " % int % "px);") vw px
-      rule ".folder-covers" `shouldSatisfy` isInfixOf (rowHeight coverRowHeight)
-      rule ".folder-covers.flat" `shouldSatisfy` isInfixOf (rowHeight filteredCoverRowHeight)
+          rowHeight = sformat ("vw, " % shortest % "px);")
+          aspect = sformat ("--ar: " % shortest % ";")
+      rule ".folder-covers" `shouldSatisfy` isInfixOf (rowHeight coverRowPx)
+      rule ".folder-covers.flat" `shouldSatisfy` isInfixOf (rowHeight filteredCoverRowPx)
       rule ".folder-tile" `shouldSatisfy` isInfixOf "--item-ar: clamp(1, var(--ar), 1.8);"
-      rule ".folder-tile" `shouldSatisfy` isInfixOf (sformat ("--ar: " % shortest % ";") defaultAspect)
-      rule ".grid-item" `shouldSatisfy` isInfixOf (sformat ("--ar: " % shortest % ";") defaultAspect)
-      rule ".folder-tile.rest-tile" `shouldSatisfy` isInfixOf (sformat ("--ar: " % shortest % ";") mosaicAspect)
-    it "gives the shown width of a mosaic's cover" $ pureCheck $ do
-      coverSizes MosaicCover mosaicAspect 1.5 `shouldBe` "(max-width: 575.98px) 25.0vw, (min-width: 1500px) 150px, 10.0vw"
-      -- A panorama is shown wider than its quarter of the tile.
-      coverSizes MosaicCover mosaicAspect 3.2 `shouldBe` "(max-width: 575.98px) 53.3vw, (min-width: 1500px) 300px, 20.0vw"
+      rule ".folder-tile" `shouldSatisfy` isInfixOf (aspect defaultAspect)
+      rule ".grid-item" `shouldSatisfy` isInfixOf (aspect defaultAspect)
+      rule ".folder-tile.rest-tile" `shouldSatisfy` isInfixOf (aspect mosaicAspect)
     it "offers every automatic size, the thumbnail's too, with their widths" $ do
       config <- sizedConfig
       liftIO $ do

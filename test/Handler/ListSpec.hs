@@ -34,8 +34,8 @@ import qualified Types
 import           Handler.FolderGroups (foldMinFolders)
 import           Handler.List         (getListItemsR)
 import           Handler.Widgets      (CoverBox (..), coverSizes,
-                                       defaultAspect, mosaicAspect,
-                                       previewSrcSize, previewWidths)
+                                       defaultAspect, previewSrcSize,
+                                       previewWidths)
 import           Indexer
 import           Repository
 import           Repository.Build     (hintMinPics)
@@ -170,7 +170,7 @@ spec = parallel $ withApp $ do
       -- pictures have no dimensions, so are taken to be square.
       let src = previewSrcSize config (previewWidths config Nothing)
       htmlCount (".folder-tile .cover img[srcset][src$=?res=" <> tshow src <> "]") 4
-      bodyContains . unpack $ "sizes=\"" <> coverSizes CoverTile defaultAspect defaultAspect <> "\""
+      bodyContains . unpack $ "sizes=\"" <> coverSizes CoverTile defaultAspect <> "\""
       -- The names are shown without their date, unless only a date;
       -- the filters go by the whole name.
       htmlAnyContain "#m2024-03 .tile-name" "Hike"
@@ -333,9 +333,9 @@ spec = parallel $ withApp $ do
       -- wider than that; the folded folders' own covers are shown only
       -- in the filtered view.
       htmlCount "#m2024-01 .rest-tile .mosaic img[srcset]" 4
-      bodyContains . unpack $ "sizes=\"" <> coverSizes MosaicCover mosaicAspect 3.2 <> "\""
+      bodyContains . unpack $ "sizes=\"" <> coverSizes MosaicCover 3.2 <> "\""
       htmlCount "#m2024-01 .folder-tile.folded[style=--ar: 3.2000] img[srcset]" numDays
-      bodyContains . unpack $ "sizes=\"" <> coverSizes FoldedTile 3.2 3.2 <> "\""
+      bodyContains . unpack $ "sizes=\"" <> coverSizes FoldedTile 3.2 <> "\""
       -- The item leads to the month in the list view, which is not
       -- to become the view shown next time.
       htmlCount "#m2024-01 a.rest-tile[href*=/search/folders/list]" 1
