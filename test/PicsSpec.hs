@@ -1268,6 +1268,13 @@ spec = parallel $ do
         writeViaTempFile config long $ \tmp ->
           writeFile tmp ("contents" :: ByteString)
         readFile long `shouldReturn` ("contents" :: ByteString)
+      it "refuses a name too long, without running the writing action" $ \config -> do
+        let long = cfgCacheDir config </> "sub" </> replicate 256 'a'
+        ran <- newIORef False
+        writeViaTempFile config long (\_ -> writeIORef ran True)
+          `shouldThrow` (\case ImageError msg -> msg == cacheNameTooLongMessage long
+                               _ -> False)
+        readIORef ran `shouldReturn` False
       it "keeps files of the same name, written at once, apart" $ \config -> do
         -- The temporary files of all the directories are in the same
         -- one, so files of the same name must still get their own.

@@ -50,7 +50,8 @@ Two other problems surfaced while looking at the names:
   15 bytes, so a picture's name can be up to 240 bytes. A longer name
   is a known limitation (see the manual): over 240 bytes, the larger
   previews (and for raw files and movies, the viewable version) can't
-  be built, and fail as image errors; over 245 bytes, the raw exif
+  be built, and fail as image errors, before any tool runs
+  (`writeViaTempFile` checks the name first); over 245 bytes, the raw exif
   cache's name (`.exif.json`, the longer exif ending) doesn't fit
   either, and the picture is listed with no exif data at all, which
   each scan reports as an error of that file; the scan goes on. The
