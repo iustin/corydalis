@@ -143,7 +143,9 @@ insertForced m k e = do
 -- | The exif data of a folder's files (see 'getExif').
 data ExifLoad = ExifLoad
   { elExifRuns :: !Int
-    -- ^ How many files exiftool was run on.
+    -- ^ How many files exiftool read the exif data of. The files found
+    -- too long for their caches only once exiftool ran on them aren't
+    -- counted: they get no exif data, and are listed in 'elTooLong'.
   , elExifs    :: !(Map Text EExif)
     -- ^ The exif data of each file (relative to the folder), or why
     -- there is none.
@@ -228,7 +230,7 @@ getExif logfn tools config dir files = do
                        (chunkPaths m2)
   cache4 <- foldM (\c p -> insertForced c (Text.pack p) (Left nameTooLongMessage))
               cache3 long3
-  return ExifLoad { elExifRuns = length m2
+  return ExifLoad { elExifRuns = length m2 - (length long3 - length long2)
                   , elExifs    = cache4
                   , elTooLong  = reverse long3
                   }
