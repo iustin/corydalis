@@ -21,6 +21,12 @@
   the name of a settings file. The server also logs its version and
   build at start-up (at the `info` level).
 
+- New `site` setting (`private` or `public`), which says which build
+  the site must run: the server refuses to start if the binary is the
+  other build (e.g. a `public-site` build, where anonymous visitors can
+  browse, in place of a private site). The sample settings have
+  `site: private`; existing settings without it aren't checked.
+
 - The source and output directories no longer need a fixed two-level
   structure (e.g. `year/folder`): any directory whose name matches the
   `dirregex` setting is a folder (with all its sub-directories, as

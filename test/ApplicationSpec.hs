@@ -56,6 +56,9 @@ import           Application                          (defaultCacheControl,
 import           Cache                                (cacheTempDir)
 import           Settings                             (AppSettings (..),
                                                        RequestLogging (..))
+import           Settings.Development                 (SiteKind (..),
+                                                       builtSite,
+                                                       siteKindName)
 import           System.Directory                     (createDirectoryIfMissing,
                                                        listDirectory)
 import           TestImport
@@ -122,6 +125,18 @@ spec = do
       writeFile (tmpDir </> "sub" </> "file") ("x" :: ByteString)
       _ <- makeFoundation settings
       listDirectory tmpDir `shouldReturn` []
+  it "starts with the site setting of the build" $
+    bracket setTempDir cleanupTempDir $ \tempDir -> do
+      settings <- loadSettings >>= updateSettings tempDir
+      _ <- makeFoundation settings { appSite = Just builtSite }
+      return ()
+  it "refuses to start with the site setting of the other build" $
+    bracket setTempDir cleanupTempDir $ \tempDir -> do
+      settings <- loadSettings >>= updateSettings tempDir
+      let other = if builtSite == PrivateSite then PublicSite else PrivateSite
+      makeFoundation settings { appSite = Just other }
+        `shouldThrow` (\e -> all (`isInfixOf` show (e :: IOException))
+                                 (map siteKindName [builtSite, other]))
   it "gives the previews and the scan their configured tool limits" $
     bracket setTempDir cleanupTempDir $ \tempDir -> do
       settings <- loadSettings >>= updateSettings tempDir

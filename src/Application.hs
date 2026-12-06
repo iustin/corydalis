@@ -147,6 +147,12 @@ makeFoundation appSettings = do
     let logfn = makeLogFn (appLogLevel appSettings) appLogger
         config = appConfig appSettings
 
+    -- Refuse to start the wrong build (e.g. a public site build, where
+    -- anonymous visitors can browse, in place of a private site),
+    -- before anything else is done.
+    either (throwIO . userError . unpack) return $
+      checkSite (appSite appSettings) builtSite
+
     logfn LevelInfo . toLogStr $ "Starting " <> corydalisVersionInfo
 
     -- Secure session cookies can't work on a plain HTTP site.

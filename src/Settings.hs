@@ -30,6 +30,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module Settings
   ( AppSettings(..)
   , RequestLogging(..)
+  , checkSite
   , insecureApprootWarning
   , newRenderToolLimits
   , newScanToolLimits
@@ -47,6 +48,7 @@ import           Network.Wai.Handler.Warp   (HostPreference)
 import           System.Posix.Types         (FileMode)
 import           Yesod.Default.Util
 
+import           Settings.Development       (SiteKind (..), siteKindName)
 import           Types
 import           Utils.Socket               (parseSocketMode)
 
@@ -61,6 +63,18 @@ instance FromJSON RequestLogging where
     parseJSON "apache"   = return RequestLoggingApache
     parseJSON "detailed" = return RequestLoggingDetailed
     parseJSON v          = parseFail $ "Invalid request logging type: " ++ show v
+
+-- | The values of the site setting.
+siteSettingValue :: SiteKind -> Text
+siteSettingValue PrivateSite = "private"
+siteSettingValue PublicSite  = "public"
+
+-- | Parses the site setting.
+parseSite :: Text -> Parser SiteKind
+parseSite v =
+  case find ((== v) . siteSettingValue) [PrivateSite, PublicSite] of
+    Just kind -> return kind
+    Nothing   -> parseFail $ "Invalid site (use private or public): " ++ show v
 
 -- | Runtime settings to configure this application. These settings can be
 -- loaded from various sources: defaults, environment variables, config files,
@@ -114,6 +128,9 @@ data AppSettings = AppSettings
     , appSessionMaxAge  :: NominalDiffTime
     -- ^ How long a login is valid, regardless of activity; after this,
     -- the user has to log in again.
+    , appSite           :: Maybe SiteKind
+    -- ^ Which build the site must run: the server refuses to start if
+    -- it is the other one (see 'checkSite'). Not checked if not set.
 
     , appRenderToolSlots :: Int
     -- ^ How many external tools (ImageMagick, ffmpeg and exiftool) may
@@ -199,6 +216,7 @@ instance FromJSON AppSettings where
           parseFail $ "Invalid session-max-age (must be positive): " ++
             show sessionMaxAge
         let appSessionMaxAge = fromIntegral sessionMaxAge * 3600
+        appSite           <- o .:? "site" >>= traverse parseSite
         (appRenderToolSlots, appRenderToolTimeout) <-
           parseToolLimits o "render" defaultRenderToolTimeout
         (appScanToolSlots, appScanToolTimeout) <-
@@ -246,6 +264,21 @@ newRenderToolLimits settings =
 newScanToolLimits :: AppSettings -> STM ToolLimits
 newScanToolLimits settings =
   newToolLimits (appScanToolSlots settings) (appScanToolTimeout settings)
+
+-- | Checks the site setting (if set) against the build the binary is
+-- (in the server, 'builtSite'), returning why not to start if they
+-- differ: a public site build lets anonymous visitors browse, so
+-- running it where a private site is meant would show the pictures to
+-- anyone.
+checkSite :: Maybe SiteKind  -- ^ The site setting.
+          -> SiteKind        -- ^ The binary's build.
+          -> Either Text ()
+checkSite Nothing _ = Right ()
+checkSite (Just wanted) built
+  | wanted == built = Right ()
+  | otherwise = Left $ "The settings are for a " <> pack (siteKindName wanted) <>
+      " (site: " <> siteSettingValue wanted <> "), but this binary is a " <>
+      pack (siteKindName built) <> " build; not starting"
 
 -- | Returns a warning if the session cookies are secure, but the
 -- configured application root is a plain HTTP URL, other than on

@@ -28,10 +28,11 @@ import           Control.Monad.Logger  (LogLevel (..))
 import           Yesod.Default.Config2 (loadYamlSettings, useEnv)
 
 import           Settings              (AppSettings (..),
-                                        RequestLogging (..),
+                                        RequestLogging (..), checkSite,
                                         insecureApprootWarning,
                                         newRenderToolLimits,
                                         newScanToolLimits)
+import           Settings.Development  (SiteKind (..), siteKindName)
 import           TestImport
 
 -- | Loads the test settings, overriding some values (a null value
@@ -53,6 +54,7 @@ loadSettingsWith values =
 spec :: Spec
 spec = do
   sessionMaxAgeSpec
+  siteSpec
   loggingSpec
   secureSessionsSpec
   strictTransportSecuritySpec
@@ -229,6 +231,32 @@ sessionMaxAgeSpec = describe "session-max-age" $ do
       `shouldThrow` anyException
     loadSettingsWith [object ["session-max-age" .= (-1 :: Int)]]
       `shouldThrow` anyException
+
+siteSpec :: Spec
+siteSpec = describe "site" $ do
+  let load v = appSite <$> loadSettingsWith [object ["site" .= (v :: Maybe Text)]]
+  it "is not set by default" $
+    load Nothing `shouldReturn` Nothing
+  it "reads private and public" $ do
+    load (Just "private") `shouldReturn` Just PrivateSite
+    load (Just "public") `shouldReturn` Just PublicSite
+  it "rejects other values" $ do
+    load (Just "Private") `shouldThrow` anyException
+    load (Just "") `shouldThrow` anyException
+  describe "checkSite" $ do
+    let kinds = [PrivateSite, PublicSite]
+    it "passes if not set" $
+      forM_ kinds $ \built -> checkSite Nothing built `shouldBe` Right ()
+    it "passes if the setting is the build" $
+      forM_ kinds $ \built -> checkSite (Just built) built `shouldBe` Right ()
+    it "fails if the setting is the other build, naming both" $ do
+      let names wanted built value msg =
+            all (`isInfixOf` msg)
+              [siteKindName wanted, siteKindName built, "site: " <> value]
+      checkSite (Just PrivateSite) PublicSite `shouldSatisfy`
+        either (names PrivateSite PublicSite "private" . unpack) (const False)
+      checkSite (Just PublicSite) PrivateSite `shouldSatisfy`
+        either (names PublicSite PrivateSite "public" . unpack) (const False)
 
 loggingSpec :: Spec
 loggingSpec = describe "logging" $ do

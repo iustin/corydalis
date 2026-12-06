@@ -2,6 +2,13 @@
 # Values formatted like "_env:ENV_VAR_NAME:default_value" can be overridden by the specified environment variable.
 # See https://github.com/yesodweb/yesod/wiki/Configuration#overriding-configuration-values-with-environment-variables
 
+# Which build this site must run: "private" (all pages need a login)
+# or "public" (a build with the public-site flag, where anonymous
+# visitors can browse the read-only pages). The server refuses to start
+# if the binary is the other build (corydalis --version says which one
+# it is). Not checked if not set.
+site: private
+
 # Unix socket to use instead of (and ignoring) the host and port settings. If
 # enabled, please configure manually the secure sessions and strict transport
 # security settings.
