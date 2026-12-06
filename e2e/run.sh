@@ -17,10 +17,11 @@
 
 # Runs all the e2e checks (see README.md) from scratch: builds the
 # binaries (normal and public site, unoptimised, in their own stack work
-# directories), makes the two sample libraries, starts a server for
-# each, runs the tests (Playwright Test, see playwright.config.ts) and
-# the recording scripts against them, and stops the servers. Exits with
-# an error if any of them failed. Run from the root of the
+# directories), makes the two sample libraries, checks that each binary
+# refuses to start with the other build's site setting, starts a server
+# for each, runs the tests (Playwright Test, see playwright.config.ts)
+# and the recording scripts against them, and stops the servers. Exits
+# with an error if any of them failed. Run from the root of the
 # repository, after the frontend bundles were built (npm run build).
 #
 # Usage: e2e/run.sh [WORKDIR]   (default: _run/e2e, recreated)
@@ -62,9 +63,42 @@ echo "== Making the libraries"
    e2e/add-movie.sh --paired "$WORK/normal") &
 normal_setup=$!
 e2e/setup.sh "$WORK/public" "$WORK/public-bin"
+# The sample settings are for a private site.
+sed -i 's/^site:.*/site: public/' "$WORK/public/settings.yml"
 e2e/add-problem.sh "$WORK/public"
 e2e/add-movie.sh "$WORK/public"
 wait "$normal_setup"
+
+FAILED=()
+# Runs one step, recording (but not stopping on) its failure.
+check() {
+  local name=$1; shift
+  echo "== $name"
+  local start=$SECONDS
+  if "$@"; then
+    echo "-- $name: passed in $((SECONDS - start))s"
+  else
+    echo "-- $name: FAILED in $((SECONDS - start))s"
+    FAILED+=("$name")
+  fi
+}
+
+# Checks that a binary refuses to start with the other build's site
+# setting, before doing anything else (the settings are otherwise
+# those of a library, whose server isn't started yet).
+refuses() {
+  local name=$1 bin=$2 site=$3
+  local settings=$WORK/$name/wrong-site.yml out status=0
+  sed "s/^site:.*/site: $site/" "$WORK/$name/settings.yml" > "$settings"
+  out=$(PORT=3009 timeout 60 "$bin/corydalis" "$settings" 2>&1) || status=$?
+  if [ "$status" -ne 1 ] || [[ "$out" != *"; not starting"* ]]; then
+    echo "Expected exit status 1 and a refusal, got $status; output:"
+    echo "$out"
+    return 1
+  fi
+}
+check "private build refuses site: public" refuses normal "$WORK/bin" public
+check "public build refuses site: private" refuses public "$WORK/public-bin" private
 
 PIDS=()
 cleanup() {
@@ -94,20 +128,6 @@ start() {
 # Not 3000, so as not to conflict with a development server.
 start normal "$WORK/bin" 3001
 start public "$WORK/public-bin" 3002
-
-FAILED=()
-# Runs one step, recording (but not stopping on) its failure.
-check() {
-  local name=$1; shift
-  echo "== $name"
-  local start=$SECONDS
-  if "$@"; then
-    echo "-- $name: passed in $((SECONDS - start))s"
-  else
-    echo "-- $name: FAILED in $((SECONDS - start))s"
-    FAILED+=("$name")
-  fi
-}
 
 export CORYDALIS_URL=http://localhost:3001
 export CORYDALIS_PASSWORD_FILE=$WORK/normal/password
