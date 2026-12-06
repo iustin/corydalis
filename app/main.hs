@@ -17,8 +17,22 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 -}
 
-import Prelude     (IO)
-import Application (appMain)
+import           Application         (appMain)
+import           Options.Applicative
+import           Prelude
+
+-- | The settings files, given as arguments (--help is added in main).
+-- The RTS options (+RTS ... -RTS) are taken out of the arguments before
+-- they get here.
+parseSettingsFiles :: Parser [FilePath]
+parseSettingsFiles =
+  some (argument str (metavar "SETTINGS..." <>
+                      help "The settings files (YAML); a setting in \
+                           \several files is taken from the first one"))
 
 main :: IO ()
-main = appMain
+main = do
+  files <- execParser $
+    info (helper <*> parseSettingsFiles)
+         (progDesc "Corydalis, a photo library browser")
+  appMain files

@@ -402,11 +402,13 @@ getAppSettings = loadYamlSettings [configSettingsYml] [] useEnv
 develMain :: IO ()
 develMain = develMainHelper getApplicationDev
 
--- | The @main@ function for an executable running this site.
-appMain :: IO ()
-appMain = do
+-- | The @main@ function for an executable running this site, with
+-- the settings files to load (a setting in several files is taken from
+-- the first one).
+appMain :: [FilePath] -> IO ()
+appMain settingsFiles = do
     -- Get the settings from all relevant sources
-    settings <- loadYamlSettingsArgs [] useEnv
+    settings <- loadYamlSettings settingsFiles [] useEnv
 
     -- Generate the foundation from the settings
     foundation <- makeFoundation settings
