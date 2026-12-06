@@ -31,7 +31,8 @@ import           Settings              (AppSettings (..),
                                         RequestLogging (..), checkSite,
                                         insecureApprootWarning,
                                         newRenderToolLimits,
-                                        newScanToolLimits)
+                                        newScanToolLimits,
+                                        settingsWarnings)
 import           Settings.Development  (SiteKind (..), siteKindName)
 import           TestImport
 
@@ -60,6 +61,7 @@ spec = do
   strictTransportSecuritySpec
   unixSocketSpec
   insecureApprootSpec
+  settingsWarningsSpec
   storageDirsSpec
   renderToolsSpec
   scanToolsSpec
@@ -167,6 +169,19 @@ insecureApprootSpec = describe "insecureApprootWarning" $ do
     quiet (Just "http://photos.example.com") False
   it "can't tell without a root" $
     quiet Nothing True
+
+settingsWarningsSpec :: Spec
+settingsWarningsSpec = describe "settingsWarnings" $ do
+  it "has none for settings that work" $
+    (settingsWarnings <$> loadSettingsWith []) `shouldReturn` []
+  it "holds the approot's warning" $ do
+    settings <- loadSettingsWith
+      [object [ "approot" .= ("http://photos.example.com" :: Text)
+              , "secure-sessions" .= True
+              ]]
+    settingsWarnings settings `shouldSatisfy` (not . null)
+    settingsWarnings settings `shouldBe`
+      maybeToList (insecureApprootWarning settings)
 
 storageDirsSpec :: Spec
 storageDirsSpec = describe "storage directories" $ do
