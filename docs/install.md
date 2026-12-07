@@ -101,6 +101,10 @@ e.g.:
 Without ffmpeg, the application still works, but movies without an
 embedded preview have no preview image.
 
+ImageMagick 7 (e.g. Debian 13) is recommended: with ImageMagick 6 (e.g.
+Ubuntu 24.04), the previews of PNG and WebP pictures taken upright are
+shown on their side, as it doesn't keep their orientation.
+
 For HEIC/HEIF pictures (e.g. from phones), ImageMagick needs libheif's
 HEVC decoder. Releases where libheif uses plugins (e.g. Debian 13,
 Ubuntu 24.04) package it separately:
