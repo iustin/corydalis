@@ -44,12 +44,15 @@ rather is designed to work in conjunction with the actual manager.
 
 ## Installation and use
 
-You will need
+Releases come with container images (see [Running in a
+container](docs/install.md#running-in-a-container)). To build
+Corydalis from source instead, you will need
 [stack](https://docs.haskellstack.org/en/stable/README/),
 [npm](https://www.npmjs.com/), a number of common command line
-utilities, and to read the [installation guide](docs/install.md). Then
-read the [manual](docs/manual.md) in order to understand what
-Corydalis shows. You can also see the documentation online at
+utilities, and to read the [installation guide](docs/install.md).
+
+Either way, read the [manual](docs/manual.md) in order to understand
+what Corydalis shows. You can also see the documentation online at
 [readthedocs](https://corydalis.readthedocs.io/).
 
 ## Bugs/features
