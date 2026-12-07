@@ -89,7 +89,9 @@ what was measured) are recorded in `docs/internal/`; see
 `docs/internal/index.md` for the format. Write one record per topic,
 not per change: a follow-up change on the same topic, even a small
 one, extends the existing record instead of adding a file. List a new
-record in `docs/internal/index.md` and in the `nav` of `mkdocs.yml`.
+record in `docs/internal/index.md` and in the `nav` of `mkdocs.yml`
+(under "Development", "Internal notes", so that the records don't fill
+the navigation of the other pages).
 
 Records are for designs: a data format, the structure of the code, or
 an approach that later work has to follow (such as how strictness is
