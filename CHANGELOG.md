@@ -1,6 +1,8 @@
 # Changelog
 
-## vNext
+## v2026.50.0 - "Folders, events and more"
+
+Released: _Mon, 7 Dec 2026_.
 
 ### Upgrading
 
