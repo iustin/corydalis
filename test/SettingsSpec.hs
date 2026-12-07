@@ -229,7 +229,7 @@ browsingSizeSpec = describe "browsingsize" $ do
     cfgBrowsingSize config `shouldBe` Nothing
     cfgAutoImageSizes config `shouldBe` setFromList [cfgThumbnailSize config, 1920, 2560]
     browsingSizeWarning settings `shouldBe` Nothing
-  it "is still read for one release, as an automatic size" $ do
+  it "is still read, as an automatic size" $ do
     settings <- withSizes [ "browsingsize" .= (800 :: Int)
                           , "demandimgsizes" .= [800, 3840 :: Int] ]
     let config = appConfig settings

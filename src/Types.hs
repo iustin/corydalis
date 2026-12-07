@@ -402,7 +402,7 @@ instance FromJSON Config where
           ((\t b a -> t : maybeToList b ++ a) <$> thumbsize <*> browsingsize <*> v .: "autoimgsizes")
         thumbsize = v .: "thumbnailsize"
         -- No longer used, but still added to the automatic sizes for
-        -- one release, as configurations may rely on it for a size
+        -- some months, as configurations may rely on it for a size
         -- they don't list (the sample did, for 1024).
         browsingsize = v .:? "browsingsize"
         demandsizes = Set.fromList <$> v .: "demandimgsizes"

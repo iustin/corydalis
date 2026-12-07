@@ -24,9 +24,9 @@
   used by all the lists. If you run `rename-cache`, run it before
   changing the setting.
 - `browsingsize` is deprecated: add its value to `autoimgsizes`, and
-  remove it. This release still reads it, with a warning. The sample
-  configuration also has new automatic sizes (512 to 2560), which are
-  worth considering, though they take about a quarter more storage.
+  remove it. It is still read, with a warning, for some months. The
+  sample configuration also has new automatic sizes (512 to 2560), which
+  are worth considering, though they take about a quarter more storage.
 - The `event-kind` search filter is now `kind`, the filters that each
   kind of event had (such as `birthday`) and the `noevent` value are
   gone, and `/list/event` moved to `/list/events`. Bookmarks and saved

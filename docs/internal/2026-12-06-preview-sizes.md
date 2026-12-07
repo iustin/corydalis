@@ -73,10 +73,10 @@ loaded 1,920 where about 1,350 was needed.
   doesn't know, and the old sample listed only 1,920 and 2,560 in
   `autoimgsizes`, relying on the browsing size for 1,024: dropping the
   key would silently remove that size from such sites, and their pages
-  would load 1,920s. So for one release the key is optional, still
-  added to the automatic sizes when given, and reported as a
-  configuration warning (`browsingSizeWarning`), saying to move its
-  value to `autoimgsizes`. The release after drops it.
+  would load 1,920s. So for about six months (several releases) the
+  key is optional, still added to the automatic sizes when given, and
+  reported as a configuration warning (`browsingSizeWarning`), saying
+  to move its value to `autoimgsizes`; a later release drops it.
 - **The sample's automatic sizes are 512, 720, 1,024, 1,440, 1,920 and
   2,560**, each 1.33 to 1.41 times the one below (see "Step size"
   below; the two largest steps are 4/3, keeping 1,920 and 2,560),
@@ -163,7 +163,8 @@ brackets, the pixels loaded over the pixels needed):
   picture at the next rescan, about a quarter more storage than the old
   three sizes; the smaller set takes about 0.7 of it.
 - A site keeping `browsingsize` gets a configuration warning until it
-  moves the value to `autoimgsizes`; the next release ignores the key.
+  moves the value to `autoimgsizes`; a later release, in about six
+  months, ignores the key.
 - Config holds the browsing size as a `Maybe`, which changed the
   repository cache's shape (its version pin), so the first start after
   upgrading scans the library again.

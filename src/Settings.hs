@@ -320,12 +320,12 @@ smallThumbnailWarning settings = do
 -- | Returns a warning if the settings still have the browsing size
 -- (browsingsize), which no page uses any more: it is only added to the
 -- automatic sizes, for configurations that rely on it for one they
--- don't list, and the next release won't read it.
+-- don't list, until a later release stops reading it.
 browsingSizeWarning :: AppSettings -> Maybe Text
 browsingSizeWarning settings = do
   size <- cfgBrowsingSize (appConfig settings)
-  return $ "The browsing size (browsingsize) is no longer used, and the " <>
-    "next release won't read it: add " <> tshow size <> " to the " <>
+  return $ "The browsing size (browsingsize) is no longer used, and a " <>
+    "later release will stop reading it: add " <> tshow size <> " to the " <>
     "automatic sizes (autoimgsizes), if they don't have it, and remove " <>
     "browsingsize"
 
