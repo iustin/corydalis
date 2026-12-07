@@ -15,12 +15,12 @@ there's not much to it:
   2017
 - or, browse by folder type (in the "Curate library" section)
 
-Once you select a search (or category), you're by default in image browse
-mode (or, if the search you chose doesn't apply to images, you're
-shown [the folders](#the-folders) it found). You can now scroll up/down now, and clicking on a
-picture takes you to the dedicated image viewer, where you can then
-navigate back and forth in the same virtual image list as the browse mode
-was showing.
+Once you select a search (or category), you're by default in image
+browse mode (or, if the search you chose doesn't apply to images, you're
+shown [the folders](#the-folders) it found). You can now scroll up/down
+now, and clicking on a picture takes you to the dedicated image viewer,
+where you can then navigate back and forth in the same virtual image
+list as the browse mode was showing.
 
 This "browse mode" is one of the three available modes for looking at
 things. The other two are:
@@ -60,8 +60,8 @@ controls:
 - `b`, `l` and `L` (keys): switch to the image grid, the image list,
   respectively the folders (in the view used last), for the current
   search;
-- `backspace`/`delete`/ `<` (keys): navigate backwards in history (useful
-  in full screen mode).
+- `backspace`/`delete`/ `<` (keys): navigate backwards in history
+  (useful in full screen mode).
 - `>` (greater than): navigate forwards in history.
 - `m` or `.`: open the navigation menu (bottom right).
 - `?`/`h`: show shortcuts help.
@@ -71,8 +71,8 @@ to the next, so in theory you could go to the very first image in
 your collection and keep scrolling through all of them.
 
 Note: some browsers prevent alphanumeric key entry in full screen mode.
-Thus, keys such as `u`, `p` or `r` don't work in this mode, and one has to
-use "whitespace" keys such as left/right arrows, space, tab, etc.
+Thus, keys such as `u`, `p` or `r` don't work in this mode, and one has
+to use "whitespace" keys such as left/right arrows, space, tab, etc.
 
 The theme button in the navigation bar (a half-filled circle, a sun or
 a moon) switches between the automatic colour theme, which follows the
@@ -88,17 +88,17 @@ A search that finds folders shows them in one of two views, chosen
 by the tabs below the summary of what was found; the browser
 remembers the view used last.
 
-- **Covers**: the folders by year and month, the oldest first, each
-  as a picture with its name (without the date it starts with, if
-  that is a day of its pictures), the icon of its kind if it is an
-  [event](#folder-events) or looks like one, the date of its first picture, the days
-  it spans if more than one, and the number of its pictures
-  (pointing at it tells the pictures and the movies apart); the
-  picture and the name lead to the folder. In a
-  year of many folders (120 or more), only the events are shown as
-  covers; the other folders of a month, if more than one, are behind
-  a single item ("27 day-to-day"), which leads to them in the list.
-  Following it doesn't make the list the view remembered.
+- **Covers**: the folders by year and month, the oldest first, each as a
+  picture with its name (without the date it starts with, if that is a
+  day of its pictures), the icon of its kind if it is an
+  [event](#folder-events) or looks like one, the date of its first
+  picture, the days it spans if more than one, and the number of its
+  pictures (pointing at it tells the pictures and the movies apart); the
+  picture and the name lead to the folder. In a year of many folders
+  (120 or more), only the events are shown as covers; the other folders
+  of a month, if more than one, are behind a single item ("27
+  day-to-day"), which leads to them in the list. Following it doesn't
+  make the list the view remembered.
 - **List**: a [table](#tables) of the folders, with their kind,
   countries, cities and people. Where there are both events and
   other folders, a switch chooses between the events and all the
@@ -136,14 +136,14 @@ set of covers.
 
 The page of a folder starts with its name, between the links to the
 previous and the next folder, and a summary: its kind if it is an
-[event](#folder-events) or looks like one (with the event's name, if
-its file names it other than the folder), the days of its pictures, their cities and
-countries (the most frequent ones; each leads to its search), the
-number of pictures (as in the views of the folders: all its images)
-and of sub-folders, its size (the tooltip has the files behind it),
-the people in its pictures, and a warning with the number of its
-untracked files, which leads to them. Below the summary, tabs choose
-one of three views:
+[event](#folder-events) or looks like one (with the event's name, if its
+file names it other than the folder), the days of its pictures, their
+cities and countries (the most frequent ones; each leads to its search),
+the number of pictures (as in the views of the folders: all its images)
+and of sub-folders, its size (the tooltip has the files behind it), the
+people in its pictures, and a warning with the number of its untracked
+files, which leads to them. Below the summary, tabs choose one of three
+views:
 
 - **Grid** (the default): the pictures as rows filling the width of
   the page, each picture whole (one per row on a phone), in the order
@@ -167,10 +167,10 @@ one of three views:
   [composite images](#composite-images)). On a phone, a row is the
   picture, the name with the day, camera and exposure below it, and
   the time.
-- **Details**: what else is known about the folder: where it is
-  stored, its event (or what it looks like), the file declaring it
-  and the link to its event page, its dates, people, type, counts and sizes of files, untracked
-  files, cameras and lenses.
+- **Details**: what else is known about the folder: where it is stored,
+  its event (or what it looks like), the file declaring it and the link
+  to its event page, its dates, people, type, counts and sizes of files,
+  untracked files, cameras and lenses.
 
 The browser remembers the view used last, and links to a folder (in
 the views of the folders, the viewer, the image pages, the event
@@ -275,8 +275,8 @@ The search atoms are:
 - f-stop (numeric, e.g. `2.8`)
 - shutter-speed (numeric), the shutter speed
 - iso (numeric), the ISO value at which the picture was taken
-- focal-length (numeric, in millimetres, e.g. `200`); this is either the native
-  focal length, without conversion into 35-mm equivalent
+- focal-length (numeric, in millimetres, e.g. `200`); this is either the
+  native focal length, without conversion into 35-mm equivalent
 - problem (this is what can be potentially errors; right now limited
   to exif metadata read issues); only available to logged in users, as
   the messages can name paths on the server
@@ -328,15 +328,15 @@ Numeric atoms (e.g. year, ISO, shutter speed, etc.) allow:
 - greater or equal (`>=` and `≥`)
 - greater than (`>` prefix)
 
-Note that numeric not equal (`≠`) is different that `not` plus "equal to". Numeric
-`≠` means a valid, defined value that is different, whereas `not` + "equal to"
-will also match undefined (missing) values.
+Note that numeric not equal (`≠`) is different that `not` plus "equal
+to". Numeric `≠` means a valid, defined value that is different, whereas
+`not` + "equal to" will also match undefined (missing) values.
 
-Fixed set atoms (e.g. season, month, type, etc.) only allow matches on one of
-their values.
+Fixed set atoms (e.g. season, month, type, etc.) only allow matches on
+one of their values.
 
-For set atoms (e.g. list of keywords for a picture), matching means one of their
-elements matches the search.
+For set atoms (e.g. list of keywords for a picture), matching means one
+of their elements matches the search.
 
 String atoms (all others) allow:
 
@@ -389,9 +389,10 @@ e.g. _February 29th_: `month=february&day=29th&and`.
 
 Note: due to the RPN parser, the order is critical in the parameters.
 
-Note: the flash atoms are mostly Nikon-focused. Olympus for example is not
-supported, as it doesn't use the "FlashSource" field, and instead fills the "did
-use flash or not" using a "Flash" EXIF field that is free-form.
+Note: the flash atoms are mostly Nikon-focused. Olympus for example is
+not supported, as it doesn't use the "FlashSource" field, and instead
+fills the "did use flash or not" using a "Flash" EXIF field that is
+free-form.
 
 #### Atom searches on images versus folders
 
@@ -572,12 +573,12 @@ are then ignored):
 
     kind: day-to-day
 
-The file must be a regular file (not a symbolic link) of at most 64
-KiB, with no other keys than these three; one that can't be read or
-parsed (an unknown key or kind included) is ignored, and the scan
-reports it as an error, saying why. A folder should have only one such file: if it has more
-(in several trees), the scan reports it as an error, and uses the one
-in a source directory (any of them, if there are several).
+The file must be a regular file (not a symbolic link) of at most 64 KiB,
+with no other keys than these three; one that can't be read or parsed
+(an unknown key or kind included) is ignored, and the scan reports it as
+an error, saying why. A folder should have only one such file: if it has
+more (in several trees), the scan reports it as an error, and uses the
+one in a source directory (any of them, if there are several).
 
 Only what these files declare is a folder's event. For a folder
 without such a file (or with one that was ignored), Corydalis shows
@@ -668,11 +669,11 @@ path will be displayed in the interface.
 
 Symbolic links below the configured directories are not followed, and
 neither are other special files (pipes, sockets or devices) used: they
-are skipped and listed as errors on the status page. This applies at
-all levels, including the directories above the folders; to keep pictures on
+are skipped and listed as errors on the status page. This applies at all
+levels, including the directories above the folders; to keep pictures on
 another disk, add that disk's directory to the configured source or
-output directories instead. The configured directories themselves can
-be symbolic links.
+output directories instead. The configured directories themselves can be
+symbolic links.
 
 ## Workflows
 
@@ -788,12 +789,12 @@ composite image's; and without the intermediate file, the output
 isn't standalone: it counts as processed, as it was made from raw
 files in the library.
 
-Each file belongs to one image only, and the image page shows the
-link both ways. When browsing, a composite image is shown instead of
-its components that have no output of their own; they are still
-counted, and listed in the list of the folder's page, and a search by file name
-or problem shows them as they are. The full rules, with examples,
-are in [Composite images](composite-images.md).
+Each file belongs to one image only, and the image page shows the link
+both ways. When browsing, a composite image is shown instead of its
+components that have no output of their own; they are still counted, and
+listed in the list of the folder's page, and a search by file name or
+problem shows them as they are. The full rules, with examples, are in
+[Composite images](composite-images.md).
 
 ## Known limitations
 
