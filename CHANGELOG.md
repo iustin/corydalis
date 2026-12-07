@@ -5,713 +5,152 @@
 ### Upgrading
 
 - The cache files have new names, each ending in the extension of its
-  format: `photo.jpg.scaled1024.jpg` for the scaled previews (was
-  `photo.jpg-1024`) and `photo.jpg.thumb192.jpg` for the thumbnails,
-  `photo.jpg.exif.json` and `photo.jpg.exif.bin` for the exif data
-  (was `-exif` and `-bexif`), and `photo.nef.viewable.jpg` for the
-  images extracted from raw files and movies (was `-embedded`; these
-  are extracted again anyway, see the previews of raw pictures under
-  "Fixed bugs"). The first scan's cache cleanup deletes the files with
-  the old names, and they are built again: the exif data by the scan,
-  the previews when they are next shown or pre-built.
-
-  To keep them, stop the old version and run
-  `db-util -c /path/to/settings.yml rename-cache` (new; `--dry-run`
-  lists what it would rename) as the application's user, before
-  starting the new one; in a container, run it in a new container of
-  the new image (see "Picture and cache directories" and "Running in a
-  container" in the installation documentation). This keeps the exif
-  data and the scaled previews, including the TIFF previews that the
-  fixes below rebuild only when removed (by their new names); the
-  thumbnails are built again anyway, as JPEG images (see
-  "Improvements"). The repository cache is now
-  `repository.bin` (was `repo-cache`), which `rename-cache` renames
-  too; without it, the new version scans everything at its start, and
-  the old file can be deleted.
-
-  The new endings are longer, so a file whose name is longer than
-  about 240 bytes no longer gets all its previews, and over about 245
-  bytes, no exif data (see "Known limitations" in the user manual).
-
-- Set `thumbnailsize` to 192, the sample configuration's new value
-  (was 64): the thumbnails are now the pictures of all the lists (see
-  "Improvements"), shown in boxes of 64 CSS pixels, so 64 pixel
-  thumbnails look soft on high-density screens. A smaller size still
-  works, and is reported as a configuration warning. If you run
-  `rename-cache`, run it before changing the setting: it takes the
-  previews up to the configured size for old PNG thumbnails, so scaled
-  previews between the old size and 192 (e.g. 128) would be deleted
-  instead of kept.
-
-- `browsingsize` is no longer used: the pages that used it offer the
-  browser all the automatic sizes instead (see "Improvements"). Add
-  its value (1024 in the sample configuration) to `autoimgsizes`, if
-  it isn't there, and remove it. This release still reads it, adds it
-  to the automatic sizes, and reports it as a configuration warning;
-  the next one will ignore it, and a site that relied on it for a size
-  would lose that size.
-
-- Consider the sample configuration's new automatic sizes
-  (`autoimgsizes`): 512, 720, 1024, 1440, 1920 and 2560 (was 1920 and
-  2560, plus the browsing size, 1024). With the sizes closer together,
-  the browser loads a preview nearer to what it needs: e.g. a laptop
-  of twice the density loads a 1440 for the image grid, no longer a
-  1920. The next rescan builds the new sizes: three more previews per
-  picture, about a quarter more storage than the old three sizes. The
-  sample also has a set for less storage, 512, 1024 and 2560 (about
-  0.7 times the old sizes' storage), and says when sizes above 2560
-  are worth building ahead of time.
+  format (e.g. `photo.jpg.scaled1024.jpg`, `photo.jpg.thumb192.jpg`
+  and `photo.jpg.exif.json`), and the repository cache is now called
+  `repository.bin`. The first scan deletes the files with the old
+  names, and they are built again: the exif data by the scan, the
+  previews as they are needed. To keep them instead, stop the old
+  version and run `db-util -c /path/to/settings.yml rename-cache` as
+  the application's user before starting the new one (`--dry-run`
+  shows what it would rename; for a container, see "Running in a
+  container" in the installation documentation). As the new names are
+  longer, a file whose name is longer than about 240 bytes no longer
+  gets all its previews, and over about 245 bytes no exif data; see
+  "Known limitations" in the user manual.
+- If you ran `rename-cache`, the scaled previews of TIFF pictures that
+  it kept are still turned the wrong way: remove them (e.g.
+  `*.scaled1920.jpg`) to have them built again.
+- Set `thumbnailsize` to 192 (it was 64), as the thumbnails are now
+  used by all the lists. If you run `rename-cache`, run it before
+  changing the setting.
+- `browsingsize` is deprecated: add its value to `autoimgsizes`, and
+  remove it. This release still reads it, with a warning. The sample
+  configuration also has new automatic sizes (512 to 2560), which are
+  worth considering, though they take about a quarter more storage.
+- The `event-kind` search filter is now `kind`, the filters that each
+  kind of event had (such as `birthday`) and the `noevent` value are
+  gone, and `/list/event` moved to `/list/events`. Bookmarks and saved
+  searches that use them need updating, as such addresses are
+  refused.
+- The static files are now embedded in the binary, so the `static`
+  directory and the `static-dir` setting can be removed. For a systemd
+  service based on the sample, remove `static/tmp` from its
+  `ReadWritePaths` first. The files are now served under
+  `/static/res/`.
+- The repository cache now has a format version, so the first start
+  after upgrading scans the library again.
 
 ### Improvements
 
-- Container images: `ghcr.io/iustin/corydalis`, and
-  `ghcr.io/iustin/corydalis-public` for the `public-site` build, based
-  on Debian, with the external tools (ImageMagick with HEIC support,
-  exiftool, ffmpeg) and the ImageMagick policy included. They are built
-  for each release, from the signed release tag, and the newest
-  release's images are rebuilt weekly for Debian's security updates.
-  `examples/` has a Quadlet file for rootless Podman, a Compose file,
-  and settings for the image's layout; see "Running in a container" in
-  the installation documentation.
-
-- `corydalis` and `db-util` have a `--version` option, which also says
-  whether the binary is a `public-site` build ("public site") or not
-  ("private site"); `corydalis` also has `--help`. An option that
-  `corydalis` doesn't know is now an error, instead of being read as
-  the name of a settings file. The server also logs its version and
-  build at start-up (at the `info` level).
-
-- New `site` setting (`private` or `public`), which says which build
-  the site must run: the server refuses to start if the binary is the
-  other build (e.g. a `public-site` build, where anonymous visitors can
-  browse, in place of a private site). The sample settings have
-  `site: private`; existing settings without it aren't checked.
-
-- The source and output directories no longer need a fixed two-level
-  structure (e.g. `year/folder`): any directory whose name matches the
-  `dirregex` setting is a folder (with all its sub-directories, as
-  before), and other directories are searched for folders, down to
-  the new `maxfolderdepth` setting (4 by default); directories at that
-  depth that aren't folders are listed as errors on the status page.
-  The trees also don't need to have the same structure, as folders
-  are still matched by name. Note two changes for existing trees: a
-  directory directly below a source or output directory whose name
-  matches `dirregex` is now a folder, so any date-named directories
-  inside it are no longer separate folders; and directories at the
-  second level whose names don't match are now searched for folders,
-  instead of being ignored.
-
-- A status page opened during a rescan follows it: its progress bars
-  and counts are refreshed every few seconds (more often when the
-  server answers fast, less often when it is slow or busy), without
-  reloading the page, until the rescan has ended.
-
-- A rescan in progress is shown by the navigation bar's rescan button,
-  instead of a banner at the top of the pages: the button spins, and
-  says which phase the rescan is in and how far it is overall (on wide
-  screens, and in its tooltip otherwise; it is also shown on small
-  screens while the rescan runs), following the rescan without
-  reloading the page; the status icon next to it follows too, so a
-  rescan that fails shows its warning icon. A failed scan is still
-  shown at the top of the pages. The image viewer, which isn't
-  reloaded while moving between images, also shows a rescan that
-  started after it was opened.
-
-- Warnings about the configuration (so far, secure session cookies on
-  a plain HTTP application root) are listed on the status page, besides
-  the server's log at start-up. Once a rescan has finished, the
-  navigation bar's status icon shows them, and the errors of that
-  rescan, as a warning, with a tooltip saying how many; a failed scan
-  is now shown in red.
-
-- The application refuses to start on a cache directory that another
-  instance uses (see the installation documentation): two instances
-  sharing one broke each other's previews (each empties the cache's
-  temporary directory at startup) and cache (each one's cleanup deletes
-  the previews of the sizes only the other uses). A lock is taken on
-  the `.lock` file at the root of the cache directory, and released
-  when the application stops, also on a crash; `db-util rename-cache`
-  takes it too (but not with `--dry-run`).
-
-- Messages to the user are now notifications that disappear after a few
-  seconds (warnings stay longer, errors until closed), at the bottom of
-  the page, instead of a banner at its top, and are no longer kept in
-  the session cookie until a page shows them; they also show in the
-  image viewer and the image grid. The rescan button starts the rescan
-  without reloading the page (a status page follows it right away). The
-  filters a quick search skipped are part of the address of the page it
-  leads to (as `skipped-…` parameters), so they are only shown there,
-  and no longer on whatever page loads next (e.g. in another tab). The
-  expired login notice is not shown when going to the login page (as for
-  pages needing a login, unless the site is public), which says as much,
-  and logging in no longer says so in a message. A failed login shows
-  the login page again, with the error. Without scripts, messages are
-  shown at the top of the page, as before, except after starting a
-  rescan.
-
-- A dark theme: the theme button in the navigation bar switches
-  between following the system's light or dark setting (the default),
-  and always using the light or the dark theme; the choice is kept by
-  the browser. The charts follow the theme too.
-
-- The image grid of the browse mode (`/search/images/grid`) shows the
-  pictures in rows that fill the width of the page, in the order of
-  the search, each picture whole. Before, it used one to three columns
-  of equal width, in which a picture whose preview was narrower than
-  the column (a picture in portrait format on a wide screen, as the
-  previews are limited on their longest side) had white space next to
-  it, and the pictures were placed in the shortest column, so not in
-  order. The rows aim at a height of a fifth of the window's width (at
-  most 360 pixels, so in windows wider than 1800 pixels), and are
-  stretched from there to fill the width: most laptop and desktop
-  windows show three pictures in landscape format per row, and very
-  wide ones four or more (and more of the ones in portrait format).
-  On a phone (a window narrower than 576 pixels), the pictures are
-  below each other, each as wide as the screen, as before, but at
-  most four fifths of its height. A picture narrower than 1:5 or
-  wider than 12:1 is cropped to that. The grid also asks for the
-  preview that fits the size a picture is shown at (see below); the
-  rows are laid out before the pictures load, from the dimensions in
-  the metadata; and further pages are loaded two window heights ahead
-  of the scrolling. Before, a page was asked for 400
-  pixels before the end, so that fast scrolling stopped there until it
-  arrived, and nothing more was loaded when the first page left
-  nothing to scroll. Reloading the grid after scrolling, or coming
-  back to it (e.g. from a picture), now shows it as it was, at the
-  same place: the address still follows the scrolling, and the server
-  answers it with all the pictures up to that page (the script loads
-  further pages, each alone, from an address of their own,
-  `/search/images/grid-page/…`). Before, the grid started at that
-  page, with no way to scroll up. And when the session ends while the
-  grid is open, scrolling further says that loading more images
-  failed, instead of "no more images".
-
-- Folder events are now only what folders declare in their
-  `corydalis.yaml`: folders without one no longer get an inferred
-  event. The rules that inferred one (pictures spanning more than two
-  days, or a week; and, new, at least 52 pictures, movies included)
-  now only give a hint, shown on the folder page ("it looks like a
-  getaway, as its pictures span more than two days") and meant for
-  highlighting the folders worth declaring; searches by event, and
-  the home page's event kinds, only see declared events. A
-  `corydalis.yaml` can now say `kind: day-to-day`, for a folder that
-  looks like an event but isn't, and the event's `name` is optional
-  (the folder's name by default), while an unknown key (a misspelled
-  `kind`, say) now makes the file ignored, instead of silently
-  declaring an occasion; an ignored file is now reported as a
-  scan error (on the status page), not only in the logs. A folder
-  with more than one such
-  file (in several trees) is reported as a scan error, and the one in
-  a source directory is used. The folder page shows the hint of a
-  folder without such a file, and the file of a day-to-day folder. A
-  repository cache written by an earlier
-  version is not used, so the first start after the upgrade scans
-  again.
-
-- Searches by folder events are simpler. The `event` filter now also
-  matches the people of a folder's event, not only its name (so
-  `event=~ann` finds the events named after Ann and the ones she is
-  listed in). The `event-kind` filter is now named `kind`, and its
-  list of values is at `/list/event-kinds` (and the list for `event`
-  moves from `/list/event` to `/list/events`).
-  The filters that each kind of event had (`generic-event`,
-  `birthday`, `getaway`, `grand-vacation`, `vacation` and `work-trip`)
-  are removed: `kind` together with `event` says the same, e.g.
-  `kind=birthday&event=~ann` for `birthday=~ann`, or `kind:birthday
-  event:ann` in a quick search (and `kind=getaway&kind=vacation&or`
-  for what `vacation` found). The folders without an event are found
-  by `no-event` only: the `noevent` value of the kind and its `no-`
-  form are removed, and a quick search can no longer ask for these
-  folders. An address using `event-kind` or one of the removed filters
-  or values is refused as one that can't be read, and a quick search
-  word like `birthday:ann` is searched as a plain word.
-
-- A kind of event now has one spelling everywhere: in the
-  `corydalis.yaml` that a folder's event page writes, and as a value
-  of the `kind` filter, in the addresses that the pages link to and
-  in the list of kinds. So a work trip is `work-trip` (it was `work
-  trip` in a file and `worktrip` in a search). A kind is read with
-  its spaces, dashes, underscores and case ignored, in a search now
-  too (in a quick search without spaces, as a space ends a word
-  there), so `work trip` and `worktrip` are still read.
-
-- The kinds of folder events are reworked. An event of no narrower
-  kind is now an `occasion` (it was `generic`). No `corydalis.yaml`
-  needs editing: `kind: generic` is still read, and a folder's event
-  page shows it as `kind: occasion`. A grand vacation is now a
-  `vacation`, and `kind: grand vacation` is still read in a file too.
-  In a search only the new names are read (`kind=occasion`,
-  `kind=vacation`); note that the word narrows there, as the removed
-  `vacation` filter also found the getaways. There is a new kind,
-  `anniversary`, for a date that comes back every year and is no
-  birthday. The kinds are grouped in two categories, which the `kind`
-  filter reads as well: `kind=yearly` finds the anniversaries and the
-  birthdays, and `kind=trip` the work trips, the getaways and the
-  vacations (in a quick search, `kind:trip`). A category is only
-  searched by: a file names one kind, and `kind: trip` in it is an
-  error. A repository cache written by an earlier version is not used,
-  so the first start after the upgrade scans again.
-
-- The list of the `event` filter (formerly `/list/event`, now
-  `/list/events`), which was empty, now has a row for each event name,
-  with the number of folders whose event has that name, and one for
-  the folders without an event. Each row links to the folders that
-  `event` finds for its name (which can be more than it counts, as
-  `event` also matches the people of the events), and the one of the
-  folders without an event to `no-event`. The home page links to this
-  list and to the list of the event kinds, which no page linked to.
-
-- A new Folder events page (linked from the Curate page, which counts
-  them) lists the folders that look like an event but declare
-  nothing, with why, and the folders with a `corydalis.yaml`, with the
-  file; both by year. Each folder has a page writing its
-  `corydalis.yaml`, ready to copy and save where shown (the path has a
-  copy button too): it starts from the folder's file, or from what the
-  folder looks like, named after the folder (without the date it
-  starts with) and with the people tagged in its pictures, and changes
-  as the kind, name and people are edited, and says when the last scan
-  ignored the folder's file (and why), or found more than one. The
-  page never writes the file itself. A folder's page links to it
-  ("Declare it" for a folder that looks like an event, "Declare an
-  event" for one that doesn't, and "Change it" for a folder with a
-  file). These pages always require logging in, also on public sites,
-  as they show where the files are.
-
-- The folders found by a search are shown in two views of one page,
-  with tabs to switch between them: their covers (new, and the one
-  shown at first) and the list. The browser remembers the view used
-  last, and searches and links to "the folders" lead to it. In these
-  views, the events are the folders that declare one and the folders
-  that declare nothing but look like one (the hints above), which
-  are shown as the kind they look like; a folder declared day-to-day
-  is not one.
-
-  Both have a line summing up the folders found (how many, how many
-  of them events, their pictures, years and size, and a warning for
-  folders with untracked files), a box that filters the folders by
-  name as you type (a name must have every word typed, in any order,
-  ignoring case and accents), a menu to jump to a year (or to a
-  month, for the folders of a single year), and a menu leading to
-  the pictures that the same search finds. A name is shown without
-  the date it starts with, if that is a day of the folder's
-  pictures: the date is shown next to it.
-
-  The covers view shows the folders by year and month, the oldest
-  first, each as a picture with its name, the icon of its kind if it
-  is an event, its date and its number of pictures. In a year of 120
-  folders or more, the events are shown as covers and the other
-  (day-to-day) folders of a month, if more than one, as a single
-  item, which leads to them in the list (without making the list the
-  view remembered). Buttons for the kinds of folders (vacations,
-  getaways, work trips, birthdays, anniversaries, occasions,
-  day-to-day) show only the folders of the chosen kinds. With a name
-  or a kind chosen, the matching folders (the folded ones too) are
-  shown as one set of covers.
-
-  The list has a new column for the kind of the folder, a switch
-  between the events and all the folders (at the events at first
-  where the covers view folds the others), and shows the day-to-day
-  folders as lesser rows. On a phone, a row is the picture, the name
-  with the kind and date below it, and the number of pictures. Its
-  row of totals is gone, as the summary has them, and the name has
-  no filter of its own below its header, as the box above replaces
-  it. The address of the list is unchanged (`/search/folders/list`);
-  the covers are at `/search/folders/covers`.
-
-- The page of a folder has three views, with tabs to switch between
-  them, below a summary of the folder (its kind if it is an event
-  or looks like one, with the event's name if it declares one other
-  than the folder's, the days of its pictures, their places, the
-  number of pictures and of sub-folders, its size, the people, and a
-  warning for untracked files). The browser remembers the view used last, and links to a
-  folder lead to it.
-
-  The grid (new, and the one shown at first) shows the pictures as
-  rows filling the width of the page, like the image grid of the
-  browse mode. In a folder with sub-folders, the pictures of each
-  are under a header with its name, days, places and number of
-  pictures (the folder's own pictures first, then the sub-folders by
-  name), and a "Jump to" menu scrolls to a sub-folder.
-
-  The list is the table of the folder's pictures, with more in it:
-  the exposure, the focal length, the rating if any picture has one,
-  and in a folder with sub-folders, a column for the sub-folder, by
-  which the table is grouped at first, in the grid's order. On a
-  phone, a row is the picture, the name with the day, camera and
-  exposure below it, and the time.
-
-  The details have the rest of the old page: the storage, the event
-  (with the link to the folder's event page),
-  the dates, people, type, files and sizes, untracked files, cameras
-  and lenses. The file saying what the folder is (its
-  `corydalis.yaml`, when it is used) is no longer listed among the
-  untracked files.
-
-  A "Slideshow" button opens the viewer at the folder's first
-  picture. A folder reached from a search shows all its pictures:
-  the ones that the search finds open in the viewer within the
-  search, the others without it.
-
-  The address of a folder is unchanged (`/folder/<name>`) and shows
-  the grid; the list is at `/folder/<name>/list` and the details at
-  `/folder/<name>/details`.
-
-- The static files (scripts, style sheets, fonts) are now embedded in
-  the `corydalis` binary, so the `static` directory no longer needs to
-  be installed with it, and the files always match it; the scripts and
-  style sheets are also sent compressed (with gzip), which they weren't
-  before (unless a reverse proxy compressed them). Their URLs change from `/static/corydalis/…`
-  to `/static/res/…`. When upgrading, the `static` directory next to the
-  binary can be removed, as can the `static-dir` setting, which is
-  now ignored; for a systemd service based on the sample, first remove
-  `static/tmp` from its `ReadWritePaths`, as systemd doesn't start a
-  service if one of these paths is missing.
-- A rescan keeps less in memory, and gives it back once done. The
-  previous scan's data is dropped as soon as the new data is in use;
-  it used to be kept until the scan ended, through the rendering of
-  the previews and the cleanup of the cache. And the memory the
-  runtime returns to the system once the scan's garbage is collected
-  is really released: the binaries are now built with the
-  `--disable-delayed-os-memory-return` runtime option, without which
-  that memory still counted as used by the process until the system
-  needed it (on a test library of 24,000 pictures, the resident memory
-  after a rescan went from about 580 MB to about 230 MB with this
-  option). The end of a scan also forces a garbage collection, so
-  that most of its memory is released when it ends, and not only at
-  the next major collection, which can be much later with a long idle
-  interval (`-I`); on the same library, the resident memory when a
-  rescan ends goes from 340 to 420 MB to about 290 MB.
-- A rescan does less work: the cache cleanup reads the cache directory
-  once, instead of first counting its files, and only reads the names
-  and types of its entries; the check of the previews resolves the
-  picture directories once, instead of for each picture; and the exif
-  caches are read with fewer file system calls. On a test library of
-  24,000 pictures, a rescan where nothing changed allocates about a
-  sixth less. The progress of the cache cleanup on the status page is
-  now based on an estimate of the number of files, and stops short of
-  complete (by about 5%) until the cleanup ends.
-- After a restart, the library read from the repository cache takes
-  as much memory as after a scan: reading the cache made copies of
-  values that a scan shares (e.g. each picture's exif data with that
-  of its files), so the library took about a quarter more memory
-  (105 MB instead of 82 MB on another test library, of 25,000
-  pictures).
-  Reading the cache takes slightly longer (about 0.2 s more on the
-  same library).
-- The library takes about half as much memory as before, both after a
-  scan and after a restart: equal exif values (the same camera, lens,
-  place, keywords, exposure values, or the capture date of a raw and
-  its JPEG) are now kept once per folder, instead of once for each
-  file and picture. On a generated library of 25,800 pictures, each
-  with a raw and a JPEG, the memory the library itself takes (its
-  live heap) goes from 89 MB to 45 MB. Reading the cache takes about
-  0.3 s more on that library (from about 1.0 s to 1.3 s), and a scan
-  does the same extra work.
-- The library takes about a tenth less memory: each file's modification
-  and change times are now stored as a 64-bit count of nanoseconds,
-  the precision the file system gives, instead of as picoseconds in an
-  arbitrary-precision number, which took 48 bytes more per time. On
-  the same generated library (51,000 files), the live heap goes from
-  45 MiB to 40 MiB, and the repository cache gets 3% smaller. The
-  times shown are the same, except that a file dated after 2262 shows
-  as April 2262. The first start after upgrading scans the library
-  again, as the repository cache format changes.
-
-- The repository cache now has a format version, which changes with
-  the shape of the data it holds, and a cache of another version is
-  ignored (the application scans instead). Before, a cache written by
-  an older version was only ignored if it failed to decode, and
-  nothing guaranteed that it did. The first start after upgrading
-  scans the library again, as the existing cache has no version.
-- Composite images (panoramas, HDR merges, stacks), which the manual
-  called "range" files, are now linked to their components by name,
-  instead of lending them their files (and borrowing the first
-  component's raw); the rules, with examples, are in the new
-  "Composite images" page of the documentation. What changes:
-  - The status and list pages now count the components, and a
-    composite image without a master, as processed, as the folder
-    pages already did. On the folder pages, sizes are no longer
-    counted twice: a composite image's output was counted once per
-    component too, and the first component's raw again for a
-    composite image without a master. So the numbers change for
-    folders with composite images.
-  - A component is viewed from its own files (its raw, if it has no
-    output of its own), not from the composite image's output.
-  - A composite image without a master is processed when any of its
-    components has a master, not only the first one.
-  - A composite image takes the date, camera, lens and place its own
-    files lack from its first component; and components no longer
-    get the composite image's people and keywords.
-  - The image page links a composite image to its components, and a
-    component to the composite images covering it.
-  - Browsing, the viewer and search results show a composite image
-    instead of its components that have no output of their own, and
-    a search that finds such a component shows the composite images
-    covering it, each once; a search by file name or problem shows
-    the component itself. The folder covers and the preview rendering
-    after a scan skip these components too. They are still counted,
-    listed on the folder's page and the composite image's, and can be
-    opened from there.
-  - Names are read by their numbers: a name is a range when its last
-    number is not below the first and has at least as many digits
-    (or it is a camera counter that wrapped, e.g. `dsc_9998-0002`);
-    otherwise the copy suffix is removed as before. So `x_1-3` is now
-    a composite image of `x_1` to `x_3`, not a copy of `x_1`, while
-    `dsc_1920-2` and `dsc_0001-2` stay copies.
-  - The most names a range can have is now the `maxrangesize` setting
-    (1024 by default, as before).
-  - A lone sidecar named like a range (e.g. `d_01-03.xmp`, left over
-    from a deleted panorama) is now a composite image too, so its
-    components count as processed; before, it covered nothing.
-  - Movies are no longer part of composite images: a movie named like
-    a range no longer covers anything, and a movie named like a frame
-    is not a component.
-
-- Apertures are written as f-numbers with an italic f (the focal
-  length's symbol), e.g. *f*/2.8, in the image viewer and a folder's
-  list (which used a ƒ), the exif table and the lens page.
-
-- Thumbnails are JPEG images at quality 92, keeping their picture's
-  shape, no longer PNG images padded to a square with transparency:
-  for photographs, about three times smaller than PNG images of the
-  same size, without the picture's metadata, and shown by the lists in
-  a box of their own. They are all built again after upgrading (the
-  cache cleanup removes the PNG ones). A transparent picture's
-  thumbnail is no longer transparent, as its scaled previews already
-  weren't (see "Known limitations" in the user manual).
-
-- The small pictures of a folder's List tab and of the folders list's
-  List view are thumbnails, no longer previews of the browsing size,
-  so these pages download much less. A folder's List tab shows each
-  picture whole in a square, which suits landscapes and portraits
-  alike, so its rows are a little taller.
-
-- The image grid and the covers of the folders list offer the browser
-  every automatic size (`autoimgsizes` and `thumbnailsize`), so that
-  it loads the smallest preview that is sharp, no longer the browsing
-  size at the least (the covers always got the browsing size): small
-  pictures, phones, and the four small covers of a month's folded
-  folders load much less. Pictures of unknown dimensions get the same
-  choice, as if they were square, instead of always the browsing size.
-
-- A dedicated landscape icon replaces the stock Yesod favicon, with a
-  vector SVG favicon, a multi-size ICO fallback, an Apple touch icon,
-  and PNG icons in the web app manifest (`manifest.json`).
+- Container images are published as `ghcr.io/iustin/corydalis` and
+  `ghcr.io/iustin/corydalis-public`, built for each release, and the
+  newest release's images are rebuilt weekly for Debian's security
+  updates. The `examples/` directory has
+  files for Podman and Compose.
+- A new `site` setting (`private` or `public`) makes the server refuse
+  to start if the binary is the other build, e.g. a public-site build
+  where a private site was meant.
+- `corydalis` and `db-util` have a `--version` option, and the server
+  logs its version at start-up. An option that `corydalis` doesn't know
+  is now an error, and the application refuses to start on a cache
+  directory that another instance is using.
+- Folders no longer need a fixed `year/folder` structure: they are
+  found at any depth, down to the new `maxfolderdepth` setting (4 by
+  default). This can change the folders of an existing tree: a
+  directory just below a source or output directory whose name
+  matches `dirregex` is now one folder, with any date-named directories
+  inside it, and second-level directories that don't match are now
+  searched for folders instead of being ignored.
+- The progress of a rescan is shown live, in the navigation bar and on
+  the status page, and warnings about the configuration are listed on
+  the status page.
+- Messages are now shown as notifications that disappear after a few
+  seconds, instead of banners, and are no longer kept in the session
+  cookie.
+- There is a dark theme, which follows the system's setting by
+  default.
+- The image grid shows the pictures in rows that fill the width of the
+  page, in the order of the search. It loads further pages before
+  they are needed, and a reload keeps the place.
+- Folder events are now only what a folder declares in its
+  `corydalis.yaml`; the rules that used to infer events now only give
+  hints, and a new Folder events page helps write these files. The
+  kinds of events were reworked (occasion, anniversary and vacation
+  are new or renamed, and `trip` and `yearly` group them), and are
+  searched with the `kind` and `event` filters (see "Upgrading").
+  `/list/events` lists the event names, and `/list/event-kinds` the
+  kinds.
+- The folders found by a search have a new covers view, next to the
+  list, with a summary, a name filter, buttons for the kinds of
+  folders and a menu of the years.
+- A folder's page has three tabs: a grid of its pictures, grouped by
+  sub-folder, a more detailed list, and the details.
+- Composite images (panoramas, HDR merges, stacks) are now linked to
+  their components by name, following clearer rules (see the new
+  "Composite images" page of the manual), and their counts and sizes
+  are correct.
+- The browser now picks the smallest preview that is sharp, on all
+  the pages. Thumbnails are JPEG images, about three times smaller than
+  PNG thumbnails of the same size, and the viewer gets the next larger
+  size, or the original when it needs more (on a public site without
+  on-demand sizes too).
+- Corydalis needs much less memory. The library takes less than half
+  as much as before (on a generated library of 25,800 pictures, 40 MB
+  instead of 89 MB), a rescan gives its memory back to the system when
+  it ends, and a restart no longer takes more memory than a scan.
+- Apertures are written as *f*/2.8, and the application has its own
+  icon.
 
 ### Fixed bugs
 
-- A request for an image of a size between the configured ones (as the
-  image viewer makes, for its own size) now gets the next larger size,
-  built on demand if it is one of `demandimgsizes`, instead of the next
-  smaller one, which the viewer then showed scaled up (e.g. 2560 pixel
-  previews on a 4K screen). A request larger than all the sizes now
-  gets the original file instead of the largest size, if browsers can
-  show it (JPEG, PNG, WebP, GIF or AVIF), so that the viewer shows a
-  large picture in full detail without its sizes being configured;
-  other files (e.g. TIFF or HEIC) still get the largest size. A
-  request smaller than all the sizes now gets the smallest size instead
-  of the original. On a public site without on-demand sizes, viewers
-  larger than the largest automatic size now load the originals.
-- In the folders list, a folder's cover picture now links to the
-  folder when the search doesn't match that picture (e.g. when a
-  search matches a folder via two different pictures, or when the only
-  matching picture isn't viewable and the cover falls back to another
-  one); before, it linked to the viewer with the search, which led to
-  a "not found" error.
-- The list pages (e.g. `/list/countries`) counted the row of the
-  items without a value (pictures without a country, say) as one of
-  the values, in the number they start with.
-- Paths and file names copied from the pages (by logged in users,
-  who see the full paths) are now always one correct shell word: they
-  are all shown in single quotes (also the ones that weren't, such as
-  a file's name on the image page, the untracked files of a folder and
-  the files of the Folder events pages), a single quote in a name is
-  escaped (as `'\''`), and several spaces in a row, tabs and newlines
-  are shown, and copied, as they are, instead of as one space.
-- The binary exif cache files (`*.exif.bin` in the cache directory) now
-  have a format version, as the repository cache does. A file written
-  with another format, which could be decoded into wrong values, is
-  now ignored: the exif data is read again from the raw exif cache
-  (`*.exif.json`), without running exiftool, and the binary file is
-  rewritten. After upgrading, the first scan (at the first start, as
-  the repository cache is ignored too, see above) does this for every
-  file, so it takes somewhat longer.
-- If a rescan fails while rendering the previews or cleaning up the
-  cache, the application keeps the pictures that scan found (with the
-  error on the status page, as before); it used to go back to the
-  previous scan's data, bringing back the pictures removed since.
-- Two scans started at the same time (e.g. two rescan requests, or the
-  first requests at startup without a cache) could leave the status at
-  "starting", with no scan running, until the next rescan.
-- A failed scan is now logged, with its error; before, the error was
-  only shown on the status page, and was lost if a newer scan had
-  started meanwhile.
-- A search running while a rescan published its new data could cache
-  results computed from the previous data: later identical searches
-  then still listed the pictures removed (as broken entries), and
-  missed the new ones, for the rest of that rescan, or until the next
-  one. Such results are no longer cached, and the search is done again
-  on the new data.
-- The copy and range regexes are now matched against the file name
-  only, not against its path relative to the folder: previously, a
-  picture in a sub-directory whose name the regex matched (e.g.
-  `2024-01-02-day/b.jpg`, with the sample copy regex) got a truncated
-  name (`2024-01`), and could be merged with unrelated pictures.
-- The sample settings anchor the copy and range regexes (`^…$`), as
-  otherwise they also match in the middle of names, e.g. the sample
-  copy regex turned `IMG-20240101_1234` into `IMG`. If your settings
-  were copied from the sample, consider anchoring them too; note that
-  this can change some picture names, and thus how they are grouped.
-- In the image viewer, the zoom button now shows a minus when zoomed
-  in, as clicking it then zooms back out to fit; it always showed a
-  plus.
-- In the image viewer, the up arrow key now toggles the full screen
-  state, as intended; the key was bound under a wrong name, so it did
-  nothing.
-- On the statistics pages, a chart that fails to draw no longer stops
-  the charts after it from being drawn; such failures, chart data of an
-  unexpected shape, and an unknown chart page are now logged to the
-  browser console instead of passing silently.
-- The same name (e.g. of a camera, lens or folder) could rarely be
-  stored as two separate values that don't compare equal, after the
-  memory of unused names was reclaimed, which could split or misgroup
-  pictures. This was a bug in the `vector-hashtables` library, used for
-  interning names; Corydalis now builds with a fixed version of it (see
-  Dependencies).
-- The same kind of split names, and rarely a crash, could also follow
-  a thread being stopped while it added a name (e.g. a scan cancelled
-  by starting a new one): the `symbolize` library, which interns the
-  names, could leave its table of names broken. Corydalis now builds
-  with a fixed version of it (see Dependencies).
-- A composite image's components could stay unprocessed when the
-  folder also had files in a directory read after the composite
-  image's (e.g. a TIFF composite in the source directory, with an
-  output directory for the same folder; or a composite in the first
-  of two output directories), as only the last directory's links
-  survived the merge.
-- A folder's year and first date could disagree with its pictures'
-  dates, when the files of one picture carry different dates (e.g. a
-  raw and an output with a corrected clock): they were the earliest
-  over each directory's files, and are now the earliest of the
-  pictures' dates.
-- Cancelling an external tool run right as the tool started could
-  skip killing its process group, leaving the run waiting for the
-  tool to exit on its own (and occasionally failing with a "No child
-  processes" error).
-- The previews of raw pictures taken upright were shown on their side
-  in the browse grid and the folder pages: cameras usually record the
-  orientation only in the raw file, not in the preview embedded in it,
-  and browsers turn an image only by its own orientation. Extracted
-  previews without an orientation now get the one of their file.
-  After upgrading, all previews (and movies' first frames) are
-  extracted again, and their scaled versions rebuilt, on the next
-  rescan (or as they are viewed before then); the old extracted files
-  (`*-embedded` in the cache directory) are removed by the cache
-  cleanup.
-- The thumbnails of pictures taken upright (in the image lists) were
-  shown on their side, as building them dropped the orientation; they
-  are now turned when built (and the thumbnails are all built again
-  after upgrading, see the JPEG thumbnails above).
-- Pictures with an orientation (e.g. taken upright with a phone, and now
-  also raw pictures, whose previews get their file's orientation, see
-  above) were turned twice in the image viewer, so shown on their side,
-  upside down or mirrored: browsers turn an image by its orientation
-  themselves, also when it is drawn on a canvas, and the viewer turned
-  it again. The viewer's own rotation, from before browsers did this, is
-  retired: it now shows the images as the browser turns them, which all
-  current browsers do.
-- The scaled previews of TIFF pictures taken upright were shown on
-  their side in the browse grid and the folder pages (and would have
-  been in the image viewer too, now that it shows them as the browser
-  turns them, see above): their orientation is a TIFF tag, not EXIF
-  data, which ImageMagick doesn't copy into the JPEG previews. The
-  orientation the scan read is now written into them once built.
-  Previews already in the cache are only rebuilt when their picture
-  changes: removing the scaled previews of TIFF pictures (those of the
-  sizes above the `thumbnailsize` setting, e.g. `*.scaled1920.jpg` in
-  the cache directory) rebuilds them. With ImageMagick 6, the previews of PNG and
-  WebP pictures taken upright are still shown on their side: use
-  ImageMagick 7, which keeps their orientation.
-- Exiftool no longer loads a configuration file (`.ExifTool_config`,
-  Perl code it runs) from the home directory, or, if the application
-  runs without `HOME` set, from its working directory, which is a
-  picture folder when reading the exif data.
-- The cache's temporary directory (`.tmp` in the cache directory) is
-  now created accessible to its owner only, as exiftool rewrites the
-  extracted previews there through files it opens by name.
-- The tools run one after the other in a tool slot (extracting a raw
-  file's preview, then writing its orientation) now share the slot's
-  time limit (the `render-tool-timeout` and `scan-tool-timeout`
-  settings), instead of each getting the whole limit.
-- When none of a raw file's embedded images could be extracted, the
-  errors of all of them are now shown, instead of only the last one's.
-- Logging in after following the Login link on the login page itself
-  no longer shows the login page again, and logging in after following
-  it from the page of a failed login no longer fails with "not found":
-  both now go on to the home page (or to the page that led to the
-  login).
-- For anonymous visitors, the Rescan button is now a link to the login
-  page (as the links to the pages needing a login lead to it), which
-  then goes back to the page they were on, instead of trying to start
-  a rescan, which was refused; on public sites, so is the curate page's
-  "reload the cache" button.
-- A file whose name is too long for its exif cache files (the name
-  plus an ending such as `.exif.json`, over the file system's limit of
-  255 bytes) no longer stops the whole scan: it is kept, without exif
-  data, and listed as an error on the status page. The user manual has a new
-  "Known limitations" section, which explains it.
+- Pictures taken upright were sometimes shown on their side, or turned
+  twice. The previews of raw and TIFF pictures, the thumbnails and the
+  viewer now all follow the orientation. The raw previews and the
+  thumbnails are built again after upgrading; for the TIFF previews,
+  see "Upgrading".
+- The same name (of a camera, a person, a folder) could split into
+  two unequal values, due to bugs in the vector-hashtables and
+  symbolize libraries; Corydalis now uses fixed versions of both.
+- Several rescan bugs were fixed: searches could keep stale
+  results after a rescan, the status could stay at "starting", and a
+  failed preview rendering brought back the previous scan's data.
+- The copy and range regexes now match the file name only. The sample
+  ones are now anchored, and you should consider anchoring yours too.
+- Paths shown on the pages can be copied as one correct shell word.
+- Exiftool no longer loads a configuration file from the home
+  directory (or, without `HOME`, from the picture folder), and the
+  cache's temporary directory is private.
+- A file whose name is too long for the cache no longer stops the scan.
+- There are also smaller fixes for the viewer's zoom button and up
+  arrow key, charts that failed to draw, the folder cover links, the
+  counts of the list pages, logging in from the login page, the Rescan
+  button for anonymous visitors, composite images split across
+  directories, folder dates, and a race when cancelling a tool.
 
 ### Internal changes
 
-- The sample systemd unit moved from `config/corydalis.service.sample`
-  to `examples/corydalis.service`, in a new directory for deployment
-  examples; `config/` keeps the files the application itself reads,
-  and the sample settings. The unused Keter deployment file
-  (`config/keter.yml`, from the Yesod scaffolding) is gone.
-
-- A new "Internal notes" section of the documentation (`docs/internal`)
-  records design decisions: the alternatives considered, and the
-  measurements behind them. The first one is about the binary exif
-  cache's format version.
-- The format versions of the repository cache and of the binary exif
-  cache are computed when compiling, from the shape of the types they
-  hold. A change to that shape fails the build until the versions
-  pinned in `repoCacheVersion` and (for `Exif`) `bExifCacheVersion` are
-  updated; see the development notes.
-- Changes to the static files (e.g. the JavaScript or CSS bundles)
-  now make the next build recompile the URLs of the files, whose hash
-  parameter tells browsers to fetch them again; previously, only clean
-  builds (as `make release` does) did, and other builds kept the old
-  URLs. The build writes a stamp file, `.static-files.stamp`, for this,
-  and the Haskell build fails if it's missing: run `make bootstrap`
-  first.
-- `static/` is now entirely generated by esbuild, which empties it
-  before building; the web app manifest moved to the root of the
-  repository, and is copied there. `make check-static` no longer looks
-  for symbolic links, which esbuild doesn't write.
-- The style sheets (Bootstrap, Font Awesome and ours) are bundled by
-  `esbuild` into one minified file, as the TypeScript code is, with
-  the fonts it uses; this replaces the links into `node_modules` in
-  `static/`, the patching of the Font Awesome style sheets, and the
-  combining of the style sheets by the Haskell build in
-  `static/combined`.
+- The format versions of the caches are computed when compiling, so a
+  change to the cached types fails the build until the pinned version
+  is updated.
+- The scripts and style sheets are bundled by esbuild into `static/`,
+  the sample systemd unit moved to `examples/`, and design decisions
+  are recorded in `docs/internal`.
+- The build writes a stamp file, `.static-files.stamp`, so that a
+  change to the static files updates their addresses, and the Haskell
+  build fails without it: run `make bootstrap` first.
 
 ### Dependencies
 
-- The frontend no longer uses the `masonry-layout` and `imagesloaded`
-  libraries: the image grid is laid out by the style sheet.
-- vector-hashtables needs the fix for
-  [#43](https://github.com/klapaucius/vector-hashtables/issues/43)
-  (`alter` losing keys), released in 0.1.2.2, which the Stackage LTS
-  now has: it is now 24.70 (from 24.68), and `stack.yaml` no longer
-  adds vector-hashtables as an extra-dep.
-- symbolize needs a fix for its global table being broken when a thread
-  is killed while it interns a name (the table was updated with
-  asynchronous exceptions unmasked), not yet released; `stack.yaml` pins
-  it from git (the fork
-  [iustin/haskell-symbolize](https://github.com/iustin/haskell-symbolize),
-  commit `bf4b418`, which uses `withMVarMasked` for the table), and
-  builds without Stack need to apply that fix themselves.
+- The Stackage LTS is now 24.70, which has the fixed vector-hashtables
+  (0.1.2.2).
+- symbolize is pinned from [a git
+  fork](https://github.com/iustin/haskell-symbolize), at commit
+  `bf4b418`, until its fix is released; builds without Stack need to
+  apply the same fix.
+- The `masonry-layout` and `imagesloaded` libraries are no longer
+  used.
+- ImageMagick 7 is recommended: with ImageMagick 6, the previews of
+  PNG and WebP pictures taken upright are still shown on their side.
 
 ## v2026.48.0 - "Security hardening"
 
