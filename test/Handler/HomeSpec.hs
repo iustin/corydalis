@@ -24,6 +24,9 @@ module Handler.HomeSpec (spec) where
 
 import           TestImport
 
+import qualified Data.Text        as T
+import           Network.Wai.Test (simpleBody)
+
 import           Handler.Home (getHomeR)
 import           Repository   (PicDir (..))
 
@@ -89,6 +92,12 @@ spec = parallel $ withApp $ do
       login
       checkRoute AboutR
       bodyContains "About Corydalis"
+    it "closes each link once" $ do
+      login
+      checkRoute AboutR
+      withResponse $ \res -> do
+        let body = decodeUtf8 . toStrict $ simpleBody res :: Text
+        liftIO $ T.count "</a>" body `shouldBe` T.count "<a " body
   describe "Problems" $ do
     it "are linked for logged in users" $ do
       login

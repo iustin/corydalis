@@ -18,7 +18,7 @@
 
 <p>
   You can read the documentation
-  <a href="https://corydalis.readthedocs.io/" target="_blank">online</a>.
+  \<a href="https://corydalis.readthedocs.io/" target="_blank">online</a>.
   Note the documentation version might not match the version of the
   application you are using now.
 
@@ -26,7 +26,7 @@
 
 <p>
   You can find the source code on
-  <a href="https://github.com/iustin/corydalis" target="_blank">GitHub</a>,
+  \<a href="https://github.com/iustin/corydalis" target="_blank">GitHub</a>,
   together with the
   <a href="https://github.com/iustin/corydalis/blob/master/LICENCE" target="_blank">licence
   terms. My code under AGPL-3+, dependencies under various
