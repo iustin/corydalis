@@ -98,7 +98,7 @@
   as much as before (on a generated library of 25,800 pictures, 40 MB
   instead of 89 MB), a rescan gives its memory back to the system when
   it ends, and a restart no longer takes more memory than a scan.
-- Apertures are written as *f*/2.8, and the application has its own
+- Apertures are written as _f_/2.8, and the application has its own
   icon.
 
 ### Fixed bugs
