@@ -114,6 +114,28 @@ build step that changes. Leave out:
   every pixel;
 - bugs in code that the same `vNext` replaces.
 
+Write each entry the way you would tell someone who runs Corydalis what
+is new: one to three plain, full sentences that say what changed and
+what it means for them. Keep the articles and verbs ("the libraries
+were dropped", not "libraries dropped"); no telegraphic notes. Within
+an entry, also leave out:
+
+- how it used to work, how it works inside, and why, beyond a short
+  clause;
+- measurements: at most one headline number per entry;
+- a tour of a new feature's pages and buttons, which belongs in the
+  user manual (the entry can point to it);
+- edge cases and limits, unless the reader has to act on them;
+- the same note in several entries (such as "the first start scans
+  again"): say it once, under "Upgrading".
+
+"Upgrading" holds what the reader must do, one bullet per action, with
+the setting or command to use, and what to expect on the first start
+after upgrading (such as a full scan). Small fixes go together into one
+"Smaller fixes" bullet. When a later change touches a feature that
+already has a `vNext` entry, rewrite that entry rather than adding
+another one, and keep it about as short as it was.
+
 "Internal changes" is for what affects contributors or packagers (the
 build, the tools it needs, a check that can now fail), not for
 describing the code. When in doubt, leave the entry out, and mention
