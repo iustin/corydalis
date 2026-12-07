@@ -43,6 +43,32 @@
 
 <p>
 
+<h2>Emeritus dependencies
+
+<p>
+  Some libraries carried Corydalis for many years, and have since been
+  replaced by what browsers now do on their own, or by Corydalis's own
+  code. Thanks to their authors for all that time:
+
+<ul>
+  <li>
+    \<a href="https://jquery.com/" target="_blank">jQuery</a>, which
+    all the scripts used, from the first version in 2013 until 2026;
+  <li>
+    \<a href="https://mottie.github.io/tablesorter/" target="_blank">tablesorter</a>,
+    which sorted and filtered the tables from 2013 until 2026;
+  <li>
+    \<a href="https://hammerjs.github.io/" target="_blank">Hammer.js</a>,
+    which handled the touch gestures in the viewer from 2017 until 2025;
+  <li>
+    \<a href="https://fancyapps.com/" target="_blank">fancybox</a>,
+    which opened the pictures of the image grid from 2019 until 2025;
+  <li>
+    \<a href="https://masonry.desandro.com/" target="_blank">Masonry</a>
+    and
+    \<a href="https://imagesloaded.desandro.com/" target="_blank">imagesLoaded</a>,
+    which laid out the image grid from 2019 until 2026.
+
 <h2>Authors
 
 <p>
