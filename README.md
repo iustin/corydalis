@@ -34,7 +34,7 @@ CSS, etc. is served locally, without relying on CDNs).
 There is a demo site at
 [demo.corydalis.io](https://demo.corydalis.io), using a few pictures
 from my own collection; you can use this to see approximately what
-Corydalis does and how does it look like.
+Corydalis does and what it looks like.
 
 ## What it doesn't do
 

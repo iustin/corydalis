@@ -13,12 +13,12 @@ there's not much to it:
   2017", showing all pictures from (guessed) country Switzerland, with
   (guessed) keyword "mountains", taken in the (again guessed) year
   2017
-- or, browse by folder type (in the "Curate library" section)
+- or, browse by folder type (on the Curate page)
 
 Once you select a search (or category), you're by default in image
 browse mode (or, if the search you chose doesn't apply to images, you're
-shown [the folders](#the-folders) it found). You can now scroll up/down
-now, and clicking on a picture takes you to the dedicated image viewer,
+shown [the folders](#the-folders) it found). You can now scroll up and
+down, and clicking on a picture takes you to the dedicated image viewer,
 where you can then navigate back and forth in the same virtual image
 list as the browse mode was showing.
 
@@ -328,9 +328,9 @@ Numeric atoms (e.g. year, ISO, shutter speed, etc.) allow:
 - greater or equal (`>=` and `≥`)
 - greater than (`>` prefix)
 
-Note that numeric not equal (`≠`) is different that `not` plus "equal
-to". Numeric `≠` means a valid, defined value that is different, whereas
-`not` + "equal to" will also match undefined (missing) values.
+Note that numeric not equal (`≠`) is different from `not` plus "equal
+to". Numeric `≠` means a valid, defined value that is different,
+whereas `not` + "equal to" will also match undefined (missing) values.
 
 Fixed set atoms (e.g. season, month, type, etc.) only allow matches on
 one of their values.
@@ -678,9 +678,9 @@ symbolic links.
 ## Workflows
 
 Note that no matter which of the workflows below you use, you will
-need to "refresh" the internal state of Corydalis (via the `Reload
-button in the top toolbar) once you add/remove/change files under the
-directories it has configured. Currently it doesn't have do this
+need to "refresh" the internal state of Corydalis (via the Rescan
+button in the navigation bar) once you add/remove/change files under
+the directories it has configured. Currently it doesn't do this
 automatically.
 
 Also, you can mix-and-match the workflows at any time, of course.
@@ -690,7 +690,7 @@ Also, you can mix-and-match the workflows at any time, of course.
 With a pure RAW workflow, things could look like this:
 
 - You add some RAW files to your file system in a new directory;
-  reloading Corydalis will show a new folder in state 'raw'.
+  rescanning will show a new folder in state 'raw'.
 - You start processing the files, and creating JPEG versions; the
   folder will become 'unprocessed' after the first JPEG file.
 - You finish processing, and all files have both RAW and JPEG
