@@ -519,9 +519,9 @@ the configured source or output directories, where their files would be
 scanned, and possibly shown, like pictures, nor within the cache
 directory, whose files are deleted by the cache cleanup if they don't
 belong to a picture, and which one would expect to be able to clear
-safely. If one of them is, the application refuses to start. The directories are compared after
-resolving symbolic links, so a link to such a directory doesn't avoid
-the check.
+safely. If one of them is, the application refuses to start. The
+directories are compared after resolving symbolic links, so a link to
+such a directory doesn't avoid the check.
 
 If the directories were accessible to other users before, e.g. with
 older versions, and other users could have read the session key, delete
@@ -569,20 +569,19 @@ server's lock daemon. The `scanner` tool and `db-util rename-cache`
 (see below) take the same lock; run them as the application's user,
 as the lock file must stay writable by it.
 
-When an upgrade changes the names of the cache files (the changelog
-says so), the first scan's cache cleanup deletes the files with the
-old names, and they are built again: the exif data by the scan, the
-previews when they are next shown or pre-built. To keep them instead,
-stop the application, and run `db-util -c /path/to/settings.yml
-rename-cache` before starting the new version (`--dry-run` lists what
-it would rename, without changing anything, and can run while the
-application runs). It renames each file whose name has an older
-ending (e.g. `photo.jpg-1024` becomes `photo.jpg.scaled1024.jpg`),
-and the repository cache at the root (`repo-cache` becomes
-`repository.bin`), and leaves a file alone if its new name is taken, or too long (see
-"Known limitations" in the user manual); it uses neither the database
-nor the picture directories. It exits with an error if a rename
-failed, or a directory couldn't be read.
+When an upgrade changes the names of the cache files (the changelog says
+so), the first scan's cache cleanup deletes the files with the old
+names, and they are built again: the exif data by the scan, the previews
+when they are next shown or pre-built. To keep them instead, stop the
+application, and run `db-util -c /path/to/settings.yml rename-cache`
+before starting the new version (`--dry-run` lists what it would rename,
+without changing anything, and can run while the application runs). It
+renames each file whose name has an older ending (e.g. `photo.jpg-1024`
+becomes `photo.jpg.scaled1024.jpg`), and the repository cache at the
+root (`repo-cache` becomes `repository.bin`), and leaves a file alone if
+its new name is taken, or too long (see "Known limitations" in the user
+manual); it uses neither the database nor the picture directories. It
+exits with an error if a rename failed, or a directory couldn't be read.
 
 On a site built with the `public-site` flag, where anonymous visitors
 can browse, anyone can request the on-demand sizes (`demandimgsizes`)
@@ -602,26 +601,25 @@ security policy, ffmpeg only the demuxer configured for the extension
 embedded previews are only used if they are JPEG images. Building a
 preview is also stopped (and fails) if a tool runs for more than five
 minutes (shared by the two exiftool runs extracting a raw file's
-preview, then writing its orientation), and at most as many tools run
-at once as the application uses processors (all of them, unless
-limited with `+RTS -N`); further previews wait. Both limits can be changed with the
-`render-tool-timeout` (in seconds) and `render-tool-slots` settings,
+preview, then writing its orientation), and at most as many tools run at
+once as the application uses processors (all of them, unless limited
+with `+RTS -N`); further previews wait. Both limits can be changed with
+the `render-tool-timeout` (in seconds) and `render-tool-slots` settings,
 e.g. to allow more time on a slow machine, or to leave processors free
-for other services. The scan's exiftool runs, which read the metadata
-of the files in batches, have the same kind of limits, separately (the
-previews the scan renders use the render ones): a run is stopped
-after ten minutes, and all the files of its batch then fail (again at
-each scan, if one of them makes exiftool hang), and at most as many
-runs happen at once as the application uses processors, changed with
-the `scan-tool-timeout` (in seconds) and `scan-tool-slots` settings.
-The two limits add up: by default, during a scan, up to twice as many
-tools as processors can run at once. The decoder and demuxer
-restrictions limit which parsers read a file, but a bug in one of them,
-or in exiftool (which reads the metadata of every file), can still be
-exploited: keep ImageMagick, ffmpeg and exiftool up to date,
-and consider restricting what the application can do (e.g. with
-systemd's sandboxing options), so that a compromised tool can do little
-harm.
+for other services. The scan's exiftool runs, which read the metadata of
+the files in batches, have the same kind of limits, separately (the
+previews the scan renders use the render ones): a run is stopped after
+ten minutes, and all the files of its batch then fail (again at each
+scan, if one of them makes exiftool hang), and at most as many runs
+happen at once as the application uses processors, changed with the
+`scan-tool-timeout` (in seconds) and `scan-tool-slots` settings. The two
+limits add up: by default, during a scan, up to twice as many tools as
+processors can run at once. The decoder and demuxer restrictions limit
+which parsers read a file, but a bug in one of them, or in exiftool
+(which reads the metadata of every file), can still be exploited: keep
+ImageMagick, ffmpeg and exiftool up to date, and consider restricting
+what the application can do (e.g. with systemd's sandboxing options), so
+that a compromised tool can do little harm.
 
 The folder settings files (`corydalis.yaml`) are checked when scanned
 (they must be small, regular files), and their contents are only used
