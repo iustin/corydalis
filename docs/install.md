@@ -29,16 +29,17 @@ devel libraries for it.
 Because of the way the image viewer works with clients (sending
 appropriately-sized images, instead of relying on in-client scaling),
 and due to extraction of metadata from all images, it also needs a
-relatively large cache space for itself; for my own usage, with two
-pre-rendered resolutions, this amounts to around 10% of the actual
-library space. Cache files belonging to pictures that are no longer in
-the library, or to preview sizes no longer configured, are deleted at
-the end of each scan.
+relatively large cache space for itself. How much depends on the preview
+sizes built for every picture (`thumbnailsize` and `autoimgsizes`; the
+sample configuration has six automatic sizes), and grows with each size
+added, the larger sizes taking most of it. Cache files belonging to
+pictures that are no longer in the library, or to preview sizes no
+longer configured, are deleted at the end of each scan.
 
-All the pre-rendering and exif extraction needs as well quite a bit of
-CPU; on my own collection, a cold start will probably take many hours
-(for initial, required EXIF gathering) and follow-up work possibly a
-day or so (for the pre-rendering).
+All the pre-rendering and exif extraction needs quite a bit of CPU as
+well: for a large library, the first start can take many hours to read
+the metadata of every file, and building the previews of all the sizes
+can take longer still.
 
 ## Building from source
 
