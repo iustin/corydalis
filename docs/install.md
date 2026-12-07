@@ -4,7 +4,7 @@
 
 ### Frontend
 
-Being a web application, Corydalis has a quite a bit of JavaScript
+Being a web application, Corydalis has quite a bit of JavaScript
 dependencies. These are installed via `npm`, and to get everything up
 and ready for compilation/integration to the backend, you need to
 first install and post-process these (see actual instructions below).
@@ -68,8 +68,7 @@ response bodies (e.g. nginx's `sub_filter`, which needs
 `proxy_set_header Accept-Encoding ""`); browsers all accept gzip.
 
 That should be it about the "build" phase, although if you don't
-already have a stack work space already, this will take a bit of time
-and CPU.
+already have a stack work space, this will take a bit of time and CPU.
 
 A simpler way for all this is to just run `make release` for the
 backend part.

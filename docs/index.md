@@ -8,7 +8,7 @@ giving a parallel view on all your files.
 
 Corydalis is also an image viewer, designed to work across and
 understand your entire photo collection; the desktop-only viewers
-(e.g. Geeqie) are folder-based, not collection-based. Corydalis allow
+(e.g. Geeqie) are folder-based, not collection-based. Corydalis allows
 searching based on various criteria across the collection, and
 filtered viewing of images along the same lines.
 
@@ -35,11 +35,11 @@ database and to the 'cachedir' directory as specified in the
 configuration files. Pointing that key to an initially empty
 directory ensures that it will not clobber anything.
 
-The application itself is a web server - the allowed users are stored
-in an sqlite database in the `db/` directory - and is designed to be
-run close or on the machine that hosts the files (walking the file
-system over NFS or Samba will a long time); it can be run directly on
-the NAS if it's a Linux machine.
+The application itself is a web server - the allowed users are stored in
+an sqlite database in the `db/` directory - and is designed to be run
+close or on the machine that hosts the files (walking the file system
+over NFS or Samba will take a long time); it can be run directly on the
+NAS if it's a Linux machine.
 
 Once started, navigate to the host/port setup in the configuration
 file, and explore the classification of folders. Note that not all
@@ -51,7 +51,7 @@ organisation of files/folders is supported, see the
 There is a demo site at
 [demo.corydalis.io](https://demo.corydalis.io), using a few pictures
 from my own collection; you can use this to see approximately what
-Corydalis does and how does it look like.
+Corydalis does and what it looks like.
 
 ## Features
 
