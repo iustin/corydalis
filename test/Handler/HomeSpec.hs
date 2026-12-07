@@ -92,6 +92,12 @@ spec = parallel $ withApp $ do
       login
       checkRoute AboutR
       bodyContains "About Corydalis"
+    it "thanks the libraries it no longer uses" $ do
+      login
+      checkRoute AboutR
+      htmlAnyContain "h2" "Emeritus dependencies"
+      htmlAnyContain "li" "jQuery"
+      htmlAnyContain "li" "imagesLoaded"
     it "closes each link once" $ do
       login
       checkRoute AboutR
