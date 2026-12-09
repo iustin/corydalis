@@ -29,6 +29,7 @@ import qualified Data.Map            as Map
 import qualified Data.Set            as Set
 import qualified Data.Text           as Text
 import qualified Data.Text.Short     as TS
+import           Data.Time.Calendar.WeekDate (toWeekDate)
 import           Data.Time.LocalTime
 import qualified Types
 
@@ -183,18 +184,95 @@ statsAtomGens values =
   , ("title", Title <$> str), ("caption", Caption <$> str)
   , ("camera", Camera <$> str), ("person", Person <$> str)
   , ("keyword", Keyword <$> str), ("flash mode", FlashMode <$> str)
-  , ("megapixels", Megapixels <$> numOp (svMegapixels values))
-  , ("people count", PplCnt <$> numOp (svCount values))
-  , ("keyword count", KwdCnt <$> numOp (svCount values))
+  , ("megapixels", Megapixels <$> genNumOp (svMegapixels values))
+  , ("people count", PplCnt <$> genNumOp (svCount values))
+  , ("keyword count", KwdCnt <$> genNumOp (svCount values))
   , ("flash source", FlashSrc <$> elements [minBound .. maxBound]) ]
   where
     str = oneof [ OpEqual . TS.fromText <$> svWhole values
                 , OpFuzzy . makeFuzzy <$> svPart values
                 , return OpMissing ]
-    numOp :: (Num a, Ord a) => Gen a -> Gen (NumOp a)
-    numOp genValue = do
-      v <- genValue
-      elements [OpEq v, OpNe v, OpLt v, OpLe v, OpGe v, OpGt v, OpNa]
+
+-- | A numeric operator, with a value of a generator.
+genNumOp :: (Num a, Ord a) => Gen a -> Gen (NumOp a)
+genNumOp genValue = do
+  v <- genValue
+  elements [OpEq v, OpNe v, OpLt v, OpLe v, OpGe v, OpGt v, OpNa]
+
+-- | A day from a few years, so that pictures share years, months and
+-- days, and fall on the first and last days of months.
+pooledDay :: Gen Day
+pooledDay = fromGregorian <$> choose (2019, 2021) <*> choose (1, 12) <*> choose (1, 31)
+
+-- | Any day, over a few centuries.
+anyDay :: Gen Day
+anyDay = ModifiedJulianDay <$> choose (-150000, 150000)
+
+-- | An exif taken on a day of a generator, or with no date, at any time
+-- of the day and in any time zone: the searches by date read the day
+-- in the picture's own time.
+genDateExif :: Gen Day -> Gen Exif
+genDateExif genDay = do
+  day <- genDay
+  hour <- elements [0, 12, 23]
+  zone <- minutesToTimeZone <$> choose (-720, 840)
+  let time = ExifTime (ZonedTime (LocalTime day (TimeOfDay hour 0 0)) zone)
+  date <- elements [Nothing, Just time]
+  return def { exifCreateDate = date }
+
+-- | The weekday of a picture, from its exif: the definitions that the
+-- searches and statistics by date had when they read each picture, as
+-- a reference.
+picDay :: Image -> Maybe DayOp
+picDay img = do
+  d <- exifLocalCreateDate $ imgExif img
+  let (_, _, wd) = toWeekDate $ localDay d
+  intToWeekDay wd
+
+-- | The day of the month of a picture.
+picMonthDay :: Image -> Maybe DayOp
+picMonthDay img = do
+  d <- exifLocalCreateDate $ imgExif img
+  let (_, _, md) = toGregorian $ localDay d
+  return $ MonthDay md
+
+-- | The month of a picture.
+picMonth :: Image -> Maybe MonthOp
+picMonth img = do
+  d <- exifLocalCreateDate $ imgExif img
+  let (_, m, _) = toGregorian $ localDay d
+  intToMonth m
+
+-- | The season of a picture.
+picSeason :: Image -> Maybe SeasonOp
+picSeason img = picMonth img >>= monthToSeason
+
+-- | Whether a picture matches a search by date, from the definitions
+-- above.
+matchesDate :: Atom -> Image -> Bool
+matchesDate (Year y) = evalNum y . imageYear
+matchesDate (Season SeasonUnknown) = isNothing . picSeason
+matchesDate (Season s) = (== Just s) . picSeason
+matchesDate (Month MonthUnknown) = isNothing . picMonth
+matchesDate (Month m) = (== Just m) . picMonth
+matchesDate (Day DayUnknown) = isNothing . picMonthDay
+matchesDate (Day md@(MonthDay _)) = (== Just md) . picMonthDay
+matchesDate (Day Weekday) = (== Just Weekday) . fmap weekdayToEnd . picDay
+matchesDate (Day Weekend) = (== Just Weekend) . fmap weekdayToEnd . picDay
+matchesDate (Day d) = (== Just d) . picDay
+matchesDate atom = error $ "not a search by date: " <> show atom
+
+-- | For each symbol searched by the days of the pictures, its atoms,
+-- the years from a generator.
+dateAtomGens :: Gen Integer -> [(String, Gen Atom)]
+dateAtomGens genYear =
+  [ ("year", Year <$> genNumOp genYear)
+  , ("season", Season <$> elements [minBound .. maxBound])
+  , ("month", Month <$> elements [minBound .. maxBound])
+  , ("day", Day <$> oneof [ elements [ Monday, Tuesday, Wednesday, Thursday
+                                     , Friday, Saturday, Sunday, Weekday
+                                     , Weekend, DayUnknown ]
+                          , MonthDay <$> choose (0, 32) ]) ]
 
 testRepo :: [PicDir] -> Repository
 testRepo dirs = mkRepository $ Map.fromList [(pdName d, d) | d <- dirs]
@@ -544,6 +622,7 @@ spec = parallel $ do
                       }
 
     it "extracts day correctly" $ do
+      pictureDay testImage `shouldBe` Just (fromGregorian 2020 7 15)
       picDay testImage `shouldBe` Just Wednesday
       picMonthDay testImage `shouldBe` Just (MonthDay 15)
 
@@ -1036,6 +1115,43 @@ spec = parallel $ do
       it ("finds a folder by its " <> name <> " statistics as its pictures, for any values") $
         forAll (genStatsFolder (genStatsExif anyShortText arbitrary)) $ \dir ->
         forAll (atomOf (anyValues dir)) (findsAsPictures dir)
+    forM_ (map fst (dateAtomGens (return 2020))) $ \name -> do
+      let atomOf years = fromMaybe (error name) (lookup name (dateAtomGens years))
+          -- A folder is also of the year of its name, if it has one.
+          findsAsPictures dir atom =
+            folderSearchFunction atom dir `shouldBe`
+              (case atom of
+                 Year y -> evalNum y (pdYear dir)
+                 _      -> False)
+              || any (imageSearchFunction atom) (pdImages dir)
+          withYear genYear = do
+            dir <- genStatsFolder (genDateExif pooledDay)
+            year <- oneof [return Nothing, Just <$> genYear]
+            return dir { pdYear = year }
+      it ("finds a picture by the " <> name <> " of its exif date") $
+        withMaxSuccess 500 $
+        forAll (genDateExif pooledDay) $ \exif ->
+        forAll (atomOf (choose (2018, 2022))) $ \atom ->
+          let img = mkImg "p" "f" exif
+          in imageSearchFunction atom img `shouldBe` matchesDate atom img
+      it ("finds a folder by the " <> name <> " of its days exactly when one of its pictures matches") $
+        withMaxSuccess 500 $
+        forAll (withYear (choose (2018, 2022))) $ \dir ->
+        forAll (atomOf (choose (2018, 2022))) (findsAsPictures dir)
+      it ("finds a folder by the " <> name <> " of its days as its pictures, for any days") $
+        forAll (genStatsFolder (genDateExif anyDay)) $ \dir ->
+        forAll (atomOf (choose (1400, 2300))) (findsAsPictures dir)
+    it "doesn't find a folder by a day its statistics count zero times" $ do
+      let dir = (createTestPicDir "z")
+                  { pdYear = Just 2019
+                  , pdExif = def { gExifDays = Map.fromList
+                                     [ (Just (fromGregorian 2020 7 18), 0)
+                                     , (Nothing, 0) ] } }
+      folderSearchFunction (Year (OpEq 2020)) dir `shouldBe` False
+      folderSearchFunction (Year OpNa) dir `shouldBe` False
+      folderSearchFunction (Season Summer) dir `shouldBe` False
+      folderSearchFunction (Month MonthUnknown) dir `shouldBe` False
+      folderSearchFunction (Day Saturday) dir `shouldBe` False
     it "doesn't find a folder by a value its statistics count zero times" $ do
       let dir = (createTestPicDir "z")
                   { pdExif = def { gExifPeople = Map.singleton (Just (mkSym "Ann")) 0
@@ -1199,6 +1315,25 @@ spec = parallel $ do
           folderSearchFunction (EventKind (KindIn category)) (curatedDir curation)
             `shouldBe` maybe False ((`elem` categoryKinds category) . eventKind)
                              (taggedEvent curation)
+
+  describe "statistics by date" $ do
+    let genDateRepo genDay = do
+          dirs <- choose (0, 3) >>= flip vectorOf (genStatsFolder (genDateExif genDay))
+          return $ testRepo [ dir { pdName = name }
+                            | (name, dir) <- zip ["a", "b", "c"] dirs ]
+        -- The statistics of a repository's days, and those counted
+        -- from each of its pictures.
+        countsAsPictures repo = do
+          yearStats repo `shouldBe` computePicStats (\i -> [imageYear i]) repo
+          seasonStats repo `shouldBe` computePicStats (\i -> [picSeason i]) repo
+          monthStats repo `shouldBe` computePicStats (\i -> [picMonth i]) repo
+          dayStats repo `shouldBe`
+            computePicStats (\i -> [ picDay i, weekdayToEnd <$> picDay i
+                                   , picMonthDay i ]) repo
+    prop "counts the dates of the library's days as its pictures" $
+      forAll (genDateRepo pooledDay) countsAsPictures
+    prop "counts the dates of the library's days as its pictures, for any days" $
+      forAll (genDateRepo anyDay) countsAsPictures
 
   describe "getAtoms, maps and quick search" $ do
     it "builds stats for a populated repository" $ do

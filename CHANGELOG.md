@@ -2,6 +2,17 @@
 
 ## vNext
 
+### Upgrading
+
+- The repository cache has a new format, so the first start after
+  upgrading scans the library again.
+
+### Improvements
+
+- Searches for folders by year, season, month and day, their lists
+  and the seasons on the home page are much faster, as each folder now
+  keeps the days on which its pictures were taken.
+
 ### Fixed bugs
 
 - The status page shows time spans by their two largest units, such as

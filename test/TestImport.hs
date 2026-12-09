@@ -854,6 +854,7 @@ changeFolder name change = do
     let dirs = Map.adjust (finishFolder . change) name (repoDirs repo)
     in repo { repoDirs = dirs
             , repoStats = computeRepoStats dirs
+            , repoExif = repoGlobalExif dirs
             , repoSerial = repoSerial repo + 1
             }
 

@@ -63,10 +63,12 @@ module Indexer ( Symbol(..)
                , SeasonOp(..)
                , FlashOp(..)
                , makeFuzzy
-               , picSeason
-               , picDay
-               , picMonthDay
-               , picMonth
+               , pictureDay
+               , yearStats
+               , monthStats
+               , dayStats
+               , computePicStats
+               , evalNum
                , showMedia
                , showShutterSpeed
                , parseShutterSpeed
@@ -89,7 +91,7 @@ import           Data.Text                   (Text)
 import qualified Data.Text                   as Text
 import           Data.Text.Short             (ShortText)
 import qualified Data.Text.Short             as TS
-import           Data.Time.Calendar          (toGregorian)
+import           Data.Time.Calendar          (Day, toGregorian)
 import           Data.Time.Calendar.WeekDate (toWeekDate)
 import           Data.Time.LocalTime
 import           Formatting
@@ -989,20 +991,19 @@ folderSearchFunction (Caption c) =
   nameStatsSearch c . gExifCaptions . pdExif
 
 -- Note: year is special because year is both property of an image and
--- (potentially different) property of a folder. So eithe the folder
+-- (potentially different) property of a folder. So either the folder
 -- year matches, or it contains images that match.
-folderSearchFunction a@(Year y) =
-  \p -> evalNum y (pdYear p) ||
-        imagesMatchAtom a (pdImages p)
+folderSearchFunction (Year y) =
+  \p -> evalNum y (pdYear p) || folderDaysMatch (yearMatches y) p
 
-folderSearchFunction a@(Season _) =
-  imagesMatchAtom a . pdImages
+folderSearchFunction (Season s) =
+  folderDaysMatch (seasonMatches s)
 
-folderSearchFunction a@(Month _) =
-  imagesMatchAtom a . pdImages
+folderSearchFunction (Month m) =
+  folderDaysMatch (monthMatches m)
 
-folderSearchFunction a@(Day _) =
-  imagesMatchAtom a . pdImages
+folderSearchFunction (Day d) =
+  folderDaysMatch (dayMatches d)
 
 folderSearchFunction (Camera c) =
   nameStatsSearch c . gExifCameras . pdExif
@@ -1120,33 +1121,16 @@ imageSearchFunction (Caption c) =
   evalStr c . maybeDesymbolizeItem' . exifCaption . imgExif
 
 imageSearchFunction (Year year) =
-  evalNum year . imageYear
-
-imageSearchFunction (Season SeasonUnknown) =
-  isNothing . picSeason
+  yearMatches year . pictureDay
 
 imageSearchFunction (Season s) =
-  (== Just s) . picSeason
-
-imageSearchFunction (Month MonthUnknown) =
-  isNothing . picMonth
+  seasonMatches s . pictureDay
 
 imageSearchFunction (Month m) =
-  (== Just m) . picMonth
-
-imageSearchFunction (Day DayUnknown) =
-  isNothing . picMonthDay
-
-imageSearchFunction (Day md@(MonthDay _)) =
-  (== Just md) . picMonthDay
-
-imageSearchFunction (Day Weekday) = \img ->
-  (== Just Weekday) $ weekdayToEnd <$> picDay img
-imageSearchFunction (Day Weekend) = \img ->
-  (== Just Weekend) $ weekdayToEnd <$> picDay img
+  monthMatches m . pictureDay
 
 imageSearchFunction (Day d) =
-  (== Just d) . picDay
+  dayMatches d . pictureDay
 
 imageSearchFunction (Camera camera) =
   evalStr camera . (maybeDesymbolizeItem' . exifCamera . imgExif)
@@ -1439,17 +1423,27 @@ computePicStats helper =
             stats . pdImages
          ) Map.empty . Map.elems . repoDirs
 
+-- | Statistics of the pictures by values of the days on which they were
+-- taken, from the library's days (see 'gExifDays'), rather than from
+-- each picture.
+dayStatsBy :: (Ord a) => (Maybe Day -> [Maybe a]) -> Repository -> NameStats a
+dayStatsBy values =
+  Map.foldlWithKey' (\stats day n ->
+                       foldl' (\stats' v -> Map.insertWith (+) v n stats')
+                              stats (values day))
+                    Map.empty . gExifDays . repoExif
+
 -- | Computes year statistics.
 yearStats :: Repository -> NameStats Integer
-yearStats = computePicStats $ \i -> [imageYear i]
+yearStats = dayStatsBy $ \d -> [dayYear <$> d]
 
 -- | Season statistics.
 seasonStats :: Repository -> NameStats SeasonOp
-seasonStats = computePicStats $ \i -> [picSeason i]
+seasonStats = dayStatsBy $ \d -> [d >>= daySeason]
 
 -- | Month statistics.
 monthStats :: Repository -> NameStats MonthOp
-monthStats = computePicStats $ \i -> [picMonth i]
+monthStats = dayStatsBy $ \d -> [d >>= dayMonth]
 
 apertureStats :: Repository -> NameStats Double
 apertureStats = computePicStats $ \i ->
@@ -1469,12 +1463,10 @@ focalLengthStats = computePicStats $ \i ->
 
 -- | Day statistics.
 dayStats :: Repository -> NameStats DayOp
-dayStats =
-  computePicStats (\pic -> let d = picDay pic
-                               wd = weekdayToEnd <$> d
-                               md = picMonthDay pic
-                           in [ d , wd , md ]
-                  )
+dayStats = dayStatsBy $ \d ->
+  let wd = d >>= dayWeekday
+  in [wd, weekdayToEnd <$> wd, dayOfMonth <$> d]
+
 -- | Rating statistics.
 ratingStats :: Repository -> NameStats Int
 ratingStats = computePicStats $ (:[]) . exifRating . imgExif
@@ -1489,30 +1481,60 @@ flashStats = computePicStats $ \i ->
     Just FlashSourceExternal -> [FlashExternal, FlashAny]
     Nothing                  -> [FlashUnknown]
 
--- | Computes the weekday of a picture.
-picDay :: Image -> Maybe DayOp
-picDay img = do
-  d <- exifLocalCreateDate $ imgExif img
-  let (_, _, wd) = toWeekDate $ localDay d
-  intToWeekDay wd
+-- | The day on which a picture was taken, in its local time: what the
+-- searches and statistics by year, season, month and day read, from
+-- the picture or from the exif statistics (see 'gExifDays').
+pictureDay :: Image -> Maybe Day
+pictureDay = fmap localDay . exifLocalCreateDate . imgExif
 
--- | Computes the month-day of a picture.
-picMonthDay :: Image -> Maybe DayOp
-picMonthDay img = do
-  d <- exifLocalCreateDate $ imgExif img
-  let (_, _, md) = toGregorian $ localDay d
-  return $ MonthDay md
+-- | The year of a day.
+dayYear :: Day -> Integer
+dayYear d = let (y, _, _) = toGregorian d in y
 
--- | Returns the month of a picture.
-picMonth :: Image -> Maybe MonthOp
-picMonth img = do
-  d <- exifLocalCreateDate $ imgExif img
-  let (_, m, _) = toGregorian $ localDay d
-  intToMonth m
+-- | The month of a day.
+dayMonth :: Day -> Maybe MonthOp
+dayMonth d = let (_, m, _) = toGregorian d in intToMonth m
 
--- | Returns the season of a picture.
-picSeason :: Image -> Maybe SeasonOp
-picSeason img = picMonth img >>= monthToSeason
+-- | The season of a day.
+daySeason :: Day -> Maybe SeasonOp
+daySeason d = dayMonth d >>= monthToSeason
+
+-- | The weekday of a day.
+dayWeekday :: Day -> Maybe DayOp
+dayWeekday d = let (_, _, wd) = toWeekDate d in intToWeekDay wd
+
+-- | The day of the month of a day.
+dayOfMonth :: Day -> DayOp
+dayOfMonth d = let (_, _, md) = toGregorian d in MonthDay md
+
+-- | Whether a picture's day (if it has one) is of a year.
+yearMatches :: NumOp Integer -> Maybe Day -> Bool
+yearMatches y = evalNum y . fmap dayYear
+
+-- | Whether a picture's day (if it has one) is of a season.
+seasonMatches :: SeasonOp -> Maybe Day -> Bool
+seasonMatches SeasonUnknown = isNothing . (>>= daySeason)
+seasonMatches s             = (== Just s) . (>>= daySeason)
+
+-- | Whether a picture's day (if it has one) is of a month.
+monthMatches :: MonthOp -> Maybe Day -> Bool
+monthMatches MonthUnknown = isNothing . (>>= dayMonth)
+monthMatches m            = (== Just m) . (>>= dayMonth)
+
+-- | Whether a picture's day (if it has one) is a day of the week, of
+-- the weekend or not, or of the month.
+dayMatches :: DayOp -> Maybe Day -> Bool
+dayMatches DayUnknown       = isNothing
+dayMatches md@(MonthDay _)  = (== Just md) . fmap dayOfMonth
+dayMatches Weekday          = (== Just Weekday) . fmap weekdayToEnd . (>>= dayWeekday)
+dayMatches Weekend          = (== Just Weekend) . fmap weekdayToEnd . (>>= dayWeekday)
+dayMatches d                = (== Just d) . (>>= dayWeekday)
+
+-- | Whether one of the days of a folder's pictures (see 'gExifDays')
+-- passes a test, a picture without a date counting as 'Nothing'.
+folderDaysMatch :: (Maybe Day -> Bool) -> PicDir -> Bool
+folderDaysMatch ok =
+  Map.foldrWithKey (\k v a -> (v > 0 && ok k) || a) False . gExifDays . pdExif
 
 -- | Builder for all atom.
 --
