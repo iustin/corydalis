@@ -1043,14 +1043,15 @@ folderSearchFunction (FClass c) =
 folderSearchFunction a@(Rating _) =
   imagesMatchAtom a . pdImages
 
-folderSearchFunction a@(PplCnt _) =
-  imagesMatchAtom a . pdImages
+folderSearchFunction (PplCnt n) =
+  numStatsSearch n . gExifPeopleCnt . pdExif
 
-folderSearchFunction a@(KwdCnt _) =
-  imagesMatchAtom a . pdImages
+folderSearchFunction (KwdCnt n) =
+  numStatsSearch n . gExifKwdCnt . pdExif
 
-folderSearchFunction a@(FlashSrc _) =
-  imagesMatchAtom a . pdImages
+folderSearchFunction (FlashSrc f) =
+  Map.foldrWithKey' (\k v a -> a || (v > 0 && flashSearch f k)) False .
+  gExifFlashSrc . pdExif
 
 folderSearchFunction (FlashMode m) =
   nameStatsSearch m . gExifFlashMode . pdExif
