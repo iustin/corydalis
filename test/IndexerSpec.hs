@@ -1202,7 +1202,8 @@ spec = parallel $ do
         forAll (atomOf (anyValues dir)) (findsAsPictures dir)
     forM_ (map fst (dateAtomGens (return 2020))) $ \name -> do
       let atomOf years = fromMaybe (error name) (lookup name (dateAtomGens years))
-          -- A folder is also of the year of its name, if it has one.
+          -- A folder is also of its own year (that of its earliest
+          -- picture), which for an empty folder is unknown.
           findsAsPictures dir atom =
             folderSearchFunction atom dir `shouldBe`
               (case atom of
