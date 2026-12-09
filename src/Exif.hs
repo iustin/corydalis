@@ -747,6 +747,10 @@ data GroupExif = GroupExif
   , gExifFlashMode  :: !(NameStats SymbolizedItem)
   , gExifDimensions :: !(NameStats (Int, Int))
   , gExifMegapixels :: !(NameStats Double)
+  , gExifDays       :: !(NameStats Day)
+    -- ^ The days on which the pictures were taken, in their local
+    -- time (see 'exifLocalCreateDate'), through which folders are
+    -- searched and pictures counted by year, season, month and day.
   -- TODO: add warnings?
   } deriving (Show, Generic, Data)
 
@@ -768,19 +772,21 @@ instance NFData GroupExif where
                       rnf gExifFlashSrc  `seq`
                       rnf gExifFlashMode `seq`
                       rnf gExifDimensions `seq`
-                      rnf gExifMegapixels
+                      rnf gExifMegapixels `seq`
+                      rnf gExifDays
 
 instance Default GroupExif where
   def = GroupExif Map.empty Map.empty Map.empty Map.empty
         Map.empty Map.empty Map.empty Map.empty Map.empty Map.empty
         Map.empty Map.empty Map.empty Map.empty Map.empty Map.empty
+        Map.empty
 
 exifLocalCreateDate :: Exif -> Maybe LocalTime
 exifLocalCreateDate = (zonedTimeToLocalTime . etTime <$>) . exifCreateDate
 
 -- | Expands a group exif with a single exif
 addExifToGroup :: GroupExif -> Exif -> GroupExif
-addExifToGroup g Exif{..} =
+addExifToGroup g exif@Exif{..} =
   g { gExifPeople    = foldSet (gExifPeople    g) exifPeople
     , gExifKeywords  = foldSet (gExifKeywords  g) exifKeywords
     , gExifCountries = count1  (gExifCountries g) exifCountry
@@ -797,6 +803,7 @@ addExifToGroup g Exif{..} =
     , gExifFlashMode = count1  (gExifFlashMode g) (fiMode exifFlashInfo)
     , gExifDimensions = count1 (gExifDimensions g) ((,) <$> exifWidth <*> exifHeight)
     , gExifMegapixels = count1 (gExifMegapixels g) exifMegapixels
+    , gExifDays       = count1 (gExifDays g) (localDay <$> exifLocalCreateDate exif)
     }
     where count1 :: (Ord k, Num v) => Map.Map k v -> k -> Map.Map k v
           count1 m k = Map.insertWith (+) k 1 m
@@ -824,6 +831,7 @@ instance Semigroup GroupExif where
     , gExifFlashMode = gExifFlashMode g1 `merge` gExifFlashMode g2
     , gExifDimensions = gExifDimensions g1 `merge` gExifDimensions g2
     , gExifMegapixels = gExifMegapixels g1 `merge` gExifMegapixels g2
+    , gExifDays       = gExifDays       g1 `merge` gExifDays       g2
     }
     where
       merge :: (Ord k, Num v) => Map.Map k v -> Map.Map k v -> Map.Map k v
