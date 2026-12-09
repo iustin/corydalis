@@ -709,6 +709,49 @@ randomPick images = do
       -- well...
       return . Just . snd . Map.elemAt idx $ images
 
+-- | A random number from zero up to below a number (above zero).
+randomBelow :: Int -> IO Int
+randomBelow n = getStdRandom $ randomR (0, n - 1)
+
+-- | How many times 'randomShownImage' draws a position before it
+-- draws among the pictures shown.
+randomShownTries :: Int
+randomShownTries = 32
+
+-- | A random picture of the library, as browsing shows it: each
+-- picture but the hidden components (see 'isHiddenComponent') with
+-- the same chance, given a source of random numbers (see
+-- 'randomBelow').
+--
+-- It draws a position among all the images, counted folder by folder,
+-- and draws again if that is a hidden component; after
+-- 'randomShownTries' draws, it draws among the pictures shown, which
+-- needs a pass over all of them. Each draw is a walk over the folders;
+-- unlike a search, it builds and caches nothing.
+randomShownImage :: (Int -> IO Int) -> Repository -> IO (Maybe Image)
+randomShownImage random repo
+  | total == 0 = return Nothing
+  | otherwise  = attempt randomShownTries
+  where
+    images = map pdImages . filter (not . Map.null . pdImages) . Map.elems $
+             repoDirs repo
+    total = sum (map Map.size images)
+    -- The image at a position, counted folder by folder.
+    at _ [] = Nothing
+    at i (m:ms) = let n = Map.size m
+                  in if i < n then Just (snd (Map.elemAt i m)) else at (i - n) ms
+    attempt :: Int -> IO (Maybe Image)
+    attempt 0 = do
+      let visible = concatMap (filter (not . isHiddenComponent) . Map.elems) images
+      if null visible
+        then return Nothing
+        else index visible <$> random (length visible)
+    attempt k = do
+      img <- (`at` images) <$> random total
+      case img of
+        Just i | not (isHiddenComponent i) -> return img
+        _                                  -> attempt (k - 1)
+
 -- | A part of a page updated in place while the repository is being
 -- scanned (see js/live-update.ts), from its widget and whether it still
 -- changes: as JSON, with its HTML (without the page around it) and
