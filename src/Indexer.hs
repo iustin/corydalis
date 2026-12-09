@@ -884,6 +884,13 @@ setSearch (OpEqual v) = (v `Set.member`)
 setSearch (OpFuzzy f) =
   Set.foldr' (\a v -> v || fuzzyMatch f a) False
 
+-- | Set search function for a set of symbolized items, comparing their
+-- text in place rather than building a set of texts for each search.
+symbolSetSearch :: StrOp -> Set SymbolizedItem -> Bool
+symbolSetSearch OpMissing   = Set.null
+symbolSetSearch (OpEqual v) = any ((== v) . deSymbolizeItem')
+symbolSetSearch (OpFuzzy f) = any (fuzzyMatch f . deSymbolizeItem')
+
 -- | NameStats search function for either membership or null set
 -- checking. The keys are compared as they are, rather than through a
 -- copy of the map keyed by their text, which a search would otherwise
@@ -1101,10 +1108,10 @@ imageSearchFunction (Location loc) =
   evalStr loc . maybeDesymbolizeItem' . exifLocation . imgExif
 
 imageSearchFunction (Person who) =
-  setSearch who . Set.map deSymbolizeItem' . exifPeople . imgExif
+  symbolSetSearch who . exifPeople . imgExif
 
 imageSearchFunction (Keyword keyword) =
-  setSearch keyword . Set.map deSymbolizeItem' . exifKeywords . imgExif
+  symbolSetSearch keyword . exifKeywords . imgExif
 
 imageSearchFunction (Title t) =
   evalStr t . maybeDesymbolizeItem' . exifTitle . imgExif
