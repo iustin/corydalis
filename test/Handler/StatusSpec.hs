@@ -153,12 +153,12 @@ pageSpec = parallel $ withApp $ describe "the status page" $ do
     setRepoStatus $ \now -> RepoRendering (done now) (WorkStart now)
     ctx <- appContext <$> getTestYesod
     liftIO . atomically $ writeTVar (ctxRenderProgress ctx) def { pgGoal = 5 }
-    checkStatusPage ["rendering images", "ETA: "] 1
+    checkStatusPage ["rendering images", "ETA: unknown."] 1
     bodyNotContains "ETA: <abbr"
   it "shows no estimated end time when unknown" $ do
     -- Nothing scanned yet, so the estimate is unknown.
     setRepoStatus $ \now -> RepoScanning (WorkStart now)
-    checkStatusPage ["scanning filesystem", "ETA: "] 0
+    checkStatusPage ["scanning filesystem", "ETA: unknown."] 0
     bodyNotContains "ETA: <abbr"
   it "shows cleaning in progress" $ do
     setRepoStatus $ \now -> RepoCleaning (done now) (done now) (WorkStart now)
