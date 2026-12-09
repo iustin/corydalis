@@ -1461,11 +1461,13 @@ focalLengthStats :: Repository -> NameStats Double
 focalLengthStats = computePicStats $ \i ->
   [exifFocalLength (imgExif i)]
 
--- | Day statistics.
+-- | Day statistics: a dated picture counts for its weekday, for the
+-- weekend or the week, and for its day of the month, and a picture
+-- without a date once.
 dayStats :: Repository -> NameStats DayOp
-dayStats = dayStatsBy $ \d ->
-  let wd = d >>= dayWeekday
-  in [wd, weekdayToEnd <$> wd, dayOfMonth <$> d]
+dayStats = dayStatsBy $ maybe [Nothing] $ \day ->
+  map Just $ dayOfMonth day :
+    maybe [] (\wd -> [wd, weekdayToEnd wd]) (dayWeekday day)
 
 -- | Rating statistics.
 ratingStats :: Repository -> NameStats Int

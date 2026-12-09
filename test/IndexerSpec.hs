@@ -1327,13 +1327,19 @@ spec = parallel $ do
           yearStats repo `shouldBe` computePicStats (\i -> [imageYear i]) repo
           seasonStats repo `shouldBe` computePicStats (\i -> [picSeason i]) repo
           monthStats repo `shouldBe` computePicStats (\i -> [picMonth i]) repo
+          -- A picture without a date counts once.
           dayStats repo `shouldBe`
-            computePicStats (\i -> [ picDay i, weekdayToEnd <$> picDay i
-                                   , picMonthDay i ]) repo
+            computePicStats (\i -> maybe [Nothing]
+                                     (const [ picDay i, weekdayToEnd <$> picDay i
+                                            , picMonthDay i ])
+                                     (picMonthDay i)) repo
     prop "counts the dates of the library's days as its pictures" $
       forAll (genDateRepo pooledDay) countsAsPictures
     prop "counts the dates of the library's days as its pictures, for any days" $
       forAll (genDateRepo anyDay) countsAsPictures
+    it "counts a picture without a date once by day" $ do
+      let dir = picDirWith "u" [mkImg "u.jpg" "u" def]
+      dayStats (testRepo [dir]) `shouldBe` Map.singleton Nothing 1
 
   describe "getAtoms, maps and quick search" $ do
     it "builds stats for a populated repository" $ do
