@@ -87,9 +87,7 @@ getHomeR = do
       topKeywords   = topN' 10 gExifKeywords
       seasons       = map (sformat shown) $ catMaybes $ Map.keys $ seasonStats pics
       eventkinds    = Map.keys . rsEventStats . repoStats $ pics
-  ctx <- getContext
-  (allImages, _) <- liftIO $ searchImages ctx ConstTrue
-  randomImage <- liftIO $ randomPick allImages
+  randomImage <- liftIO $ randomShownImage randomBelow pics
   homeMessage <- appHomeMessage . appSettings <$> getYesod
   allowed <- getSymbolAccess
   defaultLayout $ do
