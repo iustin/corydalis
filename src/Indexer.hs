@@ -884,16 +884,23 @@ setSearch (OpEqual v) = (v `Set.member`)
 setSearch (OpFuzzy f) =
   Set.foldr' (\a v -> v || fuzzyMatch f a) False
 
--- | NameStats search function for either membership or null set checking.
-nameStatsSearch :: StrOp -> NameStats ShortText -> Bool
+-- | NameStats search function for either membership or null set
+-- checking. The keys are compared as they are, rather than through a
+-- copy of the map keyed by their text, which a search would otherwise
+-- build for every folder.
+nameStatsSearch :: StrOp -> NameStats SymbolizedItem -> Bool
 nameStatsSearch OpMissing =
   maybe False (> 0) . (Nothing `Map.lookup`)
 nameStatsSearch (OpEqual v) =
-  maybe False (> 0) . (Just v `Map.lookup`)
+  statsHasKey (\k -> deSymbolizeItem' k == v)
 nameStatsSearch (OpFuzzy f) =
-  Map.foldrWithKey' (\k v a ->
-                       let found = maybe False (fuzzyMatch f) k && v > 0
-                       in found || a) False
+  statsHasKey (fuzzyMatch f . deSymbolizeItem')
+
+-- | Whether a value present in the statistics (with a count above
+-- zero) passes a test.
+statsHasKey :: (a -> Bool) -> NameStats a -> Bool
+statsHasKey ok =
+  Map.foldrWithKey' (\k v a -> a || (v > 0 && maybe False ok k)) False
 
 -- | NameStats search function for numeric values.
 numStatsSearch :: (Ord a) => NumOp a -> NameStats a -> Bool
@@ -934,9 +941,6 @@ flashSearch FlashAny      Nothing                     = False
 flashSearch FlashNone     (Just FlashSourceNone)      = True
 flashSearch FlashNone     _                           = False
 
-desymbolizeStats :: NameStats SymbolizedItem -> NameStats ShortText
-desymbolizeStats = Map.mapKeys (fmap deSymbolizeItem')
-
 -- | Whether the name of an event or one of its people matches.
 eventHasText :: StrOp -> Types.Event -> Bool
 eventHasText e ev =
@@ -954,28 +958,28 @@ matchDeclaredEvent e         = maybe False (eventHasText e) . taggedEvent
 -- TODO: implement better symbolized searches.
 folderSearchFunction :: Atom -> PicDir -> Bool
 folderSearchFunction (Country loc) =
-  nameStatsSearch loc . desymbolizeStats . gExifCountries . pdExif
+  nameStatsSearch loc . gExifCountries . pdExif
 
 folderSearchFunction (Province loc) =
-  nameStatsSearch loc . desymbolizeStats . gExifProvinces . pdExif
+  nameStatsSearch loc . gExifProvinces . pdExif
 
 folderSearchFunction (City loc) =
-  nameStatsSearch loc . desymbolizeStats . gExifCities . pdExif
+  nameStatsSearch loc . gExifCities . pdExif
 
 folderSearchFunction (Location loc) =
-  nameStatsSearch loc . desymbolizeStats . gExifLocations . pdExif
+  nameStatsSearch loc . gExifLocations . pdExif
 
 folderSearchFunction (Person who) =
-  nameStatsSearch who . desymbolizeStats . gExifPeople . pdExif
+  nameStatsSearch who . gExifPeople . pdExif
 
 folderSearchFunction (Keyword k) =
-  nameStatsSearch k . desymbolizeStats . gExifKeywords . pdExif
+  nameStatsSearch k . gExifKeywords . pdExif
 
 folderSearchFunction (Title t) =
-  nameStatsSearch t . desymbolizeStats . gExifTitles . pdExif
+  nameStatsSearch t . gExifTitles . pdExif
 
 folderSearchFunction (Caption c) =
-  nameStatsSearch c . desymbolizeStats . gExifCaptions . pdExif
+  nameStatsSearch c . gExifCaptions . pdExif
 
 -- Note: year is special because year is both property of an image and
 -- (potentially different) property of a folder. So eithe the folder
@@ -994,10 +998,10 @@ folderSearchFunction a@(Day _) =
   imagesMatchAtom a . pdImages
 
 folderSearchFunction (Camera c) =
-  nameStatsSearch c . desymbolizeStats . gExifCameras . pdExif
+  nameStatsSearch c . gExifCameras . pdExif
 
 folderSearchFunction (Lens l) =
-  nameStatsSearch l . desymbolizeStats . gExifLenses . pdExif
+  nameStatsSearch l . gExifLenses . pdExif
 
 folderSearchFunction a@(FStop _) =
   imagesMatchAtom a . pdImages
@@ -1049,7 +1053,7 @@ folderSearchFunction a@(FlashSrc _) =
   imagesMatchAtom a . pdImages
 
 folderSearchFunction (FlashMode m) =
-  nameStatsSearch m . desymbolizeStats . gExifFlashMode . pdExif
+  nameStatsSearch m . gExifFlashMode . pdExif
 
 folderSearchFunction (Megapixels m) =
   numStatsSearch m . gExifMegapixels . pdExif
