@@ -1376,6 +1376,34 @@ spec = parallel $ do
       let dir = picDirWith "u" [mkImg "u.jpg" "u" def]
       dayStats (testRepo [dir]) `shouldBe` Map.singleton Nothing 1
 
+  describe "statistics of camera settings, ratings and flash" $ do
+    let genStatsRepo genExif = do
+          dirs <- choose (0, 3) >>= flip vectorOf (genStatsFolder genExif)
+          return $ testRepo [ dir { pdName = name }
+                            | (name, dir) <- zip ["a", "b", "c"] dirs ]
+        -- The library's statistics, and those counted from each of
+        -- its pictures.
+        countsAsPictures repo = do
+          let exifStats field = field (repoExif repo)
+              ofPictures value = computePicStats (\i -> [value (imgExif i)]) repo
+          exifStats gExifApertures `shouldBe` ofPictures exifAperture
+          exifStats gExifShutterSpeeds `shouldBe` ofPictures exifSSpeedVal
+          exifStats gExifIsos `shouldBe` ofPictures exifISO
+          exifStats gExifFocalLengths `shouldBe` ofPictures exifFocalLength
+          exifStats gExifRatings `shouldBe` ofPictures exifRating
+          flashStats repo `shouldBe`
+            computePicStats (\i -> map Just $
+                               case fiSource (exifFlashInfo (imgExif i)) of
+                                 Just FlashSourceNone     -> [FlashNone]
+                                 Just FlashSourceInternal -> [FlashInternal, FlashAny]
+                                 Just FlashSourceExternal -> [FlashExternal, FlashAny]
+                                 Nothing                  -> [FlashUnknown]) repo
+    prop "counts the library's values as its pictures" $
+      forAll (genStatsRepo (genStatsExif (elements statsTexts) (elements pooledReals)
+                                         (elements pooledIsos))) countsAsPictures
+    prop "counts the library's values as its pictures, for any values" $
+      forAll (genStatsRepo (genStatsExif anyShortText arbitrary arbitrary)) countsAsPictures
+
   describe "getAtoms, maps and quick search" $ do
     it "builds stats for a populated repository" $ do
       getAtoms TCountry populatedRepo `shouldSatisfy` (not . null)

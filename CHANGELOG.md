@@ -9,9 +9,9 @@
 
 ### Improvements
 
-- Searches for folders by year, season, month and day, their lists
-  and the seasons on the home page are much faster, as each folder now
-  keeps the days on which its pictures were taken.
+- Searches for folders by date, camera settings and rating, their
+  lists and the seasons on the home page are much faster, as each
+  folder now keeps these values of its pictures.
 
 ### Fixed bugs
 

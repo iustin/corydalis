@@ -68,6 +68,7 @@ module Indexer ( Symbol(..)
                , monthStats
                , dayStats
                , computePicStats
+               , flashStats
                , evalNum
                , showMedia
                , showShutterSpeed
@@ -1011,17 +1012,17 @@ folderSearchFunction (Camera c) =
 folderSearchFunction (Lens l) =
   nameStatsSearch l . gExifLenses . pdExif
 
-folderSearchFunction a@(FStop _) =
-  imagesMatchAtom a . pdImages
+folderSearchFunction (FStop n) =
+  numStatsSearch n . gExifApertures . pdExif
 
-folderSearchFunction a@(ShutterSpeed _) =
-  imagesMatchAtom a . pdImages
+folderSearchFunction (ShutterSpeed n) =
+  numStatsSearch n . gExifShutterSpeeds . pdExif
 
-folderSearchFunction a@(Iso _) =
-  imagesMatchAtom a . pdImages
+folderSearchFunction (Iso n) =
+  numStatsSearch n . gExifIsos . pdExif
 
-folderSearchFunction a@(FocalLength _) =
-  imagesMatchAtom a . pdImages
+folderSearchFunction (FocalLength n) =
+  numStatsSearch n . gExifFocalLengths . pdExif
 
 -- TODO: cache folder problems?
 folderSearchFunction a@(Problem _) =
@@ -1048,8 +1049,8 @@ folderSearchFunction a@(Status _) =
 folderSearchFunction (FClass c) =
   (== c) . folderClass
 
-folderSearchFunction a@(Rating _) =
-  imagesMatchAtom a . pdImages
+folderSearchFunction (Rating n) =
+  numStatsSearch n . gExifRatings . pdExif
 
 folderSearchFunction (PplCnt n) =
   numStatsSearch n . gExifPeopleCnt . pdExif
@@ -1339,10 +1340,10 @@ getAtoms TTitle        = symBuilder . gExifTitles    . repoExif
 getAtoms TCaption      = symBuilder . gExifCaptions  . repoExif
 getAtoms TCamera       = symBuilder . gExifCameras   . repoExif
 getAtoms TLens         = symBuilder . gExifLenses    . repoExif
-getAtoms TFStop        = gaBuilder (sformat shortest) (sformat ("f/" % shortest)) . apertureStats
-getAtoms TShutterSpeed = gaBuilder toText showShutterSpeed . shutterSpeedStats
-getAtoms TIso          = gaBuilder (sformat int) (sformat ("ISO " % int)) . isoStats
-getAtoms TFocalLength  = fancyTextBuilder (sformat (shortest % "mm")) . focalLengthStats
+getAtoms TFStop        = gaBuilder (sformat shortest) (sformat ("f/" % shortest)) . gExifApertures . repoExif
+getAtoms TShutterSpeed = gaBuilder toText showShutterSpeed . gExifShutterSpeeds . repoExif
+getAtoms TIso          = gaBuilder (sformat int) (sformat ("ISO " % int)) . gExifIsos . repoExif
+getAtoms TFocalLength  = fancyTextBuilder (sformat (shortest % "mm")) . gExifFocalLengths . repoExif
 getAtoms TYear         = toTextBuilder . yearStats
 getAtoms TSeason       = toTextBuilder . seasonStats
 getAtoms TDay          = toTextBuilder . dayStats
@@ -1356,7 +1357,7 @@ getAtoms TFileName     = idBuilder .
   foldl' (\a i -> Map.insertWith (+) (Just . TS.toText . unImageName $ imgName i) 1 a) Map.empty . filterImagesBy (const True)
 getAtoms TStatus       = idBuilder . statusStats
 getAtoms TFClass       = idBuilder . fClassStats
-getAtoms TRating       = toTextBuilder . ratingStats
+getAtoms TRating       = toTextBuilder . gExifRatings . repoExif
 getAtoms TPplCnt       = gaBuilder (sformat int) (formatZeroOneMore "person" "people") . gExifPeopleCnt . repoExif
 getAtoms TKwdCnt       = gaBuilder (sformat int) (formatZeroOneMore "keyword" "keywords") . gExifKwdCnt . repoExif
 getAtoms TFlashSrc     = gaBuilder showFlash formatFlashSource . flashStats
@@ -1423,15 +1424,20 @@ computePicStats helper =
             stats . pdImages
          ) Map.empty . Map.elems . repoDirs
 
+-- | Statistics by values derived from those of other statistics, each
+-- value counting as many pictures as the values it is derived from.
+statsBy :: (Ord a) => (Maybe k -> [Maybe a]) -> NameStats k -> NameStats a
+statsBy values =
+  Map.foldlWithKey' (\stats k n ->
+                       foldl' (\stats' v -> Map.insertWith (+) v n stats')
+                              stats (values k))
+                    Map.empty
+
 -- | Statistics of the pictures by values of the days on which they were
 -- taken, from the library's days (see 'gExifDays'), rather than from
 -- each picture.
 dayStatsBy :: (Ord a) => (Maybe Day -> [Maybe a]) -> Repository -> NameStats a
-dayStatsBy values =
-  Map.foldlWithKey' (\stats day n ->
-                       foldl' (\stats' v -> Map.insertWith (+) v n stats')
-                              stats (values day))
-                    Map.empty . gExifDays . repoExif
+dayStatsBy values = statsBy values . gExifDays . repoExif
 
 -- | Computes year statistics.
 yearStats :: Repository -> NameStats Integer
@@ -1445,22 +1451,6 @@ seasonStats = dayStatsBy $ \d -> [d >>= daySeason]
 monthStats :: Repository -> NameStats MonthOp
 monthStats = dayStatsBy $ \d -> [d >>= dayMonth]
 
-apertureStats :: Repository -> NameStats Double
-apertureStats = computePicStats $ \i ->
-  [exifAperture (imgExif i)]
-
-shutterSpeedStats :: Repository -> NameStats Double
-shutterSpeedStats = computePicStats $ \i ->
-  [exifSSpeedVal (imgExif i)]
-
-isoStats :: Repository -> NameStats Integer
-isoStats = computePicStats $ \i ->
-  [exifISO (imgExif i)]
-
-focalLengthStats :: Repository -> NameStats Double
-focalLengthStats = computePicStats $ \i ->
-  [exifFocalLength (imgExif i)]
-
 -- | Day statistics: a dated picture counts for its weekday, for the
 -- weekend or the week, and for its day of the month, and a picture
 -- without a date once.
@@ -1469,19 +1459,15 @@ dayStats = dayStatsBy $ maybe [Nothing] $ \day ->
   map Just $ dayOfMonth day :
     maybe [] (\wd -> [wd, weekdayToEnd wd]) (dayWeekday day)
 
--- | Rating statistics.
-ratingStats :: Repository -> NameStats Int
-ratingStats = computePicStats $ (:[]) . exifRating . imgExif
-
--- | Flash statistics.
+-- | Flash statistics, from the library's flash sources.
 flashStats :: Repository -> NameStats FlashOp
-flashStats = computePicStats $ \i ->
-  map Just $
-  case fiSource . exifFlashInfo . imgExif $ i of
-    Just FlashSourceNone     -> [FlashNone]
-    Just FlashSourceInternal -> [FlashInternal, FlashAny]
-    Just FlashSourceExternal -> [FlashExternal, FlashAny]
-    Nothing                  -> [FlashUnknown]
+flashStats = statsBy values . gExifFlashSrc . repoExif
+  where
+    values src = map Just $ case src of
+      Just FlashSourceNone     -> [FlashNone]
+      Just FlashSourceInternal -> [FlashInternal, FlashAny]
+      Just FlashSourceExternal -> [FlashExternal, FlashAny]
+      Nothing                  -> [FlashUnknown]
 
 -- | The day on which a picture was taken, in its local time: what the
 -- searches and statistics by year, season, month and day read, from
