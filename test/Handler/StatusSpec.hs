@@ -112,44 +112,47 @@ relTimeSpec = describe "relTime" $ do
   let hours, minutes :: Double -> Double
       hours = (* 3600)
       minutes = (* 60)
+      shown, fromNow :: Double -> Text
+      shown = relTime False
+      fromNow = relTime True
   it "shows the two largest units" $ do
-    relTime False (hours 43) `shouldBe` "1 day 19 hours"
-    relTime False (minutes 90) `shouldBe` "1 hour 30 minutes"
-    relTime False 125 `shouldBe` "2 minutes 5 seconds"
-    relTime False 42 `shouldBe` "42 seconds"
+    shown (hours 43) `shouldBe` "1 day 19 hours"
+    shown (minutes 90) `shouldBe` "1 hour 30 minutes"
+    shown 125 `shouldBe` "2 minutes 5 seconds"
+    shown 42 `shouldBe` "42 seconds"
   it "shows hours as hours below a day, and days from a day" $ do
-    relTime False (hours 19) `shouldBe` "19 hours"
-    relTime False (hours 47) `shouldBe` "1 day 23 hours"
-    relTime False (hours 24) `shouldBe` "1 day"
+    shown (hours 19) `shouldBe` "19 hours"
+    shown (hours 47) `shouldBe` "1 day 23 hours"
+    shown (hours 24) `shouldBe` "1 day"
   it "uses the singular for one" $
-    relTime False (hours 25 + 1) `shouldBe` "1 day 1 hour"
+    shown (hours 25 + 1) `shouldBe` "1 day 1 hour"
   it "leaves out a smaller unit that is zero" $ do
-    relTime False (hours 2) `shouldBe` "2 hours"
-    relTime False (hours 24 + minutes 5) `shouldBe` "1 day"
+    shown (hours 2) `shouldBe` "2 hours"
+    shown (hours 24 + minutes 5) `shouldBe` "1 day"
   it "rounds to the smaller unit" $ do
-    relTime False (hours 1 + minutes 29 + 31) `shouldBe` "1 hour 30 minutes"
-    relTime False (hours 1 + minutes 29 + 29) `shouldBe` "1 hour 29 minutes"
-    relTime False 59.6 `shouldBe` "1 minute"
+    shown (hours 1 + minutes 29 + 31) `shouldBe` "1 hour 30 minutes"
+    shown (hours 1 + minutes 29 + 29) `shouldBe` "1 hour 29 minutes"
+    shown 59.6 `shouldBe` "1 minute"
   it "rounds halves up" $ do
-    relTime False 2.5 `shouldBe` "3 seconds"
-    relTime False (hours 1 + minutes 30 + 30) `shouldBe` "1 hour 31 minutes"
+    shown 2.5 `shouldBe` "3 seconds"
+    shown (hours 1 + minutes 30 + 30) `shouldBe` "1 hour 31 minutes"
   it "moves up a unit when rounding reaches it" $
-    relTime False (hours 24 - 10) `shouldBe` "1 day"
+    shown (hours 24 - 10) `shouldBe` "1 day"
   it "says less than a second below one" $ do
-    relTime False 0.3 `shouldBe` "less than a second"
-    relTime False 1 `shouldBe` "1 second"
+    shown 0.3 `shouldBe` "less than a second"
+    shown 1 `shouldBe` "1 second"
   it "groups the digits of large counts" $
-    relTime False (hours (24 * 1500)) `shouldBe` "1'500 days"
+    shown (hours (24 * 1500)) `shouldBe` "1'500 days"
   it "says in or ago with the direction" $ do
-    relTime True (hours 43) `shouldBe` "in 1 day 19 hours"
-    relTime True (-150) `shouldBe` "2 minutes 30 seconds ago"
-    relTime False (-150) `shouldBe` "2 minutes 30 seconds"
-    relTime True (0 :: Double) `shouldBe` "less than a second"
+    fromNow (hours 43) `shouldBe` "in 1 day 19 hours"
+    fromNow (-150) `shouldBe` "2 minutes 30 seconds ago"
+    shown (-150) `shouldBe` "2 minutes 30 seconds"
+    fromNow 0 `shouldBe` "less than a second"
   prop "is within half of the next smaller unit of the span" $
     forAll genSpan $ \s ->
-      let shown = spanFromWords (relTime False s)
+      let parsed = spanFromWords (relTime False s)
       in counterexample (show (relTime False s)) $
-         fmap (\(total, step) -> abs (total - s) <= step / 2) shown
+         fmap (\(total, step) -> abs (total - s) <= step / 2) parsed
            === Just True
 
 -- | A time span in seconds, from under a second to several years.
@@ -172,10 +175,10 @@ spanFromWords t = do
     [(_, u), (_, u')] | below u == u' -> Just (total parts, below u)
     _ -> Nothing
   where pairs (n:u:rest) = do
-          count <- readMay (filter (/= '\'') (unpack n))
+          amount <- readMay (filter (/= '\'') (unpack n))
           secs <- lookup (fromMaybe u (stripSuffix "s" u)) units
-          guard (count > 0)
-          ((count, secs) :) <$> pairs rest
+          guard (amount > 0)
+          ((amount, secs) :) <$> pairs rest
         pairs [] = Just []
         pairs _ = Nothing
         total = sum . map (uncurry (*))
