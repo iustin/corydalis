@@ -102,10 +102,10 @@ anyShortText :: Gen Text
 anyShortText = Text.pack <$> resize 3 arbitrary
 
 -- | An exif with the fields that folders search through their
--- statistics, with the texts and the megapixels of the generators
--- given.
-genStatsExif :: Gen Text -> Gen Double -> Gen Exif
-genStatsExif genText genMegapixels = do
+-- statistics, with the texts, the real numbers (megapixels and camera
+-- settings) and the ISO values of the generators given.
+genStatsExif :: Gen Text -> Gen Double -> Gen Integer -> Gen Exif
+genStatsExif genText genReal genIso = do
   let text = oneof [return Nothing, Just . mkSym <$> genText]
       texts = Set.fromList . map mkSym <$> resize 3 (listOf genText)
   country <- text
@@ -120,11 +120,20 @@ genStatsExif genText genMegapixels = do
   source <- elements [ Nothing, Just FlashSourceNone, Just FlashSourceInternal
                      , Just FlashSourceExternal ]
   mode <- text
-  megapixels <- oneof [return Nothing, Just <$> genMegapixels]
+  let maybeOf gen = oneof [return Nothing, Just <$> gen]
+  megapixels <- maybeOf genReal
+  aperture <- maybeOf genReal
+  shutterSpeed <- maybeOf genReal
+  iso <- maybeOf genIso
+  focalLength <- maybeOf genReal
+  rating <- maybeOf (choose (-1, 5))
   return def { exifCountry = country, exifProvince = province, exifCity = city
              , exifLocation = location, exifTitle = title, exifCaption = caption
              , exifCamera = camera, exifPeople = people, exifKeywords = keywords
-             , exifFlashInfo = FlashInfo source mode, exifMegapixels = megapixels }
+             , exifFlashInfo = FlashInfo source mode, exifMegapixels = megapixels
+             , exifAperture = aperture, exifSSpeedVal = shutterSpeed
+             , exifISO = iso, exifFocalLength = focalLength
+             , exifRating = rating }
 
 -- | A folder of zero to four pictures with exifs of a generator.
 genStatsFolder :: Gen Exif -> Gen PicDir
@@ -146,33 +155,54 @@ folderTexts dir =
          ++ Set.toList (exifPeople e) ++ Set.toList (exifKeywords e) ]
 
 -- | Where the values of the searched atoms come from: texts compared
--- whole, parts of texts, counts and megapixels.
+-- whole, parts of texts, counts (and ratings), real numbers
+-- (megapixels and camera settings) and ISO values.
 data StatsValues = StatsValues
-  { svWhole      :: Gen Text
-  , svPart       :: Gen Text
-  , svCount      :: Gen Int
-  , svMegapixels :: Gen Double
+  { svWhole :: Gen Text
+  , svPart  :: Gen Text
+  , svCount :: Gen Int
+  , svReal  :: Gen Double
+  , svIso   :: Gen Integer
   }
 
 -- | Values from the pools of the pictures, and a few others.
 pooledValues :: StatsValues
 pooledValues = StatsValues
-  { svWhole      = elements ("Nobody" : statsTexts)
-  , svPart       = elements ["an", "o", "x"]
-  , svCount      = elements [0 .. 3]
-  , svMegapixels = elements [12, 20, 24]
+  { svWhole = elements ("Nobody" : statsTexts)
+  , svPart  = elements ["an", "o", "x"]
+  , svCount = elements [0 .. 3]
+  , svReal  = elements (20 : pooledReals)
+  , svIso   = elements (200 : pooledIsos)
   }
 
--- | Any values, and the texts of a folder's pictures.
+-- | The real numbers (megapixels and camera settings) of the pictures,
+-- from a small pool.
+pooledReals :: [Double]
+pooledReals = [2.8, 12, 24]
+
+-- | The ISO values of the pictures, from a small pool.
+pooledIsos :: [Integer]
+pooledIsos = [100, 400]
+
+-- | Any value, or one of those given, if any.
+anyOr :: Arbitrary a => [a] -> Gen a
+anyOr []     = arbitrary
+anyOr values = oneof [arbitrary, elements values]
+
+-- | Any values, and the texts and numbers of a folder's pictures.
 anyValues :: PicDir -> StatsValues
 anyValues dir = StatsValues
-  { svWhole      = case folderTexts dir of
-                     []    -> anyShortText
-                     texts -> oneof [anyShortText, elements texts]
-  , svPart       = Text.pack <$> resize 2 arbitrary
-  , svCount      = choose (0, 4)
-  , svMegapixels = arbitrary
+  { svWhole = case folderTexts dir of
+                []    -> anyShortText
+                texts -> oneof [anyShortText, elements texts]
+  , svPart  = Text.pack <$> resize 2 arbitrary
+  , svCount = choose (0, 4)
+  , svReal  = anyOr $ concat [ catMaybes [ exifMegapixels e, exifAperture e
+                                         , exifSSpeedVal e, exifFocalLength e ]
+                             | e <- exifs ]
+  , svIso   = anyOr $ mapMaybe exifISO exifs
   }
+  where exifs = map imgExif (Map.elems (pdImages dir))
 
 -- | For each symbol that folders search through their statistics, its
 -- atoms with any operator, from values of a source: a value compared
@@ -184,7 +214,12 @@ statsAtomGens values =
   , ("title", Title <$> str), ("caption", Caption <$> str)
   , ("camera", Camera <$> str), ("person", Person <$> str)
   , ("keyword", Keyword <$> str), ("flash mode", FlashMode <$> str)
-  , ("megapixels", Megapixels <$> genNumOp (svMegapixels values))
+  , ("megapixels", Megapixels <$> genNumOp (svReal values))
+  , ("f-stop", FStop <$> genNumOp (svReal values))
+  , ("shutter speed", ShutterSpeed <$> genNumOp (svReal values))
+  , ("iso", Iso <$> genNumOp (svIso values))
+  , ("focal length", FocalLength <$> genNumOp (svReal values))
+  , ("rating", Rating <$> genNumOp (svCount values))
   , ("people count", PplCnt <$> genNumOp (svCount values))
   , ("keyword count", KwdCnt <$> genNumOp (svCount values))
   , ("flash source", FlashSrc <$> elements [minBound .. maxBound]) ]
@@ -1110,10 +1145,10 @@ spec = parallel $ do
               any (imageSearchFunction atom) (pdImages dir)
       it ("finds a folder by its " <> name <> " statistics exactly when one of its pictures matches") $
         withMaxSuccess 500 $
-        forAll (genStatsFolder (genStatsExif (elements statsTexts) (elements [12, 24]))) $ \dir ->
+        forAll (genStatsFolder (genStatsExif (elements statsTexts) (elements pooledReals) (elements pooledIsos))) $ \dir ->
         forAll (atomOf pooledValues) (findsAsPictures dir)
       it ("finds a folder by its " <> name <> " statistics as its pictures, for any values") $
-        forAll (genStatsFolder (genStatsExif anyShortText arbitrary)) $ \dir ->
+        forAll (genStatsFolder (genStatsExif anyShortText arbitrary arbitrary)) $ \dir ->
         forAll (atomOf (anyValues dir)) (findsAsPictures dir)
     forM_ (map fst (dateAtomGens (return 2020))) $ \name -> do
       let atomOf years = fromMaybe (error name) (lookup name (dateAtomGens years))
