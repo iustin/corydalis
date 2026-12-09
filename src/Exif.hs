@@ -756,6 +756,9 @@ data GroupExif = GroupExif
   , gExifIsos       :: !(NameStats Integer)
   , gExifFocalLengths :: !(NameStats Double)
   , gExifRatings    :: !(NameStats Int)
+  , gExifLensSpecs  :: !(NameStats SymbolizedItem)
+    -- ^ The specifications of the lenses, which the searches by lens
+    -- match as well as their names (see 'gExifLenses').
   -- TODO: add warnings?
   } deriving (Show, Generic, Data)
 
@@ -783,13 +786,15 @@ instance NFData GroupExif where
                       rnf gExifShutterSpeeds `seq`
                       rnf gExifIsos      `seq`
                       rnf gExifFocalLengths `seq`
-                      rnf gExifRatings
+                      rnf gExifRatings   `seq`
+                      rnf gExifLensSpecs
 
 instance Default GroupExif where
   def = GroupExif Map.empty Map.empty Map.empty Map.empty
         Map.empty Map.empty Map.empty Map.empty Map.empty Map.empty
         Map.empty Map.empty Map.empty Map.empty Map.empty Map.empty
         Map.empty Map.empty Map.empty Map.empty Map.empty Map.empty
+        Map.empty
 
 exifLocalCreateDate :: Exif -> Maybe LocalTime
 exifLocalCreateDate = (zonedTimeToLocalTime . etTime <$>) . exifCreateDate
@@ -819,6 +824,7 @@ addExifToGroup g exif@Exif{..} =
     , gExifIsos       = count1 (gExifIsos g) exifISO
     , gExifFocalLengths = count1 (gExifFocalLengths g) exifFocalLength
     , gExifRatings    = count1 (gExifRatings g) exifRating
+    , gExifLensSpecs  = count1 (gExifLensSpecs g) (Just $ liSpec exifLens)
     }
     where count1 :: (Ord k, Num v) => Map.Map k v -> k -> Map.Map k v
           count1 m k = Map.insertWith (+) k 1 m
@@ -852,6 +858,7 @@ instance Semigroup GroupExif where
     , gExifIsos       = gExifIsos       g1 `merge` gExifIsos       g2
     , gExifFocalLengths = gExifFocalLengths g1 `merge` gExifFocalLengths g2
     , gExifRatings    = gExifRatings    g1 `merge` gExifRatings    g2
+    , gExifLensSpecs  = gExifLensSpecs  g1 `merge` gExifLensSpecs  g2
     }
     where
       merge :: (Ord k, Num v) => Map.Map k v -> Map.Map k v -> Map.Map k v

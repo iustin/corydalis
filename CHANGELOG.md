@@ -17,6 +17,9 @@
 
 - The list of days counted each picture without a date three times as
   unknown; it now counts it once.
+- Searching folders by lens now also finds the folders whose pictures
+  have a matching lens specification (such as "50mm f/1.8"), as
+  searching pictures already did.
 - The status page shows time spans by their two largest units, such as
   "in 1 day 19 hours" for an estimated end time, where it used to show
   "in a day". An end time it cannot estimate shows as unknown, not as

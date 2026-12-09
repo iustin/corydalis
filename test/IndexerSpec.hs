@@ -115,6 +115,8 @@ genStatsExif genText genReal genIso = do
   title <- text
   caption <- text
   camera <- text
+  lensName <- mkSym <$> genText
+  lensSpec <- mkSym <$> genText
   people <- texts
   keywords <- texts
   source <- elements [ Nothing, Just FlashSourceNone, Just FlashSourceInternal
@@ -130,6 +132,7 @@ genStatsExif genText genReal genIso = do
   return def { exifCountry = country, exifProvince = province, exifCity = city
              , exifLocation = location, exifTitle = title, exifCaption = caption
              , exifCamera = camera, exifPeople = people, exifKeywords = keywords
+             , exifLens = def { liName = lensName, liSpec = lensSpec }
              , exifFlashInfo = FlashInfo source mode, exifMegapixels = megapixels
              , exifAperture = aperture, exifSSpeedVal = shutterSpeed
              , exifISO = iso, exifFocalLength = focalLength
@@ -152,6 +155,7 @@ folderTexts dir =
   , t <- catMaybes [ exifCountry e, exifProvince e, exifCity e, exifLocation e
                    , exifTitle e, exifCaption e, exifCamera e
                    , fiMode (exifFlashInfo e) ]
+         ++ [liName (exifLens e), liSpec (exifLens e)]
          ++ Set.toList (exifPeople e) ++ Set.toList (exifKeywords e) ]
 
 -- | Where the values of the searched atoms come from: texts compared
@@ -212,7 +216,8 @@ statsAtomGens values =
   [ ("country", Country <$> str), ("province", Province <$> str)
   , ("city", City <$> str), ("location", Location <$> str)
   , ("title", Title <$> str), ("caption", Caption <$> str)
-  , ("camera", Camera <$> str), ("person", Person <$> str)
+  , ("camera", Camera <$> str), ("lens", Lens <$> str)
+  , ("person", Person <$> str)
   , ("keyword", Keyword <$> str), ("flash mode", FlashMode <$> str)
   , ("megapixels", Megapixels <$> genNumOp (svReal values))
   , ("f-stop", FStop <$> genNumOp (svReal values))

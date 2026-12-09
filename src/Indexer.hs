@@ -1009,8 +1009,9 @@ folderSearchFunction (Day d) =
 folderSearchFunction (Camera c) =
   nameStatsSearch c . gExifCameras . pdExif
 
-folderSearchFunction (Lens l) =
-  nameStatsSearch l . gExifLenses . pdExif
+folderSearchFunction (Lens l) = \p ->
+  nameStatsSearch l (gExifLenses (pdExif p)) ||
+  nameStatsSearch l (gExifLensSpecs (pdExif p))
 
 folderSearchFunction (FStop n) =
   numStatsSearch n . gExifApertures . pdExif
