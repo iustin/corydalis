@@ -29,9 +29,12 @@ import           Data.Default        (def)
 import           Data.Time.LocalTime (LocalTime (..), TimeOfDay (..),
                                       ZonedTime (..), getZonedTime, utc)
 
-import           Handler.Status      (ProgressKind (..), remainingTime)
+import           Handler.Status      (ProgressKind (..), relTime,
+                                      remainingTime)
 import           Repository          (RepoStatus (..), Repository (..))
 import           Settings            (AppSettings (..))
+import           Test.QuickCheck     (Gen, choose, counterexample, elements,
+                                      forAll, (===))
 
 -- | Sets the state of the repository, as shown by the status page.
 --
@@ -85,6 +88,7 @@ getLive route = do
 spec :: Spec
 spec = do
   remainingTimeSpec
+  relTimeSpec
   pageSpec
   liveSpec
   rescanSpec
@@ -102,6 +106,83 @@ remainingTimeSpec = describe "remainingTime" $ do
   it "is unknown with nothing to go by, and infinite at the start" $ do
     remainingTime InvestigateAll def 60 `shouldSatisfy` isNaN
     remainingTime WorkOnly def { pgGoal = 5 } 60 `shouldSatisfy` isInfinite
+
+relTimeSpec :: Spec
+relTimeSpec = describe "relTime" $ do
+  let hours, minutes :: Double -> Double
+      hours = (* 3600)
+      minutes = (* 60)
+  it "shows the two largest units" $ do
+    relTime False (hours 43) `shouldBe` "1 day 19 hours"
+    relTime False (minutes 90) `shouldBe` "1 hour 30 minutes"
+    relTime False 125 `shouldBe` "2 minutes 5 seconds"
+    relTime False 42 `shouldBe` "42 seconds"
+  it "shows hours as hours below a day, and days from a day" $ do
+    relTime False (hours 19) `shouldBe` "19 hours"
+    relTime False (hours 47) `shouldBe` "1 day 23 hours"
+    relTime False (hours 24) `shouldBe` "1 day"
+  it "uses the singular for one" $
+    relTime False (hours 25 + 1) `shouldBe` "1 day 1 hour"
+  it "leaves out a smaller unit that is zero" $ do
+    relTime False (hours 2) `shouldBe` "2 hours"
+    relTime False (hours 24 + minutes 5) `shouldBe` "1 day"
+  it "rounds to the smaller unit" $ do
+    relTime False (hours 1 + minutes 29 + 31) `shouldBe` "1 hour 30 minutes"
+    relTime False (hours 1 + minutes 29 + 29) `shouldBe` "1 hour 29 minutes"
+    relTime False 59.6 `shouldBe` "1 minute"
+  it "rounds halves up" $ do
+    relTime False 2.5 `shouldBe` "3 seconds"
+    relTime False (hours 1 + minutes 30 + 30) `shouldBe` "1 hour 31 minutes"
+  it "moves up a unit when rounding reaches it" $
+    relTime False (hours 24 - 10) `shouldBe` "1 day"
+  it "says less than a second below one" $ do
+    relTime False 0.3 `shouldBe` "less than a second"
+    relTime False 1 `shouldBe` "1 second"
+  it "groups the digits of large counts" $
+    relTime False (hours (24 * 1500)) `shouldBe` "1'500 days"
+  it "says in or ago with the direction" $ do
+    relTime True (hours 43) `shouldBe` "in 1 day 19 hours"
+    relTime True (-150) `shouldBe` "2 minutes 30 seconds ago"
+    relTime False (-150) `shouldBe` "2 minutes 30 seconds"
+    relTime True (0 :: Double) `shouldBe` "less than a second"
+  prop "is within half of the next smaller unit of the span" $
+    forAll genSpan $ \s ->
+      let shown = spanFromWords (relTime False s)
+      in counterexample (show (relTime False s)) $
+         fmap (\(total, step) -> abs (total - s) <= step / 2) shown
+           === Just True
+
+-- | A time span in seconds, from under a second to several years.
+genSpan :: Gen Double
+genSpan = do
+  scale <- elements [1, 60, 3600, 86400, 86400 * 365]
+  (* scale) <$> choose (0, 100)
+
+-- | The seconds in a span shown by 'relTime', and those of the unit
+-- below its largest one (the precision it is rounded to), if it reads
+-- as one or two positive counts of units, the second unit the one
+-- below the first.
+spanFromWords :: Text -> Maybe (Double, Double)
+-- Any span under a second.
+spanFromWords "less than a second" = Just (0, 2)
+spanFromWords t = do
+  parts <- pairs (words t)
+  case parts of
+    [(_, u)] -> Just (total parts, below u)
+    [(_, u), (_, u')] | below u == u' -> Just (total parts, below u)
+    _ -> Nothing
+  where pairs (n:u:rest) = do
+          count <- readMay (filter (/= '\'') (unpack n))
+          secs <- lookup (fromMaybe u (stripSuffix "s" u)) units
+          guard (count > 0)
+          ((count, secs) :) <$> pairs rest
+        pairs [] = Just []
+        pairs _ = Nothing
+        total = sum . map (uncurry (*))
+        units = [("day", 86400), ("hour", 3600), ("minute", 60), ("second", 1)]
+        below u = case dropWhile (>= u) (map snd units) of
+                    next:_ -> next
+                    [] -> 1
 
 pageSpec :: Spec
 pageSpec = parallel $ withApp $ describe "the status page" $ do
