@@ -1,5 +1,14 @@
 # Changelog
 
+## vNext
+
+### Fixed bugs
+
+- The status page shows time spans by their two largest units, such as
+  "in 1 day 19 hours" for an estimated end time, where it used to show
+  "in a day". An end time it cannot estimate shows as unknown, not as
+  "in 0 years".
+
 ## v2026.50.0 - "Folders, events and more"
 
 Released: _Mon, 7 Dec 2026_.

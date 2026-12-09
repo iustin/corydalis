@@ -34,12 +34,12 @@ module Handler.Status
   , getStatusErrorsR
   , ProgressKind(..)
   , remainingTime
+  , relTime
   ) where
 
 import           Data.Time.Clock
 import           Data.Time.LocalTime
 import qualified Formatting.ShortFormatters as F
-import qualified Formatting.Time            as FT
 
 import           Handler.Utils
 import           Import
@@ -62,8 +62,55 @@ swissNumOrNone n = swissNum n
 swissNum :: (Integral n, Buildable n) => n -> Text
 swissNum = sformat (groupInt 3 '\'')
 
+-- | A time span in words, by its two largest units (e.g. "1 day 19
+-- hours", "2 minutes 5 seconds"), rounded to the smaller one; with
+-- the first argument, as a time from now ("in 2 hours", "5 minutes
+-- ago"). The span must be finite: an estimate can be unknown (NaN) or
+-- infinite (see 'remainingTime').
 relTime :: RealFrac n => Bool -> n -> Text
-relTime b = sformat (FT.diff b)
+relTime fromNow span'
+  | fromNow && span' > 0 = "in " <> spanWords
+  | fromNow && span' < 0 = spanWords <> " ago"
+  | otherwise = spanWords
+  where spanWords = timeSpanWords . abs $ toRational span'
+
+-- | The units of a time span in words, largest first: their seconds,
+-- and their names in the singular and the plural.
+timeUnits :: [(Integer, (Text, Text))]
+timeUnits =
+  [ (86400, ("day", "days"))
+  , (3600, ("hour", "hours"))
+  , (60, ("minute", "minutes"))
+  , (1, ("second", "seconds"))
+  ]
+
+-- | A time span in seconds, never negative, in words (see 'relTime').
+timeSpanWords :: Rational -> Text
+timeSpanWords secs =
+  case dropWhile ((> secs) . fromInteger . fst) timeUnits of
+    [] -> "less than a second"
+    fitting@((unit, _):_) ->
+      -- The seconds of the smaller unit shown, to round to (halves
+      -- up); a span that rounds up to the next larger unit shows in
+      -- that unit.
+      let step = maybe unit fst . headMay $ drop 1 fitting
+      in wholeSpanWords $ step * floor (secs / fromInteger step + 1/2)
+
+-- | A time span in whole seconds, at least one, in words by its two
+-- largest units, leaving out the smaller one if zero (see 'relTime').
+wholeSpanWords :: Integer -> Text
+wholeSpanWords secs =
+  case dropWhile ((> secs) . fst) timeUnits of
+    [] -> "less than a second"
+    (unit, names):smaller ->
+      let (whole, rest) = secs `divMod` unit
+          extra = case smaller of
+                    (unit', names'):_ | rest >= unit' ->
+                      " " <> unitCount (rest `div` unit') names'
+                    _ -> ""
+      in unitCount whole names <> extra
+  where unitCount n (one, others) =
+          swissNum n <> " " <> if n == 1 then one else others
 
 scanning :: Text
 scanning = "Scanning"
