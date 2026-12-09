@@ -44,14 +44,62 @@ import           System.Directory (listDirectory)
 import           System.Exit (ExitCode (..))
 import           System.Process.Typed (byteStringInput, proc, readProcess,
                                        setStdin, setWorkingDir)
-import           Indexer       (Symbol (..))
-import           Repository    (File (..), Image (..), PicDir (..), RepoDirs,
+import           Indexer       (Atom (ConstTrue), Symbol (..), buildImageMap)
+import           Repository    (File (..), Image (..),
+                                PicDir (..), RepoDirs, Repository (..),
                                 imageTimeKey)
+import           Repository.Build (finishFolder)
 import           Stats         (CameraInfo (..), Occurrence (..))
 import           Utils.Timestamp (Timestamp (..))
 
+-- | A library of a folder "f" of a composite image and its two hidden
+-- components (d_01, d_01-02, d_02 in that order), and a folder "g" of
+-- two plain pictures (x, y).
+randomLibrary :: Config -> Repository
+randomLibrary config =
+  let composite = compositeFolder config [[("d_01.nef", 10), ("d_02.nef", 10)]]
+                                         [[("d_01-02.jpg", 50)]]
+      plain = finishFolder (createTestPicDir "g")
+                { pdImages = Map.fromList [ (imgName i, i)
+                                          | n <- ["x", "y"]
+                                          , let i = exifImage config "g" n id ] }
+  in mkRepository (Map.fromList [("f", composite), ("g", plain)])
+
+-- | The folder and the name of an image.
+imageAddress :: Image -> (ShortText, Text)
+imageAddress img = (imgParent img, TS.toText (unImageName (imgName img)))
+
 spec :: Spec
 spec = do
+  withConfig $ describe "randomShownImage" $ do
+    it "picks every picture shown, and never a hidden component" $ \config -> do
+      picks <- replicateM 300 (randomShownImage randomBelow (randomLibrary config))
+      setFromList (map imageAddress (catMaybes picks)) `shouldBe`
+        (setFromList [("f", "d_01-02"), ("g", "x"), ("g", "y")] :: Set (ShortText, Text))
+    it "reaches each picture of the search of all pictures from one position" $ \config -> do
+      let library = randomLibrary config
+          total = sum (map (length . pdImages) (Map.elems (repoDirs library)))
+      -- The pictures found by the first draw, from each position.
+      firsts <- fmap catMaybes . forM [0 .. total - 1] $ \position -> do
+        draws <- newIORef (0 :: Int)
+        pick <- randomShownImage (\_ -> modifyIORef' draws (+ 1) >> return position) library
+        n <- readIORef draws
+        return $ if n == 1 then imageAddress <$> pick else Nothing
+      sort firsts `shouldBe`
+        sort (map imageAddress (Map.elems (fst (buildImageMap ConstTrue library))))
+    it "draws among the pictures shown after drawing hidden components only" $ \config -> do
+      draws <- newIORef (0 :: Int)
+      -- Position 0 is d_01, a hidden component.
+      let alwaysZero _ = modifyIORef' draws (+ 1) >> return 0
+      pick <- randomShownImage alwaysZero (randomLibrary config)
+      imageAddress <$> pick `shouldBe` Just ("f", "d_01-02")
+      readIORef draws `shouldReturn` randomShownTries + 1
+    it "finds nothing in an empty library, or in one of hidden components only (which a scan doesn't make)" $ \config -> do
+      randomShownImage randomBelow (mkRepository mempty) `shouldReturn` Nothing
+      let library = randomLibrary config
+          hidden = Map.adjust (\d -> d { pdImages = Map.delete "d_01-02" (pdImages d) }) "f" .
+                   Map.delete "g" $ repoDirs library
+      randomShownImage randomBelow (mkRepository hidden) `shouldReturn` Nothing
   describe "hintDescription" $
     it "says the kind of event that a folder looks like, and why" $ do
       hintDescription SeveralDays `shouldBe`
