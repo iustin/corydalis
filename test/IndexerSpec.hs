@@ -37,9 +37,9 @@ import           Yesod.Core          (fromPathPiece, toPathPiece)
 
 import           GHC.Stack           ()
 import           Test.QuickCheck     (Arbitrary (..), Gen, choose,
-                                      chooseEnum, elements, forAll, listOf,
-                                      oneof, resize, sublistOf, vectorOf,
-                                      withMaxSuccess)
+                                      chooseEnum, elements, forAll, frequency,
+                                      listOf, oneof, resize, sized,
+                                      sublistOf, vectorOf, withMaxSuccess)
 
 import           AtomTypes
 import           Exif
@@ -140,10 +140,15 @@ genStatsExif genText genReal genIso = do
 
 -- | A folder of zero to four pictures with exifs of a generator.
 genStatsFolder :: Gen Exif -> Gen PicDir
-genStatsFolder genExif = do
+genStatsFolder = genNamedFolder "f"
+
+-- | A folder of a name, of zero to four pictures with exifs of a
+-- generator.
+genNamedFolder :: ShortText -> Gen Exif -> Gen PicDir
+genNamedFolder name genExif = do
   exifs <- choose (0, 4) >>= flip vectorOf genExif
-  let imgs = [ mkImg ("p" <> tshow i) "f" e | (i, e) <- zip [1 :: Int ..] exifs ]
-  return $ finishFolder (createTestPicDir "f")
+  let imgs = [ mkImg ("p" <> tshow i) name e | (i, e) <- zip [1 :: Int ..] exifs ]
+  return $ finishFolder (createTestPicDir name)
     { pdImages = Map.fromList [ (imgName i, i) | i <- imgs ] }
 
 -- | The texts in a folder's pictures that 'genStatsExif' sets.
@@ -301,6 +306,46 @@ matchesDate (Day Weekday) = (== Just Weekday) . fmap weekdayToEnd . picDay
 matchesDate (Day Weekend) = (== Just Weekend) . fmap weekdayToEnd . picDay
 matchesDate (Day d) = (== Just d) . picDay
 matchesDate atom = error $ "not a search by date: " <> show atom
+
+-- | An exif with the fields of 'genStatsExif' (from its pools) and a
+-- date of 'genDateExif'.
+genSearchExif :: Gen Exif
+genSearchExif = do
+  exif <- genStatsExif (elements statsTexts) (elements pooledReals) (elements pooledIsos)
+  dated <- genDateExif pooledDay
+  return exif { exifCreateDate = exifCreateDate dated }
+
+-- | A folder of a name, of pictures with exifs of 'genSearchExif',
+-- with any event.
+genSearchFolder :: ShortText -> Gen PicDir
+genSearchFolder name = do
+  dir <- genNamedFolder name genSearchExif
+  curation <- genEventCuration
+  return dir { pdEvent = curation }
+
+-- | A search of terms of most symbols, combined in any way.
+genSearchAtom :: Gen Atom
+genSearchAtom = sized go
+  where
+    terms = map snd (statsAtomGens pooledValues)
+            ++ map snd (dateAtomGens (choose (2018, 2022)))
+            ++ [ Folder . OpEqual <$> elements ["a", "b", "z"]
+               , FClass <$> arbitrary
+               , Type <$> elements [MediaUnknown, MediaImage, MediaMovie]
+               , Event <$> oneof [ OpEqual <$> elements eventWords
+                                 , OpFuzzy . makeFuzzy <$> elements ["o", "x"]
+                                 , return OpMissing ]
+               , EventKind <$> elements kindOps ]
+    term = oneof terms
+    go 0 = term
+    go n = let sub = go (n `div` 2)
+           in frequency [ (4, term)
+                        , (2, And <$> sub <*> sub)
+                        , (2, Or <$> sub <*> sub)
+                        , (2, Not <$> sub)
+                        , (1, All <$> resize 3 (listOf sub))
+                        , (1, Any <$> resize 3 (listOf sub))
+                        , (1, return ConstTrue) ]
 
 -- | For each symbol searched by the days of the pictures, its atoms,
 -- the years from a generator.
@@ -1355,6 +1400,22 @@ spec = parallel $ do
           folderSearchFunction (EventKind (KindIn category)) (curatedDir curation)
             `shouldBe` maybe False ((`elem` categoryKinds category) . eventKind)
                              (taggedEvent curation)
+
+  describe "folderMayMatch" $ do
+    prop "rules out only folders in which no picture matches" $
+      withMaxSuccess 1000 $
+      forAll (genSearchFolder "a") $ \dir ->
+      forAll genSearchAtom $ \atom ->
+        folderMayMatch atom dir || not (any (imageSearchFunction atom) (pdImages dir))
+    prop "leaves the pictures found by a search as when testing each of them" $
+      forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
+      forAll genSearchAtom $ \atom ->
+        let repo = testRepo dirs
+        in Map.keys (fst (buildImageMap atom repo)) `shouldBe`
+             (Set.toAscList . Set.fromList) [ (imgParent shown, imageTimeKey shown)
+                  | dir <- dirs, img <- Map.elems (pdImages dir)
+                  , imageSearchFunction atom img
+                  , shown <- imagesShownForAtom atom dir img ]
 
   describe "statistics by date" $ do
     let genDateRepo genDay = do

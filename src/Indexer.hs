@@ -69,6 +69,7 @@ module Indexer ( Symbol(..)
                , dayStats
                , computePicStats
                , flashStats
+               , folderMayMatch
                , evalNum
                , showMedia
                , showShutterSpeed
@@ -1776,13 +1777,65 @@ buildImageMap atom =
   where
     matches = imageSearchFunction atom
     shownFor = imagesShownForAtom atom
-    addFolder acc dir =
-      Map.foldl' (\a img -> if matches img
-                              then foldl' addImage a (shownFor dir img)
-                              else a) acc (pdImages dir)
+    mayMatch = folderMayMatch atom
+    addFolder acc dir
+      | mayMatch dir =
+          Map.foldl' (\a img -> if matches img
+                                  then foldl' addImage a (shownFor dir img)
+                                  else a) acc (pdImages dir)
+      | otherwise = acc
     addImage (StrictPair mimg mfld) img =
       StrictPair (Map.insert (imgParent img, imageTimeKey img) img mimg)
                  (Map.insertWith earliestImage (imgParent img) img mfld)
+
+-- | Whether some pictures of a folder may match a search: when not,
+-- none does, and the search for pictures skips the folder without
+-- testing them. Terms that a folder tests through its statistics (or
+-- its name or event) give the folder search, which finds a folder
+-- when one of its pictures matches (and sometimes more, such as an
+-- empty folder for an unknown year); terms that a folder would test
+-- through each picture, and negations, give no answer ('True').
+folderMayMatch :: Atom -> PicDir -> Bool
+folderMayMatch (And a b) = \dir -> folderMayMatch a dir && folderMayMatch b dir
+folderMayMatch (Or a b)  = \dir -> folderMayMatch a dir || folderMayMatch b dir
+folderMayMatch (All as)  = \dir -> all (`folderMayMatch` dir) as
+folderMayMatch (Any as)  = \dir -> any (`folderMayMatch` dir) as
+-- A folder found by a term may still have pictures that don't match
+-- it, which its negation finds.
+folderMayMatch (Not _)        = const True
+folderMayMatch ConstTrue      = const True
+folderMayMatch (Problem _)    = const True
+folderMayMatch (Type _)       = const True
+folderMayMatch (FileName _)   = const True
+folderMayMatch (Status _)     = const True
+folderMayMatch a@(Country _)  = folderSearchFunction a
+folderMayMatch a@(Province _) = folderSearchFunction a
+folderMayMatch a@(City _)     = folderSearchFunction a
+folderMayMatch a@(Location _) = folderSearchFunction a
+folderMayMatch a@(Person _)   = folderSearchFunction a
+folderMayMatch a@(Keyword _)  = folderSearchFunction a
+folderMayMatch a@(Title _)    = folderSearchFunction a
+folderMayMatch a@(Caption _)  = folderSearchFunction a
+folderMayMatch a@(Year _)     = folderSearchFunction a
+folderMayMatch a@(Season _)   = folderSearchFunction a
+folderMayMatch a@(Month _)    = folderSearchFunction a
+folderMayMatch a@(Day _)      = folderSearchFunction a
+folderMayMatch a@(Camera _)   = folderSearchFunction a
+folderMayMatch a@(Lens _)     = folderSearchFunction a
+folderMayMatch a@(FStop _)    = folderSearchFunction a
+folderMayMatch a@(ShutterSpeed _) = folderSearchFunction a
+folderMayMatch a@(Iso _)      = folderSearchFunction a
+folderMayMatch a@(FocalLength _) = folderSearchFunction a
+folderMayMatch a@(Folder _)   = folderSearchFunction a
+folderMayMatch a@(FClass _)   = folderSearchFunction a
+folderMayMatch a@(Rating _)   = folderSearchFunction a
+folderMayMatch a@(PplCnt _)   = folderSearchFunction a
+folderMayMatch a@(KwdCnt _)   = folderSearchFunction a
+folderMayMatch a@(FlashSrc _) = folderSearchFunction a
+folderMayMatch a@(FlashMode _) = folderSearchFunction a
+folderMayMatch a@(Megapixels _) = folderSearchFunction a
+folderMayMatch a@(Event _)    = folderSearchFunction a
+folderMayMatch a@(EventKind _) = folderSearchFunction a
 
 -- | Build image map (with static sorting).
 buildFolderMap :: Atom -> Repository -> RepoDirs
