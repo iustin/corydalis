@@ -233,7 +233,7 @@ workInProgress now labels counter@Progress{..} WorkStart{..} =
                $maybe at <- eta
                  <abbr title="At #{showLocalTimeSeconds at}">#{relTime True remaining}</abbr>.
                $nothing
-                 #{relTime True remaining}.
+                 unknown.
             ^{progressThroughput labels counter delta}
             ^{percentsBar kind counter}
                |]
