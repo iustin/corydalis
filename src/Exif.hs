@@ -751,6 +751,11 @@ data GroupExif = GroupExif
     -- ^ The days on which the pictures were taken, in their local
     -- time (see 'exifLocalCreateDate'), through which folders are
     -- searched and pictures counted by year, season, month and day.
+  , gExifApertures  :: !(NameStats Double)
+  , gExifShutterSpeeds :: !(NameStats Double)
+  , gExifIsos       :: !(NameStats Integer)
+  , gExifFocalLengths :: !(NameStats Double)
+  , gExifRatings    :: !(NameStats Int)
   -- TODO: add warnings?
   } deriving (Show, Generic, Data)
 
@@ -773,13 +778,18 @@ instance NFData GroupExif where
                       rnf gExifFlashMode `seq`
                       rnf gExifDimensions `seq`
                       rnf gExifMegapixels `seq`
-                      rnf gExifDays
+                      rnf gExifDays      `seq`
+                      rnf gExifApertures `seq`
+                      rnf gExifShutterSpeeds `seq`
+                      rnf gExifIsos      `seq`
+                      rnf gExifFocalLengths `seq`
+                      rnf gExifRatings
 
 instance Default GroupExif where
   def = GroupExif Map.empty Map.empty Map.empty Map.empty
         Map.empty Map.empty Map.empty Map.empty Map.empty Map.empty
         Map.empty Map.empty Map.empty Map.empty Map.empty Map.empty
-        Map.empty
+        Map.empty Map.empty Map.empty Map.empty Map.empty Map.empty
 
 exifLocalCreateDate :: Exif -> Maybe LocalTime
 exifLocalCreateDate = (zonedTimeToLocalTime . etTime <$>) . exifCreateDate
@@ -804,6 +814,11 @@ addExifToGroup g exif@Exif{..} =
     , gExifDimensions = count1 (gExifDimensions g) ((,) <$> exifWidth <*> exifHeight)
     , gExifMegapixels = count1 (gExifMegapixels g) exifMegapixels
     , gExifDays       = count1 (gExifDays g) (localDay <$> exifLocalCreateDate exif)
+    , gExifApertures  = count1 (gExifApertures g) exifAperture
+    , gExifShutterSpeeds = count1 (gExifShutterSpeeds g) exifSSpeedVal
+    , gExifIsos       = count1 (gExifIsos g) exifISO
+    , gExifFocalLengths = count1 (gExifFocalLengths g) exifFocalLength
+    , gExifRatings    = count1 (gExifRatings g) exifRating
     }
     where count1 :: (Ord k, Num v) => Map.Map k v -> k -> Map.Map k v
           count1 m k = Map.insertWith (+) k 1 m
@@ -832,6 +847,11 @@ instance Semigroup GroupExif where
     , gExifDimensions = gExifDimensions g1 `merge` gExifDimensions g2
     , gExifMegapixels = gExifMegapixels g1 `merge` gExifMegapixels g2
     , gExifDays       = gExifDays       g1 `merge` gExifDays       g2
+    , gExifApertures  = gExifApertures  g1 `merge` gExifApertures  g2
+    , gExifShutterSpeeds = gExifShutterSpeeds g1 `merge` gExifShutterSpeeds g2
+    , gExifIsos       = gExifIsos       g1 `merge` gExifIsos       g2
+    , gExifFocalLengths = gExifFocalLengths g1 `merge` gExifFocalLengths g2
+    , gExifRatings    = gExifRatings    g1 `merge` gExifRatings    g2
     }
     where
       merge :: (Ord k, Num v) => Map.Map k v -> Map.Map k v -> Map.Map k v
