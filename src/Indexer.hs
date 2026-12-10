@@ -64,6 +64,11 @@ module Indexer ( Symbol(..)
                , FlashOp(..)
                , makeFuzzy
                , pictureDay
+               , dayYear
+               , dayMonth
+               , daySeason
+               , dayWeekday
+               , dayOfMonth
                , yearStats
                , monthStats
                , dayStats
