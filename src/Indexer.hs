@@ -85,7 +85,7 @@ import           Control.Monad               (foldM, guard, when)
 import           Data.Bifunctor
 import           Data.List                   (nub, partition)
 import qualified Data.Map.Strict             as Map
-import           Data.Maybe                  (fromMaybe, isJust, isNothing,
+import           Data.Maybe                  (fromMaybe, isNothing,
                                               mapMaybe)
 import           Data.Set                    (Set)
 import qualified Data.Set                    as Set
@@ -908,10 +908,15 @@ nameStatsSearch (OpFuzzy f) =
   statsHasKey (fuzzyMatch f . deSymbolizeItem')
 
 -- | Whether a value present in the statistics (with a count above
--- zero) passes a test.
+-- zero) passes a test, the missing value counting as 'Nothing'. The
+-- fold stops at the first value that does.
+statsAnyKey :: (Maybe a -> Bool) -> NameStats a -> Bool
+statsAnyKey ok = Map.foldrWithKey (\k v a -> (v > 0 && ok k) || a) False
+
+-- | Whether a value present in the statistics (with a count above
+-- zero) passes a test; the missing value never does.
 statsHasKey :: (a -> Bool) -> NameStats a -> Bool
-statsHasKey ok =
-  Map.foldrWithKey' (\k v a -> a || (v > 0 && maybe False ok k)) False
+statsHasKey ok = statsAnyKey (maybe False ok)
 
 -- | NameStats search function for numeric values.
 numStatsSearch :: (Ord a) => NumOp a -> NameStats a -> Bool
@@ -919,26 +924,11 @@ numStatsSearch OpNa m =
   maybe False (> 0) (Nothing `Map.lookup` m)
 numStatsSearch (OpEq v) m =
   maybe False (> 0) (Just v `Map.lookup` m)
-numStatsSearch (OpNe v) m =
-  Map.foldrWithKey' (\k count acc ->
-                      acc || (isJust k && k /= Just v && count > 0))
-                    False m
-numStatsSearch (OpLt v) m =
-  Map.foldrWithKey' (\k count acc ->
-                      acc || (maybe False (< v) k && count > 0))
-                    False m
-numStatsSearch (OpLe v) m =
-  Map.foldrWithKey' (\k count acc ->
-                      acc || (maybe False (<= v) k && count > 0))
-                    False m
-numStatsSearch (OpGe v) m =
-  Map.foldrWithKey' (\k count acc ->
-                      acc || (maybe False (>= v) k && count > 0))
-                    False m
-numStatsSearch (OpGt v) m =
-  Map.foldrWithKey' (\k count acc ->
-                      acc || (maybe False (> v) k && count > 0))
-                    False m
+numStatsSearch (OpNe v) m = statsHasKey (/= v) m
+numStatsSearch (OpLt v) m = statsHasKey (< v) m
+numStatsSearch (OpLe v) m = statsHasKey (<= v) m
+numStatsSearch (OpGe v) m = statsHasKey (>= v) m
+numStatsSearch (OpGt v) m = statsHasKey (> v) m
 
 flashSearch :: FlashOp -> Maybe FlashSource -> Bool
 flashSearch FlashUnknown  Nothing                     = True
@@ -1061,8 +1051,7 @@ folderSearchFunction (KwdCnt n) =
   numStatsSearch n . gExifKwdCnt . pdExif
 
 folderSearchFunction (FlashSrc f) =
-  Map.foldrWithKey' (\k v a -> a || (v > 0 && flashSearch f k)) False .
-  gExifFlashSrc . pdExif
+  statsAnyKey (flashSearch f) . gExifFlashSrc . pdExif
 
 folderSearchFunction (FlashMode m) =
   nameStatsSearch m . gExifFlashMode . pdExif
@@ -1524,7 +1513,7 @@ dayMatches d                = (== Just d) . (>>= dayWeekday)
 -- passes a test, a picture without a date counting as 'Nothing'.
 folderDaysMatch :: (Maybe Day -> Bool) -> PicDir -> Bool
 folderDaysMatch ok =
-  Map.foldrWithKey (\k v a -> (v > 0 && ok k) || a) False . gExifDays . pdExif
+  statsAnyKey ok . gExifDays . pdExif
 
 -- | Builder for all atom.
 --
