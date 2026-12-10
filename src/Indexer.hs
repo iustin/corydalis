@@ -1827,13 +1827,17 @@ folderMayMatch a@(ShutterSpeed _) = folderSearchFunction a
 folderMayMatch a@(Iso _)      = folderSearchFunction a
 folderMayMatch a@(FocalLength _) = folderSearchFunction a
 folderMayMatch a@(Folder _)   = folderSearchFunction a
-folderMayMatch a@(FClass _)   = folderSearchFunction a
 folderMayMatch a@(Rating _)   = folderSearchFunction a
 folderMayMatch a@(PplCnt _)   = folderSearchFunction a
 folderMayMatch a@(KwdCnt _)   = folderSearchFunction a
 folderMayMatch a@(FlashSrc _) = folderSearchFunction a
 folderMayMatch a@(FlashMode _) = folderSearchFunction a
 folderMayMatch a@(Megapixels _) = folderSearchFunction a
+-- A folder's class and event belong to the folder, not to its
+-- pictures: the picture search finds no picture by them today
+-- ('False' would do), but the folder search stays right if pictures
+-- are ever found through their folder's class or event.
+folderMayMatch a@(FClass _)   = folderSearchFunction a
 folderMayMatch a@(Event _)    = folderSearchFunction a
 folderMayMatch a@(EventKind _) = folderSearchFunction a
 
