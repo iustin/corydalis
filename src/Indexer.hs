@@ -1785,10 +1785,21 @@ buildImageMap atom =
 -- empty folder for an unknown year); terms that a folder would test
 -- through each picture, and negations, give no answer ('True').
 folderMayMatch :: Atom -> PicDir -> Bool
-folderMayMatch (And a b) = \dir -> folderMayMatch a dir && folderMayMatch b dir
-folderMayMatch (Or a b)  = \dir -> folderMayMatch a dir || folderMayMatch b dir
-folderMayMatch (All as)  = \dir -> all (`folderMayMatch` dir) as
-folderMayMatch (Any as)  = \dir -> any (`folderMayMatch` dir) as
+-- The tests of the sub-terms are built once, not for each folder.
+folderMayMatch (And a b) =
+  let fa = folderMayMatch a
+      fb = folderMayMatch b
+  in \dir -> fa dir && fb dir
+folderMayMatch (Or a b) =
+  let fa = folderMayMatch a
+      fb = folderMayMatch b
+  in \dir -> fa dir || fb dir
+folderMayMatch (All as) =
+  let fs = map folderMayMatch as
+  in \dir -> all ($ dir) fs
+folderMayMatch (Any as) =
+  let fs = map folderMayMatch as
+  in \dir -> any ($ dir) fs
 -- A folder found by a term may still have pictures that don't match
 -- it, which its negation finds.
 folderMayMatch (Not _)        = const True
