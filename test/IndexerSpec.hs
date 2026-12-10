@@ -683,7 +683,7 @@ spec = parallel $ do
       parseAtomListParams [("year", "x")] `shouldSatisfy` isLeft
       parseAtomListParams (replicate 51 ("country", "Spain")) `shouldSatisfy` isLeft
 
-  describe "picDay, picMonth and picSeason" $ do
+  describe "pictureDay and the parts of a day" $ do
     let testDate = LocalTime
                     { localDay = fromGregorian 2020 7 15
                     , localTimeOfDay = TimeOfDay 12 0 0
@@ -706,16 +706,33 @@ spec = parallel $ do
                       , imgFlags = def
                       }
 
-    it "extracts day correctly" $ do
+    it "takes a picture's day from its local creation date" $ do
       pictureDay testImage `shouldBe` Just (fromGregorian 2020 7 15)
-      picDay testImage `shouldBe` Just Wednesday
-      picMonthDay testImage `shouldBe` Just (MonthDay 15)
+      pictureDay testImage { imgExif = def } `shouldBe` Nothing
+      -- Late in the evening west of Greenwich: the next day in UTC.
+      let evening = ExifTime $ ZonedTime
+                      (LocalTime (fromGregorian 2020 7 15) (TimeOfDay 23 30 0))
+                      (hoursToTimeZone (-10))
+      pictureDay testImage { imgExif = def { exifCreateDate = Just evening } }
+        `shouldBe` Just (fromGregorian 2020 7 15)
 
-    it "extracts month correctly" $ do
-      picMonth testImage `shouldBe` Just July
+    it "extracts the year, the month and the day of the month" $ do
+      dayYear (fromGregorian 2020 7 15) `shouldBe` 2020
+      dayMonth (fromGregorian 2020 7 15) `shouldBe` Just July
+      dayMonth (fromGregorian 2021 1 31) `shouldBe` Just January
+      dayOfMonth (fromGregorian 2020 7 15) `shouldBe` MonthDay 15
+      dayOfMonth (fromGregorian 2020 2 29) `shouldBe` MonthDay 29
 
-    it "extracts season correctly" $ do
-      picSeason testImage `shouldBe` Just Summer
+    it "extracts the weekday" $ do
+      dayWeekday (fromGregorian 2020 7 15) `shouldBe` Just Wednesday
+      dayWeekday (fromGregorian 2020 7 19) `shouldBe` Just Sunday
+      dayWeekday (fromGregorian 2020 7 20) `shouldBe` Just Monday
+
+    it "extracts the season" $ do
+      daySeason (fromGregorian 2020 7 15) `shouldBe` Just Summer
+      daySeason (fromGregorian 2020 12 1) `shouldBe` Just Winter
+      daySeason (fromGregorian 2021 2 28) `shouldBe` Just Winter
+      daySeason (fromGregorian 2021 3 1) `shouldBe` Just Spring
 
   describe "ShowText instances" $ do
     it "shows media type correctly" $ do
