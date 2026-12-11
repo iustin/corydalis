@@ -66,6 +66,8 @@ module Repository
   , RepoStats(..)
   , SearchResultsPics
   , SearchResults
+  , SearchStep(..)
+  , SearchSteps(..)
   , zeroStats
   , totalStatsSize
   , totalStatsCount
@@ -618,6 +620,25 @@ type SearchResultsPics = Map (ShortText, ImageTimeKey) Image
 
 -- | Overall search results type alias.
 type SearchResults = (SearchResultsPics, Map ShortText Image)
+
+-- | A search one step away from another, by the value of one of its
+-- terms.
+data SearchStep = SearchStep
+  { stepLabel  :: !Text
+    -- ^ The value it steps to, as its link names it.
+  , stepParams :: !UrlParams
+    -- ^ The search, with that value in place of the other.
+  } deriving (Show, Eq)
+
+-- | Where a search steps to: the searches with the previous and the
+-- next value of its stepping term that find something.
+data SearchSteps = SearchSteps
+  { stepsWhat :: !Text
+    -- ^ What the stepping term steps through (e.g. "years").
+  , stepsPrev :: Maybe SearchStep
+  , stepsNext :: Maybe SearchStep
+    -- ^ Both lazy: each is only looked for when it is needed.
+  } deriving (Show, Eq)
 
 -- | The empty (zero) stats.
 zeroStats :: Stats

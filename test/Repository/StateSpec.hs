@@ -83,6 +83,11 @@ overallPercentSpec = describe "overallPercent" $ do
                                     , phRender = def { pgNoop = 4 } }
       `shouldBe` 90
 
+-- | The results of a search, from the cache or not, for a search
+-- that doesn't step.
+cached :: Ctx -> (Repository -> SearchResults) -> UrlParams -> IO SearchResults
+cached ctx search key = seResults <$> getSearchResults ctx search (const Nothing) key
+
 spec :: Spec
 spec = parallel $ do
   overallPercentSpec
@@ -92,26 +97,54 @@ spec = parallel $ do
         let image = simpleRawImage (ctxConfig ctx)
             m1 = (Map.singleton ("a", (Nothing, "b")) image,
                   Map.singleton "a" image)
-        getSearchResults ctx (const m1) [] `shouldReturn` m1
-        getSearchResults ctx (error "Failed to cache") [] `shouldReturn` m1
+        cached ctx (const m1) [] `shouldReturn` m1
+        cached ctx (error "Failed to cache") [] `shouldReturn` m1
+      it "works out the steps only when needed, then keeps them" $ \ctx -> do
+        runs <- newIORef (0 :: Int)
+        let image = simpleRawImage (ctxConfig ctx)
+            m1 = (Map.singleton ("a", (Nothing, "b")) image,
+                  Map.singleton "a" image)
+            steps = Just (SearchSteps "years" Nothing
+                                      (Just (SearchStep "2021" [("year", "2021")])))
+            -- Counts the times the steps are worked out (from the
+            -- repository, so that they can't be shared between calls).
+            counted repo = unsafePerformIO $ do
+              modifyIORef' runs (+ 1)
+              return (repo `seq` steps)
+        entry <- getSearchResults ctx (const m1) counted []
+        seResults entry `shouldBe` m1
+        readIORef runs `shouldReturn` 0
+        seSteps entry `shouldBe` steps
+        readIORef runs `shouldReturn` 1
+        -- The cached entry has them, already worked out.
+        again <- getSearchResults ctx (error "Not cached") (error "Not cached") []
+        seSteps again `shouldBe` steps
+        readIORef runs `shouldReturn` 1
+      it "doesn't evaluate the steps with the results" $ \ctx -> do
+        let image = simpleRawImage (ctxConfig ctx)
+            m1 = (Map.singleton ("a", (Nothing, "b")) image,
+                  Map.singleton "a" image)
+        entry <- getSearchResults ctx (const m1) (error "steps") []
+        seResults entry `shouldBe` m1
+        evaluate (seSteps entry) `shouldThrow` anyErrorCall
       it "evaluates the results before caching them" $ \ctx -> do
         let image = simpleRawImage (ctxConfig ctx)
             m1 = (Map.singleton ("a", (Nothing, "b")) image,
                   Map.singleton "a" image)
             unevaluated = (Map.singleton ("a", (Nothing, "b")) (error "deep"),
                            Map.empty)
-        getSearchResults ctx (const unevaluated) [] `shouldThrow` anyErrorCall
+        cached ctx (const unevaluated) [] `shouldThrow` anyErrorCall
         -- Nothing was cached.
-        getSearchResults ctx (const m1) [] `shouldReturn` m1
+        cached ctx (const m1) [] `shouldReturn` m1
       it "keeps the search cache when only a scan's status changes" $ \ctx -> do
         let image = simpleRawImage (ctxConfig ctx)
             m1 = (Map.singleton ("a", (Nothing, "b")) image,
                   Map.singleton "a" image)
         serial <- atomically $ newRepo (ctxRepo ctx)
-        getSearchResults ctx (const m1) [] `shouldReturn` m1
+        cached ctx (const m1) [] `shouldReturn` m1
         -- A failing scan only changes the status, not the data.
         _ <- runScanAction ctx serial (throwString "scan exploded")
-        getSearchResults ctx (error "Not cached") [] `shouldReturn` m1
+        cached ctx (error "Not cached") [] `shouldReturn` m1
       -- A search listing the repository's folders, which publishes new
       -- data (one more folder) while it runs, the given number of times:
       -- as a scan would, between the search reading the repository and
@@ -134,19 +167,19 @@ spec = parallel $ do
       it "doesn't cache results computed from data replaced meanwhile" $ \ctx -> do
         (search, runs) <- racingSearch ctx 1
         -- Searched again, on the new data.
-        results <- getSearchResults ctx search []
+        results <- cached ctx search []
         folderNames results `shouldBe` ["new1"]
         runs `shouldReturn` 2
         -- And these results were cached.
-        getSearchResults ctx (error "Not cached") [] `shouldReturn` results
+        cached ctx (error "Not cached") [] `shouldReturn` results
       it "returns uncached results if the data is replaced again" $ \ctx -> do
         (search, runs) <- racingSearch ctx 2
-        results <- getSearchResults ctx search []
+        results <- cached ctx search []
         -- From the second search, on the data the first one published.
         folderNames results `shouldBe` ["new1"]
         runs `shouldReturn` 2
         -- Not cached: searched again, on the current data.
-        again <- getSearchResults ctx search []
+        again <- cached ctx search []
         folderNames again `shouldBe` ["new1", "new2"]
         runs `shouldReturn` 3
       it "uses the results another search cached on the new data" $ \ctx -> do
@@ -159,9 +192,9 @@ spec = parallel $ do
               modifyIORef' runs (+ 1)
               let dirs = Map.insert "new1" (createTestPicDir "new1") (repoDirs repo)
               updateRepo ctx repo { repoDirs = dirs } >>= (`shouldBe` True)
-              _ <- getSearchResults ctx (const fresh) []
+              _ <- cached ctx (const fresh) []
               return (Map.empty, image <$ repoDirs repo)
-        results <- getSearchResults ctx search []
+        results <- cached ctx search []
         folderNames results `shouldBe` ["fresh"]
         readIORef runs `shouldReturn` 1
       it "flushes the search cache on rescan" $ \ctx -> do
@@ -171,8 +204,8 @@ spec = parallel $ do
             m2 = (Map.empty, Map.empty)
         launchScanFileSystem ctx
         _ <- waitForScan ctx
-        getSearchResults ctx (const m1) [] `shouldReturn` m1
-        getSearchResults ctx (const m2) [] `shouldReturn` m1
+        cached ctx (const m1) [] `shouldReturn` m1
+        cached ctx (const m2) [] `shouldReturn` m1
         launchScanFileSystem ctx
         _ <- waitForScan ctx
-        getSearchResults ctx (const m2) [] `shouldReturn` m2
+        cached ctx (const m2) [] `shouldReturn` m2

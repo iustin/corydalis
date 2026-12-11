@@ -36,7 +36,7 @@ import           Handler.View     (getRandomImageInfoR)
 import           Indexer         (Atom (..), StrOp (..), Symbol (TCountry),
                                   maxQuickSearchLength)
 import           Repository.Scan  (launchScanFileSystem, waitForScan)
-import           Repository.State (getSearchResults)
+import           Repository.State (SearchEntry (..), getSearchResults)
 import           TestImport
 import           Utils.Notices    (Notice (..), NoticeKind (..))
 import           Web.Cookie       (SetCookie (setCookieValue))
@@ -341,7 +341,8 @@ handlerSpec = parallel $ withApp $ do
       let image = simpleRawImage (ctxConfig ctx)
           results = (Map.singleton ("a", (Nothing, "b")) image, Map.singleton "a" image)
           allparams = ("all", "0")
-      liftIO $ getSearchResults ctx (const results) [allparams] `shouldReturn` results
+      liftIO $ (seResults <$> getSearchResults ctx (const results) (const Nothing) [allparams])
+        `shouldReturn` results
       login
       request $ do
         uncurry addGetParam allparams
