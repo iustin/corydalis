@@ -30,9 +30,12 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 //   <button id="event-copy-target">...</button>
 //   <pre id="event-yaml">...</pre>
 //   <button id="event-copy">Copy</button>
+//   <pre id="event-command">...</pre>                (a shell command writing
+//   <button id="event-copy-command">...</button>      the file; not always there)
 //
-// As the fields change, this gets the file for them from the server (the
-// only writer of the file), and it copies the file, or its path.
+// As the fields change, this gets the file for them, and the command, from
+// the server (the only writer of both), and it copies the file, its path,
+// or the command.
 
 import { type RequestEnv, getJSON, requestFailureMessage } from './http.ts';
 import type { ToastKind } from './toast.ts';
@@ -61,11 +64,17 @@ export type DraftPage = {
   copyTarget: HTMLButtonElement;
   yaml: HTMLElement;
   copy: HTMLButtonElement;
+  /** The command writing the file, and its button; null if not shown. */
+  command: { text: HTMLElement; copy: HTMLButtonElement } | null;
 };
+
+/** The server's reply for the fields (see getCurateFolderEventYamlR). */
+type DraftReply = { yaml: string; command: string | null };
 
 /**
  * Finds the parts of the page, see the top of this file: null on other
- * pages (without the form), and on a page that lacks a part (logged).
+ * pages (without the form), and on a page that lacks a part (logged);
+ * the command and its button are both there, or neither.
  */
 export function findDraftPage(doc: Document): DraftPage | null {
   const form = doc.getElementById('event-draft');
@@ -80,6 +89,8 @@ export function findDraftPage(doc: Document): DraftPage | null {
   const copyTarget = doc.getElementById('event-copy-target');
   const yaml = doc.getElementById('event-yaml');
   const copy = doc.getElementById('event-copy');
+  const command = doc.getElementById('event-command');
+  const commandButton = doc.getElementById('event-copy-command');
   const win = doc.defaultView;
   if (
     win === null ||
@@ -92,7 +103,10 @@ export function findDraftPage(doc: Document): DraftPage | null {
     target === null ||
     !(copyTarget instanceof win.HTMLButtonElement) ||
     yaml === null ||
-    !(copy instanceof win.HTMLButtonElement)
+    !(copy instanceof win.HTMLButtonElement) ||
+    (command === null) !== (commandButton === null) ||
+    (commandButton !== null &&
+      !(commandButton instanceof win.HTMLButtonElement))
   ) {
     console.error('The event page lacks some of its parts');
     return null;
@@ -108,6 +122,10 @@ export function findDraftPage(doc: Document): DraftPage | null {
     copyTarget,
     yaml,
     copy,
+    command:
+      command !== null && commandButton instanceof win.HTMLButtonElement
+        ? { text: command, copy: commandButton }
+        : null,
   };
 }
 
@@ -130,7 +148,10 @@ export function draftUrl(page: DraftPage): string {
   return `${page.yamlUrl}?${params.toString()}`;
 }
 
-/** Whether the file shown is not (yet) the one of the fields. */
+/**
+ * Whether the file shown, and the command, are not (yet) those of the
+ * fields.
+ */
 export function isStale(page: DraftPage): boolean {
   return page.yaml.dataset.stale !== undefined;
 }
@@ -142,6 +163,7 @@ function setStale(page: DraftPage, stale: boolean): void {
     delete page.yaml.dataset.stale;
   }
   page.yaml.classList.toggle('opacity-50', stale);
+  page.command?.text.classList.toggle('opacity-50', stale);
 }
 
 /** Shows the file of the fields, as they change. */
@@ -184,10 +206,13 @@ export function draftUpdater(
     clearTimeout(timer);
     timer = undefined;
     const request = last;
-    pending = getJSON<{ yaml: string }>(wanted, env).then(
+    pending = getJSON<DraftReply>(wanted, env).then(
       (reply) => {
         if (request === last) {
           page.yaml.textContent = reply.yaml;
+          if (page.command !== null) {
+            page.command.text.textContent = reply.command ?? '';
+          }
           setStale(page, false);
         }
       },
@@ -240,14 +265,44 @@ export function copyDraft(
   notify: Notify,
   clipboard: Clipboard | undefined,
 ): Promise<void> {
+  return copyFresh(page, page.yaml, 'the corydalis.yaml', notify, clipboard);
+}
+
+/**
+ * Copies the command writing the page's file, if the page has it, unless
+ * it is stale (getting it failed), see copyText. The promise never rejects.
+ */
+export function copyCommand(
+  page: DraftPage,
+  notify: Notify,
+  clipboard: Clipboard | undefined,
+): Promise<void> {
+  if (page.command === null) {
+    return Promise.resolve();
+  }
+  return copyFresh(page, page.command.text, 'the command', notify, clipboard);
+}
+
+/**
+ * Copies an element made from the file of the fields (named by what),
+ * unless that file is stale (getting it failed), see copyText. The
+ * promise never rejects.
+ */
+function copyFresh(
+  page: DraftPage,
+  element: HTMLElement,
+  what: string,
+  notify: Notify,
+  clipboard: Clipboard | undefined,
+): Promise<void> {
   if (isStale(page)) {
     notify(
-      "The file shown isn't the one of the fields, as getting it failed: change a field to try again.",
+      `Not copying ${what}, as getting the one of the fields failed: change a field to try again.`,
       'danger',
     );
     return Promise.resolve();
   }
-  return copyText(page.yaml, 'the corydalis.yaml', notify, clipboard);
+  return copyText(element, what, notify, clipboard);
 }
 
 /**
@@ -313,10 +368,11 @@ function selectContents(element: HTMLElement): void {
 }
 
 /**
- * Sets up the page, if this is it: gets the file as the fields change
- * (until then, it is the server's; the form doesn't let the browser restore
- * the fields of an earlier visit), and copies it on the button, once it is
- * the file of the fields, and its path on the other button.
+ * Sets up the page, if this is it: gets the file (and the command writing
+ * it) as the fields change (until then, they are the server's; the form
+ * doesn't let the browser restore the fields of an earlier visit), and
+ * copies the file or the command on their buttons, once they are those of
+ * the fields, and the file's path on its button.
  */
 export function setupEventDraft(
   notify: Notify,
@@ -339,5 +395,8 @@ export function setupEventDraft(
   });
   page.copyTarget.addEventListener('click', () => {
     void copyTarget(page, notify, clipboard);
+  });
+  page.command?.copy.addEventListener('click', () => {
+    void updater.settled().then(() => copyCommand(page, notify, clipboard));
   });
 }

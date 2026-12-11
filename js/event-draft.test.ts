@@ -22,6 +22,7 @@ import { JSDOM } from 'jsdom';
 
 import {
   type Clipboard,
+  copyCommand,
   copyDraft,
   copyTarget,
   type DraftPage,
@@ -53,7 +54,15 @@ const PAGE = `
   <span id="event-target">'/pics/lake/corydalis.yaml'</span>
   <button id="event-copy-target" type="button">Copy the path</button>
   <pre id="event-yaml">served</pre>
-  <button id="event-copy" type="button">Copy</button>`;
+  <button id="event-copy" type="button">Copy</button>
+  <pre id="event-command">served command</pre>
+  <button id="event-copy-command" type="button">Copy the command</button>`;
+
+/** The page without the command (as for users who can't see paths). */
+const PAGE_WITHOUT_COMMAND = PAGE.replace(
+  /\s*<pre id="event-command">.*<\/pre>\s*<button id="event-copy-command".*<\/button>/s,
+  '',
+);
 
 /** Silences console.error, returning its mock (to read its calls). */
 function errors(t: TestContext) {
@@ -88,11 +97,14 @@ function recorder() {
 
 /**
  * A server answering each request for a file with the given reply (by
- * default, the file "file N" for the Nth request), recording the URLs.
+ * default, the file "file N" and the command "command N" for the Nth
+ * request), recording the URLs.
  */
 function server(
   reply: (n: number) => Promise<Response> = (n) =>
-    Promise.resolve(Response.json({ yaml: `file ${n}` })),
+    Promise.resolve(
+      Response.json({ yaml: `file ${n}`, command: `command ${n}` }),
+    ),
 ) {
   const urls: string[] = [];
   const fetch = (input: string | URL | Request) => {
@@ -117,6 +129,17 @@ describe('findDraftPage', () => {
     assert.equal(found.yamlUrl, '/curate/events/lake/yaml');
     assert.equal(found.kind.id, 'event-kind');
   });
+  it('finds the command and its button', () => {
+    const found = page();
+    assert.equal(found.command?.text.id, 'event-command');
+    assert.equal(found.command?.copy.id, 'event-copy-command');
+  });
+  it('finds a page without the command, quietly', (t) => {
+    const logged = errors(t);
+    assert.ok(!PAGE_WITHOUT_COMMAND.includes('event-command'));
+    assert.equal(page(doc(PAGE_WITHOUT_COMMAND)).command, null);
+    assert.equal(logged.callCount(), 0);
+  });
   it('gives nothing on other pages, quietly', (t) => {
     const logged = errors(t);
     assert.equal(findDraftPage(doc('<p>other</p>')), null);
@@ -132,6 +155,8 @@ describe('findDraftPage', () => {
     'event-copy-target',
     'event-yaml',
     'event-copy',
+    'event-command',
+    'event-copy-command',
   ]) {
     it(`gives nothing without ${part}, and logs it`, (t) => {
       const logged = errors(t);
@@ -211,6 +236,30 @@ describe('draftUpdater', () => {
     assert.equal(p.yaml.textContent, 'file 1');
     assert.equal(isStale(p), false);
     assert.equal(p.yaml.classList.contains('opacity-50'), false);
+  });
+  it('shows the command with the file', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const p = page();
+    const updater = draftUpdater(p, () => undefined, server().env);
+    edit(p);
+    updater.changed();
+    assert.equal(p.command?.text.classList.contains('opacity-50'), true);
+    t.mock.timers.tick(UPDATE_DELAY);
+    await updater.settled();
+    assert.equal(p.command?.text.textContent, 'command 1');
+    assert.equal(p.command?.text.classList.contains('opacity-50'), false);
+  });
+  it('gets the file for a page without the command', async () => {
+    const p = page(doc(PAGE_WITHOUT_COMMAND));
+    const { env } = server(() =>
+      Promise.resolve(Response.json({ yaml: 'file', command: null })),
+    );
+    const updater = draftUpdater(p, () => undefined, env);
+    edit(p);
+    updater.changed();
+    await updater.settled();
+    assert.equal(p.yaml.textContent, 'file');
+    assert.equal(isStale(p), false);
   });
   it('gets the file at once when asked to settle', async () => {
     const p = page();
@@ -483,6 +532,62 @@ describe('copyDraft', () => {
   });
 });
 
+describe('copyCommand', () => {
+  it('copies the command', async () => {
+    const p = page();
+    const copied: string[] = [];
+    const clipboard: Clipboard = {
+      writeText: (text) => (copied.push(text), Promise.resolve()),
+    };
+    const { shown, notify } = recorder();
+    await copyCommand(p, notify, clipboard);
+    assert.deepEqual(copied, ['served command']);
+    assert.equal(shown.length, 1);
+    assert.equal(shown[0][1], 'success');
+    assert.match(shown[0][0], /the command/);
+  });
+  it("doesn't copy a stale command", async (t) => {
+    errors(t);
+    const p = page();
+    const { env } = server(() => Promise.reject(new Error('offline')));
+    const updater = draftUpdater(p, () => undefined, env);
+    edit(p);
+    updater.changed();
+    await updater.settled();
+    const copied: string[] = [];
+    const clipboard: Clipboard = {
+      writeText: (text) => (copied.push(text), Promise.resolve()),
+    };
+    const { shown, notify } = recorder();
+    await copyCommand(p, notify, clipboard);
+    assert.deepEqual(copied, []);
+    assert.equal(shown.length, 1);
+    assert.equal(shown[0][1], 'danger');
+    assert.match(shown[0][0], /the command/);
+  });
+  it('selects the command without a clipboard', async () => {
+    const p = page();
+    const { shown, notify } = recorder();
+    await copyCommand(p, notify, undefined);
+    assert.equal(shown[0][1], 'warning');
+    assert.equal(
+      p.form.ownerDocument.getSelection()?.toString(),
+      'served command',
+    );
+  });
+  it('does nothing on a page without the command', async () => {
+    const p = page(doc(PAGE_WITHOUT_COMMAND));
+    const copied: string[] = [];
+    const clipboard: Clipboard = {
+      writeText: (text) => (copied.push(text), Promise.resolve()),
+    };
+    const { shown, notify } = recorder();
+    await copyCommand(p, notify, clipboard);
+    assert.deepEqual(copied, []);
+    assert.equal(shown.length, 0);
+  });
+});
+
 describe('copyTarget', () => {
   it('copies the path, quotes included', async () => {
     const p = page();
@@ -616,6 +721,37 @@ describe('setupEventDraft', () => {
     }
     assert.equal(urls.length, 1);
     assert.deepEqual(copied, ['file 1']);
+  });
+  it('copies on the command button, the command of the last change', async () => {
+    const d = doc();
+    const { env, urls } = server();
+    const copied: string[] = [];
+    const clipboard: Clipboard = {
+      writeText: (text) => (copied.push(text), Promise.resolve()),
+    };
+    setupEventDraft(() => undefined, d, clipboard, env);
+    const p = page(d);
+    edit(p);
+    fire(p.name, 'input');
+    p.command?.copy.click();
+    for (let i = 0; i < 10 && copied.length === 0; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.equal(urls.length, 1);
+    assert.deepEqual(copied, ['command 1']);
+  });
+  it('sets up a page without the command', async () => {
+    const d = doc(PAGE_WITHOUT_COMMAND);
+    const copied: string[] = [];
+    const clipboard: Clipboard = {
+      writeText: (text) => (copied.push(text), Promise.resolve()),
+    };
+    setupEventDraft(() => undefined, d, clipboard, server().env);
+    page(d).copy.click();
+    for (let i = 0; i < 10 && copied.length === 0; i++) {
+      await new Promise((resolve) => setImmediate(resolve));
+    }
+    assert.deepEqual(copied, ['served']);
   });
   it('copies the path on its button, without asking for the file', async () => {
     const d = doc();

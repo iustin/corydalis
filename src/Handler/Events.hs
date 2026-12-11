@@ -311,15 +311,28 @@ getCurateEventsR = do
     setHtmlTitle "folder events"
     $(widgetFile "curate-events")
 
+-- | The shell command that writes a folder's @corydalis.yaml@ where to
+-- save it (see 'folderYamlTarget' and 'hereDocCommand'), for users who
+-- can see the full paths (see 'hasAccessToStoragePaths'), as a command
+-- with another path would write elsewhere.
+getYamlCommand :: PicDir -> Handler (Text -> Maybe Text)
+getYamlCommand dir = do
+  access <- hasAccessToStoragePaths
+  config <- getConfig
+  let target = pack (folderYamlTarget config dir)
+  return $ \yaml -> if access then Just (hereDocCommand target yaml) else Nothing
+
 getCurateFolderEventR :: ShortText -> Handler Html
 getCurateFolderEventR name = do
   (_, dir) <- getPicsAndFolder name
   config <- getConfig
   showPath <- getStoragePathRenderer
   folderR <- getFolderRoute
+  yamlCommand <- getYamlCommand dir
   let folder = TS.toText name
       draft = folderDraft dir
       yaml = draftYaml folder draft
+      command = yamlCommand yaml
       trouble = yamlTrouble dir
       ignored = [ (showPath file, reason) | (file, reason) <- ytIgnored trouble ]
       unused = map showPath (ytUnused trouble)
@@ -335,14 +348,19 @@ getCurateFolderEventR name = do
     $(widgetFile "curate-event")
 
 -- | A folder's @corydalis.yaml@ for the fields of its page (see
--- 'draftFromFields'), for the page's script to show as they change.
+-- 'draftFromFields'), and the command writing it (null if the page has
+-- none, see 'getYamlCommand'), for the page's script to show as they
+-- change.
 getCurateFolderEventYamlR :: ShortText -> Handler Value
 getCurateFolderEventYamlR name = do
-  _ <- getPicsAndFolder name
+  (_, dir) <- getPicsAndFolder name
+  yamlCommand <- getYamlCommand dir
   kind <- fromMaybe "" <$> lookupGetParam "kind"
   named <- fromMaybe "" <$> lookupGetParam "name"
   people <- lookupGetParams "people"
   more <- fromMaybe "" <$> lookupGetParam "more"
   case draftFromFields kind named people more of
     Nothing    -> invalidArgs ["Unknown kind: " <> kind]
-    Just draft -> returnJson $ object ["yaml" .= draftYaml (TS.toText name) draft]
+    Just draft ->
+      let yaml = draftYaml (TS.toText name) draft
+      in returnJson $ object ["yaml" .= yaml, "command" .= yamlCommand yaml]

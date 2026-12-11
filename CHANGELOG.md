@@ -13,6 +13,9 @@
   ratings are much faster: each folder now keeps these values of its
   pictures, a search for pictures skips the folders that can't have
   any, and the home page picks its random picture without a search.
+- A folder's event page (under Curate) also gives a shell command that
+  writes the folder's `corydalis.yaml`, ready to paste in a shell on
+  the server.
 
 ### Fixed bugs
 

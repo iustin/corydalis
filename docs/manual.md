@@ -615,18 +615,20 @@ nothing (with why), and the folders that have a `corydalis.yaml` (with
 the file). A folder's event page (linked from that list and from the
 details of the folder page) writes the folder's `corydalis.yaml`, to
 copy and save where it shows (the path has its own copy button, and a
-triple click selects just it): over the folder's file, if it has one
-(or one the last scan ignored, saying why); otherwise in the folder's
-directory in a source tree, if it has one there, or else in its main
-directory. It also lists the files the folder doesn't use, as another
-one is, and warns of a folder with more than one such file. It starts
-from that file, if any; otherwise from what the folder looks like (an
-occasion if nothing), named after the folder without the date it
-starts with (`2020-05-17-lake-trip` gives `lake trip`), with everyone
-tagged in its pictures, the most frequent first. Changing the kind
-(day-to-day included), the name or the people changes the file as
-shown. Corydalis never writes the file itself; the next scan reads it.
-These pages always require logging in, also on public sites.
+triple click selects just it), or to write there by pasting the shell
+command it also gives (which replaces the file): over the folder's
+file, if it has one (or one the last scan ignored, saying why);
+otherwise in the folder's directory in a source tree, if it has one
+there, or else in its main directory. It also lists the files the
+folder doesn't use, as another one is, and warns of a folder with more
+than one such file. It starts from that file, if any; otherwise from
+what the folder looks like (an occasion if nothing), named after the
+folder without the date it starts with (`2020-05-17-lake-trip` gives
+`lake trip`), with everyone tagged in its pictures, the most frequent
+first. Changing the kind (day-to-day included), the name or the people
+changes the file as shown. Corydalis never writes the file itself; the
+next scan reads it. These pages always require logging in, also on
+public sites.
 
 ## File-system organisation
 

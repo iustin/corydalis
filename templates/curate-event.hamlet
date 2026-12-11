@@ -87,3 +87,9 @@
         <button .btn .btn-primary #event-copy type=button>
           <span .fa-regular .fa-copy aria-hidden=true>
           \ Copy
+        $maybe cmd <- command
+          <p .mt-3 .mb-2>Or write it with a shell command:
+          <pre .border .rounded .p-2 #event-command>#{cmd}
+          <button .btn .btn-outline-primary #event-copy-command type=button>
+            <span .fa-solid .fa-terminal aria-hidden=true>
+            \ Copy the command

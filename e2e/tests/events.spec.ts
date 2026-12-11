@@ -17,7 +17,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // The event page of a folder under Curate: the script (js/event-draft.ts)
 // keeps the server's corydalis.yaml until a field changes, then updates it
-// as the fields change, and copies it or its path.
+// as the fields change, and copies it, its path or the command writing it.
 
 import { test, expect, FOLDER } from './fixtures';
 
@@ -83,4 +83,23 @@ test('a triple click selects only the path, and its button copies it', async ({
   await page.click('#event-copy-target');
   await expect(page.locator('.toast-body').last()).toContainText('the path');
   expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(path);
+});
+
+test('the command button copies the command writing the file', async ({
+  page,
+  context,
+}) => {
+  await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+  await page.goto(URL);
+  const path = await page.locator('#event-target').textContent();
+  expect(path).toMatch(/^'.*corydalis\.yaml'$/);
+  await page.selectOption('#event-kind', 'day-to-day');
+  await expect(page.locator('#event-yaml')).toHaveText('kind: day-to-day');
+  await expect(page.locator('#event-command')).not.toHaveClass(/opacity-50/);
+
+  await page.click('#event-copy-command');
+  await expect(page.locator('.toast-body').last()).toContainText('the command');
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(
+    `cat >| ${path} <<'EOF'\nkind: day-to-day\nEOF\n`,
+  );
 });
