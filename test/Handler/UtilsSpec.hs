@@ -29,7 +29,10 @@ import           Data.Aeson    (encode)
 import           Data.Default  (def)
 import qualified Data.ByteString.Lazy as BSL
 
+import           Data.Char     (isAlphaNum)
+import qualified Data.List     as List
 import qualified Data.Map      as Map
+import qualified Data.Text     as Text
 import qualified Data.Text.Short as TS
 import           Data.Time     (CalendarDiffDays (..), LocalTime (..),
                                 TimeOfDay (..), ZonedTime (..), midnight,
@@ -39,7 +42,7 @@ import           Text.Blaze.Html.Renderer.Text (renderHtml)
 import           Exif
 import           Handler.Utils
 import           Test.QuickCheck (Gen, arbitrary, elements, forAll, frequency,
-                                  listOf, suchThat, (===))
+                                  listOf, oneof, suchThat, (===))
 import           System.Directory (listDirectory)
 import           System.Exit (ExitCode (..))
 import           System.Process.Typed (byteStringInput, proc, readProcess,
@@ -225,6 +228,48 @@ labelsSpec = describe "labels" $ do
     unquoteWord "'a" `shouldBe` Nothing
     unquoteWord "a" `shouldBe` Nothing
     unquoteWord "'a'\\''b'" `shouldBe` Just "a'b"
+  it "writes a command that writes text to a file" $ do
+    hereDocCommand "/a/b c" "kind: x\n" `shouldBe` "cat >| '/a/b c' <<'EOF'\nkind: x\nEOF\n"
+    -- With a newline at the end of the text.
+    hereDocCommand "f" "a\nb" `shouldBe` "cat >| 'f' <<'EOF'\na\nb\nEOF\n"
+    hereDocCommand "f" "" `shouldBe` "cat >| 'f' <<'EOF'\nEOF\n"
+  it "ends the text with a marker that no line of it is" $ do
+    hereDocCommand "f" "EOF\n" `shouldBe` "cat >| 'f' <<'EOF1'\nEOF\nEOF1\n"
+    hereDocCommand "f" "EOF1\nEOF" `shouldBe` "cat >| 'f' <<'EOF2'\nEOF1\nEOF\nEOF2\n"
+    -- Only whole lines count.
+    hereDocCommand "f" " EOF\nEOF \nEOFx\n" `shouldBe` "cat >| 'f' <<'EOF'\n EOF\nEOF \nEOFx\nEOF\n"
+  it "writes commands that write the text to the file, in a shell" $
+    -- All the cases in one run of the shell, in a directory of its own
+    -- (should the command break, a line could run a command): each case
+    -- writes its own file, named with what a shell treats specially. The
+    -- shell doesn't overwrite files with @>@, and the first file is there
+    -- already.
+    withSystemTempDirectory "corydalis-heredoc" $ \dir -> do
+      let names = [ tshow i <> suffix
+                  | (i, suffix) <- zip [1 :: Int ..] (List.cycle hereDocNames) ]
+          cases = zip names hereDocCases
+          script = "set -C\n" <> concatMap (uncurry hereDocCommand) cases
+      forM_ (take 1 cases) $ \(name, _) ->
+        writeFile (dir </> unpack name) ("old\n" :: ByteString)
+      (code, out, err) <- readProcess $
+        setWorkingDir dir $
+        setStdin (byteStringInput (BSL.fromStrict (encodeUtf8 script))) (proc "sh" [])
+      (code, out, err) `shouldBe` (ExitSuccess, "", "")
+      sort <$> listDirectory dir `shouldReturn` sort (map (unpack . fst) cases)
+      forM_ cases $ \(name, text) -> do
+        written <- readFile (dir </> unpack name)
+        (name, decodeUtf8 written) `shouldBe` (name, withNewline text)
+  prop "writes commands that write any text to any file" $
+    forAll shellText $ \path -> forAll (oneof [shellText, markerText]) $ \text ->
+      readHereDoc (hereDocCommand path text) === Just (unpack path, withNewline text)
+  it "reads only what the shell would read as writing a file" $ do
+    -- So that the property above can fail.
+    readHereDoc "cat >| 'f' <<'EOF'\na\nEOF\n" `shouldBe` Just ("f", "a\n")
+    readHereDoc "cat >| 'f' <<'EOF'\nEOF\nEOF\n" `shouldBe` Nothing
+    readHereDoc "cat >| 'f' <<EOF\na\nEOF\n" `shouldBe` Nothing
+    readHereDoc "cat >| 'f' <<'EOF'\na\nEOF" `shouldBe` Nothing
+    readHereDoc "cat >> 'f' <<'EOF'\na\nEOF\n" `shouldBe` Nothing
+    readHereDoc "cat > 'f' <<'EOF'\na\nEOF\n" `shouldBe` Nothing
 
 timeSpec :: Spec
 timeSpec = describe "time formatting" $ do
@@ -370,6 +415,65 @@ shellCases =
   , "!a", "a\tb", "a\nb", "\n", "-n", "%s", "\233t\233", "\26085\26412"
   , "\128512"
   ]
+
+-- | Texts for 'hereDocCommand': the 'shellCases', and texts with lines
+-- that are (or almost are) end markers.
+hereDocCases :: [Text]
+hereDocCases =
+  shellCases ++
+  [ "EOF", "EOF\n", "a\nEOF\nb\n", "EOF\nEOF1\nEOF2", "'EOF'\n", "EOF \n EOF"
+  , "kind: birthday\nname: \"Ann's $HOME\"\npeople:\n- Ann\n", "\n\n", "a\r\nEOF\r\n"
+  ]
+
+-- | What to end the names of the files of 'hereDocCases' with: nothing,
+-- or what a shell treats specially.
+hereDocNames :: [Text]
+hereDocNames = ["", " it's", " a\nb", " $HOME", " a  b", " `touch made`", " -n", " \233t\233"]
+
+-- | The text a file gets from 'hereDocCommand': ending with a newline,
+-- unless empty.
+withNewline :: Text -> Text
+withNewline t
+  | null t || "\n" `isSuffixOf` t = t
+  | otherwise = t <> "\n"
+
+-- | Reads a command writing a file as 'hereDocCommand' writes it, as a
+-- POSIX shell does: the path (see 'unquoteWord') and the text, the lines
+-- up to the first that is the end marker; Nothing for anything else
+-- (another redirection, an unquoted marker, text after the marker).
+readHereDoc :: Text -> Maybe (String, Text)
+readHereDoc command = do
+  afterCat <- stripPrefix "cat >| " (unpack command)
+  (path, redirect) <- splitWord afterCat
+  afterRedirect <- stripPrefix " <<'" redirect
+  let (marker, afterMarker) = span isAlphaNum afterRedirect
+  body <- stripPrefix "'\n" afterMarker
+  guard (not (null marker))
+  let (textLines, rest) = break (== pack marker) (Text.splitOn "\n" (pack body))
+  -- The marker's line, ended by a newline, and nothing after it.
+  guard (rest == [pack marker, ""])
+  pure (path, Text.concat (map (<> "\n") textLines))
+
+-- | Splits a string after the word it starts with, as 'unquoteWord'
+-- reads it, giving the word unquoted and the rest.
+splitWord :: String -> Maybe (String, String)
+splitWord ('\'' : rest) = case break (== '\'') rest of
+  (inside, '\'' : rest') -> first (inside ++) <$> splitMore rest'
+  _                      -> Nothing
+splitWord ('\\' : '\'' : rest) = first ('\'' :) <$> splitMore rest
+splitWord _ = Nothing
+
+-- | 'splitWord' after a part of the word: more of it, if it goes on.
+splitMore :: String -> Maybe (String, String)
+splitMore rest@(c : _) | c == '\'' || c == '\\' = splitWord rest
+splitMore rest = Just ("", rest)
+
+-- | Text whose lines are often end markers (see 'hereDocCommand'), or
+-- almost.
+markerText :: Gen Text
+markerText = intercalate "\n" <$> listOf (elements
+  (["EOF", "EOF10", "'EOF'", "EOF ", " EOF", "eof", "", "a"] ++
+   [ "EOF" <> tshow i | i <- [1 .. 9 :: Int] ]))
 
 -- | Reads a word made of single-quoted parts and backslash-escaped
 -- single quotes, as a POSIX shell does; Nothing for anything else (which

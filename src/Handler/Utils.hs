@@ -278,6 +278,31 @@ getStoragePathRenderer = do
 shellQuote :: Text -> Text
 shellQuote t = "'" <> Text.replace "'" "'\\''" t <> "'"
 
+-- | A shell command that writes text to a file, replacing what the file
+-- held (with @>|@, also if the shell is set not to overwrite files with
+-- @>@), for the user to paste in a POSIX shell: @cat@, with the text in
+-- a here-document. The file then holds the text, ending with a newline
+-- (one is added if it lacks it), unless it is empty. The path is quoted
+-- (see 'shellQuote'), and so is the document's end marker, so that the
+-- shell expands nothing in the text; the marker (@EOF@, or else @EOF1@,
+-- @EOF2@ and so on) is one that no line of the text is. The text must
+-- not hold NUL characters, which a shell drops.
+hereDocCommand :: Text  -- ^ The path of the file.
+               -> Text  -- ^ The text.
+               -> Text
+hereDocCommand path content =
+  "cat >| " <> shellQuote path <> " <<" <> shellQuote marker <> "\n" <>
+  body <> marker <> "\n"
+  where
+    body | Text.null content || "\n" `Text.isSuffixOf` content = content
+         | otherwise = content <> "\n"
+    taken = Text.lines body
+    -- Ends, as the text has finitely many lines.
+    marker = firstFree (0 :: Int)
+    firstFree n =
+      let m = if n == 0 then "EOF" else "EOF" <> tshow n
+      in if m `elem` taken then firstFree (n + 1) else m
+
 -- | Shows a path (or other text the user may paste in a shell) quoted
 -- for a shell (see 'shellQuote'), keeping its spaces as they are:
 -- HTML would show (and copy) several spaces as one, a tab as a space
