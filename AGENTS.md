@@ -198,6 +198,14 @@ cleanups belong in a separate change. If the need shows up only after
 the feature is written, still order the commits so that the move comes
 first.
 
+A large feature (more than a few hundred changed lines) is split along its
+layers, each a commit that builds and passes the tests on its own: first
+the new types and hooks, with no change in behaviour (such as a new field
+that every case leaves empty); then the logic, with its unit tests, still
+unused by the pages; then the pages (handlers, templates, styles) with
+their tests, the manual and the changelog. Each commit should read as one
+kind of change. A design record goes with the logic it describes.
+
 ### Development builds
 
 The `dev` flag is on by default, and the executables are deliberately
