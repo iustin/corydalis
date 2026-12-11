@@ -238,6 +238,12 @@ yamlTarget config ignored dir =
     inSource = isUnderSourceDir config
     candidates = folderYamlFiles dir
 
+-- | Where to save a folder's @corydalis.yaml@: 'yamlTarget', with the
+-- folder's files that the last scan ignored.
+folderYamlTarget :: Config -> PicDir -> FilePath
+folderYamlTarget config dir =
+  yamlTarget config (map fst (ytIgnored (yamlTrouble dir))) dir
+
 -- | The paths a folder's @corydalis.yaml@ can have: one in each of its
 -- directories.
 folderYamlFiles :: PicDir -> [FilePath]
@@ -317,7 +323,7 @@ getCurateFolderEventR name = do
       trouble = yamlTrouble dir
       ignored = [ (showPath file, reason) | (file, reason) <- ytIgnored trouble ]
       unused = map showPath (ytUnused trouble)
-      target = showPath (yamlTarget config (map fst (ytIgnored trouble)) dir)
+      target = showPath (folderYamlTarget config dir)
       replacing = isJust (curationFile (pdEvent dir)) || not (null ignored)
       hint = folderHint dir
       kinds = [ (choiceKeyword choice, label, choice == draftKind draft)
