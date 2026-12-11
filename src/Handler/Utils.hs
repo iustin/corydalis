@@ -41,6 +41,7 @@ import           Utils.Timestamp       (Timestamp, timestampToPOSIX)
 
 import           Data.Aeson.Key        (fromText)
 import qualified Data.Map.Strict       as Map
+import qualified Data.Set              as Set
 import           Data.Prefix.Units
 import qualified Data.Text             as Text
 import qualified Data.Text.Lazy        as TL
@@ -296,12 +297,12 @@ hereDocCommand path content =
   where
     body | Text.null content || "\n" `Text.isSuffixOf` content = content
          | otherwise = content <> "\n"
-    taken = Text.lines body
-    -- Ends, as the text has finitely many lines.
+    taken = Set.fromList (Text.lines body)
+    -- Ends after as many steps as the text has lines, at most.
     marker = firstFree (0 :: Int)
     firstFree n =
       let m = if n == 0 then "EOF" else "EOF" <> tshow n
-      in if m `elem` taken then firstFree (n + 1) else m
+      in if m `Set.member` taken then firstFree (n + 1) else m
 
 -- | Shows a path (or other text the user may paste in a shell) quoted
 -- for a shell (see 'shellQuote'), keeping its spaces as they are:
