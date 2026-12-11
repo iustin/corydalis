@@ -22,7 +22,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Handler.EventsSpec (spec) where
 
-import           Data.Aeson                    (eitherDecode, withObject, (.:))
+import           Data.Aeson                    (Value (..), eitherDecode,
+                                                withObject, (.:))
+import qualified Data.Aeson.KeyMap             as KeyMap
 import           Data.Aeson.Types              (parseEither)
 import qualified Data.Map.Strict               as Map
 import qualified Data.Set                      as Set
@@ -411,6 +413,11 @@ spec = parallel $ do
       bodyContains "Replace"
       htmlAnyContain "#event-target" ("'" <> dir </> "corydalis.yaml'")
       htmlAnyContain "#event-status" "declares an event; change it below."
+      -- The command writes the file shown where it shows.
+      htmlAnyContain "#event-command"
+        ("cat >| '" <> dir </> "corydalis.yaml' <<'EOF'\n\
+         \kind: birthday\nname: The party\npeople:\n- Bob\nEOF\n")
+      htmlCount "#event-copy-command" 1
     it "leaves out the name of an event named after its folder" $ do
       -- A file with the keyword that an occasion had before: the page
       -- shows it with the keyword of now.
@@ -466,6 +473,8 @@ spec = parallel $ do
       htmlCount "#event-unused" 0
       bodyContains "Replace"
       htmlAnyContain "#event-target" ("'" <> file <> "'")
+      -- The command writes over it too.
+      htmlAnyContain "#event-command" ("cat >| '" <> file <> "' <<'EOF'\n")
       htmlCount "#event-conflict" 0
     it "says what a folder that also looks like an event is, with its ignored file" $ do
       _ <- addEventFolderWith "2020-09-05-bad" manyFiles "kind: nope\n"
@@ -546,8 +555,8 @@ spec = parallel $ do
       bodyContains ("<li><span class=\"monolight\">" <> quotedPathHtml (dir </> "corydalis.yaml") <> "</span>")
       htmlCount "#event-ignored" 0
       htmlAnyContain "#event-target" ("'" <> src </> "corydalis.yaml'")
-    it "gives the file of the page's fields" $ do
-      _ <- addEventFolder "2020-08-08-party" "kind: birthday\n"
+    it "gives the file of the page's fields, and the command writing it" $ do
+      dir <- addEventFolder "2020-08-08-party" "kind: birthday\n"
       login
       -- As the browser sends it: the people in the page's order.
       request $ do
@@ -556,8 +565,12 @@ spec = parallel $ do
         addRequestHeader ("Accept", "application/json")
       statusIs 200
       reply <- maybe "" simpleBody <$> getResponse
-      liftIO $ (eitherDecode reply >>= parseEither (withObject "reply" (.: "yaml")))
-        `shouldBe` Right ("kind: getaway\nname: \"Lake: trip\"\npeople:\n- Ann\n- Bob\n- Cid\n" :: Text)
+      let yaml = "kind: getaway\nname: \"Lake: trip\"\npeople:\n- Ann\n- Bob\n- Cid\n" :: Text
+      liftIO $ do
+        (eitherDecode reply >>= parseEither (withObject "reply" (.: "yaml")))
+          `shouldBe` Right yaml
+        (eitherDecode reply >>= parseEither (withObject "reply" (.: "command")))
+          `shouldBe` Right ("cat >| '" <> pack (dir </> "corydalis.yaml") <> "' <<'EOF'\n" <> yaml <> "EOF\n")
     it "leaves out the name of the folder in the file of the fields" $ do
       _ <- addEventFolder "2020-08-08-party" "kind: birthday\n"
       login
@@ -594,3 +607,15 @@ spec = parallel $ do
       liftIO $ do
         body `shouldSatisfy` isInfixOf "output: 2020/2020-08-08-party/corydalis.yaml"
         body `shouldNotSatisfy` isInfixOf (pack dir)
+        -- Nor a command, which would write elsewhere.
+        body `shouldSatisfy` isInfixOf "event-yaml"
+        body `shouldNotSatisfy` isInfixOf "event-command"
+    it "gives anonymous users the file of the fields, without a command" $ do
+      _ <- addEventFolder "2020-08-08-party" "kind: birthday\n"
+      reply <- runAnonymousHandler [("kind", "getaway")]
+                 (getCurateFolderEventYamlR "2020-08-08-party")
+      liftIO $ case reply of
+        Right (Object o) -> do
+          KeyMap.lookup "yaml" o `shouldBe` Just (String "kind: getaway\n")
+          KeyMap.lookup "command" o `shouldBe` Just Null
+        _ -> expectationFailure "The reply is not a JSON object"
