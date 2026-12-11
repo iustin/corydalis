@@ -1854,7 +1854,8 @@ buildFolderMap atom =
 -- | Searches the current repository (see 'getSearchResults').
 searchImages :: Ctx -> Atom -> IO SearchResults
 searchImages ctx atom =
-  getSearchResults ctx (buildImageMap atom) (atomToParams atom)
+  seResults <$> getSearchResults ctx (buildImageMap atom) (const Nothing)
+                                 (atomToParams atom)
 
 -- | Computs the right atoms for an input quick search element.
 --

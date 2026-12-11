@@ -29,6 +29,7 @@ module Repository.State
   ( Ctx
   , initContext
   , SearchCache(..)
+  , SearchEntry(..)
   , updateRepo
   , newRepo
   , OwnershipChanged(..)
@@ -74,8 +75,16 @@ data SearchCache = SearchCache
   { scGeneration :: !Int
     -- ^ The generation of the repository's data, increased each time
     -- new data is published (see 'flushSearchCache').
-  , scResults    :: !(LruCache UrlParams SearchResults)
+  , scResults    :: !(LruCache UrlParams SearchEntry)
     -- ^ The results, by search.
+  }
+
+-- | What the cache keeps of a search: its results, and where it steps
+-- to. The steps are not evaluated with the results: they are worked
+-- out when a page first needs them, then kept for the pages after it.
+data SearchEntry = SearchEntry
+  { seResults :: !SearchResults
+  , seSteps   :: Maybe SearchSteps
   }
 
 -- | The number of searches whose results are kept.
@@ -189,7 +198,7 @@ checkScanOwnership ctx serial = do
 
 -- | Returns the results of a search, under the given key, from the
 -- cache if present, otherwise computed from the current repository,
--- and cached.
+-- and cached, with where the search steps to (see 'SearchEntry').
 --
 -- The results are computed, and fully evaluated, outside any
 -- transaction, so that a long search doesn't keep the cache from
@@ -210,18 +219,20 @@ checkScanOwnership ctx serial = do
 -- miss with a full cache, the results just dropped.
 getSearchResults :: Ctx
                  -> (Repository -> SearchResults)  -- ^ The search.
+                 -> (Repository -> Maybe SearchSteps)
+                    -- ^ Where it steps to, from the same data.
                  -> UrlParams                      -- ^ Its key in the cache.
-                 -> IO SearchResults
-getSearchResults ctx search key = attempt True
+                 -> IO SearchEntry
+getSearchResults ctx search steps key = attempt True
   where
     cacheVar = ctxSearchCache ctx
     attempt again = do
       found <- atomically $ do
         cache <- readTVar cacheVar
         case LRU.lookup key (scResults cache) of
-          Just (results, entries) -> do
+          Just (entry, entries) -> do
             writeTVar cacheVar $! cache { scResults = entries }
-            return $ Right results
+            return $ Right entry
           Nothing -> do
             -- Read in the same transaction as the generation, so that
             -- the generation is that of the data searched.
@@ -229,18 +240,19 @@ getSearchResults ctx search key = attempt True
             let !generation = scGeneration cache
             return $ Left (generation, repo)
       case found of
-        Right results -> return results
+        Right entry -> return entry
         Left (generation, repo) -> do
           results <- evaluate . force $ search repo
+          let entry = SearchEntry results (steps repo)
           stored <- atomically $ do
             cache <- readTVar cacheVar
             let current = scGeneration cache == generation
             when current $
               writeTVar cacheVar $!
-                cache { scResults = LRU.insert key results (scResults cache) }
+                cache { scResults = LRU.insert key entry (scResults cache) }
             return current
           if stored || not again
-            then return results
+            then return entry
             else attempt False
 
 -- | Empties the search cache, as new data is published, and increases
