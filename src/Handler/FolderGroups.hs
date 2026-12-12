@@ -20,7 +20,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE NoCPP             #-}
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE TupleSections     #-}
 
 {-|
 
@@ -58,9 +57,9 @@ import           Data.Char           (isDigit)
 import qualified Data.Map.Strict     as Map
 import qualified Data.Text           as Text
 import qualified Data.Text.Short     as TS
-import           Data.Time.Calendar  (fromGregorianValid)
 
 import           Import.NoFoundation
+import           Repository.Build    (leadingDate)
 
 -- | What the pages show a folder as: an event of some kind, or a
 -- folder without one (a "day-to-day" folder). It is not what the
@@ -121,7 +120,7 @@ folderDisplayName :: Maybe (Day, Day)  -- ^ The days of the first and
                   -> Text
                   -> Text
 folderDisplayName range name =
-  case stripDate name of
+  case leadingDate name of
     Just (day, rest)
       | maybe False (\(begin, end) -> begin <= day && day <= end) range
       , let title = go rest
@@ -129,14 +128,7 @@ folderDisplayName range name =
     _ -> name
   where
     go t = let t' = Text.dropWhile isSeparator t
-           in maybe t' (go . snd) $ stripDate t'
-    stripDate t = do
-      let (date, rest) = Text.splitAt 10 t
-      [year, month, day] <- Just $ Text.splitOn "-" date
-      guard $ map Text.length [year, month, day] == [4, 2, 2]
-      guard $ Text.all isDigit (year <> month <> day)
-      valid <- fromGregorianValid <$> readMay year <*> readMay month <*> readMay day
-      (, rest) <$> valid
+           in maybe t' (go . snd) $ leadingDate t'
     isSeparator c = c `elem` (" -_.,"::String)
 
 -- | The folders of a year, month by month. The year is missing for
