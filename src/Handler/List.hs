@@ -44,7 +44,6 @@ module Handler.List
 import qualified Data.Map.Strict      as Map
 import qualified Data.Text.Short      as TS
 import           Data.Time.Calendar   (diffDays)
-import           Data.Time.LocalTime  (LocalTime (localDay))
 
 import           Exif                 (GroupExif (gExifCities, gExifCountries, gExifPeople))
 import           Handler.FolderGroups
@@ -83,7 +82,7 @@ data FolderInfo = FolderInfo
   , fiKind      :: !FolderKind
     -- ^ The kind the folder is shown as, see 'folderKind'.
   , fiDay       :: !Day
-    -- ^ The folder's day (see 'pdTimestamp').
+    -- ^ The folder's day (see 'pdDate').
   , fiDays      :: !Integer
     -- ^ The days of the folder, both ends counted (see
     -- 'folderDaySpan'): from the first picture to the last, or one.
@@ -108,7 +107,7 @@ folderInfo atom dir =
        , fiName      = name
        , fiTitle     = folderDisplayName range name
        , fiKind      = folderKind dir
-       , fiDay       = localDay (pdTimestamp dir)
+       , fiDay       = pdDate dir
        , fiDays      = diffDays end begin + 1
        , fiPics      = Map.size (pdImages dir)
        , fiMovies    = Map.size $ Map.filter ((== MediaMovie) . imgType) (pdImages dir)

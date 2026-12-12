@@ -29,8 +29,7 @@ import qualified Data.Map         as Map
 import qualified Data.Set         as Set
 import qualified Data.Text        as Text
 import qualified Data.Text.Short  as TS
-import           Data.Time (LocalTime (..), TimeOfDay (..), midnight,
-                            showGregorian)
+import           Data.Time (LocalTime (..), midnight, showGregorian)
 import           Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
 import           Test.QuickCheck   (Gen, arbitrary, choose, elements,
                                     forAll, listOf, oneof, (===))
@@ -100,10 +99,6 @@ fileTimeOn :: Integer -> Int -> Int -> Timestamp
 fileTimeOn y m d =
   timestampFromPOSIX . utcTimeToPOSIXSeconds $
     UTCTime (fromGregorian y m d) (12 * 3600 + 30 * 60)
-
--- | The time of 'fileTimeOn' of a day, as a folder's date.
-fileTimeDate :: Integer -> Int -> Int -> LocalTime
-fileTimeDate y m d = LocalTime (fromGregorian y m d) (TimeOfDay 12 30 0)
 
 -- | A file with the given modification and change times.
 fileWithTimes :: Text -> Timestamp -> Timestamp -> File
@@ -286,7 +281,7 @@ spec = parallel $ do
       forAll arbitrary readsTheFirstFreeDate
 
   describe "chooseFolderDate" $ do
-    let picturesDate = LocalTime (fromGregorian 2019 5 6) (TimeOfDay 10 0 0)
+    let picturesDate = fromGregorian 2019 5 6
         earlier = fileTimeOn 2018 1 2
         later = fileTimeOn 2021 1 2
         files = [fileWithTimes "a.nef" earlier earlier]
@@ -295,17 +290,17 @@ spec = parallel $ do
         (picturesDate, DateFromPictures)
     it "dates a folder by its name when no picture has a date" $ \_ ->
       chooseFolderDate "2019-05-04 trip" Nothing files `shouldBe`
-        (LocalTime (fromGregorian 2019 5 4) midnight, DateFromName)
+        (fromGregorian 2019 5 4, DateFromName)
     it "guesses a date from the earliest modification time of the files" $ \_ ->
       chooseFolderDate "scans" Nothing
         [ fileWithTimes "a.nef" later later
         , fileWithTimes "b.jpg" (fileTimeOn 2020 3 4) later ]
-        `shouldBe` (fileTimeDate 2020 3 4, DateGuessed)
+        `shouldBe` (fromGregorian 2020 3 4, DateGuessed)
     it "guesses a date from the earliest change time of the files" $ \_ ->
       chooseFolderDate "scans" Nothing
         [ fileWithTimes "a.nef" later (fileTimeOn 2020 3 4)
         , fileWithTimes "b.jpg" later later ]
-        `shouldBe` (fileTimeDate 2020 3 4, DateGuessed)
+        `shouldBe` (fromGregorian 2020 3 4, DateGuessed)
     it "dates a folder without files at the start of file times" $ \_ ->
       chooseFolderDate "scans" Nothing [] `shouldBe` (epochDate, DateUnknown)
 
@@ -484,7 +479,7 @@ spec = parallel $ do
             folder = finishFolder $ buildFolderFromInodes config "folder" "/p" True
                        (map mkInode names) cache Unreviewed
         Map.size (pdImages folder) `shouldBe` length names
-        pdTimestamp folder `shouldBe` LocalTime (fromGregorian 2024 6 1) midnight
+        pdDate folder `shouldBe` fromGregorian 2024 6 1
         pdYear folder `shouldBe` 2024
       it "dates a folder over all its directories, once merged" $ \config -> do
         let src = buildFolderFromInodes config "folder" "/src/folder" True [mkInode "a.nef"]
@@ -492,7 +487,7 @@ spec = parallel $ do
             out = buildFolderFromInodes config "folder" "/out/folder" False [mkInode "b.jpg"]
                     (Map.fromList [("b.jpg", Right (datedExif 2023 6 1))]) Unreviewed
             folder = finishFolder $ foldl' (flip (addDirToRepo config)) Map.empty [src, out] Map.! "folder"
-        pdTimestamp folder `shouldBe` LocalTime (fromGregorian 2023 6 1) midnight
+        pdDate folder `shouldBe` fromGregorian 2023 6 1
         pdYear folder `shouldBe` 2023
         -- The hint spans both directories' dates.
         folderHint folder `shouldBe` Just AWeekOrMore
@@ -514,7 +509,7 @@ spec = parallel $ do
       it "dates a folder by its name when no picture has a date" $ \config -> do
         let folder = finishFolder $ buildFolderFromInodes config "2019-05-04 scans" "/p" True
                        [mkInode "a.nef"] Map.empty Unreviewed
-        pdTimestamp folder `shouldBe` LocalTime (fromGregorian 2019 5 4) midnight
+        pdDate folder `shouldBe` fromGregorian 2019 5 4
         pdYear folder `shouldBe` 2019
       it "dates a folder by the times of its images' files, without a date" $ \config -> do
         let later = fileTimeOn 2021 1 2
@@ -523,7 +518,7 @@ spec = parallel $ do
                        , inodeWithTimes "a.jpg" later (fileTimeOn 2020 3 4)
                        , inodeWithTimes "notes.other" later later
                        ] Map.empty Unreviewed
-        pdTimestamp folder `shouldBe` fileTimeDate 2020 3 4
+        pdDate folder `shouldBe` fromGregorian 2020 3 4
         pdYear folder `shouldBe` 2020
       it "dates a folder by the times of its untracked files, without a date" $ \config -> do
         let later = fileTimeOn 2021 1 2
@@ -532,7 +527,7 @@ spec = parallel $ do
                        , inodeWithTimes "corydalis.yaml" (fileTimeOn 2020 3 4) later
                        ] Map.empty Unreviewed
         map fileName (pdUntracked folder) `shouldBe` ["corydalis.yaml"]
-        pdTimestamp folder `shouldBe` fileTimeDate 2020 3 4
+        pdDate folder `shouldBe` fromGregorian 2020 3 4
         pdYear folder `shouldBe` 2020
       it "keeps unknown and extensionless files out of the image map" $ \config -> do
         let eImg = datedExif 2024 6 1
@@ -553,7 +548,7 @@ spec = parallel $ do
         map fileName (pdUntracked folder) `shouldMatchList`
           ["notes.other", "SHA1SUMS", "corydalis.yaml"]
         let captured = LocalTime (fromGregorian 2024 6 1) midnight
-        pdTimestamp folder `shouldBe` captured
+        pdDate folder `shouldBe` localDay captured
         sDateRange (pdStats folder) `shouldBe` Just (captured, captured)
         sUntracked (pdStats folder) `shouldBe` 3
         Map.notMember "notes" (pdImages folder) `shouldBe` True

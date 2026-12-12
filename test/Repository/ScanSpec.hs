@@ -31,7 +31,7 @@ import qualified Data.Map         as Map
 import qualified Data.Set         as Set
 import qualified Data.Store
 import qualified Data.Text.Short  as TS
-import           Data.Time        (LocalTime (..), TimeOfDay (..), getZonedTime)
+import           Data.Time        (getZonedTime)
 import           Control.Concurrent.STM.TSem (signalTSem, waitTSem)
 import           Data.Char        (isDigit)
 import qualified Data.Text        as Text
@@ -263,8 +263,8 @@ spec = parallel $ do
         length (errsOf guessed) `shouldBe` 1
         map peError (errsOf named) `shouldBe` []
         map peError (errsOf pictured) `shouldBe` []
-        pdTimestamp <$> Map.lookup (fromString pictured) (repoDirs final) `shouldBe`
-          Just (LocalTime (fromGregorian 2024 3 1) (TimeOfDay 10 0 0))
+        pdDate <$> Map.lookup (fromString pictured) (repoDirs final) `shouldBe`
+          Just (fromGregorian 2024 3 1)
       it "uses a finished cached repository, without scanning" $ \ctx -> do
         now <- getZonedTime
         writeDiskCache (ctxConfig ctx) (cached (finished now))

@@ -30,15 +30,15 @@ leading date from the name shown next to the folder's dates).
 
 ## Decision
 
-Every folder has a date. The first of these sources that gives one
-wins:
+Every folder has a date, a day without a time (`pdDate :: Day`). The
+first of these sources that gives one wins:
 
 | Order | Source        | The date                                         | A scan error |
 |-------|---------------|--------------------------------------------------|--------------|
-| 1     | Its pictures  | The earliest exif date among them, with its time | No           |
-| 2     | Its name      | The first real `YYYY-MM-DD` in it, at midnight   | No           |
-| 3     | Its files     | The earliest modification or change time among all its files, in UTC | Yes |
-| 4     | Nothing       | 1970-01-01 at midnight, for a folder without files | Yes        |
+| 1     | Its pictures  | The day of the earliest exif date among them     | No           |
+| 2     | Its name      | The first real `YYYY-MM-DD` in it                | No           |
+| 3     | Its files     | The day of the earliest modification or change time among all its files, in UTC | Yes |
+| 4     | Nothing       | 1970-01-01, for a folder without files           | Yes          |
 
 "The first real date in the name" (`nameDate`): each position of the
 name is tried from the left; the ten characters there must be four
@@ -74,6 +74,13 @@ The fixed date of a folder without files (`epochDate`, the day that
 the times of files count from) is also the date of a folder that isn't
 finished yet.
 
+The date is a day, not a time, because nothing but an order within a
+day read the time, and that order was not a sound one: a folder dated
+by its name would have been at midnight, so before every folder of the
+same day dated by its pictures, whatever their names. With days, the
+folders of a day, and the events that start on it, are in the order of
+their names everywhere, as in the folders by day that come next.
+
 ## Alternatives
 
 - **Keeping the missing date**, with its cases in every page. It made
@@ -92,6 +99,9 @@ finished yet.
 - **A year alone in a name** (`1987 scans`). It only matters for a
   site whose own `dirregex` allows such names, and a year is no day:
   the folder would need a day within it chosen somehow.
+- **Keeping the time of the earliest picture** (a `LocalTime`), with
+  midnight for a date from the name or for 1970-01-01. It only ordered
+  the folders and events of a day, and not soundly (see above).
 - **The server's time zone for a guessed date.** The date is computed
   in pure code, during the scan, and is a guess in any case; UTC keeps
   it the same wherever the server runs.

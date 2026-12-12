@@ -48,6 +48,7 @@ module Repository
   , InodeInfo(..)
   , inodeFullName
   , localDateToYear
+  , dayYear
   , epochDate
   , imageYear
   , imageYearMonth
@@ -342,15 +343,16 @@ instance NFData InodeInfo where
 -- | The date of a folder with nothing to date it by, and of a folder
 -- that isn't finished yet (see 'Repository.Build.finishFolder'): the
 -- day that the times of files count from.
-epochDate :: LocalTime
-epochDate = LocalTime (fromGregorian 1970 1 1) midnight
+epochDate :: Day
+epochDate = fromGregorian 1970 1 1
+
+-- | The year of a day.
+dayYear :: Day -> Integer
+dayYear d = let (y, _, _) = toGregorian d in y
 
 -- | Extracts the year from a timestamp
 localDateToYear :: LocalTime -> Integer
-localDateToYear date =
-    let day = localDay date
-        (y, _, _) = toGregorian day
-    in y
+localDateToYear = dayYear . localDay
 
 -- | The year of the image, as determined from Exif data.
 imageYear :: Image -> Maybe Integer
@@ -460,8 +462,8 @@ data PicDir = PicDir
   , pdImages    :: !(Map ImageName Image)
   , pdTimeSort  :: !(Set ImageTimeKey)
   , pdUntracked :: ![File]           -- ^ Files of unknown type, not treated as images.
-  , pdYear      :: !Integer          -- ^ The year of 'pdTimestamp'.
-  , pdTimestamp :: !LocalTime        -- ^ The folder's date: that of
+  , pdYear      :: !Integer          -- ^ The year of 'pdDate'.
+  , pdDate      :: !Day              -- ^ The folder's date: the day of
                                      -- its earliest picture, else of its
                                      -- name, else a guess (see
                                      -- 'Repository.Build.chooseFolderDate').
@@ -482,19 +484,18 @@ instance NFData PicDir where
                    rnf pdTimeSort  `seq`
                    rnf pdUntracked `seq`
                    rnf pdYear      `seq`
-                   rnf pdTimestamp `seq`
+                   rnf pdDate      `seq`
                    rnf pdExif      `seq`
                    rnf pdStats     `seq`
                    rnf pdEvent     `seq`
                    rnf pdEventErrors
 
 -- | The days of a folder's first and last dated picture, or the
--- folder's own day (see 'pdTimestamp') twice, when no picture has a
--- date.
+-- folder's own day (see 'pdDate') twice, when no picture has a date.
 folderDaySpan :: PicDir -> (Day, Day)
 folderDaySpan dir =
   maybe (day, day) (bimap localDay localDay) (sDateRange (pdStats dir))
-  where day = localDay (pdTimestamp dir)
+  where day = pdDate dir
 
 type RepoDirs = Map ShortText PicDir
 
@@ -1014,4 +1015,4 @@ type CachedRepo = (CacheRevision, Config, Repository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "U8OfZcoz3d4BnMH_mIf0xB3diR0="
+repoCacheVersion = hashedVersionConfig "qpjx8ANj-G658ngmj3DHGYcy_gs="

@@ -71,7 +71,7 @@ yearDir :: ShortText -> Integer -> Int -> PicDir
 yearDir name year day =
   (createTestPicDir name)
     { pdYear = year
-    , pdTimestamp = LocalTime (fromGregorian year 1 day) midnight
+    , pdDate = fromGregorian year 1 day
     }
 
 -- | Reads a @corydalis.yaml@ as the scan does.
@@ -210,7 +210,7 @@ spec = parallel $ do
       it "gives the first and the last day of the pictures" $ \config -> do
         -- Without dated pictures, the folder's own day.
         folderDates (createTestPicDir "none")
-          { pdTimestamp = LocalTime (fromGregorian 2020 7 7) midnight }
+          { pdDate = fromGregorian 2020 7 7 }
           `shouldBe` "2020-07-07"
         folderDates (datedPics config "one" 3 3) `shouldBe` "2020-06-03"
         folderDates (datedPics config "two" 3 4) `shouldBe` "2020-06-03 to 2020-06-04"
