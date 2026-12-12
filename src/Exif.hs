@@ -24,6 +24,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE NumericUnderscores #-}
 {-# LANGUAGE OverloadedStrings  #-}
 {-# LANGUAGE RecordWildCards    #-}
+{-# LANGUAGE ScopedTypeVariables #-}
 
 module Exif ( Exif(..)
             , GroupExif(..)
@@ -45,6 +46,9 @@ module Exif ( Exif(..)
             , exifFromRaw
             , parseExifs
             , exifLocalCreateDate
+            , ExifField(..)
+            , filePreferenceOrder
+            , mergeFileExifs
             , promoteFileExif
             , fillCompositeExif
             , addExifToGroup
@@ -1031,101 +1035,200 @@ exifFromRaw config RawExif{..} = flip evalState Set.empty $ do
   let exifWarning      = maybe errs (`Set.insert` errs) rExifWarning
   return Exif{..}
 
--- | Promotion rules for file to exif
-promoteFileExif :: Maybe Exif -> Maybe Exif -> [Exif] -> Maybe Exif -> [Exif] -> Exif
-promoteFileExif re se je mm me =
-  let setmerge :: (Ord a) => (Exif -> Set a) -> Set a
-      setmerge fn = Set.unions $ maybe Set.empty fn re:
-                               maybe Set.empty fn se:
-                               map fn je ++
-                               maybe Set.empty fn mm:
-                               map fn me
-      -- Takes the first Just value from the raw/sidecards/processes/etc.
-      -- files.
-      fjust :: (Exif -> Maybe a) -> Maybe a
-      fjust fn = msum $ [re >>= fn, se >>= fn] ++ map fn je ++ [mm >>= fn] ++ map fn me
-      skipMaybes :: (Exif -> a) -> [a]
-      skipMaybes fn = catMaybes [fn <$> re, fn <$> se] ++ map fn je ++
-                      catMaybes [fn <$> mm] ++ map fn me
-      skipUnknown = filter (/= unknownItem)
-      fjust' :: (Exif -> a) -> a -> a
-      fjust' fn d = case skipMaybes fn of
-                      []  -> d
-                      x:_ -> x
-      fno_u :: (Exif -> SymbolizedItem) -> SymbolizedItem -> SymbolizedItem
-      fno_u fn d = case skipUnknown (skipMaybes fn) of
-                      []  -> d
-                      x:_ -> x
-      exifPeople'       = setmerge exifPeople
-      exifKeywords'     = setmerge exifKeywords `Set.difference` exifPeople'
-      exifCountry'      = fjust  exifCountry
-      exifProvince'     = fjust  exifProvince
-      exifCity'         = fjust  exifCity
-      exifLocation'     = fjust  exifLocation
-      exifCamera'       = fjust  exifCamera
-      exifModel'        = fjust  exifModel
-      exifSerial'       = fjust  exifSerial
-      liName'           = fno_u (liName <$> exifLens) unknownItem
-      liSpec'           = fno_u (liSpec <$> exifLens) unknownItem
-      liName''          = lensNameOrSpec liName' liSpec'
-      liFL'             = fjust (liFL     <$> exifLens)
-      liAperture'       = fjust (liAp     <$> exifLens)
-      liSerial'         = fjust (liSerial <$> exifLens)
-      exifLens'         = LensInfo liName'' liSpec' liFL' liAperture' liSerial'
-      exifOrientation'  = fjust' exifOrientation OrientationTopLeft
-      exifCreateDate'   = fjust  exifCreateDate
-      exifAperture'     = fjust  exifAperture
-      exifFocalLength'  = fjust  exifFocalLength
-      exifFL35mm'       = fjust  exifFL35mm
-      exifISO'          = fjust  exifISO
-      exifSSpeedDesc'   = fjust  exifSSpeedDesc
-      exifSSpeedVal'    = fjust  exifSSpeedVal
-      exifShutterCount' = fjust  exifShutterCount
-      exifTitle'        = fjust  exifTitle
-      exifCaption'      = fjust  exifCaption
-      -- Mime type cannot be promoted, since various component _will_ have various types.
-      exifMimeType'     = Nothing
-      exifRating'       = fjust  exifRating
-      exifWarning'      = setmerge exifWarning
-      flashSource       = fjust  (fiSource . exifFlashInfo)
-      flashMode         = fjust  (fiMode . exifFlashInfo)
-      exifFlashInfo'    = FlashInfo flashSource flashMode
-      exifWidth'        = fjust exifWidth
-      exifHeight'       = fjust exifHeight
-      exifMegapixels'   = fjust exifMegapixels
-      exifMake'         = fjust exifMake
-      exifLensMake'     = fjust exifLensMake
-  in Exif { exifPeople       = exifPeople'
-          , exifKeywords     = exifKeywords'
-          , exifCountry      = exifCountry'
-          , exifProvince     = exifProvince'
-          , exifCity         = exifCity'
-          , exifLocation     = exifLocation'
-          , exifCamera       = exifCamera'
-          , exifModel        = exifModel'
-          , exifSerial       = exifSerial'
-          , exifLens         = exifLens'
-          , exifOrientation  = exifOrientation'
-          , exifCreateDate   = exifCreateDate'
-          , exifTitle        = exifTitle'
-          , exifCaption      = exifCaption'
-          , exifAperture     = exifAperture'
-          , exifFocalLength  = exifFocalLength'
-          , exifFL35mm       = exifFL35mm'
-          , exifISO          = exifISO'
-          , exifSSpeedDesc   = exifSSpeedDesc'
-          , exifSSpeedVal    = exifSSpeedVal'
-          , exifShutterCount = exifShutterCount'
-          , exifMimeType     = exifMimeType'
-          , exifRating       = exifRating'
-          , exifWarning      = exifWarning'
-          , exifFlashInfo    = exifFlashInfo'
-          , exifWidth        = exifWidth'
-          , exifHeight       = exifHeight'
-          , exifMegapixels   = exifMegapixels'
-          , exifMake         = exifMake'
-          , exifLensMake     = exifLensMake'
-          }
+-- | The fields of an exif, as the merge of an image's files' exif
+-- ('mergeFileExifs') names them when it tells which file it took each
+-- from. Each field of the lens and of the flash is one on its own, as
+-- the merge takes each from its own file. The merge never names a file
+-- for 'FieldMimeType', which it doesn't merge.
+data ExifField
+  = FieldPeople
+  | FieldKeywords
+  | FieldCountry
+  | FieldProvince
+  | FieldCity
+  | FieldLocation
+  | FieldCamera
+  | FieldModel
+  | FieldSerial
+  | FieldMake
+  | FieldLensName
+  | FieldLensSpec
+  | FieldLensFL
+  | FieldLensAperture
+  | FieldLensSerial
+  | FieldLensMake
+  | FieldCreateDate
+  | FieldTitle
+  | FieldCaption
+  | FieldAperture
+  | FieldFocalLength
+  | FieldFL35mm
+  | FieldISO
+  | FieldSSpeedDesc
+  | FieldSSpeedVal
+  | FieldShutterCount
+  | FieldOrientation
+  | FieldRating
+  | FieldFlashSource
+  | FieldFlashMode
+  | FieldWidth
+  | FieldHeight
+  | FieldMegapixels
+  | FieldMimeType
+  | FieldWarnings
+  deriving (Show, Eq, Ord, Enum, Bounded)
+
+-- | The files of an image, in the order in which the merge of their
+-- exif prefers them: the raw file, the sidecar, the processed files,
+-- the master movie, then the other movies.
+filePreferenceOrder :: Maybe a  -- ^ The raw file.
+                    -> Maybe a  -- ^ The sidecar.
+                    -> [a]      -- ^ The processed files.
+                    -> Maybe a  -- ^ The master movie.
+                    -> [a]      -- ^ The other movies.
+                    -> [a]
+filePreferenceOrder raw sidecar processed masterMovie movies =
+  maybeToList raw ++ maybeToList sidecar ++ processed ++
+  maybeToList masterMovie ++ movies
+
+-- | Merges the exif of an image's files into the image's, preferring
+-- the files in the order of 'filePreferenceOrder':
+--
+-- * each field comes from the first file that has it; the lens name
+--   and specification from the first file that knows them (and the
+--   name is the specification when it is only a placeholder, see
+--   'lensNameOrSpec'), and the orientation from the first file;
+-- * the people, keywords and warnings are those of all files (a
+--   keyword that is a person in any file is left out);
+-- * the MIME type is never merged, as it is each file's own.
+--
+-- It tells @note@ which file it took each field from: one file for
+-- most fields (for a lens name that is the specification, the
+-- specification's file), each file that has any for the people,
+-- keywords (other than people) and warnings, and none for a field that
+-- no file has (which keeps its default value). The repository keeps
+-- none of that: it merges with a @note@ that does nothing
+-- ('promoteFileExif'); a page that shows where an image's exif comes
+-- from can merge that one image again, collecting the notes.
+mergeFileExifs :: forall m a. Monad m
+               => (ExifField -> a -> m ())  -- ^ Notes a field's file.
+               -> (a -> Exif)               -- ^ A file's exif.
+               -> Maybe a                   -- ^ The raw file.
+               -> Maybe a                   -- ^ The sidecar.
+               -> [a]                       -- ^ The processed files.
+               -> Maybe a                   -- ^ The master movie.
+               -> [a]                       -- ^ The other movies.
+               -> m Exif
+mergeFileExifs note exifOf raw sidecar processed masterMovie movies = do
+  let exifs = [ (file, exifOf file)
+              | file <- filePreferenceOrder raw sidecar processed masterMovie movies ]
+      -- The first file, with its value, whose value passes the test.
+      firstWhere :: (v -> Bool) -> (Exif -> v) -> Maybe (a, v)
+      firstWhere ok fn = listToMaybe [ (file, v) | (file, e) <- exifs, let v = fn e, ok v ]
+      firstJust :: (Exif -> Maybe v) -> Maybe (a, v)
+      firstJust fn = listToMaybe [ (file, v) | (file, e) <- exifs, Just v <- [fn e] ]
+      -- Notes where a value comes from.
+      from :: ExifField -> Maybe (a, v) -> m (Maybe v)
+      from field = traverse (\(file, v) -> v <$ note field file)
+      just :: ExifField -> (Exif -> Maybe v) -> m (Maybe v)
+      just field = from field . firstJust
+      -- The sets of all files, combined, noting the files that add
+      -- something.
+      combined :: Ord v => ExifField -> [(a, Set v)] -> m (Set v)
+      combined field sets = do
+        let nonEmpty = filter (not . Set.null . snd) sets
+        mapM_ (note field . fst) nonEmpty
+        return $ Set.unions (map snd nonEmpty)
+      setsOf :: (Exif -> Set v) -> [(a, Set v)]
+      setsOf fn = [ (file, fn e) | (file, e) <- exifs ]
+      knownName = firstWhere (/= unknownItem) (liName . exifLens)
+      knownSpec = firstWhere (/= unknownItem) (liSpec . exifLens)
+      -- The lens's name, or its specification if the name is a
+      -- placeholder ('lensNameOrSpec'), with the file it comes from.
+      lensName =
+        let name = maybe unknownItem snd knownName
+            spec = maybe unknownItem snd knownSpec
+        in if lensNameOrSpec name spec == name then knownName else knownSpec
+  people       <- combined FieldPeople (setsOf exifPeople)
+  keywords     <- combined FieldKeywords
+                    [ (file, ks `Set.difference` people) | (file, ks) <- setsOf exifKeywords ]
+  country      <- just FieldCountry exifCountry
+  province     <- just FieldProvince exifProvince
+  city         <- just FieldCity exifCity
+  location     <- just FieldLocation exifLocation
+  camera       <- just FieldCamera exifCamera
+  model        <- just FieldModel exifModel
+  serial       <- just FieldSerial exifSerial
+  name         <- fromMaybe unknownItem <$> from FieldLensName lensName
+  spec         <- fromMaybe unknownItem <$> from FieldLensSpec knownSpec
+  lensFL       <- just FieldLensFL (liFL . exifLens)
+  lensAperture <- just FieldLensAperture (liAp . exifLens)
+  lensSerial   <- just FieldLensSerial (liSerial . exifLens)
+  orientation  <- fromMaybe OrientationTopLeft <$>
+                    from FieldOrientation (firstWhere (const True) exifOrientation)
+  createDate   <- just FieldCreateDate exifCreateDate
+  title        <- just FieldTitle exifTitle
+  caption      <- just FieldCaption exifCaption
+  aperture     <- just FieldAperture exifAperture
+  focalLength  <- just FieldFocalLength exifFocalLength
+  fl35mm       <- just FieldFL35mm exifFL35mm
+  iso          <- just FieldISO exifISO
+  sspeedDesc   <- just FieldSSpeedDesc exifSSpeedDesc
+  sspeedVal    <- just FieldSSpeedVal exifSSpeedVal
+  shutterCount <- just FieldShutterCount exifShutterCount
+  rating       <- just FieldRating exifRating
+  warnings     <- combined FieldWarnings (setsOf exifWarning)
+  flashSource  <- just FieldFlashSource (fiSource . exifFlashInfo)
+  flashMode    <- just FieldFlashMode (fiMode . exifFlashInfo)
+  width        <- just FieldWidth exifWidth
+  height       <- just FieldHeight exifHeight
+  megapixels   <- just FieldMegapixels exifMegapixels
+  make         <- just FieldMake exifMake
+  lensMake     <- just FieldLensMake exifLensMake
+  return Exif { exifPeople       = people
+              , exifKeywords     = keywords
+              , exifCountry      = country
+              , exifProvince     = province
+              , exifCity         = city
+              , exifLocation     = location
+              , exifCamera       = camera
+              , exifModel        = model
+              , exifSerial       = serial
+              , exifLens         = LensInfo name spec lensFL lensAperture lensSerial
+              , exifOrientation  = orientation
+              , exifCreateDate   = createDate
+              , exifTitle        = title
+              , exifCaption      = caption
+              , exifAperture     = aperture
+              , exifFocalLength  = focalLength
+              , exifFL35mm       = fl35mm
+              , exifISO          = iso
+              , exifSSpeedDesc   = sspeedDesc
+              , exifSSpeedVal    = sspeedVal
+              , exifShutterCount = shutterCount
+              -- Each file has its own MIME type.
+              , exifMimeType     = Nothing
+              , exifRating       = rating
+              , exifFlashInfo    = FlashInfo flashSource flashMode
+              , exifWidth        = width
+              , exifHeight       = height
+              , exifMegapixels   = megapixels
+              , exifMake         = make
+              , exifLensMake     = lensMake
+              , exifWarning      = warnings
+              }
+
+-- | Merges the exif of an image's files ('mergeFileExifs'), keeping
+-- nothing of where each field comes from.
+promoteFileExif :: Maybe Exif  -- ^ The raw file's exif.
+                -> Maybe Exif  -- ^ The sidecar's exif.
+                -> [Exif]      -- ^ The processed files' exif.
+                -> Maybe Exif  -- ^ The master movie's exif.
+                -> [Exif]      -- ^ The other movies' exif.
+                -> Exif
+promoteFileExif raw sidecar processed masterMovie movies =
+  runIdentity $
+    mergeFileExifs (\_ _ -> return ()) id raw sidecar processed masterMovie movies
 
 -- | Fills in what a composite image's exif lacks from that of its
 -- first component: the date, the camera, the lens and the place. The

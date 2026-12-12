@@ -34,6 +34,8 @@ import           Data.Text.Arbitrary ()
 import           Data.Time           (LocalTime (..), TimeOfDay (..),
                                       ZonedTime (..), TimeZone (..),
                                       zonedTimeToLocalTime)
+import           Control.Monad.Trans.Writer.Strict (runWriter, tell)
+import           Data.Data           (constrFields, toConstr)
 import           Test.QuickCheck
 import           Text.Blaze.Html.Renderer.Text (renderHtml)
 
@@ -44,6 +46,94 @@ instance Arbitrary Orientation where
 
 instance Arbitrary FlashSource where
   arbitrary = chooseEnum (minBound, maxBound)
+
+-- | Any exif, its values drawn from a few each, so that the files of an
+-- image often share some, and people and keywords share names.
+genExif :: Gen Exif
+genExif = do
+  let maybeOf xs = elements (Nothing : map Just xs)
+      symOf = maybeOf . map mkSym
+      setOf xs = setFromList <$> sublistOf xs
+      names = map mkSym ["Alice", "Bob", "sea"]
+      time d = ExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 d) (TimeOfDay 10 0 0))
+                                   (TimeZone 0 False ""))
+  lens <- LensInfo <$> elements [liName unknownLens, mkSym "Unknown (35)", mkSym "Lens A", mkSym "Lens B"]
+                   <*> elements [liSpec unknownLens, mkSym "35mm F1.8"]
+                   <*> maybeOf [Prime 35, Zoom 24 70]
+                   <*> maybeOf [FixedAperture 1.8, VariableAperture 3.5 5.6]
+                   <*> symOf ["lens 1", "lens 2"]
+  flash <- FlashInfo <$> oneof [pure Nothing, Just <$> arbitrary] <*> symOf ["on", "off"]
+  Exif <$> setOf names <*> setOf names
+       <*> symOf ["Country A", "Country B"] <*> symOf ["Province A", "Province B"]
+       <*> symOf ["City A"] <*> symOf ["Place A", "Place B"]
+       <*> symOf ["Cam A", "Cam B"] <*> symOf ["Model A"] <*> symOf ["1", "2"]
+       <*> pure lens <*> arbitrary <*> maybeOf [time 1, time 2]
+       <*> symOf ["Title A", "Title B"] <*> symOf ["Caption A"]
+       <*> maybeOf [1.8, 4] <*> maybeOf [35, 50] <*> maybeOf [52.5, 75] <*> maybeOf [100, 200]
+       <*> symOf ["1/250", "1/60"] <*> maybeOf [0.004, 0.0167] <*> maybeOf [1000, 2000]
+       <*> symOf ["image/jpeg", "image/x-raw"] <*> maybeOf [0, 3]
+       <*> pure flash <*> maybeOf [6000, 2048] <*> maybeOf [4000, 1365] <*> maybeOf [24, 2.8]
+       <*> symOf ["Make A", "Make B"] <*> symOf ["Lens make A"]
+       <*> setOf ["warning A", "warning B"]
+
+instance Arbitrary Exif where
+  arbitrary = genExif
+
+-- | A field's value, shown, to compare it between exifs.
+shownField :: ExifField -> Exif -> String
+shownField field e =
+  case field of
+    FieldPeople       -> show (exifPeople e)
+    FieldKeywords     -> show (exifKeywords e)
+    FieldCountry      -> show (exifCountry e)
+    FieldProvince     -> show (exifProvince e)
+    FieldCity         -> show (exifCity e)
+    FieldLocation     -> show (exifLocation e)
+    FieldCamera       -> show (exifCamera e)
+    FieldModel        -> show (exifModel e)
+    FieldSerial       -> show (exifSerial e)
+    FieldMake         -> show (exifMake e)
+    FieldLensName     -> show (liName (exifLens e))
+    FieldLensSpec     -> show (liSpec (exifLens e))
+    FieldLensFL       -> show (liFL (exifLens e))
+    FieldLensAperture -> show (liAp (exifLens e))
+    FieldLensSerial   -> show (liSerial (exifLens e))
+    FieldLensMake     -> show (exifLensMake e)
+    FieldCreateDate   -> show (exifCreateDate e)
+    FieldTitle        -> show (exifTitle e)
+    FieldCaption      -> show (exifCaption e)
+    FieldAperture     -> show (exifAperture e)
+    FieldFocalLength  -> show (exifFocalLength e)
+    FieldFL35mm       -> show (exifFL35mm e)
+    FieldISO          -> show (exifISO e)
+    FieldSSpeedDesc   -> show (exifSSpeedDesc e)
+    FieldSSpeedVal    -> show (exifSSpeedVal e)
+    FieldShutterCount -> show (exifShutterCount e)
+    FieldOrientation  -> show (exifOrientation e)
+    FieldRating       -> show (exifRating e)
+    FieldFlashSource  -> show (fiSource (exifFlashInfo e))
+    FieldFlashMode    -> show (fiMode (exifFlashInfo e))
+    FieldWidth        -> show (exifWidth e)
+    FieldHeight       -> show (exifHeight e)
+    FieldMegapixels   -> show (exifMegapixels e)
+    FieldMimeType     -> show (exifMimeType e)
+    FieldWarnings     -> show (exifWarning e)
+
+-- | The fields whose values are sets, combined from all files.
+setFields :: [ExifField]
+setFields = [FieldPeople, FieldKeywords, FieldWarnings]
+
+-- | Merges files' exif (as processed files, so in their order), with
+-- the notes of where each field comes from, each file named by the
+-- files before it and its exif.
+mergeNoted :: [Exif] -> (Exif, [(ExifField, ([Exif], Exif))])
+mergeNoted exifs =
+  runWriter $ mergeFileExifs (\field file -> tell [(field, file)]) snd
+                Nothing Nothing (zip (inits exifs) exifs) Nothing []
+
+-- | Whether an exif has a field's default value.
+hasDefault :: ExifField -> Exif -> Bool
+hasDefault field e = shownField field e == shownField field def
 
 spec :: Spec
 spec = parallel $ do
@@ -348,6 +438,119 @@ spec = parallel $ do
     it "never takes the MIME type, which is each file's own" $ do
       let jpeg = def { exifMimeType = sym "image/jpeg" }
       exifMimeType (promoteFileExif Nothing Nothing [jpeg] Nothing []) `shouldBe` Nothing
+
+  describe "mergeFileExifs" $ do
+    let sym = Just . mkSym
+        filesOf field notes = [ e | (f, (_, e)) <- notes, f == field ]
+    it "names the file each value comes from" $ do
+      let raw = def { exifProvince = sym "Province A", exifRating = Just 0 }
+          sidecar = def { exifProvince = sym "Province Á", exifRating = Just 3
+                        , exifTitle = sym "Title" }
+          jpeg = def { exifTitle = sym "Title", exifCity = sym "City A" }
+          movie = def { exifCity = sym "City B", exifCaption = sym "Caption" }
+          (_, notes) = runWriter $
+            mergeFileExifs (\field (name, _) -> tell [(field, name)]) snd
+              (Just ("raw", raw)) (Just ("sidecar", sidecar)) [("jpeg", jpeg)]
+              (Just ("movie", movie)) []
+          from field = [ name | (f, name) <- notes, f == field ] :: [Text]
+      map from [FieldProvince, FieldRating, FieldTitle, FieldCity, FieldCaption, FieldCountry]
+        `shouldBe` [["raw"], ["raw"], ["sidecar"], ["jpeg"], ["movie"], []]
+    it "names the first file that knows the lens" $ do
+      let raw = def { exifLens = unknownLens { liName = mkSym "Lens A" } }
+          jpeg = def { exifLens = unknownLens { liName = mkSym "Lens B" } }
+          (merged, notes) = mergeNoted [raw, jpeg]
+      liName (exifLens merged) `shouldBe` mkSym "Lens A"
+      filesOf FieldLensName notes `shouldBe` [raw]
+    it "names the file of the lens specification when it names the lens" $ do
+      let raw = def { exifLens = unknownLens { liName = mkSym "Unknown (35)" } }
+          jpeg = def { exifLens = unknownLens { liSpec = mkSym "35mm F1.8" } }
+          (merged, notes) = mergeNoted [raw, jpeg]
+      liName (exifLens merged) `shouldBe` mkSym "35mm F1.8"
+      (filesOf FieldLensName notes, filesOf FieldLensSpec notes) `shouldBe` ([jpeg], [jpeg])
+    it "names every file that has people, keywords or warnings" $ do
+      let raw = def { exifPeople = setFromList [mkSym "Alice"] }
+          jpeg = def { exifPeople = setFromList [mkSym "Alice"]
+                     , exifKeywords = setFromList [mkSym "Alice"] }
+          (_, notes) = mergeNoted [raw, jpeg]
+      -- The jpeg's keyword is a person, so it is no keyword.
+      (filesOf FieldPeople notes, filesOf FieldKeywords notes) `shouldBe` ([raw, jpeg], [])
+    it "names a file for every field but the MIME type, when one file has them all" $ do
+      let full = Exif { exifPeople = setFromList [mkSym "Alice"]
+                      , exifKeywords = setFromList [mkSym "sea"]
+                      , exifCountry = sym "Country A", exifProvince = sym "Province A"
+                      , exifCity = sym "City A", exifLocation = sym "Place A"
+                      , exifCamera = sym "Cam A", exifModel = sym "Model A"
+                      , exifSerial = sym "1"
+                      , exifLens = LensInfo (mkSym "Lens A") (mkSym "35mm F1.8")
+                                            (Just (Prime 35)) (Just (FixedAperture 1.8))
+                                            (sym "lens 1")
+                      , exifOrientation = OrientationRightTop
+                      , exifCreateDate = Just (ExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 1)
+                                                                              (TimeOfDay 10 0 0))
+                                                                   (TimeZone 0 False "")))
+                      , exifTitle = sym "Title", exifCaption = sym "Caption"
+                      , exifAperture = Just 1.8, exifFocalLength = Just 35
+                      , exifFL35mm = Just 52.5, exifISO = Just 100
+                      , exifSSpeedDesc = sym "1/250", exifSSpeedVal = Just 0.004
+                      , exifShutterCount = Just 1000, exifMimeType = sym "image/jpeg"
+                      , exifRating = Just 3
+                      , exifFlashInfo = FlashInfo (Just FlashSourceExternal) (sym "on")
+                      , exifWidth = Just 6000, exifHeight = Just 4000, exifMegapixels = Just 24
+                      , exifMake = sym "Make A", exifLensMake = sym "Lens make A"
+                      , exifWarning = setFromList ["warning"]
+                      }
+          (_, notes) = mergeNoted [full]
+      sort (map fst notes) `shouldBe` filter (/= FieldMimeType) [minBound .. maxBound]
+    it "has a field for each field of an exif" $
+      -- The lens has five fields of its own, and the flash two.
+      length [minBound .. maxBound :: ExifField]
+        `shouldBe` length (constrFields (toConstr (def :: Exif))) + 4 + 1
+    it "takes each value from the file it names" $ property $ \exifs ->
+      let (merged, notes) = mergeNoted exifs
+          -- The lens name may be the file's lens specification.
+          sameValue FieldLensName e =
+            property $ liName (exifLens merged) `elem` [liName (exifLens e), liSpec (exifLens e)]
+          sameValue field e = shownField field merged === shownField field e
+      in conjoin [ counterexample (show field) (sameValue field e)
+                 | (field, (_, e)) <- notes, field `notElem` setFields ]
+    it "names one file per value, and none for a value no file has" $ property $ \exifs ->
+      let (merged, notes) = mergeNoted exifs
+      in conjoin [ counterexample (show field) $
+                   let named = filesOf field notes
+                   in if hasDefault field merged && all (hasDefault field) exifs
+                        then named === []
+                        else length named === 1
+                 | field <- [minBound .. maxBound]
+                 , field `notElem` (FieldMimeType : FieldOrientation : setFields) ]
+    it "names the first file for the orientation, which every file has" $ property $ \exifs ->
+      filesOf FieldOrientation (snd (mergeNoted exifs)) === take 1 exifs
+    it "names the first file that has a value" $ property $ \exifs ->
+      let (merged, notes) = mergeNoted exifs
+          name = liName (exifLens merged)
+          -- The files before a lens name's file don't know the name,
+          -- nor the specification if it is the name.
+          firstFile FieldLensName earlier e
+            | liName (exifLens e) == name = all (hasDefault FieldLensName) earlier
+            | otherwise = all (hasDefault FieldLensSpec) earlier
+          firstFile field earlier _ = all (hasDefault field) earlier
+      in conjoin [ counterexample (show field) $ firstFile field earlier e
+                 | (field, (earlier, e)) <- notes
+                 , field `notElem` (FieldOrientation : setFields) ]
+    it "names the files that have people, keywords or warnings, in order" $ property $ \exifs ->
+      let (merged, notes) = mergeNoted exifs
+          people = exifPeople merged
+          keywords = (`difference` people) . exifKeywords
+          having part = filter (not . null . part) exifs
+      in conjoin
+           [ filesOf FieldPeople notes === having exifPeople
+           , filesOf FieldKeywords notes === having keywords
+           , filesOf FieldWarnings notes === having exifWarning
+           , unions (map exifPeople exifs) === people
+           , unions (map keywords exifs) === exifKeywords merged
+           , unions (map exifWarning exifs) === exifWarning merged
+           ]
+    it "never names a file for the MIME type" $ property $ \exifs ->
+      filesOf FieldMimeType (snd (mergeNoted exifs)) === []
 
   describe "fillCompositeExif" $ do
     let date d = Just (ExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 d) (TimeOfDay 10 0 0)) (TimeZone 0 False "")))

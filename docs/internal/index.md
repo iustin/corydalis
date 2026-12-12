@@ -74,6 +74,7 @@ each with these sections.
   (extended on 2026-12-12 with a value tried in its own folders, and
   with stepping by event)
 - 2026-12-12: [The canonical form of a search](2026-12-12-canonical-search-form.md)
+- 2026-12-12: [Where an image's exif comes from](2026-12-12-exif-merge-sources.md)
 
 The records dated before 2026-11-28 were written on that day, after
 the fact, from the pull requests, commit messages and investigation
