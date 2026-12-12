@@ -39,8 +39,8 @@ import           GHC.Stack           ()
 import           Test.QuickCheck     (Arbitrary (..), Gen, choose,
                                       chooseEnum, elements, forAll, frequency,
                                       listOf, oneof, resize, sized,
-                                      sublistOf, vectorOf,
-                                      withMaxSuccess)
+                                      sublistOf, suchThat, vectorOf,
+                                      withMaxSuccess, (==>))
 
 import           AtomTypes
 import           Exif
@@ -326,18 +326,36 @@ genSearchFolder name = do
 
 -- | A search of terms of most symbols, combined in any way.
 genSearchAtom :: Gen Atom
-genSearchAtom = sized go
+genSearchAtom = genSearchOf genSearchTerm
+
+-- | As 'genSearchAtom', but only of the terms that an address can
+-- give: this leaves out a count that is missing, and the days of a
+-- month before the 1st and after the 31st.
+genAddressAtom :: Gen Atom
+genAddressAtom = genSearchOf (genSearchTerm `suchThat` inAddress)
   where
-    terms = map snd (statsAtomGens pooledValues)
-            ++ map snd (dateAtomGens (choose (2018, 2022)))
-            ++ [ Folder . OpEqual <$> elements ["a", "b", "z"]
-               , FClass <$> arbitrary
-               , Type <$> elements [MediaUnknown, MediaImage, MediaMovie]
-               , Event <$> oneof [ OpEqual <$> elements eventWords
-                                 , OpFuzzy . makeFuzzy <$> elements ["o", "x"]
-                                 , return OpMissing ]
-               , EventKind <$> elements kindOps ]
-    term = oneof terms
+    inAddress (PplCnt OpNa)      = False
+    inAddress (KwdCnt OpNa)      = False
+    inAddress (Day (MonthDay d)) = d >= 1 && d <= 31
+    inAddress _                  = True
+
+-- | A term of most symbols.
+genSearchTerm :: Gen Atom
+genSearchTerm = oneof $
+  map snd (statsAtomGens pooledValues)
+  ++ map snd (dateAtomGens (choose (2018, 2022)))
+  ++ [ Folder . OpEqual <$> elements ["a", "b", "z"]
+     , FClass <$> arbitrary
+     , Type <$> elements [MediaUnknown, MediaImage, MediaMovie]
+     , Event <$> oneof [ OpEqual <$> elements eventWords
+                       , OpFuzzy . makeFuzzy <$> elements ["o", "x"]
+                       , return OpMissing ]
+     , EventKind <$> elements kindOps ]
+
+-- | A search of the terms of a generator, combined in any way.
+genSearchOf :: Gen Atom -> Gen Atom
+genSearchOf term = sized go
+  where
     go 0 = term
     go n = let sub = go (n `div` 2)
            in frequency [ (4, term)
@@ -698,10 +716,8 @@ spec = parallel $ do
 
     it "parses multiple atom params" $ do
       let params = [("country", "Spain"), ("year", "2020"), ("and", "")]
-      case parseAtomParams params of
-        Right (All terms) ->
-          terms `shouldMatchList` [Country (OpEqual "Spain"), Year (OpEq 2020)]
-        _ -> expectationFailure "Failed to parse atom params correctly"
+      parseAtomParams params `shouldBe`
+        Right (All [Country (OpEqual "Spain"), Year (OpEq 2020)])
 
     it "returns an error for too many params" $ do
       let tooManyParams = replicate 51 ("country", "Spain")
@@ -942,7 +958,7 @@ spec = parallel $ do
       parseAtomParams [("country", "Spain"), ("not", ""), ("not", "")]
         `shouldBe` Right (Country (OpEqual "Spain"))
       parseAtomParams [("month", "January"), ("month", "February"), ("or", "")]
-        `shouldBe` Right (Any [Month February, Month January])
+        `shouldBe` Right (Any [Month January, Month February])
 
     it "reads and, or as all and any of two" $ do
       let three = [("country", "A"), ("city", "B"), ("year", "2020")]
@@ -951,8 +967,8 @@ spec = parallel $ do
         parsed `shouldBe` parseAtomParams (three ++ [(long, "2")])
         -- Only the last two terms are combined, not all three.
         parsed `shouldBe`
-          Right (All [ list [Year (OpEq 2020), City (OpEqual "B")]
-                     , Country (OpEqual "A") ])
+          Right (All [ Country (OpEqual "A")
+                     , list [City (OpEqual "B"), Year (OpEq 2020)] ])
         -- A term combined with itself is that term.
         parseAtomParams [("city", "B"), ("city", "B"), (short, "")]
           `shouldBe` Right (City (OpEqual "B"))
@@ -961,20 +977,18 @@ spec = parallel $ do
       parseAtomParams [] `shouldBe` Right ConstTrue
       parseAtomParams [("all", "0")] `shouldBe` Right ConstTrue
       parseAtomParams [("any", "0")] `shouldBe` Right (Any [])
-      case parseAtomParams [("country", "A"), ("city", "B"), ("year", "2020"), ("all", "3")] of
-        Right (All xs) -> xs `shouldMatchList`
-          [Country (OpEqual "A"), City (OpEqual "B"), Year (OpEq 2020)]
-        other -> expectationFailure ("expected All, got " <> show other)
-      case parseAtomParams [("country", "A"), ("city", "B"), ("year", "2020"), ("any", "3")] of
-        Right (Any xs) -> xs `shouldMatchList`
-          [Country (OpEqual "A"), City (OpEqual "B"), Year (OpEq 2020)]
-        other -> expectationFailure ("expected Any, got " <> show other)
+      let three = [("country", "A"), ("city", "B"), ("year", "2020")]
+          terms = [Country (OpEqual "A"), City (OpEqual "B"), Year (OpEq 2020)]
+      -- The terms stay in the order of their parameters.
+      parseAtomParams (three ++ [("all", "3")]) `shouldBe` Right (All terms)
+      parseAtomParams (three ++ [("any", "3")]) `shouldBe` Right (Any terms)
+      parseAtomParams three `shouldBe` Right (All terms)
       parseAtomParams [("country", "A"), ("any", "1")]
         `shouldBe` Right (Country (OpEqual "A"))
       parseAtomParams [("country", "A"), ("city", "B"), ("any", "2")]
-        `shouldBe` Right (Any [City (OpEqual "B"), Country (OpEqual "A")])
+        `shouldBe` Right (Any [Country (OpEqual "A"), City (OpEqual "B")])
       parseAtomParams [("country", "A"), ("city", "B"), ("all", "2")]
-        `shouldBe` Right (All [City (OpEqual "B"), Country (OpEqual "A")])
+        `shouldBe` Right (All [Country (OpEqual "A"), City (OpEqual "B")])
 
     it "returns errors for invalid RPN" $ do
       parseAtomParams [("bogus", "x")] `shouldBeLeftWithMessage` "Failed to parse the atom"
@@ -1025,17 +1039,20 @@ spec = parallel $ do
         , Event OpMissing
         , Not (City (OpEqual "Paris"))
         , ConstTrue
+        , All [Country (OpEqual "Spain"), Year (OpEq 2020)]
+        , Any [Month January, Month February]
+        , All [ Year (OpEq 2020)
+              , Any [Month January, Not (Month February)]
+              , Country (OpEqual "Spain") ]
         ]
-      let andAtom = All [Country (OpEqual "Spain"), Year (OpEq 2020)]
-          orAtom = Any [Month January, Month February]
-      case parseAtomParams (atomToParams andAtom) of
-        Right (All terms) -> terms `shouldMatchList`
-          [Country (OpEqual "Spain"), Year (OpEq 2020)]
-        other -> expectationFailure ("expected All, got " <> show other)
-      case parseAtomParams (atomToParams orAtom) of
-        Right (Any terms) -> terms `shouldMatchList`
-          [Month January, Month February]
-        other -> expectationFailure ("expected Any, got " <> show other)
+
+    prop "reads the address of a search it read back as the same search" $
+      forAll genAddressAtom $ \atom ->
+        -- An address has a largest number of parameters.
+        length (atomToParams atom) <= 50 ==>
+          case parseAtomParams (atomToParams atom) of
+            Left err       -> expectationFailure (Text.unpack err)
+            Right readBack -> roundTripAtom readBack
 
   describe "atom metadata" $ do
     it "has names, descriptions and file-finding flags for every symbol" $ do
