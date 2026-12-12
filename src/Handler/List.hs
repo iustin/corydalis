@@ -43,7 +43,6 @@ module Handler.List
 
 import qualified Data.Map.Strict      as Map
 import qualified Data.Text.Short      as TS
-import           Data.Time.Calendar   (diffDays)
 
 import           Exif                 (GroupExif (gExifCities, gExifCountries, gExifPeople))
 import           Handler.FolderGroups
@@ -101,14 +100,14 @@ folderInfo atom dir =
   let name = TS.toText (pdName dir)
       extractor key = map deSymbolizeItem . mapMaybe fst . sortBy (compare `on` snd) .
                       Map.toList . key $ pdExif dir
-      range@(begin, end) = folderDaySpan dir
+      range = folderDaySpan dir
   in FolderInfo
        { fiFolder    = dir
        , fiName      = name
        , fiTitle     = folderDisplayName range name
        , fiKind      = folderKind dir
        , fiDay       = pdDate dir
-       , fiDays      = diffDays end begin + 1
+       , fiDays      = folderDayCount dir
        , fiPics      = Map.size (pdImages dir)
        , fiMovies    = Map.size $ Map.filter ((== MediaMovie) . imgType) (pdImages dir)
        , fiCountries = extractor gExifCountries

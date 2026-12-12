@@ -59,6 +59,7 @@ module Repository
   , mkImage
   , PicDir(..)
   , folderDaySpan
+  , folderDayCount
   , RepoDirs
   , RepoStatus(..)
   , repoStatusBusy
@@ -496,6 +497,13 @@ folderDaySpan :: PicDir -> (Day, Day)
 folderDaySpan dir =
   maybe (day, day) (bimap localDay localDay) (sDateRange (pdStats dir))
   where day = pdDate dir
+
+-- | The number of days a folder spans (see 'folderDaySpan'), the first
+-- and the last included.
+folderDayCount :: PicDir -> Integer
+folderDayCount dir =
+  let (start, end) = folderDaySpan dir
+  in diffDays end start + 1
 
 type RepoDirs = Map ShortText PicDir
 
