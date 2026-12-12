@@ -377,7 +377,10 @@ getSymbolAccess = do
   return $ \s -> access || s /= TProblem
 
 -- | Returns the search in the request's parameters, refusing those
--- using symbols the user can't search by (see 'getSymbolAccess').
+-- using symbols the user can't search by (see 'getSymbolAccess'), and
+-- the parameters for the page's own links to keep it: those of the
+-- search as it was read (in its canonical form, whatever form the
+-- address had), and none for a request without a search.
 --
 -- The page also tells which filters the quick search leading to it
 -- skipped, if any (see 'skippedParams'). The parameter that is about
@@ -392,7 +395,7 @@ getAtomParams = do
             Left msg -> invalidArgs [msg]
   requireSymbolsAccess (atomSymbols atom)
   noticeSkipped skipped
-  return (params, atom)
+  return (if null params then [] else atomToParams atom, atom)
 
 -- | The prefix of the parameters holding the filters skipped by a quick
 -- search, see 'skippedParams'.

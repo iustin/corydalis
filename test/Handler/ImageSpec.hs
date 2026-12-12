@@ -128,6 +128,11 @@ spec = parallel $ withApp $ do
       htmlCount "a[href$=/view/trip/h2]" 1
       htmlCount "a[href*=person=Rudolf]" 0
       checkRouteIsWithParams (ViewR "trip" "h2") [("person", "Rudolf")] 404
+      -- The link has the search as it was read, not as the address
+      -- had it: here, for Rudolf and for Rudolf again.
+      checkRouteIsWithParams (ImageR "trip" "h1")
+        [("and", ""), ("person", "Rudolf"), ("person", "Rudolf")] 200
+      htmlCount "a[href$=/view/trip/h1?person=Rudolf]" 1
       checkRoute $ ViewR "trip" "h2"
     it "keeps the search for a hidden component of a composite image it finds" $ do
       config <- ctxConfig . appContext <$> getTestYesod

@@ -475,6 +475,14 @@ pageSpec = do
       checkRouteIsWithParams (ViewR "trip" "hills/h1") [("person", "Rudolf")] 200
       checkRouteIsWithParams (ViewR "trip" "hills/h2") [("person", "Rudolf")] 404
       checkRoute $ ViewR "trip" "hills/h2"
+    it "writes its links from the search as it was read, not as the address had it" $ do
+      addTrip
+      login
+      -- The search for Rudolf, and for Rudolf again.
+      checkRouteIsWithParams (FolderR "trip")
+        [("and", ""), ("person", "Rudolf"), ("person", "Rudolf")] 200
+      htmlCount "a.grid-item[href$=/view/trip/hills/h1?person=Rudolf]" 1
+      htmlCount ".toolbar .nav-link[href$=/folder/trip/list?person=Rudolf]" 1
     it "does the same in the list" $ do
       addTrip
       login
