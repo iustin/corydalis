@@ -823,7 +823,7 @@ removeDiskCache config =
       "), not using the scan's results: " ++ show (e :: IOException)
   where path = repoCachePath config
 
-readDiskCache :: Config -> IO (Maybe Repository)
+readDiskCache :: Config -> IO (Maybe StoredRepository)
 readDiskCache config = do
   contents <- readCacheFile config repoDiskFile repoDiskPath False []
   -- A cache of another format version (or from before versions) fails
@@ -848,7 +848,7 @@ loadCacheOrScan ctx old@(repoStatus -> RepoEmpty) = do
        logfn LevelInfo "No cache data or data incompatible, scanning filesystem"
        launchScanFileSystem ctx
        return rescanning
-     Just cached_r@(repoStatus -> RepoFinished {}) -> do
+     Just stored@(srStatus -> RepoFinished {}) -> do
        logfn LevelInfo "Cached data available, skipping scan"
        -- Note: this shouldn't fail, since an empty repo happens only
        -- upon initial load, and (initial) empty repos have a serial
@@ -865,14 +865,14 @@ loadCacheOrScan ctx old@(repoStatus -> RepoEmpty) = do
        -- is still in ascending order.
        let dirs = Map.fromDistinctAscList
                     [ (pdName dir', dir')
-                    | (_, dir) <- Map.toAscList (repoDirs cached_r)
+                    | (_, dir) <- Map.toAscList (srDirs stored)
                     , let dir' = restoreSharing dir ]
-       restored <- evaluate $ force cached_r { repoDirs = dirs }
+       restored <- evaluate $ force (fromStored stored { srDirs = dirs })
        tryUpdateRepo ctx restored
      -- Not written by the current code, as a scan removes the cache
      -- rather than writing an unfinished one; handled defensively.
      Just unfinished -> do
-       logfn LevelWarn . toLogStr $ "Unfinished cache found, state: " ++ show (repoStatus unfinished)
+       logfn LevelWarn . toLogStr $ "Unfinished cache found, state: " ++ show (srStatus unfinished)
        logfn LevelInfo "Restarting scan"
        launchScanFileSystem ctx
        return rescanning

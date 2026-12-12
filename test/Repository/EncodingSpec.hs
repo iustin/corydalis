@@ -63,7 +63,7 @@ sampleRepository config =
 -- what was decoded, shown (as 'Repository' has no 'Eq' instance).
 decodeShown :: ByteString -> Maybe (Config, String)
 decodeShown =
-  either (const Nothing) (\(c, r) -> Just (c, show r)) . decodeRepository
+  either (const Nothing) (\(c, r) -> Just (c, show (fromStored r))) . decodeRepository
 
 spec :: Spec
 spec = parallel $ withConfig $ do
@@ -78,5 +78,5 @@ spec = parallel $ withConfig $ do
       let encoded = encodeRepository (sampleRepository config)
       decodeShown (otherCacheVersion encoded) `shouldBe` Nothing
     it "refuse a cache from before format versions" $ \config ->
-      decodeShown (Data.Store.encode (sampleRepository config))
+      decodeShown (Data.Store.encode (toStored <$> sampleRepository config))
         `shouldBe` Nothing

@@ -156,16 +156,18 @@ copies them on each change).
 ## The repository cache's format version
 
 The repository cache (`repository.bin` in the cache directory) holds the
-configuration and the repository, encoded with `store`, behind a format
-version: a hash of the shape of the cached types, computed at compile
-time by `Data.Store.Version` from their `Data` instances. The shape is
-the names of the types (with their modules), constructors and fields,
-and the types of the fields. A cache with another version, or from
-before versions, fails to decode, and the application scans instead.
+configuration and the stored form of the repository (`StoredRepository`
+in `Repository`; a new field of `Repository` is cached only if it gets
+one there too), encoded with `store`, behind a format version: a hash of
+the shape of the cached types, computed at compile time by
+`Data.Store.Version` from their `Data` instances. The shape is the names
+of the types (with their modules), constructors and fields, and the
+types of the fields. A cache with another version, or from before
+versions, fails to decode, and the application scans instead.
 
 The expected hash is pinned in `repoCacheVersion` (`src/Repository.hs`).
 After a change to the shape of any type reachable from what the cache
-holds (those in `Repository`, and the ones they use from `Types`,
+holds (those in `StoredRepository`, and the ones they use from `Types`,
 `Exif`, `Stats` and `AtomTypes`), even only a renamed field or a type
 moved to another module, the build fails. Check that the change is the
 intended one, and copy the new hash into `repoCacheVersion`: in the

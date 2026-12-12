@@ -302,7 +302,7 @@ spec = parallel $ do
         let config = ctxConfig ctx
         -- As written before the cache had a format version.
         BS.writeFile (repoCachePath config)
-          (Data.Store.encode (config, cached (finished now)))
+          (Data.Store.encode (config, toStored (cached (finished now))))
         repo <- scanAll ctx
         repoStatus repo `shouldSatisfy` isStarting
         void $ waitForScan ctx

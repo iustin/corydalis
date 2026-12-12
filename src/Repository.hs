@@ -65,6 +65,9 @@ module Repository
   , repoStatusBusy
   , Repository(..)
   , startupRepository
+  , StoredRepository(..)
+  , toStored
+  , fromStored
   , rescanningRepository
   , Stats(..)
   , RepoStats(..)
@@ -564,9 +567,7 @@ data Repository = Repository
   , repoExif   :: !GroupExif
   , repoStatus :: !RepoStatus
   , repoSerial :: !Int
-  } deriving (Show, Generic, Data)
-
-instance Store Repository
+  } deriving (Show)
 
 instance NFData Repository where
   rnf Repository{..} = rnf repoDirs   `seq`
@@ -586,6 +587,37 @@ startupRepository =
               , repoStatus = def
               , repoSerial = 0
               }
+
+-- | What the repository cache holds of a repository.
+data StoredRepository = StoredRepository
+  { srDirs   :: !RepoDirs
+  , srStats  :: !RepoStats
+  , srExif   :: !GroupExif
+  , srStatus :: !RepoStatus
+  , srSerial :: !Int
+  } deriving (Show, Generic, Data)
+
+instance Store StoredRepository
+
+-- | A repository as the cache holds it.
+toStored :: Repository -> StoredRepository
+toStored Repository{..} =
+  StoredRepository { srDirs   = repoDirs
+                   , srStats  = repoStats
+                   , srExif   = repoExif
+                   , srStatus = repoStatus
+                   , srSerial = repoSerial
+                   }
+
+-- | The repository that the cache holds.
+fromStored :: StoredRepository -> Repository
+fromStored StoredRepository{..} =
+  Repository { repoDirs   = srDirs
+             , repoStats  = srStats
+             , repoExif   = srExif
+             , repoStatus = srStatus
+             , repoSerial = srSerial
+             }
 
 -- | Changes an existing repository into starting state.
 rescanningRepository :: Repository -> Repository
@@ -1009,8 +1041,9 @@ data CacheRevision = CacheRevision3
 instance Store CacheRevision
 
 -- | What the repository cache holds: the revision marker, the
--- configuration the repository was built with, and the repository.
-type CachedRepo = (CacheRevision, Config, Repository)
+-- configuration the repository was built with, and the stored form of
+-- the repository.
+type CachedRepo = (CacheRevision, Config, StoredRepository)
 
 -- | The expected format version of the repository cache, which
 -- "Repository.Encoding" uses. The version written to the cache is a
@@ -1023,4 +1056,4 @@ type CachedRepo = (CacheRevision, Config, Repository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "qpjx8ANj-G658ngmj3DHGYcy_gs="
+repoCacheVersion = hashedVersionConfig "m0F2hAIlvFyNZCbpYVDX5wDdSpg="
