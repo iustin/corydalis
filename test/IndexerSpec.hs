@@ -39,7 +39,7 @@ import           GHC.Stack           ()
 import           Test.QuickCheck     (Arbitrary (..), Gen, choose,
                                       chooseEnum, elements, forAll, frequency,
                                       listOf, oneof, resize, sized,
-                                      sublistOf, suchThat, vectorOf,
+                                      sublistOf, vectorOf,
                                       withMaxSuccess)
 
 import           AtomTypes
@@ -341,8 +341,8 @@ genSearchAtom = sized go
     go 0 = term
     go n = let sub = go (n `div` 2)
            in frequency [ (4, term)
-                        , (2, And <$> sub <*> sub)
-                        , (2, Or <$> sub <*> sub)
+                        , (2, All <$> vectorOf 2 sub)
+                        , (2, Any <$> vectorOf 2 sub)
                         , (2, Not <$> sub)
                         , (1, All <$> resize 3 (listOf sub))
                         , (1, Any <$> resize 3 (listOf sub))
@@ -580,11 +580,11 @@ spec = parallel $ do
       atomToParams (FStop (OpGt 2.8)) `shouldBe` [("f-stop", ">2.8")]
 
     it "converts combined atoms correctly" $ do
-      let atom = And (Country (OpEqual "Spain")) (Year (OpEq 2020))
-      atomToParams atom `shouldBe` [("country", "Spain"), ("year", "2020"), ("and", "")]
+      let atom = All [Country (OpEqual "Spain"), Year (OpEq 2020)]
+      atomToParams atom `shouldBe` [("country", "Spain"), ("year", "2020"), ("all", "2")]
 
-      let atom2 = Or (Month January) (Month February)
-      atomToParams atom2 `shouldBe` [("month", "January"), ("month", "February"), ("or", "")]
+      let atom2 = Any [Month January, Month February]
+      atomToParams atom2 `shouldBe` [("month", "January"), ("month", "February"), ("any", "2")]
 
   describe "atomDescription" $ do
     it "describes country atoms" $ do
@@ -598,11 +598,6 @@ spec = parallel $ do
     it "describes year atoms" $ do
       atomDescContains (Year (OpEq 2020)) "taken in the year 2020"
       atomDescContains (Year (OpLt 2020)) "taken before the year 2020"
-
-    it "describes combined atoms" $ do
-      let atom = And (Country (OpEqual "Spain")) (Year (OpEq 2020))
-      atomDescContains atom "country is Spain"
-      atomDescContains atom  "taken in the year 2020"
 
     describe "of a list of terms" $ do
       let spain = Country (OpEqual "Spain")
@@ -670,9 +665,7 @@ spec = parallel $ do
           year = Year (OpEq 2020)
       atomSymbols ConstTrue `shouldBe` []
       atomSymbols (Not problem) `shouldBe` [TProblem]
-      atomSymbols (And country (Or year (Not problem)))
-        `shouldBe` [TCountry, TYear, TProblem]
-      atomSymbols (All [country, Any [year, problem]])
+      atomSymbols (All [country, Any [year, Not problem]])
         `shouldBe` [TCountry, TYear, TProblem]
       atomSymbols (Any []) `shouldBe` []
 
@@ -694,9 +687,9 @@ spec = parallel $ do
                             (s, symbolFindsFiles s)
 
     it "properly handles combined atoms" $ do
-      atomFindsFiles (And (Country (OpEqual "Spain")) (Year (OpEq 2020))) `shouldBe` True
-      atomFindsFiles (And (Country (OpEqual "Spain")) (FClass FolderStandalone)) `shouldBe` False
-      atomFindsFiles (Or (FClass FolderMixed) (Year (OpEq 2020))) `shouldBe` True
+      atomFindsFiles (All [Country (OpEqual "Spain"), Year (OpEq 2020)]) `shouldBe` True
+      atomFindsFiles (All [Country (OpEqual "Spain"), FClass FolderStandalone]) `shouldBe` False
+      atomFindsFiles (Any [FClass FolderMixed, Year (OpEq 2020)]) `shouldBe` True
 
   describe "parseAtomParams" $ do
     it "parses simple atom params" $ do
@@ -1033,8 +1026,8 @@ spec = parallel $ do
         , Not (City (OpEqual "Paris"))
         , ConstTrue
         ]
-      let andAtom = And (Country (OpEqual "Spain")) (Year (OpEq 2020))
-          orAtom = Or (Month January) (Month February)
+      let andAtom = All [Country (OpEqual "Spain"), Year (OpEq 2020)]
+          orAtom = Any [Month January, Month February]
       case parseAtomParams (atomToParams andAtom) of
         Right (All terms) -> terms `shouldMatchList`
           [Country (OpEqual "Spain"), Year (OpEq 2020)]
@@ -1154,9 +1147,6 @@ spec = parallel $ do
       atomDescContains (Megapixels (OpGe 24.2)) "at least"
       atomDescContains (Megapixels (OpGt 24.2)) "more than"
       atomDescContains (Megapixels OpNa) "unknown megapixel"
-      atomDescContains (And (Month March) (Day (MonthDay 15))) "March 15th"
-      atomDescContains (And (Day (MonthDay 1)) (Month January)) "January 1st"
-      atomDescContains (Or (City (OpEqual "A")) (City (OpEqual "B"))) " or "
       atomDescContains (Not (Type MediaMovie)) "not "
       atomDescContains ConstTrue "any and all pictures"
       atomDescContains (Event (OpEqual "John")) "name or one of its people is John"
@@ -1226,11 +1216,11 @@ spec = parallel $ do
       imageSearchFunction (Megapixels (OpEq 24.2)) richImg `shouldBe` True
       imageSearchFunction (Event (OpEqual "John")) richImg `shouldBe` False
       imageSearchFunction (EventKind (KindIs BirthdayEvent)) richImg `shouldBe` False
-      imageSearchFunction (And (Country (OpEqual "Spain")) (Year (OpEq 2020))) richImg `shouldBe` True
-      imageSearchFunction (Or (City (OpEqual "Madrid")) (City (OpEqual "Seville"))) richImg `shouldBe` True
+      imageSearchFunction (All [Country (OpEqual "Spain"), Year (OpEq 2020)]) richImg `shouldBe` True
+      imageSearchFunction (Any [City (OpEqual "Madrid"), City (OpEqual "Seville")]) richImg `shouldBe` True
       imageSearchFunction (Not (Type MediaMovie)) richImg `shouldBe` True
-      imageSearchFunction (All [Year (OpEq 2020), Month July]) richImg `shouldBe` True
-      imageSearchFunction (Any [City (OpEqual "Madrid"), Country (OpEqual "Spain")]) richImg `shouldBe` True
+      imageSearchFunction (All [Year (OpEq 2020), Country (OpEqual "France")]) richImg `shouldBe` False
+      imageSearchFunction (Any [City (OpEqual "Madrid"), Country (OpEqual "France")]) richImg `shouldBe` False
       imageSearchFunction ConstTrue richImg `shouldBe` True
 
     it "matches missing metadata on a blank image" $ do
@@ -1372,11 +1362,11 @@ spec = parallel $ do
       folderSearchFunction (Megapixels (OpGe 24.2)) spainDir `shouldBe` True
       folderSearchFunction (Megapixels (OpGt 20)) spainDir `shouldBe` True
       folderSearchFunction (Megapixels OpNa) blankDir `shouldBe` True
-      folderSearchFunction (And (Folder (OpEqual "spain")) (Year (OpEq 2020))) spainDir `shouldBe` True
-      folderSearchFunction (Or (Folder (OpEqual "missing")) (FClass FolderStandalone)) spainDir `shouldBe` True
+      folderSearchFunction (All [Folder (OpEqual "spain"), Year (OpEq 2020)]) spainDir `shouldBe` True
+      folderSearchFunction (Any [Folder (OpEqual "missing"), FClass FolderStandalone]) spainDir `shouldBe` True
       folderSearchFunction (Not (FClass FolderEmpty)) spainDir `shouldBe` True
-      folderSearchFunction (All [Year (OpEq 2020), Country (OpEqual "Spain")]) spainDir `shouldBe` True
-      folderSearchFunction (Any [Folder (OpEqual "missing"), Country (OpEqual "Spain")]) spainDir `shouldBe` True
+      folderSearchFunction (All [Year (OpEq 2020), Country (OpEqual "France")]) spainDir `shouldBe` False
+      folderSearchFunction (Any [Folder (OpEqual "missing"), Country (OpEqual "France")]) spainDir `shouldBe` False
       folderSearchFunction ConstTrue spainDir `shouldBe` True
 
     it "matches an event by its name or by one of its people" $ do
@@ -1429,7 +1419,7 @@ spec = parallel $ do
     it "matches, by kind and event together, a kind's events with a name or person" $ do
       -- A leisure trip is what the former atom of the vacations found.
       let ofKind kind text = All [EventKind (KindIs kind), Event (OpEqual text)]
-          leisureTrip text = All [ Or (EventKind (KindIs GetawayEvent)) (EventKind (KindIs VacationEvent))
+          leisureTrip text = All [ Any [EventKind (KindIs GetawayEvent), EventKind (KindIs VacationEvent)]
                               , Event (OpEqual text) ]
       folderSearchFunction (ofKind BirthdayEvent "John") spainDir `shouldBe` True
       folderSearchFunction (ofKind GetawayEvent "John") spainDir `shouldBe` False
@@ -1783,7 +1773,7 @@ spec = parallel $ do
       found config (Any [FileName (OpEqual "d_01"), FileName (OpEqual "d_03")])
         `shouldMatchList` ["d_01", "d_03"]
       -- Also when combined with other atoms, or negated.
-      found config (And (iso 100) (FileName (OpEqual "d_01"))) `shouldBe` ["d_01"]
+      found config (All [iso 100, FileName (OpEqual "d_01")]) `shouldBe` ["d_01"]
       found config (Not (FileName (OpEqual "d_01-03")))
         `shouldMatchList` ["d_01", "d_02", "d_03"]
       -- A problem is about the files too. Here, the outputs have no
@@ -1809,7 +1799,7 @@ spec = parallel $ do
       forM_ [ ConstTrue, iso 100, iso 200, iso 300, iso 999, Not (Iso OpNa)
             , FileName (OpEqual "d_01"), FileName (OpEqual "d_01-03")
             , Not (FileName (OpEqual "d_01-03")), Problem OpMissing
-            , And (iso 100) (FileName (OpEqual "d_01")) ] $ \atom ->
+            , All [iso 100, FileName (OpEqual "d_01")] ] $ \atom ->
         forM_ dirs $ \dir -> do
           let results = found config atom
               inResults = (`elem` results) . imgName
@@ -1880,13 +1870,11 @@ spec = parallel $ do
           later = Year (OpGt 2013)
           -- A step to 2014 and to 2019, as these searches.
           steps to = years (step 2014 (to 2014)) (step 2019 (to 2019))
-      folderSearchSteps repo (And chile (year 2015)) `shouldBe`
-        steps (\y -> All [chile, year y])
       folderSearchSteps repo (All [chile, year 2015, later]) `shouldBe`
         steps (\y -> All [chile, year y, later])
-      folderSearchSteps repo (And chile (All [later, year 2015])) `shouldBe`
+      folderSearchSteps repo (All [chile, All [later, year 2015]]) `shouldBe`
         steps (\y -> All [chile, later, year y])
-      folderSearchSteps repo (And (And (year 2015) chile) later) `shouldBe`
+      folderSearchSteps repo (All [All [year 2015, chile], later]) `shouldBe`
         steps (\y -> All [year y, chile, later])
     it "goes by what the search finds, folders or pictures" $ do
       -- A folder with pictures of Ann and of Bob, of different years:
@@ -1901,9 +1889,9 @@ spec = parallel $ do
         years (step 2016 (ann 2016)) Nothing
     it "has no steps without exactly one year to step" $
       forM_ [ ConstTrue, country "Chile", Year (OpGt 2015), Year OpNa
-            , Or (year 2015) (year 2017), Not (year 2015)
+            , Any [year 2015, year 2017], Not (year 2015)
             , Any [year 2015], All [year 2015, year 2017]
-            , And (year 2015) (And (country "Chile") (year 2015)) ] $ \atom -> do
+            , All [year 2015, All [country "Chile", year 2015]] ] $ \atom -> do
         (atom, folderSearchSteps repo atom) `shouldBe` (atom, Nothing)
         (atom, imageSearchSteps repo atom) `shouldBe` (atom, Nothing)
     it "has no steps for pictures of a search that can't find them" $ do
@@ -1928,16 +1916,14 @@ spec = parallel $ do
     prop "does so for any library, and any rest of the search" $
       forAll genPicturesDirs $ \dirs ->
       forAll (chooseEnum (1985, 2035)) $ \y ->
-      -- Small enough for the search's address to be read back (a
-      -- search has a largest number of parameters).
-      forAll (genRest 3 `suchThat` ((<= 40) . length . atomToParams)) $ \rest ->
+      forAll (genRest 3) $ \rest ->
       forAll (chooseEnum (0, 2 :: Int)) $ \placing ->
         let repo' = picturesRepo dirs
             -- Where the year term is.
             place t = case placing of
-              0 -> And t rest
+              0 -> All [t, rest]
               1 -> All [rest, t]
-              _ -> And rest (All [ConstTrue, t])
+              _ -> All [rest, All [ConstTrue, t]]
             search = place . year
             folders a = Map.keys (buildFolderMap a repo')
             images a = Map.keys . fst $ buildImageMap a repo'
@@ -1995,12 +1981,14 @@ genPicturesDirs = listOf $ do
 
 -- | The rest of a search, besides a year term: any search by
 -- countries and years that doesn't step (no @year=N@), with any
--- combination of its terms.
+-- combination of its terms. Its lists are short, so that the address
+-- of a search three levels deep can be read back (a search has a
+-- largest number of parameters).
 genRest :: Int -> Gen Atom
 genRest depth =
   oneof $ leaves ++ if depth <= 0 then [] else
-    [ And <$> sub <*> sub, Or <$> sub <*> sub, Not <$> sub
-    , All <$> listOf sub, Any <$> listOf sub ]
+    [ All <$> vectorOf 2 sub, Any <$> vectorOf 2 sub, Not <$> sub
+    , All <$> resize 3 (listOf sub), Any <$> resize 3 (listOf sub) ]
   where
     sub = genRest (depth - 1)
     year = chooseEnum (1990, 2030)
