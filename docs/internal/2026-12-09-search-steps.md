@@ -2,8 +2,9 @@
 
 Date: 2026-12-09. Status: accepted. Extended on 2026-12-12 with [a
 value tried in its own folders](#a-value-is-tried-in-its-own-folders-2026-12-12),
-[stepping by event](#stepping-by-event-2026-12-12) and [the folder
-page within a search](#the-folder-page-within-a-search-2026-12-12).
+[stepping by event](#stepping-by-event-2026-12-12), [the folder page
+within a search](#the-folder-page-within-a-search-2026-12-12) and [the
+image page within a search](#the-image-page-within-a-search-2026-12-12).
 
 ## Context
 
@@ -494,3 +495,75 @@ about all of them.
 - `folderNeighbours` has to keep the order of the views of the
   folders, which it doesn't share code with: a test compares the two
   on generated folders.
+
+## The image page within a search (2026-12-12)
+
+The previous and next buttons of an image's page step through the
+pictures that the page's search finds, as the viewer does.
+
+### Context
+
+The page of an image has previous and next buttons as well, which
+stepped through the images of its folder, by time, without the search
+that the page was reached from. The page is opened from the viewer,
+or from the name of a picture in a list, beside its link to the
+viewer, and it leads back to the viewer. The viewer stays within its
+search, and goes on from the last picture of a folder into the next
+folder. The folder's page steps within its search since [the part
+above](#the-folder-page-within-a-search-2026-12-12).
+
+### Decision
+
+Reached from a search, the image's page steps within it and keeps
+it. Its buttons lead to the pictures that the search finds, before
+and after this one, as the viewer moves: through the pictures of a
+folder by time, then on into the next folder by name (see
+`imageNeighbours`). Without a search they step as before, among the
+images of the folder.
+
+**A page opened from the viewer always has a search**: the viewer
+writes its search on its links, the one for everything (`all=0`)
+when it has no other. Such a page moves through all the pictures as
+the viewer does. A page without any search is opened by a link that
+carries none, such as those between a composite image and its
+components, or by a typed address.
+
+**The order is the viewer's, not the folder page's.** From the last
+picture of a folder, the image's page can lead into another folder
+than the one the folder's page leads to: the folders go by name for
+the one, and by date for the other. Each page keeps the order of its
+own level, as the viewer and the views of the folders already did.
+
+**From a picture that the search doesn't find**, the buttons lead to
+the found ones around its place in the order, rather than to
+nothing. Such a picture is a hidden component of a composite image
+that the search finds, reached through the list of its folder, or
+any picture by a typed address. With a search that finds no pictures
+at all, such as one by kind of event, both buttons are disabled; only
+a typed address leads there.
+
+**The pictures come from the search cache**, as the viewer's do.
+
+### Alternatives
+
+| Alternative | For it | Why not |
+| --- | --- | --- |
+| Stepping through the folder as before, keeping the search on the way | The neighbours in the folder stay one press away | As for the folder's page: a step to a picture that the search doesn't find leaves the search in all but name. |
+| The found pictures of the folder only | The page stays in its folder, as without a search | The viewer goes on into the next folder. The page would stop where the viewer doesn't, though it is opened from the viewer and leads back to it. |
+| The order of the folder's page: the folders by date | The two pages agree at the end of a folder | The image's page would then leave a folder for another one than the viewer does. |
+
+### Measurements
+
+None were taken. The page asks the search cache for the pictures of
+its search and looks its picture up among them, which is what the
+viewer does for every picture that it shows. As there, the first
+page of a search that is not in the cache pays for the search once.
+
+### Consequences
+
+- Within a search, an image's page has no link to its neighbours in
+  the folder: the way there is to leave the search.
+- Without a search, the page still stops at the ends of its folder,
+  where the viewer goes on into the next one.
+- The page of an image and the page of its folder can lead into
+  different folders (see the decision).

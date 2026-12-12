@@ -169,8 +169,9 @@ its frames:
 - Hiding is only about browsing: hidden components keep their
   status, count in the library and folder statistics, and are listed
   in the folder's image table and on the page of each composite image
-  covering them. The image page's previous and next go through all
-  the folder's images, hidden components included.
+  covering them. Without a search, the image page's previous and next
+  go through all the folder's images, hidden components included;
+  within a search, through the pictures that the search shows.
 
 ## Examples
 

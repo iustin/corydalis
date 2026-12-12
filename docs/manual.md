@@ -54,7 +54,9 @@ controls:
   and 100%; when zoomed, drag the image, or use alt and the arrow keys
   (with shift for larger steps), to pan;
 - `i` (key): show or hide the image information over the image;
-- `o` (key): open the image information page;
+- `o` (key): open the image information page, whose previous and
+  next buttons move through the same pictures as the viewer, and keep
+  its search;
 - `D` (key): download the current image;
 - `x`/`n` (keys): flag the image for review, respectively un-flag it;
 - `b`, `l` and `L` (keys): switch to the image grid, the image list,

@@ -22,10 +22,11 @@
 - The pages of a search by one year or by one event have previous and
   next buttons, which lead to the same search in the nearest earlier
   or later year or event in which it finds something.
-- The previous and next buttons of a folder's page reached from a
-  search stay within the search: they lead to the folders that it
-  finds, and keep it. A folder opened from the views of all the
-  folders steps in their order, by date.
+- The previous and next buttons of a folder's page or an image's page
+  reached from a search stay within the search: they lead to the
+  folders, or the pictures, that it finds, and keep it. A folder
+  opened from the views of all the folders steps in their order, by
+  date.
 
 ### Fixed bugs
 
