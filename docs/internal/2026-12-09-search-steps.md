@@ -1,8 +1,10 @@
 # Previous and next in a search
 
 Date: 2026-12-09. Status: accepted. Extended on 2026-12-12 with [a
-value tried in its own folders](#a-value-is-tried-in-its-own-folders-2026-12-12)
-and [stepping by event](#stepping-by-event-2026-12-12).
+value tried in its own folders](#a-value-is-tried-in-its-own-folders-2026-12-12),
+[stepping by event](#stepping-by-event-2026-12-12), [the folder page
+within a search](#the-folder-page-within-a-search-2026-12-12) and [the
+image page within a search](#the-image-page-within-a-search-2026-12-12).
 
 ## Context
 
@@ -373,3 +375,209 @@ larger.
   among its terms, also when the page then has no buttons (a year and
   an event). The pass of a year is made only when its buttons are
   shown.
+
+## The folder page within a search (2026-12-12)
+
+The previous and next buttons of a folder's page step through the
+folders that the page's search finds.
+
+### Context
+
+The steps above move a search from one value to the next. Below
+them, the page of a folder has previous and next buttons of its own,
+which stepped through the library whatever search the page was
+reached from: to the folders before and after it by name, among all
+the folders, and without the search. From a folder found by a search
+for vacations, the next folder was thus any folder, and the search
+was gone. The viewer does stay within its search: it goes from one
+picture that the search finds to the next.
+
+### Decision
+
+Reached from a search, the folder's page steps within it and keeps
+it. Its buttons lead to the folders that the search finds, before and
+after this one, in the same view (the grid, the list or the details).
+With `kind=vacation`, they lead from one vacation to the next.
+Without a search they step as before, by name.
+
+**A folder opened from a page that shows everything has a search**
+too: the views of the folders, and the viewer, the grid and the list
+of all the pictures, write the search for everything (`all=0`) on
+their links. Such a folder steps through all the folders in the
+order of the views. The order by name is left to a link that carries
+no search, such as that of a folder's event page, or a typed
+address.
+
+**The order is that of the views of the folders**: by date, the
+folders without a date last, and by name within a day. The views get
+the folders of a search by name, and `groupFolders` puts them in the
+order of their days. The list sorts its rows again in the browser, by
+date and then by the name shown, whatever its case: two folders of
+one day can be in the other order there.
+
+**From a folder that the search doesn't find**, the buttons lead to
+the found ones around its place in that order, rather than to
+nothing. Such a folder is reached from a page of a search's pictures
+(the viewer, the grid, the list, or the page of an image) when the
+search finds pictures in it without finding the folder, as a negated
+search can; or by a typed address.
+
+**How the folders are found.** The page doesn't search all the
+folders. It goes over them once (`folderNeighbours`), and asks the
+search only about a folder that is nearer than the nearest one found
+so far on its side. It goes outward from the folder by name: names
+often follow the dates, the nearest folders by date are then met
+first, and the search is asked about no folder beyond the first that
+it finds on each side.
+
+### Alternatives
+
+| Alternative | For it | Why not |
+| --- | --- | --- |
+| Stepping through the library as before, keeping the search on the way | The neighbours in the library stay one press away | A step to a folder that the search doesn't find leaves the search in all but name, and nothing leads back into it. Leaving a search is a matter of how a search is shown and cleared, which is not decided here. |
+| Two pairs of buttons, one for the library and one for the search | Both ways are there | Two pairs of arrows with different meanings, side by side, are hard to tell apart. |
+| The order by name within a search too | One order for the buttons, with and without a search | The folders of a search are listed by date, so the next folder of the buttons would not be the next one of the list that the page was reached from. |
+| Searching all the folders, and looking the folder up among those found | The least code: the search of the views of the folders, as it is | Every load of the page pays for the whole search, to draw two links: up to tens of ms for a search by person (see the measurements). |
+| One pass over the folders in the order of their names, not outward | No split of the folders around this one | With folders named after their dates, every folder before this one is nearer than the last, so the search is asked about all of them (see the measurements). |
+| Putting all the folders in the order of the views, and trying them from the nearest | The search is asked about the fewest folders | Sorting all the folders on each load made it slower than the one pass in every case measured, and slower than searching all the folders in four of the six (see the measurements). |
+
+### Measurements
+
+Measured as in [A value is tried in its own
+folders](#a-value-is-tried-in-its-own-folders-2026-12-12): the same
+program, machine and generated libraries. Each time is the median of
+five runs, and the ranges are those of five repeats of the whole
+measurement (three for the larger library, and for the folders named
+after their dates). The program finds the folders before and after
+one folder within a search, in three ways: by searching all the
+folders, by sorting them and trying them from the nearest, and in one
+pass, with its own copy of the code of `folderNeighbours`. The folder
+is among the first of its library by date (and, in the smaller
+library, by name), so nearly all the other folders come after it.
+Each search is by one value; the person is in some picture of every
+folder. The three ways gave the same folders in every case. On the
+smaller library (2,000 folders):
+
+| Search (folders found) | Searching all | Sorted, from the nearest | One pass   |
+|------------------------|---------------|--------------------------|------------|
+| A year (80)            | 3–6 ms        | 3–7 ms                   | 1–2.4 ms   |
+| A country (133)        | 0.5–0.8 ms    | 1.3–2.1 ms               | 0.3–0.6 ms |
+| A person (all)         | 16–31 ms      | 1.9–3.4 ms               | 0.2–0.6 ms |
+| A city (14)            | 0.3–0.8 ms    | 1.6–2.7 ms               | 0.3–0.5 ms |
+| A kind of event (50)   | 0.05 ms       | 1.4–2.5 ms               | 0.2–0.3 ms |
+| A title (none)         | 2.1–2.5 ms    | 3.9–4.8 ms               | 1.1–1.8 ms |
+
+Searching all the folders by kind took 0.05 ms in every repeat.
+
+On the larger library (4,000 folders), the one pass took 0.9–2.5 ms
+for the person, where searching all took 49–51 ms. Its longest time
+was 7–8 ms, for the title: nothing is found, so the search is asked
+about every folder, as when searching all (6–7 ms). On the smaller
+library the pass took less than searching all for the title (1.1–1.8
+ms against 2.1–2.5 ms), though it asks about as many folders; why
+was not looked into.
+
+The folders of these libraries are not named after their dates. With
+the same folders so named, and for the folder in the middle of them,
+the pass outward took 0.2–0.8 ms for the person on the smaller
+library. A pass over the names in their order, not outward, took
+8–14 ms for the same folder: going up through the names, each folder
+before this one is nearer than the last, so the search is asked
+about all of them.
+
+### Consequences
+
+- Within a search, a folder's page has no link to its neighbours in
+  the library: the way there is to leave the search.
+- The buttons of a folder's page have two orders: that of the views
+  of the folders within a search, and by name without one. As the
+  pages that show everything link a folder with a search too, the
+  order by name is met only from a link that carries none. It is
+  older than this change, and is left as it is.
+- `folderNeighbours` has to keep the order of the views of the
+  folders, which it doesn't share code with: a test compares the two
+  on generated folders.
+
+## The image page within a search (2026-12-12)
+
+The previous and next buttons of an image's page step through the
+pictures that the page's search finds, as the viewer does.
+
+### Context
+
+The page of an image has previous and next buttons as well, which
+stepped through the images of its folder, by time, without the search
+that the page was reached from. The page is opened from the viewer,
+or from the name of a picture in a list, beside its link to the
+viewer, and it leads back to the viewer. The viewer stays within its
+search, and goes on from the last picture of a folder into the next
+folder. The folder's page steps within its search since [the part
+above](#the-folder-page-within-a-search-2026-12-12).
+
+### Decision
+
+Reached from a search, the image's page steps within it and keeps
+it. Its buttons lead to the pictures that the search finds, before
+and after this one, as the viewer moves: through the pictures of a
+folder by time, then on into the next folder by name (see
+`imageNeighbours`). Without a search they step as before, among the
+images of the folder.
+
+**A page opened from the viewer always has a search**: the viewer
+writes its search on its links, the one for everything (`all=0`)
+when it has no other. Such a page moves through all the pictures as
+the viewer does. A page without any search is opened by a link that
+carries none, such as those between a composite image and its
+components, or by a typed address.
+
+**The order is the viewer's, not the folder page's.** From the last
+picture of a folder, the image's page can lead into another folder
+than the one the folder's page leads to: the folders go by name for
+the one, and by date for the other. Each page keeps the order of its
+own level, as the viewer and the views of the folders already did.
+
+**From a picture that the search doesn't find**, the buttons lead to
+the found ones around its place in the order, rather than to
+nothing. Such a picture is a hidden component of a composite image
+that the search finds, reached through the list of its folder, or
+any picture by a typed address. With a search that finds no pictures
+at all, such as one by kind of event, both buttons are disabled; only
+a typed address leads there.
+
+**The pictures come from the search cache**, as the viewer's do.
+
+**The names of the pictures in the lists keep the search**, as the
+links to the viewer beside them do: in the list of a search's
+pictures, and in the list of a folder for the pictures that the
+search shows. The page that a name opens then steps within the
+search. A list of all the pictures links with the search for
+everything, so the page moves there as the viewer does: on into the
+next folder, and past the hidden components of composite images,
+which a page without any search goes through.
+
+### Alternatives
+
+| Alternative | For it | Why not |
+| --- | --- | --- |
+| Stepping through the folder as before, keeping the search on the way | The neighbours in the folder stay one press away | As for the folder's page: a step to a picture that the search doesn't find leaves the search in all but name. |
+| The found pictures of the folder only | The page stays in its folder, as without a search | The viewer goes on into the next folder. The page would stop where the viewer doesn't, though it is opened from the viewer and leads back to it. |
+| The order of the folder's page: the folders by date | The two pages agree at the end of a folder | The image's page would then leave a folder for another one than the viewer does. |
+
+### Measurements
+
+None were taken. The page asks the search cache for the pictures of
+its search and looks its picture up among them, which is what the
+viewer does for every picture that it shows. As there, the first
+page of a search that is not in the cache pays for the search once.
+
+### Consequences
+
+- Within a search, an image's page has no link to its neighbours in
+  the folder: the way there is to leave the search.
+- Without a search, the page still stops at the ends of its folder,
+  where the viewer goes on into the next one.
+- The page of an image and the page of its folder can lead into
+  different folders (see the decision).
+- The path at the top of an image's page leads to the folder without
+  the search, as the paths of all the pages are plain addresses; the
+  link to the folder in the page's table keeps it.

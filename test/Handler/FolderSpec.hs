@@ -27,15 +27,25 @@ import qualified Data.Map.Strict               as Map
 import qualified Data.Text.Short               as TS
 import           Data.Time                     (LocalTime (..),
                                                 TimeOfDay (..),
-                                                ZonedTime (..), utc)
+                                                ZonedTime (..), midnight,
+                                                utc)
 import           Exif                          (Exif (..), ExifTime (..))
 import           Repository
 import           Repository.Build              (hintMinPics)
+import           Test.QuickCheck               (Gen, Property, arbitrary,
+                                                arbitraryBoundedEnum,
+                                                conjoin, elements, forAll,
+                                                listOf, oneof, (===))
 import           Text.Blaze.Html.Renderer.Text (renderHtml)
 import           Utils.Timestamp               (Timestamp (..))
 
+import           AtomTypes                     (kindOps)
 import           Handler.Cookies               (folderViewCookie)
-import           Handler.Folder                (getFolderDetailsR)
+import           Handler.Folder                (folderNeighbours,
+                                                getFolderDetailsR)
+import           Handler.FolderGroups          (groupFolders, yearFolders)
+import           Indexer                       (Atom (EventKind, Not),
+                                                buildFolderMap)
 import           Handler.Utils                 (getStoragePathRenderer)
 import           TestImport
 import           Web.Cookie                    (SetCookie (setCookieValue))
@@ -90,12 +100,85 @@ untrackedFile name = File
 folderViews :: [(String, ShortText -> Route App)]
 folderViews = [("grid", FolderR), ("list", FolderListR), ("details", FolderDetailsR)]
 
+-- | A folder that starts on the given day, if any, and declares an
+-- event of the given kind, if any.
+plainFolder :: ShortText -> Maybe Day -> Maybe EventKind -> PicDir
+plainFolder name day kind =
+  (createTestPicDir name)
+    { pdTimestamp = (`LocalTime` midnight) <$> day
+    , pdEvent = maybe Unreviewed declaredEvent kind }
+
+-- | Folders of few names, days and kinds of event: folders start on
+-- the same day, and a search by kind finds several of them.
+genNearFolders :: Gen [PicDir]
+genNearFolders = listOf $
+  plainFolder <$> elements ["a", "b", "c", "d", "e", "f", "g", "h"]
+              <*> elements (Nothing : map Just days)
+              <*> elements [Nothing, Just VacationEvent, Just BirthdayEvent]
+  where days = map (fromGregorian 2024 7) [1 .. 4]
+
+-- | Folders of any name, with any day or none, and with any kind of
+-- event or none.
+genAnyFolders :: Gen [PicDir]
+genAnyFolders = listOf $
+  plainFolder . TS.fromText
+    <$> arbitrary
+    <*> oneof [pure Nothing, Just . ModifiedJulianDay <$> arbitrary]
+    <*> oneof [pure Nothing, Just <$> arbitraryBoundedEnum]
+
+-- | A search for the folders of a kind of event, or for the others.
+genKindSearch :: Gen Atom
+genKindSearch =
+  oneof [EventKind <$> elements kindOps, Not . EventKind <$> elements kindOps]
+
+-- | The library of the given folders; of two with one name, the last.
+libraryOf :: [PicDir] -> Repository
+libraryOf folders = mkRepository $ Map.fromList [ (pdName d, d) | d <- folders ]
+
+-- | Each item of a list with the ones before and after it.
+withNeighbours :: [a] -> [(a, (Maybe a, Maybe a))]
+withNeighbours xs =
+  zip xs $ zip (Nothing : map Just xs) (map Just (drop 1 xs) ++ [Nothing])
+
+-- | Within a search, each folder of a library has for neighbours the
+-- ones next to it in the list of the folders that the search finds,
+-- as the views of the folders show it (see 'Handler.List.foldersPage'),
+-- with the folder itself in the list if the search doesn't find it.
+stepsAsListed :: Gen [PicDir] -> Property
+stepsAsListed genFolders =
+  forAll genFolders $ \folders -> forAll genKindSearch $ \search ->
+    let repo = libraryOf folders
+        listed = map pdName . concatMap yearFolders .
+                 groupFolders (fmap localDay . pdTimestamp) (const False) .
+                 Map.elems
+        listedWith dir = listed . Map.insert (pdName dir) dir $
+                         buildFolderMap search repo
+    in conjoin
+         [ Just (folderNeighbours repo (Just search) dir) ===
+             lookup (pdName dir) (withNeighbours (listedWith dir))
+         | dir <- Map.elems (repoDirs repo) ]
+
 spec :: Spec
 spec = parallel $ do
+  neighboursSpec
   -- Some tests of folder events scan folders of many pictures; none
   -- needs their previews.
   withAppWithoutPreviews eventSpec
   withApp pageSpec
+
+neighboursSpec :: Spec
+neighboursSpec =
+  describe "the folders before and after a folder" $ do
+    prop "are the ones next to it in the list of its search, for folders that share days" $
+      stepsAsListed genNearFolders
+    prop "are the ones next to it in the list of its search, for any folders" $
+      stepsAsListed genAnyFolders
+    prop "are the ones next to it by name, without a search" $
+      forAll (oneof [genNearFolders, genAnyFolders]) $ \folders ->
+        let repo = libraryOf folders
+        in [ (pdName dir, folderNeighbours repo Nothing dir)
+           | dir <- Map.elems (repoDirs repo) ]
+             === withNeighbours (Map.keys (repoDirs repo))
 
 eventSpec :: SpecWith (TestApp App)
 eventSpec =
@@ -203,6 +286,73 @@ eventSpec =
 
 pageSpec :: SpecWith (TestApp App)
 pageSpec = do
+  describe "the previous and next buttons" $ do
+    -- Folders whose names aren't in the order of their dates, and one
+    -- without a date; Ann is in all but "d".
+    let addFolders = do
+          config <- ctxConfig . appContext <$> getTestYesod
+          injectImages
+            [ taken config "c" "1" 10 9 (withPerson "Ann")
+            , taken config "a" "1" 11 9 (withPerson "Ann")
+            , taken config "d" "1" 12 9 id
+            , taken config "b" "1" 13 9 (withPerson "Ann")
+            , exifImage config "0-undated" "1" (withPerson "Ann")
+              -- On one day, the earlier picture in the later name.
+            , taken config "z" "1" 14 8 (withPerson "Ann")
+            , taken config "y" "1" 14 10 (withPerson "Ann") ]
+        buttons = ".page-head .btn-group"
+        leadTo = prevNextLeadTo buttons
+    it "step through all the folders by name, without a search" $ do
+      addFolders
+      login
+      checkRoute $ FolderR "b"
+      leadTo (Just "/folder/a") (Just "/folder/c")
+      checkRoute $ FolderR "0-undated"
+      leadTo Nothing (Just "/folder/a")
+      checkRoute $ FolderR "z"
+      leadTo (Just "/folder/y") Nothing
+    it "step through all the folders by date, opened from the views of the folders" $ do
+      addFolders
+      login
+      -- Without a search, the views link a folder with the search for
+      -- everything, and its page steps within that one.
+      checkRoute BrowseFoldersR
+      htmlCount "a.tile-link[href$=/folder/b?all=0]" 1
+      checkRouteIsWithParams (FolderR "b") [("all", "0")] 200
+      leadTo (Just "/folder/d?all=0") (Just "/folder/y?all=0")
+    it "step through the folders that the search finds, by date, keeping the search" $ do
+      addFolders
+      login
+      let withAnn route = checkRouteIsWithParams route [("person", "Ann")] 200
+      withAnn (FolderR "a")
+      leadTo (Just "/folder/c?person=Ann") (Just "/folder/b?person=Ann")
+      withAnn (FolderR "c")
+      leadTo Nothing (Just "/folder/a?person=Ann")
+      -- The same view of the others.
+      withAnn (FolderListR "b")
+      leadTo (Just "/folder/a/list?person=Ann") (Just "/folder/y/list?person=Ann")
+      -- Folders of the same day by name, as in the views of the
+      -- folders.
+      withAnn (FolderR "y")
+      leadTo (Just "/folder/b?person=Ann") (Just "/folder/z?person=Ann")
+      -- The undated folder comes last.
+      withAnn (FolderR "z")
+      leadTo (Just "/folder/y?person=Ann") (Just "/folder/0-undated?person=Ann")
+      withAnn (FolderR "0-undated")
+      leadTo (Just "/folder/z?person=Ann") Nothing
+      -- From a folder that the search doesn't find, to its neighbours.
+      withAnn (FolderDetailsR "d")
+      leadTo (Just "/folder/a/details?person=Ann")
+             (Just "/folder/b/details?person=Ann")
+    it "step through the folders of a search that finds folders, not pictures" $ do
+      addFolders
+      forM_ ["c", "b"] $ \name ->
+        changeFolder name $ \dir -> dir { pdEvent = declaredEvent VacationEvent }
+      login
+      checkRouteIsWithParams (FolderR "c") [("kind", "vacation")] 200
+      leadTo Nothing (Just "/folder/b?kind=vacation")
+      checkRouteIsWithParams (FolderR "b") [("kind", "vacation")] 200
+      leadTo (Just "/folder/c?kind=vacation") Nothing
   forM_ folderViews $ \(view, route) ->
     it ("doesn't find the " <> view <> " of a folder that doesn't exist") $ do
       login
@@ -489,7 +639,10 @@ pageSpec = do
       checkRouteIsWithParams (FolderListR "trip") [("person", "Rudolf")] 200
       htmlCount "table#imagelist tbody tr" 6
       htmlCount "table#imagelist a[href$=/view/trip/hills/h1?person=Rudolf]" 1
-      htmlCount "table#imagelist a[href*=person=Rudolf]" 1
+      -- The name of a picture leads to its page the same way.
+      htmlCount "table#imagelist a[href$=/folder/trip/images/hills/h1?person=Rudolf]" 1
+      htmlCount "table#imagelist a[href$=/folder/trip/images/hills/h2]" 1
+      htmlCount "table#imagelist a[href*=person=Rudolf]" 2
     it "keeps the search for a hidden component of a composite image it finds" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       let dir = compositeFolder config
@@ -615,10 +768,11 @@ pageSpec = do
       addTrip
       login
       checkRoute $ FolderListR "trip"
-      -- The list of the images of a search, the page of an image (in
+      -- The list of the images of a search (here, the one for all
+      -- the pictures, which its links keep), the page of an image (in
       -- its text and in the path at the top), and the viewer.
       checkRoute ListImagesR
-      htmlCount "table#imagelist a[href$=/folder/trip/list]" 6
+      htmlCount "table#imagelist a[href$=/folder/trip/list?all=0]" 6
       checkRoute $ ImageR "trip" "hills/h1"
       htmlCount "a[href$=/folder/trip/list]" 2
       htmlCount "a[href$=/folder/trip]" 0

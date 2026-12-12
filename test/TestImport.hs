@@ -556,6 +556,21 @@ checkRoute = (`checkRouteIs` 200)
 checkNotFound :: Route App -> YesodExample App ()
 checkNotFound = (`checkRouteIs` 404)
 
+-- | Checks where the previous and next buttons of the page lead (see
+-- 'Handler.Widgets.prevNextLinks'), within the given selector: each
+-- to the address that ends as given, or nowhere, as a disabled
+-- button. The two are told apart by their carets.
+prevNextLeadTo :: Text -> Maybe Text -> Maybe Text -> YesodExample App ()
+prevNextLeadTo buttons toPrevious toNext = do
+  leads "left" toPrevious
+  leads "right" toNext
+  where
+    leads :: Text -> Maybe Text -> YesodExample App ()
+    leads side (Just address) =
+      htmlCount (buttons <> " a[href$=" <> address <> "] .fa-caret-" <> side) 1
+    leads side Nothing =
+      htmlCount (buttons <> " button[disabled] .fa-caret-" <> side) 1
+
 checkRedirect :: YesodExample App ()
 checkRedirect = do
     redir <- followRedirect

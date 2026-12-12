@@ -1,5 +1,5 @@
 <h1>
-  ^{generatePrevNext tkey images (ImageR folder . snd)}
+  ^{prevNextLinks params prevR nextR}
   Image #
     <small>#{folder}/#{iname}
 
@@ -16,7 +16,7 @@
         <tr>
           <td>Parent folder
           <td>
-            <a href=@{folderR (imgParent img)}>#{imgParent img}
+            <a href=@?{(folderR (imgParent img), params)}>#{imgParent img}
         <tr>
           <td>Actions
           <td>^{actionsWidget viewParams img}

@@ -30,6 +30,7 @@ module Handler.Image
   ( getImageR
   ) where
 
+import qualified Data.Set           as Set
 import qualified Data.Text.Short    as TS
 import           Text.Pretty.Simple
 
@@ -38,7 +39,7 @@ import           Exif
 import           Handler.Utils
 import           Handler.Widgets
 import           Import
-import           Indexer             (searchShowsImage)
+import           Indexer             (searchImages, searchShowsImage)
 import           Repository
 import           Repository.Names    (rangeName, rangeSize)
 
@@ -64,12 +65,26 @@ getImageR folder iname = do
   let viewParams = if null params || searchShowsImage atom dir img
                      then params
                      else []
+  -- The previous and next images: within a search, the pictures that
+  -- it finds, in the viewer's order (see 'imageNeighbours'); without
+  -- one, the images of the folder, by time.
+  (prevR, nextR) <-
+    if null params
+      then do
+        let images = pdTimeSort dir
+            tkey = imageTimeKey img
+            route = ImageR folder . snd
+        return ( route <$> Set.lookupLT tkey images
+               , route <$> Set.lookupGT tkey images )
+      else do
+        ctx <- getContext
+        neighbours <- (`imageNeighbours` img) <$> liftIO (searchImages ctx atom)
+        let route i = ImageR (imgParent i) (imgName i)
+        return (route <$> nbPrev neighbours, route <$> nbNext neighbours)
   folderR <- getFolderRoute
   -- The record holds the full paths of the files.
   showRecord <- hasAccessToStoragePaths
-  let images = pdTimeSort dir
-      tkey = imageTimeKey img
-      flags = if flagsSoftMaster (imgFlags img)
+  let flags = if flagsSoftMaster (imgFlags img)
                  then "soft master"::Text
                  else "(none)"
       lens = exifLens exif

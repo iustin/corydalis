@@ -22,11 +22,11 @@
                       ^{imageLinkWrapper img params $ imageBytes thumbsize img}
                     $if showParent
                       <td>
-                        <a href=@{folderR p}>
+                        <a href=@?{(folderR p, params)}>
                           <span .fa-regular .fa-folder>
                           #{p}
                     <td>
-                        <a href=@{ImageR p (imgName img)}>#{imgName img}
+                        <a href=@?{(ImageR p (imgName img), params)}>#{imgName img}
                     <td>#{showExifDate img}
                     $if numCameras > 1
                       <td>
