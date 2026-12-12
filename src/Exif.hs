@@ -51,6 +51,7 @@ module Exif ( Exif(..)
             , mergeFileExifs
             , promoteFileExif
             , fillCompositeExif
+            , fillCompositeExifWith
             , addExifToGroup
             , unknown
             , unknownLens
@@ -1241,8 +1242,33 @@ fillCompositeExif :: Exif  -- ^ The first component's exif.
                   -> Exif  -- ^ The composite image's exif.
                   -> Exif
 fillCompositeExif component composite =
-  let withDate e = e { exifCreateDate = exifCreateDate composite <|> exifCreateDate component }
-      noCamera = all (\f -> isNothing (f composite)) [exifCamera, exifModel, exifSerial, exifMake]
+  runIdentity $ fillCompositeExifWith (\_ _ -> return ()) () component composite
+
+-- | Fills in a composite image's exif as 'fillCompositeExif' does, and
+-- tells @note@ each field it takes from the component, as
+-- 'mergeFileExifs' does for an image's files (a field of a group taken
+-- whole is noted only if the component has it).
+fillCompositeExifWith :: Monad m
+                      => (ExifField -> a -> m ())  -- ^ Notes a field's source.
+                      -> a     -- ^ The first component, for the notes.
+                      -> Exif  -- ^ The first component's exif.
+                      -> Exif  -- ^ The composite image's exif.
+                      -> m Exif
+fillCompositeExifWith note source component composite = do
+  let lacks f = isNothing (f composite)
+      has f = isJust (f component)
+      takeDate = lacks exifCreateDate
+      noCamera = all lacks [exifCamera, exifModel, exifSerial, exifMake]
+      noLens = exifLens composite == unknownLens && lacks exifLensMake
+      noPlace = all lacks [exifCountry, exifProvince, exifCity, exifLocation]
+      componentLens = exifLens component
+      -- Notes the fields of a group, if it is taken, that the component
+      -- has.
+      taken isTaken fields =
+        when isTaken $ forM_ fields $ \(field, present) -> when present (note field source)
+      withDate e
+        | takeDate = e { exifCreateDate = exifCreateDate component }
+        | otherwise = e
       withCamera e
         | noCamera = e { exifCamera = exifCamera component
                        , exifModel  = exifModel component
@@ -1250,13 +1276,11 @@ fillCompositeExif component composite =
                        , exifMake   = exifMake component
                        }
         | otherwise = e
-      noLens = exifLens composite == unknownLens && isNothing (exifLensMake composite)
       withLens e
-        | noLens = e { exifLens     = exifLens component
+        | noLens = e { exifLens     = componentLens
                      , exifLensMake = exifLensMake component
                      }
         | otherwise = e
-      noPlace = all (\f -> isNothing (f composite)) [exifCountry, exifProvince, exifCity, exifLocation]
       withPlace e
         | noPlace = e { exifCountry  = exifCountry component
                       , exifProvince = exifProvince component
@@ -1264,7 +1288,18 @@ fillCompositeExif component composite =
                       , exifLocation = exifLocation component
                       }
         | otherwise = e
-  in withDate . withCamera . withLens . withPlace $ composite
+  taken takeDate [(FieldCreateDate, has exifCreateDate)]
+  taken noCamera [ (FieldCamera, has exifCamera), (FieldModel, has exifModel)
+                 , (FieldSerial, has exifSerial), (FieldMake, has exifMake) ]
+  taken noLens [ (FieldLensName, liName componentLens /= liName unknownLens)
+               , (FieldLensSpec, liSpec componentLens /= liSpec unknownLens)
+               , (FieldLensFL, isJust (liFL componentLens))
+               , (FieldLensAperture, isJust (liAp componentLens))
+               , (FieldLensSerial, isJust (liSerial componentLens))
+               , (FieldLensMake, has exifLensMake) ]
+  taken noPlace [ (FieldCountry, has exifCountry), (FieldProvince, has exifProvince)
+                , (FieldCity, has exifCity), (FieldLocation, has exifLocation) ]
+  return $ withDate . withCamera . withLens . withPlace $ composite
 
 parseExifs :: BS.ByteString -> Either Text [ERawExif]
 parseExifs bs =

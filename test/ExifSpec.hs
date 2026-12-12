@@ -626,6 +626,44 @@ spec = parallel $ do
       forM_ composites $ \(composite, sameGroup) ->
         fillCompositeExif component composite `shouldSatisfy` sameGroup composite
 
+  describe "fillCompositeExifWith" $ do
+    let fillNoted component composite =
+          runWriter $ fillCompositeExifWith (\field () -> tell [field]) () component composite
+        -- Composites lacking whole groups of fields (a generated exif
+        -- rarely lacks the camera, the lens or the place), and any
+        -- composites.
+        genComposite = oneof [genExif, genExif >>= lackGroups]
+        lackGroups e = do
+          date <- arbitrary
+          camera <- arbitrary
+          lens <- arbitrary
+          place <- arbitrary
+          let onlyIf c f = if c then f else id
+          return . onlyIf date (\x -> x { exifCreateDate = Nothing })
+                 . onlyIf camera (\x -> x { exifCamera = Nothing, exifModel = Nothing
+                                          , exifSerial = Nothing, exifMake = Nothing })
+                 . onlyIf lens (\x -> x { exifLens = unknownLens, exifLensMake = Nothing })
+                 . onlyIf place (\x -> x { exifCountry = Nothing, exifProvince = Nothing
+                                         , exifCity = Nothing, exifLocation = Nothing })
+                 $ e
+    it "names the fields the composite takes from its component" $ do
+      let component = def { exifCountry = Just (mkSym "Country A")
+                           , exifCity = Just (mkSym "City A")
+                           , exifCamera = Just (mkSym "Cam A")
+                           , exifISO = Just 100
+                           }
+          composite = def { exifModel = Just (mkSym "Model B") }
+      snd (fillNoted component composite) `shouldBe` [FieldCountry, FieldCity]
+    it "takes each field it names from the component" $ property $ \component -> forAll genComposite $ \composite ->
+      let (filled, fields) = fillNoted component composite
+      in conjoin [ counterexample (show field) $
+                   shownField field filled === shownField field component
+                 | field <- fields ]
+    it "names each field the composite takes, once" $ property $ \component -> forAll genComposite $ \composite ->
+      let (filled, fields) = fillNoted component composite
+      in sort fields === [ field | field <- [minBound .. maxBound]
+                                 , shownField field filled /= shownField field composite ]
+
   describe "Person formatting" $ do
     it "formats slash and space-separated names" $ do
       formatPerson False "Doe/John" `shouldBe` "John Doe"

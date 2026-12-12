@@ -8,7 +8,9 @@ An image is made of several files: a raw file, a sidecar, processed
 files, movies. Each has its own exif, and the image's exif is merged
 from them (`promoteFileExif`): most fields come from the first file
 that has them, in a fixed order of the files, and a few (the people,
-keywords and warnings) are combined from all files.
+keywords and warnings) are combined from all files. A composite image
+then fills in what it lacks from its first component
+(`fillCompositeExif`).
 
 The files of an image often disagree, which is normal: a raw file
 keeps what the camera wrote, while the sidecar and the processed files
@@ -38,6 +40,9 @@ keeps none of it.
 - `promoteFileExif`, which the scan and the cache loading use, calls
   it in `Identity` with a callback that does nothing, so the
   repository stores the same `Exif` as before.
+- `fillCompositeExifWith` does the same for the fields a composite
+  image takes from its component; `fillCompositeExif` is it with the
+  callback that does nothing.
 - A page that wants the sources merges the one image again, with a
   callback that collects the notes (e.g. in a `Writer`); the image
   page is to do so.
@@ -90,9 +95,11 @@ for 20,000 cases from the tests' generator of exif (`genExif`).
 
 - The image page can show, for each field, the file it came from,
   computed when the page is asked for.
-- A change of the merge rules is made in `mergeFileExifs`, and must
-  keep calling the callback for the fields it takes; the tests check
-  the notes against the merged values.
+- A change of the merge rules is made in `mergeFileExifs` (or
+  `fillCompositeExifWith`), and must keep calling the callback for the
+  fields it takes; the tests check the notes against the merged
+  values.
 - A new exif field needs an `ExifField` constructor, a call to the
-  callback in the merge, and a case in the tests' `shownField`; a test
-  fails until the constructor is added.
+  callback in the merge (and in `fillCompositeExifWith`, if a
+  composite takes it from its component), and a case in the tests'
+  `shownField`; a test fails until the constructor is added.
