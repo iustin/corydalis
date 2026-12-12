@@ -1,0 +1,48 @@
+<p .form-text .mt-3>
+  The image takes each field from the first file that has it: the raw
+  file, then the sidecar, the processed files, the master movie and the
+  movies. Lists, such as the people and the keywords, are combined from
+  all of them.
+  $if isComposite
+    <span .composite-note>
+      A composite image takes its capture time, camera, lens and place
+      from its first component when it has none of its own.
+
+<div .table-responsive>
+  <table .table .exif-compare>
+    <thead>
+      <tr>
+        <th .field scope="col">Field
+        <th .result scope="col">Image
+        $forall source <- sources
+          <th scope="col">
+            #{roleLabel (srcRole source)}
+            <div .source-name>
+              <span .monolight>#{srcName source}
+    $forall (title, compared) <- grouped
+      <tbody>
+        <tr .compare-group>
+          <th colspan="#{columns}" scope="rowgroup">
+            <span>#{title} (#{length compared})
+        $forall row <- compared
+          <tr>
+            <th .field scope="row">#{crLabel row}
+            <td .result>
+              $maybe value <- crResult row
+                #{value}
+              $nothing
+                <span .no-value>—
+            $if crSame row
+              <td .same colspan="#{length sources}">
+                <span>same in all files
+            $else
+              $forall cell <- crCells row
+                <td class="source-value #{cellClass (ccUse cell)}" data-label="#{ccLabel cell}">
+                  $maybe value <- ccValue cell
+                    #{value}
+                  $nothing
+                    <span .no-value>—
+
+$if not (null inNone)
+  <p .form-text .in-no-file>
+    In no file: #{Text.intercalate ", " inNone}.

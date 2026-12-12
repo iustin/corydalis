@@ -21,26 +21,129 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE NoCPP                 #-}
 {-# LANGUAGE NoImplicitPrelude     #-}
 {-# LANGUAGE OverloadedStrings     #-}
+{-# LANGUAGE QuasiQuotes           #-}
 {-# LANGUAGE RecordWildCards       #-}
 {-# LANGUAGE TemplateHaskell       #-}
 {-# LANGUAGE TupleSections         #-}
 {-# LANGUAGE TypeFamilies          #-}
 
+-- | An image's page, in three views: an overview (a preview, the main
+-- fields with the files they come from, and the files), its metadata
+-- compared between its files, and its full record.
 module Handler.Image
   ( getImageR
+  , getImageMetadataR
+  , getImageRecordR
   ) where
 
+import qualified Data.Text          as Text
 import qualified Data.Text.Short    as TS
-import           Text.Pretty.Simple
-
 
 import           Exif
+import           Handler.ExifSources
+import           Handler.List       (counted)
 import           Handler.Utils
 import           Handler.Widgets
 import           Import
-import           Indexer             (searchShowsImage)
+import           Indexer            (Symbol (..), searchShowsImage,
+                                     symbolName)
 import           Repository
-import           Repository.Names    (rangeName, rangeSize)
+import           Repository.Names   (rangeName, rangeSize)
+
+-- | The views of an image's page.
+data ImageView
+  = ImageOverview
+  | ImageMetadata
+  | ImageRecord
+  deriving (Eq)
+
+-- | The address of a view of an image's page.
+imageViewRoute :: ImageView -> ShortText -> ImageName -> Route App
+imageViewRoute ImageOverview = ImageR
+imageViewRoute ImageMetadata = ImageMetadataR
+imageViewRoute ImageRecord   = ImageRecordR
+
+-- | What all views of an image's page show.
+data ImagePage = ImagePage
+  { ipDir     :: !PicDir
+  , ipImage   :: !Image
+  , ipParams  :: !UrlParams
+    -- ^ The search the page was reached with, if it finds the image;
+    -- kept by the links to the viewer and to the other views.
+  , ipSources :: !ImageExifSources
+    -- ^ Where its exif comes from (see 'imageExifSources').
+  , ipAllowed :: !(Symbol -> Bool)
+    -- ^ Which symbols the user may see (see 'getSymbolAccess').
+  }
+
+-- | Reads what the views of an image's page need.
+imagePage :: ShortText -> ImageName -> Handler ImagePage
+imagePage folder iname = do
+  dir <- getFolder folder
+  img <- getFolderImage dir iname
+  (params, atom) <- getAtomParams
+  allowed <- getSymbolAccess
+  -- The viewer refuses an image that is not part of its search.
+  let viewParams = if null params || searchShowsImage atom dir img
+                     then params
+                     else []
+  return ImagePage
+    { ipDir = dir
+    , ipImage = img
+    , ipParams = viewParams
+    , ipSources = imageExifSources (pdImages dir) img
+    , ipAllowed = allowed
+    }
+
+-- | The fields the user may see: all but the warnings, which only users
+-- who may see problems ('TProblem') see, as they can name paths on the
+-- server.
+shownFields :: ImagePage -> [ExifField]
+shownFields ImagePage{..} =
+  [ field | field <- [minBound .. maxBound]
+          , field /= FieldWarnings || ipAllowed TProblem ]
+
+-- | The files of an image, each with what it is: those its exif comes
+-- from, in the order of the merge, then the untracked ones.
+imageFiles :: ImagePage -> [(Text, File)]
+imageFiles ImagePage{..} =
+  [ (roleLabel (srcRole source), file)
+  | source <- iesSources ipSources, Just file <- [srcFile source] ] ++
+  map ("Untracked",) (imgUntracked ipImage)
+
+-- | The top of each view of an image's page: the image's name between
+-- the links to its neighbours, a line summing it up, and the tabs of
+-- the views (as for a folder's page, see @folderHead@ in
+-- "Handler.Folder").
+imageHead :: ImageView -> ImagePage -> Widget
+imageHead view page@ImagePage{..} = do
+  folderR <- handlerToWidget getFolderRoute
+  let img = ipImage
+      folder = imgParent img
+      exif = iesExif ipSources
+      captured = showExifTime <$> exifCreateDate exif
+      city = maybeDesymbolizeItem' (exifCity exif)
+      country = maybeDesymbolizeItem' (exifCountry exif)
+      equipment = Text.intercalate " + " $ catMaybes
+        [ deSymbolizeItem <$> exifCamera exif
+        , fieldText FieldLensName exif <|> fieldText FieldLensSpec exif ]
+      files = imageFiles page
+      size = sum (map (Repository.fileSize . snd) files)
+      kind = mediaLabel (imgType img) <> ", " <> showImageStatus (imgStatus img)
+      softMaster = flagsSoftMaster (imgFlags img)
+      tab v = ViewTab (v == view) (imageViewRoute v folder (imgName img), ipParams)
+      tabs = [ tab ImageOverview "fa-regular fa-image" "Overview" Nothing
+             , tab ImageMetadata "fa-solid fa-code-compare" "Metadata by file" Nothing
+             , tab ImageRecord "fa-solid fa-list" "Record" Nothing
+             ]
+  setHtmlTitle $ "image " <> TS.toText folder <> "/" <> TS.toText (unImageName (imgName img))
+  $(widgetFile "imagehead")
+
+-- | What an image is, in words.
+mediaLabel :: MediaType -> Text
+mediaLabel MediaImage   = "Picture"
+mediaLabel MediaMovie   = "Movie"
+mediaLabel MediaUnknown = "Unknown type"
 
 -- | How many names the image page lists, at most, for the components
 -- of a composite image or the composite images covering a component.
@@ -55,25 +158,108 @@ cappedList xs =
   let (firstNames, rest) = splitAt linkListCap xs
   in (zip firstNames [i == length firstNames | i <- [1..]], length rest)
 
+-- | A row of the main fields of the overview: its label, the image's
+-- value (none if it has none), and the fields it shows, whose sources
+-- it names.
+data KeyRow = KeyRow
+  { krLabel  :: !Text
+  , krValue  :: !(Maybe Widget)
+  , krFields :: ![ExifField]
+  }
+
+-- | The main fields of an image, in two columns: what was taken, when
+-- and where (the date, place, people, keywords, title, caption and
+-- rating), and how (the camera, lens, exposure, size and
+-- orientation).
+keyRows :: Exif -> ([KeyRow], [KeyRow])
+keyRows exif@Exif{..} =
+  ( [ KeyRow "Captured" (plain FieldCreateDate) [FieldCreateDate]
+    , KeyRow "Location" place [FieldCountry, FieldProvince, FieldCity, FieldLocation]
+    , KeyRow "People" people [FieldPeople]
+    , KeyRow "Keywords" (plain FieldKeywords) [FieldKeywords]
+    , KeyRow "Title" (plain FieldTitle) [FieldTitle]
+    , KeyRow "Caption" (plain FieldCaption) [FieldCaption]
+    , KeyRow "Rating" (plain FieldRating) [FieldRating]
+    ]
+  , [ KeyRow "Camera" camera [FieldCamera, FieldMake]
+    , KeyRow "Lens" lens
+        [FieldLensName, FieldLensSpec]
+    , KeyRow "Exposure" (joined [ plain FieldSSpeedDesc
+                                , toWidget . fNumber <$> field FieldAperture
+                                , toWidget . ("ISO " <>) <$> field FieldISO ])
+        [FieldSSpeedDesc, FieldAperture, FieldISO]
+    , KeyRow "Focal length" focalLength [FieldFocalLength, FieldFL35mm]
+    , KeyRow "Flash" (joined [plain FieldFlashSource, plain FieldFlashMode])
+        [FieldFlashSource, FieldFlashMode]
+    , KeyRow "Size" size [FieldWidth, FieldHeight, FieldMegapixels]
+    , KeyRow "Orientation" (plain FieldOrientation) [FieldOrientation]
+    ]
+  )
+  where
+    field f = fieldText f exif
+    plain f = toWidget . toHtml <$> field f
+    -- The parts that are there, separated by commas.
+    joined parts =
+      case catMaybes parts of
+        [] -> Nothing
+        present -> Just $ sequence_ (intersperse (toWidget (toHtml (", " :: Text))) present)
+    search symbol value = [whamlet|<a href="@?{(SearchR, [(symbolName symbol, value)])}">#{value}|]
+    placeParts = [ search symbol . deSymbolizeItem <$> value
+                 | (symbol, value) <- [ (TCountry, exifCountry), (TProvince, exifProvince)
+                                      , (TCity, exifCity), (TLocation, exifLocation) ] ]
+    place = case catMaybes placeParts of
+      [] -> Nothing
+      present -> Just $ sequence_ (intersperse [whamlet|<span .px-1>›|] present)
+    people
+      | null exifPeople = Nothing
+      | otherwise = Just $ sequence_ $ intersperse (toWidget (toHtml (", " :: Text)))
+          [ [whamlet|<a href="@?{(SearchR, [(symbolName TPerson, name)])}">#{formatPerson True (TS.fromText name)}|]
+          | name <- map deSymbolizeItem (toList exifPeople) ]
+    make = deSymbolizeItem <$> exifMake
+    camera =
+      case exifCamera of
+        Just name -> Just [whamlet|
+          $newline never
+          <a href=@{CameraInfoR (deSymbolizeItem' name)}>#{deSymbolizeItem name}
+          $maybe m <- make
+            \ (#{m})
+          |]
+        Nothing -> toWidget . toHtml <$> make
+    lens
+      | isNothing (field FieldLensName <|> field FieldLensSpec) = Nothing
+      | otherwise = Just [whamlet|
+          <a href=@{lensInfoRoute exifLens}>#{lensDisplayName exifLens}
+          |]
+    focalLength =
+      case (field FieldFocalLength, field FieldFL35mm) of
+        (Just fl, Just ff) | fl /= ff -> Just (toWidget (toHtml (fl <> " (" <> ff <> " equiv.)")))
+        (fl, ff) -> toWidget . toHtml <$> (fl <|> ff)
+    size =
+      case (exifWidth, exifHeight) of
+        (Just w, Just h) -> Just . toWidget . toHtml $
+          sformat (int % "×" % int) w h <> maybe "" (", " <>) (field FieldMegapixels)
+        _ -> plain FieldMegapixels
+
+-- | The overview of an image's page: a preview, the image's main
+-- fields with the files they come from, how it relates to other
+-- images, and its files.
 getImageR :: ShortText -> ImageName -> Handler Html
 getImageR folder iname = do
-  dir <- getFolder folder
-  img <- getFolderImage dir iname
-  (params, atom) <- getAtomParams
-  -- The viewer refuses an image that is not part of its search.
-  let viewParams = if null params || searchShowsImage atom dir img
-                     then params
-                     else []
-  folderR <- getFolderRoute
-  -- The record holds the full paths of the files.
-  showRecord <- hasAccessToStoragePaths
-  let images = pdTimeSort dir
-      tkey = imageTimeKey img
-      flags = if flagsSoftMaster (imgFlags img)
-                 then "soft master"::Text
-                 else "(none)"
-      lens = exifLens exif
-      exif = imgExif img
+  page@ImagePage{..} <- imagePage folder iname
+  config <- getConfig
+  renderer <- getUrlRenderParams
+  let img = ipImage
+      exif = iesExif ipSources
+      (whatRows, howRows) = keyRows exif
+      -- Naming the sources only helps if there are several.
+      sourcesOf row
+        | length (iesSources ipSources) > 1 = sourcesOfFields ipSources (krFields row)
+        | otherwise = []
+      preview
+        | imgType img == MediaUnknown = Nothing
+        | otherwise = Just $ previewAttrs config renderer img
+                               "(min-width: 992px) 33vw, 100vw"
+      files = imageFiles page
       -- A composite image's range (its first and last names, and how
       -- many names it has), and its components.
       compositeRange =
@@ -92,5 +278,120 @@ getImageR folder iname = do
           ComponentOf composites -> cappedList (toList composites)
           _                      -> ([], 0)
   defaultLayout $ do
-    setHtmlTitle $ "image " <> TS.toText folder <> "/" <> (TS.toText . unImageName . imgName $ img)
+    imageHead ImageOverview page
     $(widgetFile "image")
+
+-- | Whether the image took a source's value.
+data CellUse
+  = CellTaken
+  | CellNotTaken
+  | CellAside
+    -- ^ A component's value that the composite image doesn't take, as
+    -- it has one of its own (see 'Exif.fillCompositeExif').
+
+-- | The class of a cell of the comparison, by whether the image took its
+-- value.
+cellClass :: CellUse -> Text
+cellClass CellTaken    = "taken"
+cellClass CellNotTaken = ""
+cellClass CellAside    = "aside"
+
+-- | A cell of the comparison of the metadata: a source's value, and
+-- whether the image took it.
+data CompareCell = CompareCell
+  { ccLabel :: !Text
+    -- ^ The source, for a phone's screen (where the cells stack).
+  , ccValue :: !(Maybe Html)
+  , ccUse   :: !CellUse
+  }
+
+-- | A row of the comparison of the metadata.
+data CompareRow = CompareRow
+  { crLabel  :: !Text
+  , crResult :: !(Maybe Html)
+  , crSame   :: !Bool
+    -- ^ Whether there are several sources and each has the image's
+    -- value (a component's too, taken or not); the row then says so,
+    -- instead of a cell per source.
+  , crCells  :: ![CompareCell]
+  }
+
+-- | A field's row of the comparison.
+compareRow :: Bool -> FieldRow -> CompareRow
+compareRow several FieldRow{..} =
+  CompareRow
+    { crLabel = fieldLabel frField
+    , crResult = fieldHtml frField <$> frResult
+    , crSame = several && isJust frResult && all ((== frResult) . snd) frCells
+    , crCells = [ CompareCell
+                    { ccLabel = roleLabel (srcRole source) <> ": " <> srcName source
+                    , ccValue = fieldHtml frField <$> value
+                    , ccUse = use source
+                    }
+                | (source, value) <- frCells ]
+    }
+  where
+    use source
+      | source `elem` frFrom = CellTaken
+      | srcRole source == RoleComponent = CellAside
+      | otherwise = CellNotTaken
+
+-- | How a group of the comparison is titled, given whether there are
+-- several sources (with one, all its values are "the same").
+groupTitle :: Bool -> RowGroup -> Text
+groupTitle _ GroupDiffer            = "Differ between files"
+groupTitle _ GroupMissingInSome     = "Missing in some files"
+groupTitle True GroupSameInAll      = "Same in all files"
+groupTitle False GroupSameInAll     = "In the file"
+groupTitle _ GroupNotMerged         = "Each file's own, not merged"
+groupTitle _ GroupInNone            = "In no file"
+
+-- | The metadata of an image compared between the sources of its exif
+-- (its files, and a composite image's first component; see
+-- 'imageExifSources'): one column per source, the fields grouped by
+-- how they compare.
+getImageMetadataR :: ShortText -> ImageName -> Handler Html
+getImageMetadataR folder iname = do
+  page@ImagePage{..} <- imagePage folder iname
+  let sources = iesSources ipSources
+      several = length sources > 1
+      rows = filter ((`elem` shownFields page) . frField) (fieldRows ipSources)
+      grouped = [ (groupTitle several rowsGroup, map (compareRow several) inGroup)
+                | rowsGroup <- [minBound .. pred GroupInNone]
+                , let inGroup = filter ((== rowsGroup) . rowGroup) rows
+                , not (null inGroup) ]
+      inNone = [ Text.toLower (fieldLabel (frField row))
+               | row <- rows, rowGroup row == GroupInNone ]
+      columns = 2 + length sources
+      isComposite = any ((== RoleComponent) . srcRole) sources
+  defaultLayout $ do
+    imageHead ImageMetadata page
+    $(widgetFile "imagemetadata")
+
+-- | The full record of an image: what the repository knows of it and of
+-- each of its files (tracked and untracked), field by field. The
+-- image's fields are those merged again ('imageExifSources'), the same
+-- as the repository's; the warnings only for users who may see
+-- problems.
+getImageRecordR :: ShortText -> ImageName -> Handler Html
+getImageRecordR folder iname = do
+  page@ImagePage{..} <- imagePage folder iname
+  showPath <- getStoragePathRenderer
+  let img = ipImage
+      fields exif = [ (fieldLabel field, fieldHtml field <$> fieldText field exif)
+                    | field <- shownFields page ]
+      role =
+        case imgRole img of
+          PlainImage -> "neither a composite image nor a component" :: Text
+          CompositeOf range components ->
+            sformat ("composite image of " % stext % " to " % stext % ", with " % stext)
+              (nameText (rangeName range (irFirst range)))
+              (nameText (rangeName range (irLast range)))
+              (counted (length components) "component" "components")
+          ComponentOf composites ->
+            "component of " <> Text.intercalate ", " (map nameText (toList composites))
+      nameText = TS.toText . unImageName
+      files = imageFiles page
+  defaultLayout $ do
+    imageHead ImageRecord page
+    $(widgetFile "imagerecord")

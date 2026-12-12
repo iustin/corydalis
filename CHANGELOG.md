@@ -22,6 +22,11 @@
 - The pages of a search by one year or by one event have previous and
   next buttons, which lead to the same search in the nearest earlier
   or later year or event in which it finds something.
+- The image page shows which file each of the image's values was taken
+  from, and compares the metadata between its files (see "An image" in
+  the user manual). Its record, which replaces the raw dump at the
+  bottom of the page, is also shown to visitors who are not logged in,
+  with relative paths.
 
 ### Fixed bugs
 
@@ -34,6 +39,10 @@
   "in 1 day 19 hours" for an estimated end time, where it used to show
   "in a day". An end time it cannot estimate shows as unknown, not as
   "in 0 years".
+
+### Internal changes
+
+- The `pretty-simple` library is no longer needed.
 
 ## v2026.50.0 - "Folders, events and more"
 

@@ -1,36 +1,37 @@
-<h1>
-  ^{generatePrevNext tkey images (ImageR folder . snd)}
-  Image #
-    <small>#{folder}/#{iname}
+<div .row .mt-3 .image-overview>
+  <div .col-12 .col-lg-4 .mb-3>
+    $maybe attrs <- preview
+      <a href=@?{(ViewR (imgParent img) (imgName img), ipParams)}>
+        <img .image-preview *{attrs} alt="#{imgName img}">
+    <div .image-actions>
+      ^{actionsWidget ipParams img}
+      ^{imageFlagActions (imgParent img) (imgName img) True}
 
-<div .row>
-  <div .col-12 .col-sm-6 .col-lg-4 .mb-4>
-    <div .card>
-      <div .card-header>Merged image information
-      <table .table>
-        <tr>
-          <td>Image name
-          <td>
-             <span .monolight>
-               #{imgName img}
-        <tr>
-          <td>Parent folder
-          <td>
-            <a href=@{folderR (imgParent img)}>#{imgParent img}
-        <tr>
-          <td>Actions
-          <td>^{actionsWidget viewParams img}
-        <tr>
-          <td>Flag image for review
-          <td>
-            ^{imageFlagActions (imgParent img) (imgName img) True}
+  <div .col-12 .col-lg-8>
+    <div .row>
+      $forall rows <- [whatRows, howRows]
+        <div .col-12 .col-xl-6>
+          <table .table .key-fields>
+            $forall row <- rows
+              <tr>
+                <th scope="row">#{krLabel row}
+                <td>
+                  $maybe value <- krValue row
+                    ^{value}
+                  $nothing
+                    <span .no-value>none
+                  $forall source <- sourcesOf row
+                    <span .source-tag title="#{srcName source}">#{roleLabel (srcRole source)}
+
+    $if isJust compositeRange || not (null coveringShown)
+      <table .table .key-fields>
         $maybe (rangeFirst, rangeLast, rangeCount) <- compositeRange
           <tr>
-            <td>Composite image of
+            <th scope="row">Composite image of
             <td #composite-of>
               #{rangeFirst} to #{rangeLast} (#{rangeCount} names)
           <tr>
-            <td>Components
+            <th scope="row">Components
             <td #components>
               $if null componentsShown
                 none
@@ -43,7 +44,7 @@
                   \ and #{componentsMore} more
         $if not (null coveringShown)
           <tr>
-            <td>Component of
+            <th scope="row">Component of
             <td #component-of>
               $forall (name, isLast) <- coveringShown
                 <a href=@{ImageR (imgParent img) name}>#{name}#
@@ -51,118 +52,37 @@
                   , #
               $if coveringMore > 0
                 \ and #{coveringMore} more
-        <tr>
-          <td>Type
-          <td>#{show $ imgType img}
-        <tr>
-          <td>Status
-          <td>#{show $ imgStatus img}
-        <tr>
-          <td>Flags
-          <td>#{flags}
-        ^{showExif $ imgExif img}
 
-  <div .col-12 .col-sm-6 .col-lg-4 .mb-4>
-    <div .card>
-      <div .card-header>Equipment
-      <table .table .m-0>
-        <tr>
-          <td>Camera
-          <td>^{showCameraLink (maybeDesymbolizeItem' $ exifCamera exif)}
-        <tr>
-          <td>Camera make
-          <td>^{showMaybeField "?" (maybeDesymbolizeItem' $ exifMake exif)}
-        <tr>
-          <td>Lens
-          <td>
-            <a href=@{lensInfoRoute lens}>
-              #{lensDisplayName lens}
-        <tr>
-          <td>Lens make
-          <td>^{showMaybeField "?" (maybeDesymbolizeItem' $ exifLensMake exif)}
-
-  $if imageHasImages img
-    <div .col-12 .col-sm-6 .col-lg-4 .mb-4>
-      <div .card>
-        <div .card-header>RAW file
-        $case imgRawPath img
-         $of Just f
-           ^{showFile f}
-         $of Nothing
-          <div .card-body>
-            No RAW component
-
-    <div .col-12 .col-sm-6 .col-lg-4 .mb-4>
-      <div .card>
-        <div .card-header>Sidecar file
-        $case imgSidecarPath img
-         $of Just f
-          ^{showFile f}
-         $of Nothing
-           <div .card-body>
-             No sidecar file
-
-    $if (null $ imgJpegPath img)
-      <div .col-12 .col-sm-6 .col-lg-4 .mb-4>
-        <div .card .border-warning>
-          <div .card-body>
-            Has no processed files
-    $else
-        $forall jpeg <- imgJpegPath img
-         <div .col-12 .col-sm-6 .col-lg-4 .mb-4>
-          <div .card>
-            <div .card-header>Processed output
-            ^{showFile jpeg}
-  $else
-     <div .col-12 .col-sm-6 .col-lg-4 .mb-4>
-      <div .card>
-        <div .card-body>Has no image components
-
-  $if imageHasMovies img
-    <div .col-12 .col-sm-6 .col-lg-4 .mb-4>
-      <div .card>
-        <div .card-header>Master movie file
-        $case imgMasterMov img
-          $of Just f
-            ^{showFile f}
-          $of Nothing
-           <div .card-body>
-             No Master movie component
-
-    $if (null $ imgMovs img)
-      <div .col-12 .col-sm-6 .col-lg-4 .mb-4>
-        <div .card .border-warning>
-          <div .card-body>
-            Has no processed movies
-    $else
-       $forall movie <- imgMovs img
-         <div .col-12 .col-sm-6 .col-lg-4 .mb-4>
-          <div .card>
-            <div .card-header>Processed movie
-            ^{showFile movie}
-  $else
-     <div .col-12 .col-sm-6 .col-lg-4 .mb-4>
-      <div .card>
-        <div .card-header>
-          Movie components
-        <div .card-body>
-          Has no movie components
-
-  $if (null $ imgUntracked img)
-    <div .col-12 .col-sm-6 .col-lg-4 .mb-4>
-      <div .card>
-        <div .card-header>
-          Untracked files
-        <div .card-body>
-          Has no untracked components
-  $else
-    $forall untrk <- imgUntracked img
-      <div .col-12 .col-sm-6 .col-lg-4 .mb-4>
-        <div .card>
-          <div .card-header>Untracked file
-          ^{showFile untrk}
-
-$if showRecord
-  <code>
-    <pre .m-0 .p-2 .bg-body-tertiary .border>
-      #{pShowNoColor img}
+    <h2 .h6 .mt-2>Files
+    <div .table-responsive>
+      <table .table .image-files>
+        <thead>
+          <tr>
+            <th>Role
+            <th>Name
+            <th>Type
+            <th>Dimensions
+            <th .text-end>Size
+            <th>Modified
+        <tbody>
+          $forall (role, file) <- files
+            $with fexif <- fileExif file
+              <tr>
+                <td>#{role}
+                <td .monolight>#{fileRelPath file}
+                <td>
+                  $maybe mime <- fieldText FieldMimeType fexif
+                    #{mime}
+                  $nothing
+                    <span .no-value>unknown
+                <td>
+                  $case (exifWidth fexif, exifHeight fexif)
+                    $of (Just w, Just h)
+                      #{w}×#{h}
+                    $of _
+                      <span .no-value>—
+                <td .text-end>#{showBinary (Repository.fileSize file)}
+                <td>#{showTimestamp (fileMTime file)}
+    <p .form-text>
+      The files' paths are in the
+      \<a href=@?{(ImageRecordR (imgParent img) (imgName img), ipParams)}>record</a>.

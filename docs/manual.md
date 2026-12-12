@@ -193,6 +193,35 @@ picture that the search finds opens in the viewer within that search
 folders); any other picture opens without the search, among all the
 pictures.
 
+### An image
+
+An image's page (reached from the lists, or with `o` in the viewer)
+has three views, as tabs below the image's name and a line summing it
+up (its folder, date, place, camera and lens, files, and
+[status](#image-status)):
+
+- **Overview**: a preview (leading to the viewer), the buttons to view,
+  open, download and flag the image, its main fields, how it relates to
+  [composite images](#composite-images), and its files. When the image's
+  metadata comes from several files (or from a composite image's first
+  component), each field is tagged with the kind of file it was taken
+  from, with the file's name on hover.
+- **Metadata by file**: each field of the image next to its value in
+  each file, the files it was taken from shaded; a composite image's
+  first component has a column too, greyed where the composite has a
+  value of its own. The fields are grouped by how they compare: those
+  that differ between the files first, then those missing in some files,
+  those the same in all, and the MIME type, which each file has of its
+  own; the fields no file has are only named. With many files, the table
+  scrolls sideways, keeping the field and the image's value in view; on
+  a phone, each field shows its files' values one below the other.
+- **Record**: the image's and each file's fields, with the files'
+  paths (relative ones for visitors who are not logged in), sizes and
+  times.
+
+The [image metadata](#image-metadata) section says how the fields are
+merged from the files.
+
 ### Tables
 
 The tabular views (folder and image lists, camera and lens statistics,
@@ -225,6 +254,14 @@ Corydalis will use the image metadata (EXIF, IPTC, XMP, etc.) in order
 to extract information and allow browsing along a limited number of
 criteria: people present in the pictures (if they are tagged),
 locations, keywords. I plan to expand this aspect further.
+
+An image's metadata is merged from its files: each field comes from
+the first file that has it, in the order raw file, sidecar, processed
+files, master movie, movies, while lists (such as the people and the
+keywords) are combined from all of them. A composite image that lacks
+its capture time, camera, lens or place takes them from its first
+component. The image page's "Metadata by file" view shows where each
+field came from.
 
 ## Corydalis concepts
 
