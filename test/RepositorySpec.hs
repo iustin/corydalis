@@ -116,9 +116,9 @@ spec = parallel $ do
                     [[("d_02.nef", 10), ("d_03.nef", 10), ("s_01-05.nef", 10)]]
                     [[("d_01-03.jpg", 50)]]
             images = pdImages dir
-            first n = imgName <$> compositeFirstComponent images (images Map.! n)
+            firstOf n = imgName <$> compositeFirstComponent images (images Map.! n)
         -- d_01 doesn't exist: d_02 is the first component.
-        map first ["d_01-03", "d_02", "s_01-05"] `shouldBe` [Just "d_02", Nothing, Nothing]
+        map firstOf ["d_01-03", "d_02", "s_01-05"] `shouldBe` [Just "d_02", Nothing, Nothing]
     describe "NFData" $ do
       it "forces the media type" $ \_ ->
         evaluate (rnf (error "type" :: MediaType)) `shouldThrow` anyErrorCall
