@@ -126,10 +126,11 @@ spec = parallel $ withApp $ do
       checkRouteIsWithParams (ViewR "trip" "h1") [("person", "Rudolf")] 200
       checkRouteIsWithParams (ImageR "trip" "h2") [("person", "Rudolf")] 200
       htmlCount "a[href$=/view/trip/h2]" 1
-      -- Only the button to the previous picture keeps the search,
-      -- which finds that one.
-      htmlCount "a[href*=person=Rudolf]" 1
+      -- Only the button to the previous picture, which the search
+      -- finds, and the table's link to the folder keep the search.
+      htmlCount "a[href*=person=Rudolf]" 2
       htmlCount "h1 .btn-group a[href$=/folder/trip/images/h1?person=Rudolf]" 1
+      htmlCount "table a[href$=/folder/trip?person=Rudolf]" 1
       checkRouteIsWithParams (ViewR "trip" "h2") [("person", "Rudolf")] 404
       -- The link has the search as it was read, not as the address
       -- had it: here, for Rudolf and for Rudolf again.

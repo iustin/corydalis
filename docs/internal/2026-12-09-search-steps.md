@@ -401,11 +401,12 @@ With `kind=vacation`, they lead from one vacation to the next.
 Without a search they step as before, by name.
 
 **A folder opened from a page that shows everything has a search**
-too: the views of the folders, and the viewer and the grid of all
-the pictures, write the search for everything (`all=0`) on their
-links. Such a folder steps through all the folders in the order of
-the views. The order by name is left to a link that carries no
-search, such as that of a folder's event page, or a typed address.
+too: the views of the folders, and the viewer, the grid and the list
+of all the pictures, write the search for everything (`all=0`) on
+their links. Such a folder steps through all the folders in the
+order of the views. The order by name is left to a link that carries
+no search, such as that of a folder's event page, or a typed
+address.
 
 **The order is that of the views of the folders**: by date, the
 folders without a date last, and by name within a day. The views get
@@ -416,9 +417,10 @@ one day can be in the other order there.
 
 **From a folder that the search doesn't find**, the buttons lead to
 the found ones around its place in that order, rather than to
-nothing. Such a folder is reached from the viewer or the grid of a
-search that finds pictures in it without finding the folder, as a
-negated search can, or by a typed address.
+nothing. Such a folder is reached from a page of a search's pictures
+(the viewer, the grid, the list, or the page of an image) when the
+search finds pictures in it without finding the folder, as a negated
+search can; or by a typed address.
 
 **How the folders are found.** The page doesn't search all the
 folders. It goes over them once (`folderNeighbours`), and asks the
@@ -576,3 +578,6 @@ page of a search that is not in the cache pays for the search once.
   where the viewer goes on into the next one.
 - The page of an image and the page of its folder can lead into
   different folders (see the decision).
+- The path at the top of an image's page leads to the folder without
+  the search, as the paths of all the pages are plain addresses; the
+  link to the folder in the page's table keeps it.

@@ -16,7 +16,7 @@
         <tr>
           <td>Parent folder
           <td>
-            <a href=@{folderR (imgParent img)}>#{imgParent img}
+            <a href=@?{(folderR (imgParent img), params)}>#{imgParent img}
         <tr>
           <td>Actions
           <td>^{actionsWidget viewParams img}

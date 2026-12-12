@@ -768,10 +768,11 @@ pageSpec = do
       addTrip
       login
       checkRoute $ FolderListR "trip"
-      -- The list of the images of a search, the page of an image (in
+      -- The list of the images of a search (here, the one for all
+      -- the pictures, which its links keep), the page of an image (in
       -- its text and in the path at the top), and the viewer.
       checkRoute ListImagesR
-      htmlCount "table#imagelist a[href$=/folder/trip/list]" 6
+      htmlCount "table#imagelist a[href$=/folder/trip/list?all=0]" 6
       checkRoute $ ImageR "trip" "hills/h1"
       htmlCount "a[href$=/folder/trip/list]" 2
       htmlCount "a[href$=/folder/trip]" 0
