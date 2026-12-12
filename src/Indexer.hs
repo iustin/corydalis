@@ -239,8 +239,6 @@ data Atom = Country  StrOp
           | Event StrOp       -- ^ Matches the name or the people of the declared event
           | EventKind KindOp  -- ^ Matches the declared event's kind, or its category
           -- Meta atoms below
-          | And Atom Atom
-          | Or  Atom Atom
           | Not Atom
           | All [Atom]
           | Any [Atom]
@@ -865,24 +863,6 @@ atomDescription (EventKind (KindIn category)) =
   where
     kinds = map kindPhrase (categoryKinds category)
 
-atomDescription (And (Month m) (Day (MonthDay d))) = formatDayOfTheMonth d m
-atomDescription (And (Day (MonthDay d)) (Month m)) = formatDayOfTheMonth d m
-
-atomDescription (And a b) =
-  mconcat [ "("
-          , atomDescription a
-          , " and "
-          , atomDescription b
-          , ")"
-          ]
-
-atomDescription (Or a b) =
-  mconcat [ "("
-          , atomDescription a
-          , " or "
-          , atomDescription b
-          , ")"
-          ]
 atomDescription (Not a)  = "(not " <> atomDescription a <> ")"
 atomDescription (All [Month m, Day (MonthDay d)]) = formatDayOfTheMonth d m
 atomDescription (All [Day (MonthDay d), Month m]) = formatDayOfTheMonth d m
@@ -1094,14 +1074,6 @@ folderSearchFunction (EventKind op) = declaresKind op . pdEvent
 
 -- Generic ops below
 
-folderSearchFunction (And a b) = \p ->
-  folderSearchFunction a p &&
-  folderSearchFunction b p
-
-folderSearchFunction (Or a b) = \p ->
-  folderSearchFunction a p ||
-  folderSearchFunction b p
-
 folderSearchFunction (Not a) =
   not . folderSearchFunction a
 
@@ -1216,14 +1188,6 @@ imageSearchFunction (EventKind _) = const False
 
 -- Generic ops below
 
-imageSearchFunction (And a b) = \img ->
-  imageSearchFunction a img &&
-  imageSearchFunction b img
-
-imageSearchFunction (Or a b) = \img ->
-  imageSearchFunction a img ||
-  imageSearchFunction b img
-
 imageSearchFunction (Not a) =
   not . imageSearchFunction a
 
@@ -1279,8 +1243,6 @@ atomParts (FlashMode v)            = SymbolValue TFlashMode v
 atomParts (Megapixels v)           = SymbolValue TMegapixels v
 atomParts (Event v)                = SymbolValue TEvent v
 atomParts (EventKind v)            = SymbolValue TEventKind v
-atomParts (And a b) = SubAtoms [a, b] ("and", "")
-atomParts (Or a b)  = SubAtoms [a, b] ("or", "")
 atomParts (Not a)   = SubAtoms [a] ("not", "")
 atomParts (All as)  = SubAtoms as ("all", sformat int $ length as)
 atomParts (Any as)  = SubAtoms as ("any", sformat int $ length as)
@@ -1301,7 +1263,6 @@ atomSymbols a =
 atomFindsFiles :: Atom -> Bool
 -- No picture has an unknown type.
 atomFindsFiles (Type MediaUnknown) = False
-atomFindsFiles (Or a b)            = atomFindsFiles a || atomFindsFiles b
 atomFindsFiles (Any as)            = any atomFindsFiles as
 atomFindsFiles a                   =
   case atomParts a of
@@ -1826,14 +1787,6 @@ searchFindsImages atom = any finds . Map.elems . repoDirs
 -- through each picture, and negations, give no answer ('True').
 folderMayMatch :: Atom -> PicDir -> Bool
 -- The tests of the sub-terms are built once, not for each folder.
-folderMayMatch (And a b) =
-  let fa = folderMayMatch a
-      fb = folderMayMatch b
-  in \dir -> fa dir && fb dir
-folderMayMatch (Or a b) =
-  let fa = folderMayMatch a
-      fb = folderMayMatch b
-  in \dir -> fa dir || fb dir
 folderMayMatch (All as) =
   let fs = map folderMayMatch as
   in \dir -> all ($ dir) fs
@@ -1892,11 +1845,10 @@ searchFindsFolders :: Atom -> Repository -> Bool
 searchFindsFolders atom = any (folderSearchFunction atom) . repoDirs
 
 -- | The terms that all the results of a search meet: the search
--- itself, or the parts of its conjunctions (and of theirs).
+-- itself, or the terms of its 'All' list (and of theirs).
 conjuncts :: Atom -> [Atom]
-conjuncts (And a b) = conjuncts a ++ conjuncts b
-conjuncts (All as)  = concatMap conjuncts as
-conjuncts a         = [a]
+conjuncts (All as) = concatMap conjuncts as
+conjuncts a        = [a]
 
 -- | The values a search can step to, before and after its own: each
 -- list from the nearest, each value as its label and the atom that

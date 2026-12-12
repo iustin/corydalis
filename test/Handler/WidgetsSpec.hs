@@ -222,7 +222,7 @@ appSpec = parallel $ withApp $ do
                  e { exifPeople = Set.singleton (mkSym "Bob") }
           partyDir = (createTestPicDir "2024-02-01 Party")
             { pdImages = Map.fromList [(imgName p1, p1), (imgName p2, p2)] }
-          twoPeople = And (Person (OpEqual "Ann")) (Person (OpEqual "Bob"))
+          twoPeople = All [Person (OpEqual "Ann"), Person (OpEqual "Bob")]
       splitMatchFallback <- renderWidget $
         folderCover 100 [("person", "Ann"), ("person", "Bob")] twoPeople partyDir
       splitMatchFallback `shouldContainAll` ["/folder/2024-02-01%20Party?person=Ann&amp;person=Bob"]

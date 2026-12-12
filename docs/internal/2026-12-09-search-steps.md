@@ -22,21 +22,21 @@ view of the same search (to the first page, for the grid) with the
 previous or the next value in place of that one.
 
 **Which term.** The term must be one that all the results meet: the
-search itself, or a part of its top-level conjunction (`And`, `All`,
-and theirs, at any depth). A term inside an `or`, an `any` or a `not`
-doesn't step: the results don't all have its value, so "the next
-value" has no clear meaning. The search must have exactly one such
-term. With none, there is nothing to step by; with two (two years),
-it is not clear which one the buttons would step, so there are no
-buttons rather than a guess. A term that doesn't step doesn't count
-as a second one either, such as a comparison (`year>2015`).
+search itself, or a term of its top-level conjunction (an `All` list,
+and the `All` lists in it, at any depth). A term inside an `Any` list
+or a `Not` doesn't step: the results don't all have its value, so
+"the next value" has no clear meaning. The search must have exactly
+one such term. With none, there is nothing to step by; with two (two
+years), it is not clear which one the buttons would step, so there
+are no buttons rather than a guess. A term that doesn't step doesn't
+count as a second one either, such as a comparison (`year>2015`).
 
 **The search a step leads to.** The terms that all the results meet
 are taken as one flat list, in their order, and the step puts the
 other value in the place of the stepping term in that list. So the
 search stepped to has its conjunctions as one list (`a and (b and
-year=2015)` leads to `all of a, b, year=2016`), with the same
-results as the search with the year replaced where it stood. A
+year=2015)` leads to the list of `a`, `b` and `year=2016`), with the
+same results as the search with the year replaced where it stood. A
 search that is one conjunction already, as the searches the pages
 themselves build are, keeps its form.
 
