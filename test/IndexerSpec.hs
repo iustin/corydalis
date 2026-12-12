@@ -1435,6 +1435,14 @@ spec = parallel $ do
                   , imageSearchFunction atom img
                   , shown <- imagesShownForAtom atom dir img ]
 
+  describe "searchFindsImages and searchFindsFolders" $ do
+    prop "find something exactly when the searches do" $
+      forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
+      forAll genSearchAtom $ \atom ->
+        let repo = testRepo dirs
+        in (searchFindsImages atom repo, searchFindsFolders atom repo) `shouldBe`
+             (not . null . fst $ buildImageMap atom repo, not . null $ buildFolderMap atom repo)
+
   describe "statistics by date" $ do
     let genDateRepo genDay = do
           dirs <- choose (0, 3) >>= flip vectorOf (genStatsFolder (genDateExif genDay))
