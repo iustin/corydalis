@@ -244,8 +244,7 @@ linkedNames symbol showName limit names = do
 folderHead :: FolderView -> FolderPage -> Widget
 folderHead view page@FolderPage{..} = do
   let stats = pdStats pgDir
-      range = bimap localDay localDay <$> sDateRange stats
-      dates = uncurry (showDayRange True) <$> range
+      dates = uncurry (showDayRange True) (folderDaySpan pgDir)
       groupExif = pdExif pgDir
       cities = frequentNames (gExifCities groupExif)
       countries = frequentNames (gExifCountries groupExif)

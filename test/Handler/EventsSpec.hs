@@ -202,12 +202,16 @@ spec = parallel $ do
 
     describe "folderDays" $
       it "counts the days of the pictures, the first and last included" $ \config -> do
-        folderDays (createTestPicDir "none") `shouldBe` Nothing
-        folderDays (datedPics config "one" 3 3) `shouldBe` Just 1
-        folderDays (datedPics config "four" 1 4) `shouldBe` Just 4
+        folderDays (datedPics config "one" 3 3) `shouldBe` 1
+        folderDays (datedPics config "four" 1 4) `shouldBe` 4
+        -- Without dated pictures, the folder's own day.
+        folderDays (createTestPicDir "none") `shouldBe` 1
     describe "folderDates" $
       it "gives the first and the last day of the pictures" $ \config -> do
-        folderDates (createTestPicDir "none") `shouldBe` "unknown"
+        -- Without dated pictures, the folder's own day.
+        folderDates (createTestPicDir "none")
+          { pdTimestamp = LocalTime (fromGregorian 2020 7 7) midnight }
+          `shouldBe` "2020-07-07"
         folderDates (datedPics config "one" 3 3) `shouldBe` "2020-06-03"
         folderDates (datedPics config "two" 3 4) `shouldBe` "2020-06-03 to 2020-06-04"
         folderDates (datedPics config "four" 1 4) `shouldBe` "2020-06-01 to 2020-06-04"
@@ -322,7 +326,7 @@ spec = parallel $ do
       -- year: a single year for both.
       htmlCount "#suggested h2" 1
       bodyContains "/curate/events/2020-07-07-picnic\">2020-07-07-picnic</a>\n</td>\n\
-                   \<td>unknown</td>\n<td class=\"number\"></td>\n\
+                   \<td>2020-07-07</td>\n<td class=\"number\">1</td>\n\
                    \<td class=\"number\">52</td>\n<td>Occasion</td>\n\
                    \<td>It has at least 52 pictures.</td>"
       htmlNoneContain "#declared a" "2020-07-07-picnic"

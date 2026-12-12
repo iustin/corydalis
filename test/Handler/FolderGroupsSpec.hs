@@ -56,7 +56,7 @@ shownMonth month = MonthGroup month . map (, False)
 -- 19th of July 2024.
 shownName :: Text -> Text
 shownName =
-  folderDisplayName $ Just (fromGregorian 2024 7 11, fromGregorian 2024 7 19)
+  folderDisplayName (fromGregorian 2024 7 11, fromGregorian 2024 7 19)
 
 -- | Names of images in a few sub-folders, so that sub-folders come
 -- back after others, and one is below another.
@@ -165,9 +165,13 @@ spec = parallel $ do
       shownName "2024-07-10 Norway" `shouldBe` "2024-07-10 Norway"
       shownName "2024-07-20 Norway" `shouldBe` "2024-07-20 Norway"
       shownName "2019-03-01 Scans" `shouldBe` "2019-03-01 Scans"
-    it "keeps the name of a folder without dated pictures" $
-      folderDisplayName Nothing "2024-07-11 Norway" `shouldBe`
-        "2024-07-11 Norway"
+    it "drops the date of a folder dated by its name alone" $ do
+      -- Its own day, as 'folderDaySpan' gives it without dated
+      -- pictures.
+      let day = fromGregorian 2024 7 11
+      folderDisplayName (day, day) "2024-07-11 Norway" `shouldBe` "Norway"
+      folderDisplayName (day, day) "2024-07-12 Norway" `shouldBe`
+        "2024-07-12 Norway"
     it "keeps a name that is only dates" $ do
       shownName "2024-07-11" `shouldBe` "2024-07-11"
       shownName "2024-07-11 " `shouldBe` "2024-07-11 "

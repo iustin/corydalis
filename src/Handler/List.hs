@@ -83,10 +83,10 @@ data FolderInfo = FolderInfo
   , fiKind      :: !FolderKind
     -- ^ The kind the folder is shown as, see 'folderKind'.
   , fiDay       :: !Day
-    -- ^ The folder's day (see 'pdTimestamp'): that of its first
-    -- picture, if any has a date.
+    -- ^ The folder's day (see 'pdTimestamp').
   , fiDays      :: !Integer
-    -- ^ The days from the first picture to the last, both counted.
+    -- ^ The days of the folder, both ends counted (see
+    -- 'folderDaySpan'): from the first picture to the last, or one.
   , fiPics      :: !Int
     -- ^ All the images, movies included.
   , fiMovies    :: !Int
@@ -102,15 +102,14 @@ folderInfo atom dir =
   let name = TS.toText (pdName dir)
       extractor key = map deSymbolizeItem . mapMaybe fst . sortBy (compare `on` snd) .
                       Map.toList . key $ pdExif dir
-      range = bimap localDay localDay <$> sDateRange (pdStats dir)
-      days (begin, end) = diffDays end begin + 1
+      range@(begin, end) = folderDaySpan dir
   in FolderInfo
        { fiFolder    = dir
        , fiName      = name
        , fiTitle     = folderDisplayName range name
        , fiKind      = folderKind dir
        , fiDay       = localDay (pdTimestamp dir)
-       , fiDays      = maybe 1 days range
+       , fiDays      = diffDays end begin + 1
        , fiPics      = Map.size (pdImages dir)
        , fiMovies    = Map.size $ Map.filter ((== MediaMovie) . imgType) (pdImages dir)
        , fiCountries = extractor gExifCountries
