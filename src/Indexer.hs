@@ -94,7 +94,7 @@ module Indexer ( Symbol(..)
 import           Control.Monad               (foldM, guard, when)
 import           Data.Bifunctor
 import           Data.List                   (find, inits, nub, partition,
-                                              tails)
+                                              tails, unsnoc)
 import qualified Data.Map.Strict             as Map
 import           Data.Maybe                  (catMaybes, fromMaybe, isNothing,
                                               mapMaybe, maybeToList)
@@ -861,13 +861,9 @@ atomDescription (Event (OpFuzzy v)) =
 atomDescription (Event OpMissing) = "declares no event"
 atomDescription (EventKind (KindIs kind)) = "is " <> kindPhrase kind
 atomDescription (EventKind (KindIn category)) =
-  "is " <> categoryPhrase category <> " (" <> anyOf kinds <> ")"
+  "is " <> categoryPhrase category <> " (" <> phraseOf "or" kinds <> ")"
   where
     kinds = map kindPhrase (categoryKinds category)
-    anyOf names = case reverse names of
-      lastOne : rest@(_ : _) ->
-        Text.intercalate ", " (reverse rest) <> " or " <> lastOne
-      _ -> Text.concat names
 
 atomDescription (And (Month m) (Day (MonthDay d))) = formatDayOfTheMonth d m
 atomDescription (And (Day (MonthDay d)) (Month m)) = formatDayOfTheMonth d m
@@ -888,9 +884,32 @@ atomDescription (Or a b) =
           , ")"
           ]
 atomDescription (Not a)  = "(not " <> atomDescription a <> ")"
-atomDescription (All as) = "(all of: " <> Text.intercalate ", " (map atomDescription as) <> ")"
-atomDescription (Any as) = "(any of: " <> Text.intercalate ", " (map atomDescription as) <> ")"
+atomDescription (All [Month m, Day (MonthDay d)]) = formatDayOfTheMonth d m
+atomDescription (All [Day (MonthDay d), Month m]) = formatDayOfTheMonth d m
+atomDescription (All as) = describeTerms "all" "and" as
+atomDescription (Any as) = describeTerms "any" "or" as
 atomDescription ConstTrue = "any and all pictures"
+
+-- | Joins texts into one phrase: "a, b or c" for the word "or".
+phraseOf :: Text -> [Text] -> Text
+phraseOf word texts = case unsnoc texts of
+  Just (firsts@(_ : _), lastOne) ->
+    Text.intercalate ", " firsts <> " " <> word <> " " <> lastOne
+  _ -> Text.concat texts
+
+-- | Describes the terms that a search combines, given the heading of
+-- their list and the word that joins them: two to four terms as a
+-- phrase ("(a, b and c)"); five or more as a list under the heading
+-- ("(all of: a, b, c, d, e)"), which is easier to follow once the
+-- terms are many; none or one also under the heading, as they make no
+-- phrase.
+describeTerms :: Text -> Text -> [Atom] -> Text
+describeTerms heading word terms = "(" <> described <> ")"
+  where
+    descriptions = map atomDescription terms
+    described
+      | length terms `elem` [2 .. 4] = phraseOf word descriptions
+      | otherwise = heading <> " of: " <> Text.intercalate ", " descriptions
 
 -- | Set search function for either membership or null set checking.
 setSearch :: StrOp -> Set ShortText -> Bool
