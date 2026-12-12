@@ -235,13 +235,15 @@ eventFileConflicts dirs =
   , let files = maybeToList (curationFile (pdEvent d)) ++ unused ]
 
 -- | A date (@YYYY-MM-DD@, a day that exists) at the start of a text,
--- and the rest of the text.
+-- and the rest of the text. Ten characters followed by a digit are
+-- part of a longer number, and no date.
 leadingDate :: Text -> Maybe (Day, Text)
 leadingDate t = do
   let (date, rest) = Text.splitAt 10 t
   [year, month, day] <- Just $ Text.splitOn "-" date
   guard $ map Text.length [year, month, day] == [4, 2, 2]
   guard $ Text.all isDigit (year <> month <> day)
+  guard $ not (maybe False (isDigit . fst) (Text.uncons rest))
   valid <- fromGregorianValid <$> readMay year <*> readMay month <*> readMay day
   (, rest) <$> valid
 
