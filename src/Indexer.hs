@@ -50,6 +50,9 @@ module Indexer ( Symbol(..)
                , searchShowsImage
                , buildFolderMap
                , searchImages
+               , searchImagesAndSteps
+               , folderSearchSteps
+               , imageSearchSteps
                , genQuickSearchParams
                , maxQuickSearchLength
                , maxQuickSearchWords
@@ -75,6 +78,8 @@ module Indexer ( Symbol(..)
                , computePicStats
                , flashStats
                , folderMayMatch
+               , searchFindsImages
+               , searchFindsFolders
                , evalNum
                , showMedia
                , showShutterSpeed
@@ -88,7 +93,8 @@ module Indexer ( Symbol(..)
 
 import           Control.Monad               (foldM, guard, when)
 import           Data.Bifunctor
-import           Data.List                   (nub, partition)
+import           Data.List                   (find, inits, nub, partition,
+                                              tails)
 import qualified Data.Map.Strict             as Map
 import           Data.Maybe                  (fromMaybe, isNothing,
                                               mapMaybe)
@@ -1782,6 +1788,17 @@ buildImageMap atom =
       StrictPair (Map.insert (imgParent img, imageTimeKey img) img mimg)
                  (Map.insertWith earliestImage (imgParent img) img mfld)
 
+-- | Whether a search for pictures finds any (that 'buildImageMap'
+-- would have among its results), stopping at the first.
+searchFindsImages :: Atom -> Repository -> Bool
+searchFindsImages atom = any finds . Map.elems . repoDirs
+  where
+    matches = imageSearchFunction atom
+    shownFor = imagesShownForAtom atom
+    mayMatch = folderMayMatch atom
+    finds dir = mayMatch dir &&
+      any (\img -> matches img && not (null (shownFor dir img))) (pdImages dir)
+
 -- | Whether some pictures of a folder may match a search: when not,
 -- none does, and the search for pictures skips the folder without
 -- testing them. Terms that a folder tests through its statistics (or
@@ -1851,11 +1868,83 @@ buildFolderMap :: Atom -> Repository -> RepoDirs
 buildFolderMap atom =
   filterFoldersBy (folderSearchFunction atom)
 
--- | Searches the current repository (see 'getSearchResults').
+-- | Whether a search for folders finds any (that 'buildFolderMap'
+-- would have among its results), stopping at the first.
+searchFindsFolders :: Atom -> Repository -> Bool
+searchFindsFolders atom = any (folderSearchFunction atom) . repoDirs
+
+-- | The terms that all the results of a search meet: the search
+-- itself, or the parts of its conjunctions (and of theirs).
+conjuncts :: Atom -> [Atom]
+conjuncts (And a b) = conjuncts a ++ conjuncts b
+conjuncts (All as)  = concatMap conjuncts as
+conjuncts a         = [a]
+
+-- | The values a search can step to, before and after its own: each
+-- list from the nearest, each value as its label and the atom that
+-- searches for it.
+type Neighbours = ([(Text, Atom)], [(Text, Atom)])
+
+-- | For a term that searches for one value of a symbol whose values
+-- are in an order (@year=2015@, but not @year>2015@): the symbol, and
+-- the values of the library around the term's, which are all those
+-- whose search may find something (and maybe more). None for any
+-- other term.
+neighbours :: Repository -> Atom -> Maybe (Symbol, Neighbours)
+neighbours _ _ = Nothing
+
+-- | Where a search steps to, if exactly one of its terms steps (see
+-- 'conjuncts' and 'neighbours'). With none, there is nothing to step
+-- by; with more (two years), it is not clear which to step by.
+--
+-- A step goes to the nearest value with which the whole search finds
+-- something, as the given test says: the values of the library are
+-- tried in order, from the one next to the search's own, each in the
+-- place of the term among the search's terms, until one does. The
+-- steps are lazy: nothing is tried until one of them is needed.
+searchSteps :: (Atom -> Bool)  -- ^ Whether a search finds something.
+            -> Repository -> Atom -> Maybe SearchSteps
+searchSteps finds repo atom =
+  case [ (found, \value -> allAtom (pre ++ value : post))
+       | (pre, term : post) <- zip (inits terms) (tails terms)
+       , Just found <- [neighbours repo term] ] of
+    [((symbol, (before, after)), search)] ->
+      let nearest = fmap (\(label, value) ->
+                            SearchStep label (atomToParams (search value))) .
+                    find (finds . search . snd)
+      in Just SearchSteps
+           { stepsWhat = atomTypeDescriptions symbol
+           , stepsPrev = nearest before
+           , stepsNext = nearest after
+           }
+    _ -> Nothing
+  where
+    terms = conjuncts atom
+
+-- | Where a search of folders steps to (see 'searchSteps'), if
+-- anywhere.
+folderSearchSteps :: Repository -> Atom -> Maybe SearchSteps
+folderSearchSteps repo = searchSteps (`searchFindsFolders` repo) repo
+
+-- | Where a search of pictures steps to (see 'searchSteps'), if
+-- anywhere: not for a search that can't find pictures.
+imageSearchSteps :: Repository -> Atom -> Maybe SearchSteps
+imageSearchSteps repo atom = do
+  guard (atomFindsFiles atom)
+  searchSteps (`searchFindsImages` repo) repo atom
+
+-- | Searches the current repository (see 'getSearchResults'), with
+-- where the search steps to (see 'imageSearchSteps'), which is only
+-- worked out when needed, and then kept with the results.
+searchImagesAndSteps :: Ctx -> Atom -> IO (SearchResults, Maybe SearchSteps)
+searchImagesAndSteps ctx atom =
+  (\e -> (seResults e, seSteps e)) <$>
+    getSearchResults ctx (buildImageMap atom) (`imageSearchSteps` atom)
+                     (atomToParams atom)
+
+-- | Searches the current repository (see 'searchImagesAndSteps').
 searchImages :: Ctx -> Atom -> IO SearchResults
-searchImages ctx atom =
-  seResults <$> getSearchResults ctx (buildImageMap atom) (const Nothing)
-                                 (atomToParams atom)
+searchImages ctx atom = fst <$> searchImagesAndSteps ctx atom
 
 -- | Computs the right atoms for an input quick search element.
 --
