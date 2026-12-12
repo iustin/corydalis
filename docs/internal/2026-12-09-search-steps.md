@@ -38,7 +38,9 @@ search stepped to has its conjunctions as one list (`a and (b and
 year=2015)` leads to the list of `a`, `b` and `year=2016`), with the
 same results as the search with the year replaced where it stood. A
 search that is one conjunction already, as the searches the pages
-themselves build are, keeps its form.
+themselves build are, keeps its form. (With [the canonical form of a
+search](2026-12-12-canonical-search-form.md), every search read from
+an address is such a search.)
 
 **Where a step goes.** To the nearest value for which the whole search
 finds something; the values for which it finds nothing are skipped. A
@@ -171,4 +173,5 @@ pages and the rule above need no change. A search with more than one
 stepping term has no buttons, which a later rule could refine. The
 address of a search stepped to can differ in form from the one it was
 stepped from, as described above; were searches kept in one form
-everywhere, the two would agree.
+everywhere, the two would agree. (They are since [the canonical form
+of a search](2026-12-12-canonical-search-form.md).)

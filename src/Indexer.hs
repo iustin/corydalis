@@ -1495,32 +1495,44 @@ folderDaysMatch :: (Maybe Day -> Bool) -> PicDir -> Bool
 folderDaysMatch ok =
   statsAnyKey ok . gExifDays . pdExif
 
--- | Builder for all atom.
+-- | The search for all of some terms: the terms of an 'All' list
+-- among them count as terms themselves and 'ConstTrue' as none (see
+-- 'conjuncts'), a repeated term counts once, a single term is that
+-- term, and no term is 'ConstTrue'. The result is in the canonical
+-- form if the terms are.
 --
--- Builds an 'All' atom, with special casing for small values:
--- * no sense in over-wrapping a single value.
--- * no child atoms means a ConstTrue atom.
--- A repeated term counts once.
+-- The searches read from an address are built with this and with
+-- 'anyAtom', from the inside out, so they are canonical, and so are
+-- the links written from them.
 allAtom :: [Atom] -> Atom
-allAtom = go . nub
-  where go []  = ConstTrue
-        go [x] = x
-        go xs  = All xs
+allAtom terms = case nub (concatMap conjuncts terms) of
+  []  -> ConstTrue
+  [x] -> x
+  xs  -> All xs
 
 -- | The terms that all the results of a search meet: the search
--- itself, or the terms of its 'All' list (and of theirs).
+-- itself, or the terms of its 'All' list (and of theirs); none for
+-- the search for everything, which is the list of no terms.
 conjuncts :: Atom -> [Atom]
-conjuncts (All as) = concatMap conjuncts as
-conjuncts a        = [a]
+conjuncts (All as)  = concatMap conjuncts as
+conjuncts ConstTrue = []
+conjuncts a         = [a]
 
--- | Builder for any atom.
---
--- Builds an 'Any' atom, with special casing for a single value. See
--- 'allAtom' for explanations.
+-- | The search for any of some terms, as 'allAtom' builds its own:
+-- the terms of an 'Any' list among them count as terms themselves
+-- (see 'disjuncts'), a repeated term counts once, and a single term
+-- is that term. No term is the 'Any' of none, which finds nothing.
 anyAtom :: [Atom] -> Atom
-anyAtom = go . nub
-  where go [x] = x
-        go xs  = Any xs
+anyAtom terms = case nub (concatMap disjuncts terms) of
+  [x] -> x
+  xs  -> Any xs
+
+-- | The alternatives of a search, which finds what any one of them
+-- finds: the search itself, or the terms of its 'Any' list (and of
+-- theirs).
+disjuncts :: Atom -> [Atom]
+disjuncts (Any as) = concatMap disjuncts as
+disjuncts a        = [a]
 
 -- | Helper that applies a "pop N from stack and build atom" function
 -- to the stack.
@@ -1614,7 +1626,8 @@ showShutterSpeed v
   | otherwise = sformat ("1/" % fixed 0 % "s") (1/v)
 
 -- | Parses search parameters into one atom, combining the atoms that
--- they give (see 'parseAtomListParams'), in the parameters' order.
+-- they give (see 'parseAtomListParams') with 'allAtom', in the
+-- parameters' order. The atom is in the canonical form.
 parseAtomParams :: [(Text, Text)] -> Either Text Atom
 parseAtomParams = fmap allAtom . parseAtomListParams
 
