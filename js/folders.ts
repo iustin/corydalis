@@ -162,7 +162,7 @@ interface ListRow {
   name: string;
   kind: string;
   pictures: number;
-  /** The year and month of the folder ("2024-03"), empty if not known. */
+  /** The year and month of the folder ("2024-03"). */
   month: string;
 }
 
@@ -270,9 +270,9 @@ export function enhanceFolderList(doc: Document): void {
    * first row, or to the header above it. Only its folders with the
    * name typed count, as the others are not shown. A group that has
    * none of the events listed among them is one of day-to-day folders,
-   * so all the folders are listed for it; and so they are for a month,
-   * or the folders without a date, when arriving at the page: the
-   * covers view's item for their folded folders leads here.
+   * so all the folders are listed for it; and so they are for a month
+   * when arriving at the page: the covers view's item for its folded
+   * folders leads here.
    */
   const open = (fragment: string, arriving: boolean): void => {
     const group = groupOfFragment(fragment);

@@ -470,7 +470,8 @@ spec = parallel $ withApp $ do
       injectImages $
         [ dated config "2024-05-01 Trip" (tshow d) 2024 5 d | d <- [1..4] ] ++
         [ dated config "2024-05-20" "1" 2024 5 20
-        , exifImage config "No date" "1" id ]
+          -- Of another year, by a guess from its files' times.
+        , exifImage config "Scans" "1" id ]
       login
       let coversize = tshow (cfgThumbnailSize config)
       checkRouteIsWithParams ListFoldersR [("year", "2024")] 200
@@ -607,7 +608,8 @@ spec = parallel $ withApp $ do
           injectImages [ dated config "2022-05-01 Spring" "1" 2022 5 1
                        , dated config "2024-03-02 Hike" "1" 2024 3 2
                        , dated config "2025-07-01 Lake" "1" 2025 7 1
-                       , exifImage config "No date" "1" id ]
+                         -- Of 1970, by a guess from its files' times.
+                       , exifImage config "Scans" "1" id ]
     it "lead the folders to the nearest years with folders" $ do
       injectYears
       login

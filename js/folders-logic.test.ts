@@ -192,13 +192,6 @@ describe('groupOfFragment', () => {
     assert.equal(year('1987-12'), false);
   });
 
-  it('finds the folders without a date', () => {
-    const group = groupOfFragment('#undated');
-    assert.ok(group);
-    assert.equal(group(''), true);
-    assert.equal(group('2024-01'), false);
-  });
-
   it('gives nothing for other fragments', () => {
     assert.equal(groupOfFragment(''), null);
     assert.equal(groupOfFragment('#'), null);

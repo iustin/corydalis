@@ -82,8 +82,9 @@ data FolderInfo = FolderInfo
     -- 'folderDisplayName').
   , fiKind      :: !FolderKind
     -- ^ The kind the folder is shown as, see 'folderKind'.
-  , fiDay       :: !(Maybe Day)
-    -- ^ The day of the first picture.
+  , fiDay       :: !Day
+    -- ^ The folder's day (see 'pdTimestamp'): that of its first
+    -- picture, if any has a date.
   , fiDays      :: !Integer
     -- ^ The days from the first picture to the last, both counted.
   , fiPics      :: !Int
@@ -108,7 +109,7 @@ folderInfo atom dir =
        , fiName      = name
        , fiTitle     = folderDisplayName range name
        , fiKind      = folderKind dir
-       , fiDay       = Just (localDay (pdTimestamp dir))
+       , fiDay       = localDay (pdTimestamp dir)
        , fiDays      = maybe 1 days range
        , fiPics      = Map.size (pdImages dir)
        , fiMovies    = Map.size $ Map.filter ((== MediaMovie) . imgType) (pdImages dir)
@@ -284,23 +285,15 @@ groupSummary folders =
        [ countedPictures . sum $ map fiPics folders ]
 
 -- | The id of a group of the folders list, a year or a month of one,
--- to jump to it by. The folders without a date are a single group.
+-- to jump to it by.
 --
 -- The list's script finds the rows of a group by the same names (see
 -- @groupOfFragment@ in @js/folders-logic.ts@, and the @data-month@ of
 -- the rows in 'getListFoldersR').
-groupId :: Maybe Integer -> Maybe Int -> Text
-groupId Nothing _ = "undated"
-groupId (Just year) Nothing = sformat ("y" % int) year
-groupId (Just year) (Just month) =
+groupId :: Integer -> Maybe Int -> Text
+groupId year Nothing = sformat ("y" % int) year
+groupId year (Just month) =
   sformat ("m" % int % "-" % left 2 '0') year month
-
--- | The attributes of a month of the covers view: its id, except for
--- the folders without a date, whose only group has it.
-monthAttrs :: Maybe Integer -> Maybe Int -> [(Text, Text)]
-monthAttrs year month
-  | isJust year = [("id", groupId year month)]
-  | otherwise   = []
 
 monthName :: Int -> Text
 monthName month =
@@ -318,7 +311,7 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
         (width, height) <- fiCover >>= displaySizeForImage
         Just (fromIntegral width / fromIntegral height :: Double)
       year :: Text
-      year = maybe "" (pack . formatTime defaultTimeLocale " %Y") fiDay
+      year = pack $ formatTime defaultTimeLocale " %Y" fiDay
       style :: Text
       style = maybe "" (sformat ("--ar: " % fixed 4)) aspect
       coverAttrs img =
@@ -341,12 +334,11 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
       <div .tile-info>
         $if fiIsEvent info
           <span .kind-icon class="#{folderKindIcon fiKind}" role="img" title="#{folderKindName fiKind}" aria-label="#{folderKindName fiKind}">
-        $maybe day <- fiDay
-          <span>#{showFolderDay day}
-          <span .tile-year>#{year}
-          $if fiDays > 1
-            \ · #{fiDays} days
-          \ · #
+        <span>#{showFolderDay fiDay}
+        <span .tile-year>#{year}
+        $if fiDays > 1
+          \ · #{fiDays} days
+        \ · #
         <span .tile-count title="#{contents}">
           <span .fa-regular .fa-images aria-hidden="true">
           <span aria-hidden="true">#{sformat commas fiPics}
@@ -399,9 +391,9 @@ foldersTools FoldersPage{..} groups eventsSwitch = do
       jumps :: [(Text, Text)]
       jumps = case groups of
         [YearGroup year monthGroups] ->
-          [ (maybe "No date" monthName month, groupId year month)
+          [ (monthName month, groupId year (Just month))
           | MonthGroup month _ <- monthGroups ]
-        _ -> [ (maybe "No date" tshow year, groupId year Nothing)
+        _ -> [ (tshow year, groupId year Nothing)
              | YearGroup year _ <- groups ]
       pressed :: Bool -> Text
       pressed active = if active then "true" else "false"
@@ -448,7 +440,7 @@ getListFoldersR = do
         | all fiIsEvent fpFolders || not (any fiIsEvent fpFolders) = Nothing
         | otherwise = Just folding
       tools = foldersTools page groups eventsSwitch
-      firstpic = maybe "" (formatTime defaultTimeLocale "%Y-%m-%d") . fiDay
+      firstpic = formatTime defaultTimeLocale "%Y-%m-%d" . fiDay
       -- The pictures of the rows are the thumbnails of the covers of
       -- the other view, cropped by the style sheet.
       coversize = cfgThumbnailSize fpConfig
@@ -461,7 +453,7 @@ getListFoldersR = do
         [ ("data-name", fiName f)
         , ("data-kind", folderKindData (fiKind f))
         , ("data-pics", tshow (fiPics f))
-        , ("data-month", maybe "" (pack . formatTime defaultTimeLocale "%Y-%m") (fiDay f))
+        , ("data-month", pack (formatTime defaultTimeLocale "%Y-%m" (fiDay f)))
         ]
   defaultLayout $ do
     setHtmlTitle "Folders"

@@ -102,15 +102,13 @@ export const DAY_TO_DAY = 'day-to-day';
 /**
  * The group of folders that an address's fragment names, as the pages
  * of the folders name them (`groupId` in `src/Handler/List.hs`): a
- * month ("#m2024-03"), a year ("#y2024") or the folders without a
- * date ("#undated"). Gives the test telling
- * whether a folder's month ("2024-03", or empty without a date) is of
- * the group, or null for any other fragment.
+ * month ("#m2024-03") or a year ("#y2024"). Gives the test telling
+ * whether a folder's month ("2024-03") is of the group, or null for
+ * any other fragment.
  */
 export function groupOfFragment(
   fragment: string,
 ): ((month: string) => boolean) | null {
-  if (fragment === '#undated') return (month) => month === '';
   const m = /^#m(\d+-\d{2})$/.exec(fragment);
   if (m) return (month) => month === m[1];
   const y = /^#y(\d+)$/.exec(fragment);
