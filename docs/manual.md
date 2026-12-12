@@ -399,7 +399,11 @@ e.g. _February 29th_: `month=february&day=29th&and`.
 Note: due to the RPN parser, the order is critical in the parameters.
 
 Note: the links of the pages themselves are written with `all` and
-`any` only, so a search entered with `and` shows as `all=2` in them.
+`any` only, and in one form: an `all` directly inside an `all` (or an
+`any` inside an `any`) becomes part of it, and a filter given twice
+to the same one is kept once. So a search entered as `a&b&and&c&and`
+(with `a`, `b` and `c` standing for filters) shows as `a&b&c&all=3`
+in them, with its filters in the order they were entered in.
 
 Note: the flash atoms are mostly Nikon-focused. Olympus for example is
 not supported, as it doesn't use the "FlashSource" field, and instead

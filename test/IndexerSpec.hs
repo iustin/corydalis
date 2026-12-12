@@ -25,6 +25,7 @@ module IndexerSpec (spec) where
 
 import           Data.Default
 import           Data.Either         (isLeft, isRight)
+import qualified Data.List           as List
 import qualified Data.Map            as Map
 import qualified Data.Set            as Set
 import qualified Data.Text           as Text
@@ -70,6 +71,28 @@ symbolValues = [ "x", "1", "winter", "movie", "processed", "raw", "none"
 roundTripAtom :: HasCallStack => Atom -> Expectation
 roundTripAtom atom =
   parseAtomParams (atomToParams atom) `shouldBe` Right atom
+
+-- | Whether a search is in its canonical form: no 'All' directly in
+-- an 'All' nor 'Any' in an 'Any', no 'ConstTrue' in an 'All' (it is
+-- the 'All' of no terms, which is never written @All []@), no list of
+-- one term, no term twice in a list, and no 'Not' of a 'Not'.
+isCanonical :: Atom -> Bool
+isCanonical (All terms) =
+  length terms >= 2 && properList terms && not (any allList terms)
+  where allList (All _)   = True
+        allList ConstTrue = True
+        allList _         = False
+isCanonical (Any terms) =
+  length terms /= 1 && properList terms && not (any anyList terms)
+  where anyList (Any _) = True
+        anyList _       = False
+isCanonical (Not (Not _)) = False
+isCanonical (Not term) = isCanonical term
+isCanonical _ = True
+
+-- | Whether the terms of a list are canonical and all different.
+properList :: [Atom] -> Bool
+properList terms = all isCanonical terms && List.nub terms == terms
 
 withDate :: Integer -> Int -> Int -> Exif -> Exif
 withDate y m d exif =
@@ -963,12 +986,14 @@ spec = parallel $ do
     it "reads and, or as all and any of two" $ do
       let three = [("country", "A"), ("city", "B"), ("year", "2020")]
       forM_ [("and", "all", All), ("or", "any", Any)] $ \(short, long, list) -> do
-        let parsed = parseAtomParams (three ++ [(short, "")])
-        parsed `shouldBe` parseAtomParams (three ++ [(long, "2")])
+        -- Under a not, which keeps the list of two as it is (an 'All'
+        -- of two would be merged into the one of the whole search).
+        let parsed = parseAtomParams (three ++ [(short, ""), ("not", "")])
+        parsed `shouldBe` parseAtomParams (three ++ [(long, "2"), ("not", "")])
         -- Only the last two terms are combined, not all three.
         parsed `shouldBe`
           Right (All [ Country (OpEqual "A")
-                     , list [City (OpEqual "B"), Year (OpEq 2020)] ])
+                     , Not (list [City (OpEqual "B"), Year (OpEq 2020)]) ])
         -- A term combined with itself is that term.
         parseAtomParams [("city", "B"), ("city", "B"), (short, "")]
           `shouldBe` Right (City (OpEqual "B"))
@@ -1046,13 +1071,96 @@ spec = parallel $ do
               , Country (OpEqual "Spain") ]
         ]
 
-    prop "reads the address of a search it read back as the same search" $
-      forAll genAddressAtom $ \atom ->
-        -- An address has a largest number of parameters.
-        length (atomToParams atom) <= 50 ==>
-          case parseAtomParams (atomToParams atom) of
-            Left err       -> expectationFailure (Text.unpack err)
-            Right readBack -> roundTripAtom readBack
+  describe "the canonical form of a search read from an address" $ do
+    let spain = Country (OpEqual "Spain")
+        john = Person (OpEqual "John")
+        year = Year (OpEq 2020)
+        movies = Type MediaMovie
+        readBack = parseAtomParams . atomToParams
+        -- An address can have at most 50 parameters.
+        readable atom = length (atomToParams atom) <= 50
+        -- A few terms that the generated pictures can match.
+        fewTerms = [ Person (OpEqual "Ann"), Country (OpEqual "Bob")
+                   , Year (OpEq 2020), Type MediaImage ]
+
+    it "is told from the other forms by the tests' own check" $ do
+      forM_ [ spain, ConstTrue, Any [], Not spain
+            , All [spain, year], Any [spain, year]
+            , All [spain, Any [year, john]], Any [spain, All [year, john]]
+            , Not (All [spain, year]), Any [spain, ConstTrue]
+            , All [spain, Any []] ]
+        (`shouldSatisfy` isCanonical)
+      forM_ [ All [], All [spain], Any [spain]
+            , All [spain, All [year, john]], Any [spain, Any [year, john]]
+            , All [spain, ConstTrue], Any [spain, Any []]
+            , All [spain, year, spain], Any [spain, year, spain]
+            , Not (Not spain), Any [spain, Not (All [year])] ]
+        (`shouldNotSatisfy` isCanonical)
+
+    it "merges a list into the list of its kind that it is in, in its place" $ do
+      readBack (All [spain, All [year, john]])
+        `shouldBe` Right (All [spain, year, john])
+      readBack (Any [Any [spain, year], john])
+        `shouldBe` Right (Any [spain, year, john])
+      readBack (All [All [spain, All [year]], All [john, movies]])
+        `shouldBe` Right (All [spain, year, john, movies])
+      -- Also what an address leaves uncombined, with its lists, after
+      -- them and before them.
+      parseAtomParams [ ("country", "Spain"), ("year", "2020")
+                      , ("person", "John"), ("all", "2") ]
+        `shouldBe` Right (All [spain, year, john])
+      parseAtomParams [ ("year", "2020"), ("person", "John")
+                      , ("all", "2"), ("country", "Spain") ]
+        `shouldBe` Right (All [year, john, spain])
+      -- And a list that a negation of its negation leaves.
+      readBack (All [spain, Not (Not (All [year, john]))])
+        `shouldBe` Right (All [spain, year, john])
+
+    it "keeps a list in a list of the other kind, or under a not" $
+      mapM_ roundTripAtom
+        [ All [spain, Any [year, john]]
+        , Any [spain, All [year, john]]
+        , All [spain, Not (All [year, john])]
+        , Any [spain, Not (Any [year, john])] ]
+
+    it "counts a repeated term once, also one that a merged list repeats" $ do
+      readBack (All [spain, year, spain]) `shouldBe` Right (All [spain, year])
+      readBack (All [spain, All [year, spain]])
+        `shouldBe` Right (All [spain, year])
+      readBack (Any [spain, Any [spain, spain]]) `shouldBe` Right spain
+      -- At its first place.
+      readBack (Any [spain, Any [year, spain], john])
+        `shouldBe` Right (Any [spain, year, john])
+
+    it "leaves out a term that changes nothing" $ do
+      -- Everything, among terms that must all match.
+      readBack (All [spain, ConstTrue, year]) `shouldBe` Right (All [spain, year])
+      readBack (All [ConstTrue, All []]) `shouldBe` Right ConstTrue
+      -- Nothing, among alternatives.
+      readBack (Any [spain, Any [], year]) `shouldBe` Right (Any [spain, year])
+      -- But not the other way round, where they decide the result.
+      mapM_ roundTripAtom [Any [spain, ConstTrue], All [spain, Any []]]
+
+    -- Searches of the terms of most symbols, which seldom have a
+    -- term twice, and of a few terms, which often do.
+    forM_ [ ("any search", genAddressAtom)
+          , ("a search that repeats its terms", genSearchOf (elements fewTerms)) ] $
+      \(searches, genAtom) -> do
+        prop ("is canonical for " <> searches <> ", and is read back as it is") $
+          forAll genAtom $ \atom -> readable atom ==>
+            case readBack atom of
+              Left err -> expectationFailure (Text.unpack err)
+              Right canonical -> do
+                canonical `shouldSatisfy` isCanonical
+                roundTripAtom canonical
+
+        prop ("finds what " <> searches <> " finds as it is written") $
+          forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
+          forAll genAtom $ \atom -> readable atom ==>
+            let repo = testRepo dirs
+                found a = ( Map.keys (buildFolderMap a repo)
+                          , Map.keys . fst $ buildImageMap a repo )
+            in (found <$> readBack atom) `shouldBe` Right (found atom)
 
   describe "atom metadata" $ do
     it "has names, descriptions and file-finding flags for every symbol" $ do
