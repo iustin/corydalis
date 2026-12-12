@@ -486,10 +486,9 @@ earliestDate =
 -- 'fillCompositeExif'). Other images are left as they are.
 linkedExif :: Map ImageName Image -> Image -> Exif
 linkedExif images img =
-  case imgRole img of
-    CompositeOf _ (name:_) | Just component <- Map.lookup name images ->
-      fillCompositeExif (imgExif component) (imgExif img)
-    _ -> imgExif img
+  case compositeFirstComponent images img of
+    Just component -> fillCompositeExif (imgExif component) (imgExif img)
+    Nothing        -> imgExif img
 
 -- | Restores, in a folder read from the repository cache, the sharing
 -- between its values that a scan builds, and that reading the cache

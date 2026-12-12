@@ -110,6 +110,15 @@ spec = parallel $ do
         shown "d_02" `shouldBe` ["d_02"]
         shown "d_01-03" `shouldBe` ["d_01-03"]
         shown "x" `shouldBe` ["x"]
+    describe "compositeFirstComponent" $
+      it "gives a composite image's first component, and nothing for others" $ \config -> do
+        let dir = compositeFolder config
+                    [[("d_02.nef", 10), ("d_03.nef", 10), ("s_01-05.nef", 10)]]
+                    [[("d_01-03.jpg", 50)]]
+            images = pdImages dir
+            first n = imgName <$> compositeFirstComponent images (images Map.! n)
+        -- d_01 doesn't exist: d_02 is the first component.
+        map first ["d_01-03", "d_02", "s_01-05"] `shouldBe` [Just "d_02", Nothing, Nothing]
     describe "NFData" $ do
       it "forces the media type" $ \_ ->
         evaluate (rnf (error "type" :: MediaType)) `shouldThrow` anyErrorCall
