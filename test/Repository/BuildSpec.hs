@@ -29,8 +29,11 @@ import qualified Data.Map         as Map
 import qualified Data.Set         as Set
 import qualified Data.Text        as Text
 import qualified Data.Text.Short  as TS
-import           Data.Time (LocalTime (..), midnight, showGregorian)
-import           Test.QuickCheck   (Gen, arbitrary, choose, forAll, (===))
+import           Data.Time (LocalTime (..), TimeOfDay (..), midnight,
+                            showGregorian)
+import           Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
+import           Test.QuickCheck   (Gen, arbitrary, choose, elements,
+                                    forAll, listOf, oneof, (===))
 
 import           Exif
 import           Pics              (imageViewSource)
@@ -38,7 +41,7 @@ import           Repository
 import           Repository.Build
 import           System.Posix.Types (FileOffset)
 import           TestImport
-import           Utils.Timestamp    (Timestamp (..))
+import           Utils.Timestamp    (Timestamp (..), timestampFromPOSIX)
 
 parentSym :: SymbolizedItem
 parentSym = mkSym "/pics/folder"
@@ -83,6 +86,34 @@ genFourDigitDay :: Gen Day
 genFourDigitDay =
   ModifiedJulianDay <$> choose (toModifiedJulianDay (fromGregorian 0 1 1),
                                 toModifiedJulianDay (fromGregorian 9999 12 31))
+
+-- | Text that may hold dates (real ones or not) anywhere, among
+-- digits, dashes and words, as folders' names do.
+genDatedText :: Gen Text
+genDatedText = Text.concat <$> listOf (oneof
+  [ pack . showGregorian <$> genFourDigitDay
+  , elements ["2024-02-30", "2024-13-01", "1", "12", "-", " ", "_", "trip"]
+  ])
+
+-- | A file's time, as a scan reads it, at 12:30 UTC of a day.
+fileTimeOn :: Integer -> Int -> Int -> Timestamp
+fileTimeOn y m d =
+  timestampFromPOSIX . utcTimeToPOSIXSeconds $
+    UTCTime (fromGregorian y m d) (12 * 3600 + 30 * 60)
+
+-- | The time of 'fileTimeOn' of a day, as a folder's date.
+fileTimeDate :: Integer -> Int -> Int -> LocalTime
+fileTimeDate y m d = LocalTime (fromGregorian y m d) (TimeOfDay 12 30 0)
+
+-- | A file with the given modification and change times.
+fileWithTimes :: Text -> Timestamp -> Timestamp -> File
+fileWithTimes name mtime ctime =
+  (simpleFile name) { fileMTime = mtime, fileCTime = ctime }
+
+-- | A file's inode with the given modification and change times.
+inodeWithTimes :: FilePath -> Timestamp -> Timestamp -> InodeInfo
+inodeWithTimes name mtime ctime =
+  (mkInode name) { inodeMTime = mtime, inodeCTime = ctime }
 
 -- | A folder's stored counts: unprocessed, standalone, processed and
 -- movies.
@@ -207,6 +238,76 @@ spec = parallel $ do
         readsOnlyTheStart
     it "gives only the date at the start, for any text" $
       forAll arbitrary readsOnlyTheStart
+
+  describe "nameDate" $ do
+    let day = fromGregorian
+    it "reads a date at the start of a name" $ \_ ->
+      nameDate "2019-05-04 trip" `shouldBe` Just (day 2019 5 4)
+    it "reads a date in the middle or at the end of a name" $ \_ -> do
+      nameDate "trip 2019-05-04" `shouldBe` Just (day 2019 5 4)
+      nameDate "trip 2019-05-04, day 2" `shouldBe` Just (day 2019 5 4)
+    it "reads the first real date, after an impossible one" $ \_ ->
+      nameDate "2024-02-30 trip 2024-03-02" `shouldBe` Just (day 2024 3 2)
+    it "reads the first of two dates" $ \_ ->
+      nameDate "2024-03-02 to 2024-03-05" `shouldBe` Just (day 2024 3 2)
+    it "reads a date followed by a dash and more digits" $ \_ ->
+      nameDate "2024-05-04-06 trip" `shouldBe` Just (day 2024 5 4)
+    it "gives nothing for a name without a date" $ \_ -> do
+      nameDate "scans" `shouldBe` Nothing
+      nameDate "" `shouldBe` Nothing
+      nameDate "1987 scans" `shouldBe` Nothing
+      nameDate "2024-05 trip" `shouldBe` Nothing
+    it "gives nothing for ten characters inside a longer number" $ \_ -> do
+      nameDate "12024-05-04" `shouldBe` Nothing
+      nameDate "2024-05-045" `shouldBe` Nothing
+      nameDate "trip 12024-05-04 x" `shouldBe` Nothing
+    it "reads a date between texts that hold no date" $
+      forAll genFourDigitDay $ \date prefix rest ->
+        let noDigits = Text.filter (not . isDigit)
+            name = noDigits prefix <> pack (showGregorian date) <>
+                   Text.dropWhile isDigit rest
+        in nameDate name === Just date
+    it "skips a date inside a longer number, for a later one" $ \_ ->
+      nameDate "12024-05-04 2024-06-01" `shouldBe` Just (day 2024 6 1)
+    -- The date given is written in the name, with no digit right
+    -- before or after it, and the name holds no such date before it.
+    let readsTheFirstFreeDate text = case nameDate text of
+          Nothing -> True
+          Just date ->
+            let isFree (lead, found) =
+                  not (maybe False (isDigit . snd) (Text.unsnoc lead)) &&
+                  not (maybe False (isDigit . fst) (Text.uncons (Text.drop 10 found)))
+            in case filter isFree (Text.breakOnAll (pack (showGregorian date)) text) of
+                 (lead, _) : _ -> isNothing (nameDate lead)
+                 [] -> False
+    it "gives the first date written in the name, for names with dates" $
+      forAll genDatedText readsTheFirstFreeDate
+    it "gives the first date written in the name, for any text" $
+      forAll arbitrary readsTheFirstFreeDate
+
+  describe "chooseFolderDate" $ do
+    let picturesDate = LocalTime (fromGregorian 2019 5 6) (TimeOfDay 10 0 0)
+        earlier = fileTimeOn 2018 1 2
+        later = fileTimeOn 2021 1 2
+        files = [fileWithTimes "a.nef" earlier earlier]
+    it "dates a folder by its pictures first" $ \_ ->
+      chooseFolderDate "2019-05-04 trip" (Just picturesDate) files `shouldBe`
+        (picturesDate, DateFromPictures)
+    it "dates a folder by its name when no picture has a date" $ \_ ->
+      chooseFolderDate "2019-05-04 trip" Nothing files `shouldBe`
+        (LocalTime (fromGregorian 2019 5 4) midnight, DateFromName)
+    it "guesses a date from the earliest modification time of the files" $ \_ ->
+      chooseFolderDate "scans" Nothing
+        [ fileWithTimes "a.nef" later later
+        , fileWithTimes "b.jpg" (fileTimeOn 2020 3 4) later ]
+        `shouldBe` (fileTimeDate 2020 3 4, DateGuessed)
+    it "guesses a date from the earliest change time of the files" $ \_ ->
+      chooseFolderDate "scans" Nothing
+        [ fileWithTimes "a.nef" later (fileTimeOn 2020 3 4)
+        , fileWithTimes "b.jpg" later later ]
+        `shouldBe` (fileTimeDate 2020 3 4, DateGuessed)
+    it "dates a folder without files at the start of file times" $ \_ ->
+      chooseFolderDate "scans" Nothing [] `shouldBe` (epochDate, DateUnknown)
 
   withConfig $ do
     describe "folderHighlighted" $ do
@@ -443,6 +544,25 @@ spec = parallel $ do
                        [mkInode "a.nef", mkInode "a.txt"] Map.empty Unreviewed
         imgUntracked (pdImages folder Map.! "a") `shouldBe` []
         map fileName (pdUntracked folder) `shouldBe` ["a.txt"]
+
+    describe "guessedDates" $ do
+      it "reports the folders dated by a guess, with their dates" $ \config -> do
+        let finished name inode cache = finishFolder $
+              buildFolderFromInodes config name ("/p/" <> name) True
+                [inode] cache Unreviewed
+            byPicture = finished "pictures" (mkInode "a.nef")
+                          (Map.singleton "a.nef" (Right (datedExif 2024 6 1)))
+            byName = finished "2019-05-04 scans" (mkInode "a.nef") Map.empty
+            guessed = finished "scans"
+                        (inodeWithTimes "a.nef" (fileTimeOn 2020 3 4) (fileTimeOn 2020 3 4))
+                        Map.empty
+            noFiles = finishFolder $
+              buildFolderFromInodes config "empty" "/p/empty" True [] Map.empty Unreviewed
+            errs = guessedDates [byPicture, byName, guessed, noFiles]
+        map peItem errs `shouldBe` ["scans", "empty"]
+        forM_ (zip errs [["2020-03-04", "times"], ["1970-01-01", "no files"]]) $
+          \(err, needles) ->
+            peError err `shouldSatisfy` (\e -> all (`Text.isInfixOf` e) needles)
 
     describe "isBetterMaster" $ do
       it "prefers earlier extensions" $ \_ -> do

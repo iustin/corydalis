@@ -35,6 +35,10 @@ module Repository.Build
   , restoreSharing
   , eventFileConflicts
   , leadingDate
+  , FolderDateSource(..)
+  , nameDate
+  , chooseFolderDate
+  , guessedDates
   , isUnderSourceDir
   , folderHint
   , folderHighlighted
@@ -65,6 +69,7 @@ import qualified Data.Set                as Set
 import qualified Data.Text               as Text
 import qualified Data.Text.Short         as TS
 import           Data.Time.Calendar
+import           Data.Time.Clock.POSIX   (posixSecondsToUTCTime)
 import           Data.Time.LocalTime
 import           System.FilePath
 
@@ -76,6 +81,7 @@ import           Stats                   (DateRange)
 import           Repository
 import           Repository.Names
 import           Repository.Share
+import           Utils.Timestamp         (timestampToPOSIX)
 
 -- | Selects the best master file between two masters.
 --
@@ -246,6 +252,72 @@ leadingDate t = do
   guard $ not (maybe False (isDigit . fst) (Text.uncons rest))
   valid <- fromGregorianValid <$> readMay year <*> readMay month <*> readMay day
   (, rest) <$> valid
+
+-- | The first date in a folder's name, wherever it stands (see
+-- 'leadingDate'). Ten characters with a digit right before or after
+-- them are part of a longer number, and no date.
+nameDate :: Text -> Maybe Day
+nameDate name = listToMaybe
+  [ day
+  | (before, rest) <- zip (Text.inits name) (Text.tails name)
+  , not (endsWithDigit before)
+  , Just (day, _) <- [leadingDate rest] ]
+  where
+    endsWithDigit = maybe False (isDigit . snd) . Text.unsnoc
+
+-- | Where a folder's date comes from.
+data FolderDateSource
+  = DateFromPictures  -- ^ The earliest exif date of its pictures.
+  | DateFromName      -- ^ A date in its name (see 'nameDate').
+  | DateGuessed       -- ^ The times of its files: a guess, which the
+                      -- scan reports (see 'guessedDates').
+  | DateUnknown       -- ^ None of these, for a folder without files:
+                      -- 'epochDate', which the scan reports too.
+  deriving (Show, Eq)
+
+-- | A folder's date and where it comes from, given the folder's name,
+-- the earliest date among its pictures, if any has one, and all its
+-- files. The first of these that gives a date wins: the pictures, the
+-- name (at midnight), then the earliest time (modification or change)
+-- of the files, read in UTC; a folder without files is dated
+-- 'epochDate'.
+chooseFolderDate :: ShortText -> Maybe LocalTime -> [File]
+                 -> (LocalTime, FolderDateSource)
+chooseFolderDate name pictures files
+  | Just date <- pictures = (date, DateFromPictures)
+  | Just day <- nameDate (TS.toText name) =
+      (LocalTime day midnight, DateFromName)
+  | Just time <- minimumMay times = (fromFileTime time, DateGuessed)
+  | otherwise = (epochDate, DateUnknown)
+  where
+    times = concatMap (\f -> [fileMTime f, fileCTime f]) files
+    fromFileTime =
+      utcToLocalTime utc . posixSecondsToUTCTime . timestampToPOSIX
+
+-- | The date of a folder whose images and statistics are finished (see
+-- 'finishFolder'), and where it comes from. The statistics hold the
+-- earliest date among the pictures.
+finishedDate :: PicDir -> (LocalTime, FolderDateSource)
+finishedDate dir =
+  chooseFolderDate (pdName dir) (fst <$> sDateRange (pdStats dir))
+                   (concatMap allImageFiles (Map.elems (pdImages dir)) ++
+                    pdUntracked dir)
+
+-- | The folders (finished, see 'finishFolder') whose date is a guess
+-- or unknown, as scan errors.
+guessedDates :: [PicDir] -> [ProgressError]
+guessedDates dirs =
+  [ ProgressError (TS.toText (pdName d)) (prefix <> reason)
+  | d <- dirs
+  , (date, source) <- [finishedDate d]
+  , let day = pack (showGregorian (localDay date))
+  , reason <- case source of
+      DateGuessed -> [": dated " <> day <> " by the times of its files"]
+      DateUnknown -> [", and it has no files: dated " <> day]
+      DateFromPictures -> []
+      DateFromName -> [] ]
+  where
+    prefix = "no picture has a date and the name holds none"
 
 addDirToRepo :: Config -> PicDir -> RepoDirs -> RepoDirs
 addDirToRepo config dir =
