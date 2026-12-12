@@ -112,19 +112,18 @@ folderKindData DayToDayFolder     = dayToDayKeyword
 -- @2024-07-11_2024-07-19 Norway@).
 --
 -- The dates are dropped only if the first of them is a day of the
--- folder's pictures (from the first to the last, as given): only then
--- does the date shown next to the name say the same thing. A folder
--- named after another date than its pictures', or one without dated
--- pictures, keeps its name, and so does a name that is nothing but
+-- folder (see 'folderDaySpan'): only then does the date shown next to
+-- the name say the same thing. A folder named after another date than
+-- its pictures' keeps its name, and so does a name that is nothing but
 -- dates, or doesn't start with one.
-folderDisplayName :: Maybe (Day, Day)  -- ^ The days of the first and
-                                       -- of the last picture.
+folderDisplayName :: (Day, Day)  -- ^ The first and the last day of the
+                                 -- folder (see 'folderDaySpan').
                   -> Text
                   -> Text
-folderDisplayName range name =
+folderDisplayName (begin, end) name =
   case leadingDate name of
     Just (day, rest)
-      | maybe False (\(begin, end) -> begin <= day && day <= end) range
+      | begin <= day && day <= end
       , let title = go rest
       , not (Text.null title) -> title
     _ -> name

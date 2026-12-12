@@ -90,15 +90,16 @@ remembers the view used last.
 
 - **Covers**: the folders by year and month, the oldest first, each as a
   picture with its name (without the date it starts with, if that is a
-  day of its pictures), the icon of its kind if it is an
-  [event](#folder-events) or looks like one, the date of its first
-  picture, the days it spans if more than one, and the number of its
-  pictures (pointing at it tells the pictures and the movies apart); the
-  picture and the name lead to the folder. In a year of many folders
-  (120 or more), only the events are shown as covers; the other folders
-  of a month, if more than one, are behind a single item ("27
-  day-to-day"), which leads to them in the list. Following it doesn't
-  make the list the view remembered.
+  day of its pictures, or the folder's own date when no picture has
+  one), the icon of its kind if it is an [event](#folder-events) or
+  looks like one, its date (see [Folders](#folders)), the days its
+  pictures span if more than one, and the number of its pictures
+  (pointing at it tells the pictures and the movies apart); the picture
+  and the name lead to the folder. In a year of many folders (120 or
+  more), only the events are shown as covers; the other folders of a
+  month, if more than one, are behind a single item ("27 day-to-day"),
+  which leads to them in the list. Following it doesn't make the list
+  the view remembered.
 - **List**: a [table](#tables) of the folders, with their kind,
   countries, cities and people. Where there are both events and
   other folders, a switch chooses between the events and all the
@@ -137,13 +138,13 @@ set of covers.
 The page of a folder starts with its name, between the links to the
 previous and the next folder, and a summary: its kind if it is an
 [event](#folder-events) or looks like one (with the event's name, if its
-file names it other than the folder), the days of its pictures, their
-cities and countries (the most frequent ones; each leads to its search),
-the number of pictures (as in the views of the folders: all its images)
-and of sub-folders, its size (the tooltip has the files behind it), the
-people in its pictures, and a warning with the number of its untracked
-files, which leads to them. Below the summary, tabs choose one of three
-views:
+file names it other than the folder), the days of its pictures (or its
+own date, when none has one), their cities and countries (the most
+frequent ones; each leads to its search), the number of pictures (as in
+the views of the folders: all its images) and of sub-folders, its size
+(the tooltip has the files behind it), the people in its pictures, and a
+warning with the number of its untracked files, which leads to them.
+Below the summary, tabs choose one of three views:
 
 - **Grid** (the default): the pictures as rows filling the width of
   the page, each picture whole (one per row on a phone), in the order

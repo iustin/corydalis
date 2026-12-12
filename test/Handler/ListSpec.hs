@@ -213,6 +213,16 @@ spec = parallel $ withApp $ do
       htmlAllContain (hike <> " .tile-count .visually-hidden") "2 pictures, 1 movie"
       htmlCount (tile "2024-03-09" <> " .tile-count[title=1 movie]") 1
       htmlCount (tile "2024-03-10" <> " .tile-count[title=1 picture]") 1
+    it "shows a folder dated by its name alone by its name without the date" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ exifImage config "2024-03-20 Scans" "1" id ]
+      login
+      checkRoute BrowseFoldersR
+      htmlAllContain "#m2024-03 .tile-name" "Scans"
+      htmlNoneContain "#m2024-03 .tile-name" "2024-03-20"
+      htmlAllContain "#m2024-03 .tile-info" "20 Mar"
+      checkRoute ListFoldersR
+      htmlCount "tr[data-month=2024-03] td[data-text=Scans]" 1
     it "keeps in a name the date that isn't of the folder's pictures" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [ dated config "2019-01-01 Scans" "1" 2024 3 20 ]

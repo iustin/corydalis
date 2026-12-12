@@ -117,5 +117,11 @@ finished yet.
 - The folders' views have no group without a date: its heading ("No
   date"), its entry in "Jump to", its address (`#undated`), and its
   rows with an empty `data-month` are gone.
+- Where the pages show the days of a folder's pictures (the folder's
+  page, the views of the folders, the events page), a folder without
+  dated pictures shows its own day (`folderDaySpan`), so a folder dated
+  by its name is shown like one dated by its pictures; the views of the
+  folders also drop the date at the start of its name. The details of
+  a folder still say that its pictures have no date.
 - The scan errors of a cache from before this change lack the guessed
   dates, so the cache revision changed (`CacheRevision3`).

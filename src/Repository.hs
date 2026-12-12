@@ -57,6 +57,7 @@ module Repository
   , mkImageStatus
   , mkImage
   , PicDir(..)
+  , folderDaySpan
   , RepoDirs
   , RepoStatus(..)
   , repoStatusBusy
@@ -486,6 +487,14 @@ instance NFData PicDir where
                    rnf pdStats     `seq`
                    rnf pdEvent     `seq`
                    rnf pdEventErrors
+
+-- | The days of a folder's first and last dated picture, or the
+-- folder's own day (see 'pdTimestamp') twice, when no picture has a
+-- date.
+folderDaySpan :: PicDir -> (Day, Day)
+folderDaySpan dir =
+  maybe (day, day) (bimap localDay localDay) (sDateRange (pdStats dir))
+  where day = localDay (pdTimestamp dir)
 
 type RepoDirs = Map ShortText PicDir
 

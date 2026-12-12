@@ -56,7 +56,7 @@ import           Data.Char            (isDigit)
 import qualified Data.Map.Strict      as Map
 import qualified Data.Text            as Text
 import qualified Data.Text.Short      as TS
-import           Data.Time            (LocalTime (..), diffDays)
+import           Data.Time            (diffDays)
 
 import           Exif                 (GroupExif (gExifPeople))
 import           Handler.FolderGroups (FolderKind (..), folderKindName)
@@ -101,22 +101,20 @@ hintReason SeveralDays  = "Its pictures span more than two days."
 hintReason AWeekOrMore  = "Its pictures span a week or more."
 hintReason ManyPictures = "It has at least " <> tshow hintMinPics <> " pictures."
 
--- | The number of days a folder's pictures span, counting the first
--- and the last one.
-folderDays :: PicDir -> Maybe Integer
-folderDays dir = do
-  (start, end) <- sDateRange (pdStats dir)
-  pure $ diffDays (localDay end) (localDay start) + 1
+-- | The number of days a folder spans (see 'folderDaySpan'), counting
+-- the first and the last one.
+folderDays :: PicDir -> Integer
+folderDays dir =
+  let (start, end) = folderDaySpan dir
+  in diffDays end start + 1
 
--- | The dates of a folder's pictures, as text.
+-- | The days a folder spans (see 'folderDaySpan'), as text.
 folderDates :: PicDir -> Text
-folderDates dir =
-  case sDateRange (pdStats dir) of
-    Nothing -> "unknown"
-    Just (start, end)
-      | localDay start == localDay end -> day start
-      | otherwise -> day start <> " to " <> day end
-  where day = pack . formatTime defaultTimeLocale "%Y-%m-%d"
+folderDates dir
+  | start == end = day start
+  | otherwise = day start <> " to " <> day end
+  where (start, end) = folderDaySpan dir
+        day = pack . formatTime defaultTimeLocale "%Y-%m-%d"
 
 -- | The label of what a folder's file declares.
 declaredLabel :: EventCuration -> Text
