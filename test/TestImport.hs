@@ -47,8 +47,8 @@ import           Repository                     (File (..), Image (..),
                                                  Repository (..),
                                                  buildGroupExif, buildTimeSort,
                                                  computeImagesStats,
-                                                 computeRepoStats, epochDate,
-                                                 localDateToYear, mkImage,
+                                                 computeRepoStats, dayYear,
+                                                 epochDate, mkImage,
                                                  repoGlobalExif,
                                                  startupRepository)
 import           Repository.Build               (addDirToRepo,
@@ -736,8 +736,8 @@ createTestPicDir name =
          , pdImages = Map.empty
          , pdTimeSort = Set.empty
          , pdUntracked = []
-         , pdYear = localDateToYear epochDate
-         , pdTimestamp = epochDate
+         , pdYear = dayYear epochDate
+         , pdDate = epochDate
          , pdExif = def
          , pdStats = def
          , pdEvent = Unreviewed

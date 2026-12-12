@@ -276,30 +276,27 @@ data FolderDateSource
   deriving (Show, Eq)
 
 -- | A folder's date and where it comes from, given the folder's name,
--- the earliest date among its pictures, if any has one, and all its
+-- the earliest day among its pictures, if any has a date, and all its
 -- files. The first of these that gives a date wins: the pictures, the
--- name (at midnight), then the earliest time (modification or change)
--- of the files, read in UTC; a folder without files is dated
--- 'epochDate'.
-chooseFolderDate :: ShortText -> Maybe LocalTime -> [File]
-                 -> (LocalTime, FolderDateSource)
+-- name, then the day of the earliest time (modification or change) of
+-- the files, in UTC; a folder without files is dated 'epochDate'.
+chooseFolderDate :: ShortText -> Maybe Day -> [File]
+                 -> (Day, FolderDateSource)
 chooseFolderDate name pictures files
-  | Just date <- pictures = (date, DateFromPictures)
-  | Just day <- nameDate (TS.toText name) =
-      (LocalTime day midnight, DateFromName)
-  | Just time <- minimumMay times = (fromFileTime time, DateGuessed)
+  | Just day <- pictures = (day, DateFromPictures)
+  | Just day <- nameDate (TS.toText name) = (day, DateFromName)
+  | Just time <- minimumMay times = (fileDay time, DateGuessed)
   | otherwise = (epochDate, DateUnknown)
   where
     times = concatMap (\f -> [fileMTime f, fileCTime f]) files
-    fromFileTime =
-      utcToLocalTime utc . posixSecondsToUTCTime . timestampToPOSIX
+    fileDay = utctDay . posixSecondsToUTCTime . timestampToPOSIX
 
 -- | The date of a folder whose images and statistics are finished (see
 -- 'finishFolder'), and where it comes from. The statistics hold the
 -- earliest date among the pictures.
-finishedDate :: PicDir -> (LocalTime, FolderDateSource)
+finishedDate :: PicDir -> (Day, FolderDateSource)
 finishedDate dir =
-  chooseFolderDate (pdName dir) (fst <$> sDateRange (pdStats dir))
+  chooseFolderDate (pdName dir) (localDay . fst <$> sDateRange (pdStats dir))
                    (concatMap allImageFiles (Map.elems (pdImages dir)) ++
                     pdUntracked dir)
 
@@ -310,7 +307,7 @@ guessedDates dirs =
   [ ProgressError (TS.toText (pdName d)) (prefix <> reason)
   | d <- dirs
   , (date, source) <- [finishedDate d]
-  , let day = pack (showGregorian (localDay date))
+  , let day = pack (showGregorian date)
   , reason <- case source of
       DateGuessed -> [": dated " <> day <> " by the times of its files"]
       DateUnknown -> [", and it has no files: dated " <> day]
@@ -495,8 +492,8 @@ buildFolderFromInodes config name path isSource contents lcache curation =
             , pdImages = images
             , pdTimeSort = Set.empty
             , pdUntracked = untracked
-            , pdYear = localDateToYear epochDate
-            , pdTimestamp = epochDate
+            , pdYear = dayYear epochDate
+            , pdDate = epochDate
             , pdExif = def
             , pdStats = zeroStats
             , pdEvent = curation
@@ -621,11 +618,11 @@ finishFolder unshared =
                                     , imgExif = linkedExif linked img
                                     }) linked
       stats = addUntrackedFiles (pdUntracked dir) (computeImagesStats images)
-      (timestamp, _) = finishedDate dir { pdImages = images, pdStats = stats }
+      (date, _) = finishedDate dir { pdImages = images, pdStats = stats }
   in dir { pdImages = images
          , pdTimeSort = buildTimeSort images
-         , pdYear = localDateToYear timestamp
-         , pdTimestamp = timestamp
+         , pdYear = dayYear date
+         , pdDate = date
          , pdExif = buildGroupExif images
          , pdStats = stats
          }

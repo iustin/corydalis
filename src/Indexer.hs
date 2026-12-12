@@ -1448,10 +1448,6 @@ flashStats = statsBy values . gExifFlashSrc . repoExif
 pictureDay :: Image -> Maybe Day
 pictureDay = fmap localDay . exifLocalCreateDate . imgExif
 
--- | The year of a day.
-dayYear :: Day -> Integer
-dayYear d = let (y, _, _) = toGregorian d in y
-
 -- | The month of a day.
 dayMonth :: Day -> Maybe MonthOp
 dayMonth d = let (_, m, _) = toGregorian d in intToMonth m
@@ -1897,9 +1893,9 @@ neighbours repo (Event (OpEqual name)) = do
                        (start, name) inOrder)
   where
     -- Each event's start and folders. It starts when the earliest of
-    -- its folders does (see 'pdTimestamp').
+    -- its folders does (see 'pdDate').
     events = Map.fromListWith (\(s1, d1) (s2, d2) -> (min s1 s2, d1 ++ d2))
-      [ (eventName ev, (pdTimestamp dir, [dir]))
+      [ (eventName ev, (pdDate dir, [dir]))
       | dir <- Map.elems (repoDirs repo)
       , Just ev <- [taggedEvent (pdEvent dir)] ]
     inOrder = Map.fromList

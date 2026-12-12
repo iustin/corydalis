@@ -285,8 +285,7 @@ spec = parallel $ do
         dates (imageDateRange imgName []) `shouldBe` Nothing
 
     describe "folderDaySpan" $ do
-      let at y m d = LocalTime (fromGregorian y m d) midnight
-          dated config name date =
+      let dated config name date =
             exifImage config "f" name (\e -> e { exifCreateDate = Just (exifDate 2021 1 date) })
       it "spans the days of the first and last dated pictures" $ \ctx -> do
         let config = ctxConfig ctx
@@ -294,11 +293,11 @@ spec = parallel $ do
             dir = (picDirWith "f" [ dated config "b" 9
                                   , exifImage config "f" "n" id
                                   , dated config "a" 3 ])
-                    { pdTimestamp = at 2019 5 4 }
+                    { pdDate = fromGregorian 2019 5 4 }
         folderDaySpan dir `shouldBe` (fromGregorian 2021 1 3, fromGregorian 2021 1 9)
       it "is the folder's own day without dated pictures" $ \ctx -> do
         let dir = (picDirWith "f" [exifImage (ctxConfig ctx) "f" "n" id])
-                    { pdTimestamp = at 2019 5 4 }
+                    { pdDate = fromGregorian 2019 5 4 }
         folderDaySpan dir `shouldBe` (fromGregorian 2019 5 4, fromGregorian 2019 5 4)
 
     describe "imageNeighbours" $ do

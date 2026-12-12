@@ -2108,18 +2108,18 @@ spec = parallel $ do
       -- the hike its first.
       folderSearchSteps repo' (event "Fair") `shouldBe`
         events (step "Hike" (event "Hike")) (step "Walk" (event "Walk"))
-    it "orders the events of a day by their time, and those of one time by name" $ do
-      -- By name, Arch would be the first and Zoo the last.
-      let at hour dir = dir { pdTimestamp = LocalTime (fromGregorian 2019 5 1) (TimeOfDay hour 0 0) }
-          repo' = testRepo
-            [ at 9 (eventDir "a" (2019, 5, 1) GenericEvent "Zoo")
-            , at 12 (eventDir "b" (2019, 5, 1) GenericEvent "Lake")
-            , at 12 (eventDir "c" (2019, 5, 1) GenericEvent "Hill")
-            , at 15 (eventDir "d" (2019, 5, 1) GenericEvent "Arch") ]
+    it "orders the events of a day by name" $ do
+      -- By their folders' names, Zoo would be the first and Arch the
+      -- last.
+      let repo' = testRepo
+            [ eventDir "a" (2019, 5, 1) GenericEvent "Zoo"
+            , eventDir "b" (2019, 5, 1) GenericEvent "Lake"
+            , eventDir "c" (2019, 5, 1) GenericEvent "Hill"
+            , eventDir "d" (2019, 5, 1) GenericEvent "Arch" ]
       folderSearchSteps repo' (event "Hill") `shouldBe`
-        events (step "Zoo" (event "Zoo")) (step "Lake" (event "Lake"))
+        events (step "Arch" (event "Arch")) (step "Lake" (event "Lake"))
       folderSearchSteps repo' (event "Lake") `shouldBe`
-        events (step "Hill" (event "Hill")) (step "Arch" (event "Arch"))
+        events (step "Hill" (event "Hill")) (step "Zoo" (event "Zoo"))
     it "keeps the other terms, such as the kind" $ do
       let birthday name = All [EventKind (KindIs BirthdayEvent), event name]
       folderSearchSteps repo (birthday "Ann's birthday") `shouldBe`
@@ -2164,20 +2164,20 @@ spec = parallel $ do
         let repo' = testRepo
               [ (createTestPicDir (TS.fromText ("d" <> tshow i)))
                   { pdEvent = curation
-                  , pdTimestamp = LocalTime (fromGregorian 2020 1 d) (TimeOfDay h 0 0) }
-              | (i, (curation, (d, h))) <- zip [1 :: Int ..] dirs ]
+                  , pdDate = fromGregorian 2020 1 d }
+              | (i, (curation, d)) <- zip [1 :: Int ..] dirs ]
             terms = rest ++ [event name]
-            -- The times of the folders that declare an event.
-            times n = [ pdTimestamp dir | dir <- Map.elems (repoDirs repo')
-                                        , declaredName dir == Just n ]
+            -- The days of the folders that declare an event.
+            days n = [ pdDate dir | dir <- Map.elems (repoDirs repo')
+                                   , declaredName dir == Just n ]
             declaredName = fmap Types.eventName . taggedEvent . pdEvent
-            -- An event's place: by its earliest time, then by its name.
+            -- An event's place: by its earliest day, then by its name.
             -- (An event found is declared by some folder, so it has a
-            -- time.)
-            place n = (minimumMay (times n), n)
+            -- day.)
+            place n = (minimumMay (days n), n)
             -- The events that step: those that a term names whole,
             -- and that some folder declares.
-            stepping = List.nub [ n | Event (OpEqual n) <- terms, not (null (times n)) ]
+            stepping = List.nub [ n | Event (OpEqual n) <- terms, not (null (days n)) ]
             -- The search with another event in the place of one.
             search from to =
               allAtom [ if term == event from then event to else term | term <- terms ]
@@ -2199,16 +2199,14 @@ eventDir name (y, m, d) kind event =
   (createTestPicDir name)
     { pdEvent = Tagged "c.yaml" (Types.Event kind event [])
     , pdYear = y
-    , pdTimestamp = LocalTime (fromGregorian y m d) midnight }
+    , pdDate = fromGregorian y m d }
 
 -- | What the folders of a library say about their events (see
--- 'genEventCuration'), each with the day of January and the hour of
--- its date: few of both, so that events start on the same day, and at
--- the same time.
-genEventDirs :: Gen [(EventCuration, (Int, Int))]
+-- 'genEventCuration'), each with the day of January of its date: few,
+-- so that events start on the same day.
+genEventDirs :: Gen [(EventCuration, Int)]
 genEventDirs =
-  listOf $ (,) <$> genEventCuration
-               <*> ((,) <$> chooseEnum (1, 4) <*> chooseEnum (8, 10))
+  listOf $ (,) <$> genEventCuration <*> chooseEnum (1, 4)
 
 -- | The rest of a search, besides the name of an event: a few terms
 -- about events, among them names of events, the same one or others.

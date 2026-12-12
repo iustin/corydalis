@@ -571,17 +571,18 @@ in the details of the folder's page as untracked files (except a
 viewed or rendered, and their times only count for a folder's date
 when it is a guess (see below).
 
-Every folder has a date. It is the date of the folder's earliest
+Every folder has a date, a day. It is the day of the folder's earliest
 picture; when no picture has a date, it is the first date written as
-`YYYY-MM-DD` in the folder's name, wherever it stands (`trip
-2024-05-04` is dated 4 May 2024; ten such characters within a longer
-number, as in `12024-05-04`, don't count). When the name holds no date
-either, the date is a guess: the earliest modification or change time
-of the folder's files, its untracked files included, in UTC (or 1
-January 1970 for a folder without any file). The scan lists each
-folder with a guessed date among its errors, with the date it got; to
-clear the error, add a picture with a date to the folder, or put the
-date in its name.
+`YYYY-MM-DD` in the folder's name, wherever it stands (`trip 2024-05-04`
+is dated 4 May 2024; ten such characters within a longer number, as in
+`12024-05-04`, don't count). When the name holds no date either, the
+date is a guess: the day of the earliest modification or change time of
+the folder's files, its untracked files included, in UTC (or 1 January
+1970 for a folder without any file). The scan lists each folder with a
+guessed date among its errors, with the date it got; to clear the error,
+add a picture with a date to the folder, or put the date in its name.
+The folders of a day are in the order of their names, and so are the
+events that start on the same day.
 
 The classification of folders into only one of these categories is not
 perfect; for example, an _unprocessed_ folder can contain standalone

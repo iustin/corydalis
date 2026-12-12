@@ -93,7 +93,7 @@ byYear rows =
   Map.toAscList . Map.map (sortOn (folderOrder . fst)) $
   Map.fromListWith (++) [ (pdYear dir, [row]) | row@(dir, _) <- rows ]
   where
-    folderOrder dir = (pdTimestamp dir, pdName dir)
+    folderOrder dir = (pdDate dir, pdName dir)
 
 -- | Why a folder looks like an event, as a short sentence.
 hintReason :: EventHint -> Text
