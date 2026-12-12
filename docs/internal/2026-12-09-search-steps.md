@@ -1,6 +1,7 @@
 # Previous and next in a search
 
-Date: 2026-12-09. Status: accepted.
+Date: 2026-12-09. Status: accepted. Extended on 2026-12-12 with [a
+value tried in its own folders](#a-value-is-tried-in-its-own-folders-2026-12-12).
 
 ## Context
 
@@ -175,3 +176,95 @@ address of a search stepped to can differ in form from the one it was
 stepped from, as described above; were searches kept in one form
 everywhere, the two would agree. (They are since [the canonical form
 of a search](2026-12-12-canonical-search-form.md).)
+
+## A value is tried in its own folders (2026-12-12)
+
+A step looks for each value only in the folders that have it.
+
+### Context
+
+A step tries the values next to the search's own one by one, each
+with the whole search, until one finds something (see "Where a step
+goes" above). Each try went over all the folders of the library, so
+a step cost as many passes over the folders as it tried values
+without finding anything. For the years that was accepted: a library
+has few of them, and the measurements above name the remedy for the
+day it matters, a list of the folders of each year.
+
+It matters for a symbol whose values grow with the library. The
+events are the next symbol to step, and they do: a library with many
+folders has many events, and trying each over all the folders costs
+the product of the two.
+
+### Decision
+
+Each value comes with its folders: all those in which a search for it
+may find something. A step tries a value in these folders only. The
+search stepped to has the value's atom among the terms that all its
+results meet, so it can't find anything in another folder, and the
+steps are the same as before.
+
+In the code, `neighbours` gives each value with its folders (a
+`Neighbour`), which it collects in the pass over the folders that
+lists the values; `searchSteps` passes them to its test, and the two
+tests (`searchFindsFolders` and `searchFindsImages`) take the folders
+to look in. The folders of a year are those with a picture of that
+year, or with that year as their own.
+
+### Alternatives
+
+| Alternative | For it | Why not |
+| --- | --- | --- |
+| Trying each value in all the folders, as before | Nothing to collect: a symbol only lists its values | A step costs the values tried times the folders. With the events, whose number grows with the library, that would be up to seconds for one page. |
+| The folders of each value kept with the library, made when it is scanned | No pass over the folders when a page loads | More to keep right in the library, for a pass that takes a few ms (see the measurements). It stays possible. |
+
+### Measurements
+
+Measured on 2026-12-12 on a shared cloud machine, with the code of
+this change in an optimised build (the one without the dev flag), by
+a program that is not in the repository. It builds a library in
+memory: 2,000 folders of 50 pictures each, the pictures of a folder
+on one to three days of one of 25 years, with countries, cities and
+titles spread over them. A larger library has 4,000 such folders.
+Each time is the median of five runs, and the ranges are those of
+five repeats of the whole measurement (three for the larger library).
+
+"All folders" is the way described under Context, which the program
+does with the code's own two tests: it lists the years as the code
+did, and tries each in all the folders. "Own folders" is
+`folderSearchSteps`. Both include the pass that lists the years,
+which the table of the first measurements above leaves out. The times
+are those of the folders' steps; the pictures' steps took about as
+long. The two ways gave the same steps in every case.
+
+On the smaller library:
+
+| Search                              | Years tried | All folders | Own folders |
+|-------------------------------------|-------------|-------------|-------------|
+| `year=2010`                         | 2           | 4–6 ms      | 3–5 ms      |
+| `year=2010`, with a country         | 10          | 7–12 ms     | 4–6 ms      |
+| `year=2010`, with a city            | 17          | 8–11 ms     | 4–5 ms      |
+| `year=2010`, with a title (no step) | 24          | 34–41 ms    | 5–7 ms      |
+
+On the larger library, the year with a title took 180–270 ms over
+all the folders and 24–26 ms over its own. That is more than twice
+the times of the smaller library: a pass over more folders was also
+slower for each folder.
+
+What is left is the pass over the folders that lists the years with
+their folders, which reads the days of every folder. In these runs it
+took 3–5 ms on the smaller library and 12–15 ms on the larger, either
+way: it is nearly all of the time of `year=2010`, where the first
+year tried is found. (The first measurements above have 1–2 ms for it
+on the smaller library, from another program on another day.)
+
+### Consequences
+
+- The cost of a step no longer grows with the number of values times
+  the number of folders: a value costs a look at its own folders, and
+  all the values together cost at most a look at each folder once for
+  each of its values.
+- A symbol that steps gives the folders of each of its values.
+- The pass that lists the values is still made for each page that
+  shows the steps of the folders (those of the pictures are kept in
+  the search cache).

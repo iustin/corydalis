@@ -95,11 +95,12 @@ module Indexer ( Symbol(..)
 
 import           Control.Monad               (foldM, guard, when)
 import           Data.Bifunctor
-import           Data.List                   (find, inits, nub, partition,
-                                              tails, unsnoc)
+import           Data.List                   (inits, nub, partition, tails,
+                                              unsnoc)
 import qualified Data.Map.Strict             as Map
 import           Data.Maybe                  (catMaybes, fromMaybe, isNothing,
-                                              mapMaybe, maybeToList)
+                                              listToMaybe, mapMaybe,
+                                              maybeToList)
 import           Data.Set                    (Set)
 import qualified Data.Set                    as Set
 import           Data.Text                   (Text)
@@ -1778,10 +1779,11 @@ buildImageMap atom =
       StrictPair (Map.insert (imgParent img, imageTimeKey img) img mimg)
                  (Map.insertWith earliestImage (imgParent img) img mfld)
 
--- | Whether a search for pictures finds any (that 'buildImageMap'
--- would have among its results), stopping at the first.
-searchFindsImages :: Atom -> Repository -> Bool
-searchFindsImages atom = any finds . Map.elems . repoDirs
+-- | Whether a search for pictures finds any in the given folders
+-- (that 'buildImageMap' would have among its results), stopping at
+-- the first.
+searchFindsImages :: Atom -> [PicDir] -> Bool
+searchFindsImages atom = any finds
   where
     matches = imageSearchFunction atom
     shownFor = imagesShownForAtom atom
@@ -1850,15 +1852,20 @@ buildFolderMap :: Atom -> Repository -> RepoDirs
 buildFolderMap atom =
   filterFoldersBy (folderSearchFunction atom)
 
--- | Whether a search for folders finds any (that 'buildFolderMap'
--- would have among its results), stopping at the first.
-searchFindsFolders :: Atom -> Repository -> Bool
-searchFindsFolders atom = any (folderSearchFunction atom) . repoDirs
+-- | Whether a search for folders finds any of the given ones (that
+-- 'buildFolderMap' would have among its results), stopping at the
+-- first.
+searchFindsFolders :: Atom -> [PicDir] -> Bool
+searchFindsFolders atom = any (folderSearchFunction atom)
+
+-- | A value that a search can step to: its label, the atom that
+-- searches for it, and its folders, which are all those in which a
+-- search with that atom may find something (and maybe more).
+type Neighbour = (Text, Atom, [PicDir])
 
 -- | The values a search can step to, before and after its own: each
--- list from the nearest, each value as its label and the atom that
--- searches for it.
-type Neighbours = ([(Text, Atom)], [(Text, Atom)])
+-- list from the nearest.
+type Neighbours = ([Neighbour], [Neighbour])
 
 -- | For a term that searches for one value of a symbol whose values
 -- are in an order (@year=2015@, but not @year>2015@): the symbol, and
@@ -1870,19 +1877,26 @@ neighbours :: Repository -> Atom -> Maybe (Symbol, Neighbours)
 -- 'gExifDays'), and the folders' own years, which a search by year
 -- also finds them by (see 'folderSearchFunction').
 neighbours repo (Year (OpEq year)) =
-  Just (TYear, around (\y -> (sformat int y, Year (OpEq y))) year years)
+  Just (TYear, around (\y dirs -> (sformat int y, Year (OpEq y), dirs))
+                      year years)
   where
-    years = Set.fromList
-      [ y | dir <- Map.elems (repoDirs repo)
-          , y <- maybeToList (pdYear dir) ++
-                 map dayYear (catMaybes (Map.keys (gExifDays (pdExif dir)))) ]
+    -- The folders of each year.
+    years = Map.fromListWith (++)
+      [ (y, [dir]) | dir <- Map.elems (repoDirs repo), y <- folderYears dir ]
+    -- Each of a folder's years once: its days can share a year.
+    folderYears dir = Set.toList . Set.fromList $
+      maybeToList (pdYear dir) ++
+      map dayYear (catMaybes (Map.keys (gExifDays (pdExif dir))))
 neighbours _ _ = Nothing
 
--- | The values of a set around the given one, as 'Neighbours'.
-around :: (Ord k) => (k -> (Text, Atom)) -> k -> Set k -> Neighbours
+-- | The values around the given one, as 'Neighbours', of a map from
+-- each value to its folders.
+around :: (Ord k) => (k -> [PicDir] -> Neighbour) -> k -> Map.Map k [PicDir]
+       -> Neighbours
 around to here values =
-  let (before, after) = Set.split here values
-  in (map to (Set.toDescList before), map to (Set.toAscList after))
+  let (before, after) = Map.split here values
+  in ( map (uncurry to) (Map.toDescList before)
+     , map (uncurry to) (Map.toAscList after) )
 
 -- | Where a search steps to, if exactly one of its terms steps (see
 -- 'conjuncts' and 'neighbours'). With none, there is nothing to step
@@ -1891,18 +1905,24 @@ around to here values =
 -- A step goes to the nearest value with which the whole search finds
 -- something, as the given test says: the values of the library are
 -- tried in order, from the one next to the search's own, each in the
--- place of the term among the search's terms, until one does. The
--- steps are lazy: nothing is tried until one of them is needed.
-searchSteps :: (Atom -> Bool)  -- ^ Whether a search finds something.
+-- place of the term among the search's terms, until one does. A value
+-- is tried in its own folders only: the search has the value's atom
+-- among the terms that all its results meet, so it finds nothing in
+-- any other folder. The steps are lazy: nothing is tried until one of
+-- them is needed.
+searchSteps :: (Atom -> [PicDir] -> Bool)
+               -- ^ Whether a search finds something in the given
+               -- folders.
             -> Repository -> Atom -> Maybe SearchSteps
 searchSteps finds repo atom =
   case [ (found, \value -> allAtom (pre ++ value : post))
        | (pre, term : post) <- zip (inits terms) (tails terms)
        , Just found <- [neighbours repo term] ] of
     [((symbol, (before, after)), search)] ->
-      let nearest = fmap (\(label, value) ->
-                            SearchStep label (atomToParams (search value))) .
-                    find (finds . search . snd)
+      let nearest values = listToMaybe
+            [ SearchStep label (atomToParams (search value))
+            | (label, value, dirs) <- values
+            , finds (search value) dirs ]
       in Just SearchSteps
            { stepsWhat = atomTypeDescriptions symbol
            , stepsPrev = nearest before
@@ -1915,14 +1935,14 @@ searchSteps finds repo atom =
 -- | Where a search of folders steps to (see 'searchSteps'), if
 -- anywhere.
 folderSearchSteps :: Repository -> Atom -> Maybe SearchSteps
-folderSearchSteps repo = searchSteps (`searchFindsFolders` repo) repo
+folderSearchSteps = searchSteps searchFindsFolders
 
 -- | Where a search of pictures steps to (see 'searchSteps'), if
 -- anywhere: not for a search that can't find pictures.
 imageSearchSteps :: Repository -> Atom -> Maybe SearchSteps
 imageSearchSteps repo atom = do
   guard (atomFindsFiles atom)
-  searchSteps (`searchFindsImages` repo) repo atom
+  searchSteps searchFindsImages repo atom
 
 -- | Searches the current repository (see 'getSearchResults'), with
 -- where the search steps to (see 'imageSearchSteps'), which is only

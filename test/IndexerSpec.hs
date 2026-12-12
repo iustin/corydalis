@@ -1623,7 +1623,7 @@ spec = parallel $ do
       forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
       forAll genSearchAtom $ \atom ->
         let repo = testRepo dirs
-        in (searchFindsImages atom repo, searchFindsFolders atom repo) `shouldBe`
+        in (searchFindsImages atom dirs, searchFindsFolders atom dirs) `shouldBe`
              (not . null . fst $ buildImageMap atom repo, not . null $ buildFolderMap atom repo)
 
   describe "statistics by date" $ do
