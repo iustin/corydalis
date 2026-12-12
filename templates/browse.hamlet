@@ -1,4 +1,6 @@
-<h1>Displaying images
+<div .search-head>
+  ^{searchStepLinks (BrowseImagesR 0) steps}
+  <h1>Displaying images
 
 <div #boot
   data-path-url="@?{(BrowseImagesR 0, params)}"

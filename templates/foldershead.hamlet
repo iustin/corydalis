@@ -1,4 +1,5 @@
 <div .page-head>
+  ^{searchStepLinks (foldersViewRoute view) fpSteps}
   <h1>Folders
 
 <div .summary>

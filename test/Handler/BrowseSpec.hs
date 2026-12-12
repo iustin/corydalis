@@ -22,6 +22,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Handler.BrowseSpec (spec) where
 
+import           Exif      (Exif (..))
 import           TestImport
 
 import           Indexer
@@ -59,6 +60,20 @@ spec = parallel $ withApp $ do
       htmlAnyContain ".page-load-status .infinite-scroll-last" "No more images"
       htmlAnyContain ".page-load-status .infinite-scroll-error"
         "Failed to load more images"
+    it "leads to the nearest years with pictures, but not from the script's pages" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let dated y = exifImage config (tshow y) "1" $ \e -> e { exifCreateDate = Just (exifDate y 6 1) }
+      injectImages [dated 2022, dated 2024]
+      login
+      checkRouteIsWithParams (BrowseImagesR 0) [("year", "2023")] 200
+      htmlCount ".search-head .search-steps a" 2
+      htmlCount ".search-head .search-steps a[href$=/search/images/grid/0?year=2022]" 1
+      htmlCount ".search-head .search-steps a[href$=/search/images/grid/0?year=2024]" 1
+      -- From a later page of the grid, to the first.
+      checkRouteIsWithParams (BrowseImagesR 2) [("year", "2023")] 200
+      htmlCount ".search-head .search-steps a[href$=/search/images/grid/0?year=2022]" 1
+      checkRouteIsWithParams (GridPageR 0) [("year", "2023")] 200
+      htmlCount ".search-steps" 0
     it "sends a browser all the pages up to the requested one" $ do
       (pageSize, total) <- injectPageAndABit
       login

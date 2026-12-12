@@ -194,6 +194,8 @@ data FoldersPage = FoldersPage
   , fpSearch  :: !Text
   , fpFolders :: ![FolderInfo]
   , fpStats   :: !Stats
+  , fpSteps   :: !(Maybe SearchSteps)
+    -- ^ Where the search steps to (see 'folderSearchSteps').
   }
 
 foldersPage :: Handler FoldersPage
@@ -209,6 +211,7 @@ foldersPage = do
     , fpSearch  = search_string
     , fpFolders = map (folderInfo atom) folders
     , fpStats   = foldl' sumStats zeroStats $ map pdStats folders
+    , fpSteps   = folderSearchSteps pics atom
     }
 
 -- | The top of both views of the folders list: the title, the summary
@@ -467,7 +470,8 @@ getListFoldersR = do
 getListImagesR :: Handler Html
 getListImagesR = do
   (ctx, config, params, atom, search_string, _) <- searchContext
-  images <- Map.elems . fst <$> liftIO (searchImages ctx atom)
+  (results, steps) <- liftIO $ searchImagesAndSteps ctx atom
+  let images = Map.elems (fst results)
   foldersR <- getFoldersRoute
   let thumbsize = cfgThumbnailSize config
   defaultLayout $ do
