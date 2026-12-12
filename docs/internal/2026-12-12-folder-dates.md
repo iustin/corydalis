@@ -111,5 +111,8 @@ finished yet.
   gets a dated picture or a date in its name.
 - The code can treat a folder's date and year as always present, and
   the cases of the missing date go away from the pages.
+- Every event has a start, that of its earliest folder, so the steps
+  from one event to the next no longer put the events without a dated
+  folder last.
 - The scan errors of a cache from before this change lack the guessed
   dates, so the cache revision changed (`CacheRevision3`).

@@ -187,7 +187,7 @@ spec = do
 
 -- | Checks the breadcrumbs of the routes not otherwise visited.
 breadcrumbSpec :: Spec
-breadcrumbSpec = withApp $ describe "breadcrumbs" $
+breadcrumbSpec = withApp $ describe "breadcrumbs" $ do
   forM_ [ (FaviconR, ("Favicon", Nothing))
         , (RobotsR, ("Robots", Nothing))
         , (SearchFoldersByYearR "2020", ("2020", Nothing))
@@ -209,6 +209,12 @@ breadcrumbSpec = withApp $ describe "breadcrumbs" $
     it ("has a breadcrumb for " ++ show route) $ do
       crumb <- runHandler (breadcrumb route)
       liftIO $ crumb `shouldBe` expected
+  it "puts a folder under its year, also when only its name has a date" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    injectImages [ exifImage config "2019-05-04 Scans" "1" id ]
+    crumb <- runHandler (breadcrumb (FolderR "2019-05-04 Scans"))
+    liftIO $ crumb `shouldBe`
+      ("2019-05-04 Scans", Just (SearchFoldersByYearR "2019"))
 
 -- | Checks which pages always require authentication.
 --

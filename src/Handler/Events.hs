@@ -88,17 +88,17 @@ declaredFolders pics =
   ]
 
 -- | Groups folders by year, oldest first, and the folders of a year
--- by date (then name); folders without a year come last, as do the
--- folders without a date in their year.
+-- by date (then name); folders without a year come last.
 byYear :: [(PicDir, a)] -> [(Maybe Integer, [(PicDir, a)])]
 byYear rows =
   map (\(_, (year, folders)) -> (year, sortOn (folderOrder . fst) folders)) .
   Map.toAscList $
   Map.fromListWith (\new old -> (fst old, snd old ++ snd new))
-    [ (yearOrder (pdYear dir), (pdYear dir, [row])) | row@(dir, _) <- rows ]
+    [ (yearOrder year, (year, [row]))
+    | row@(dir, _) <- rows, let year = Just (pdYear dir) ]
   where
     yearOrder y = (isNothing y, y)
-    folderOrder dir = (isNothing (pdTimestamp dir), pdTimestamp dir, pdName dir)
+    folderOrder dir = (pdTimestamp dir, pdName dir)
 
 -- | Why a folder looks like an event, as a short sentence.
 hintReason :: EventHint -> Text

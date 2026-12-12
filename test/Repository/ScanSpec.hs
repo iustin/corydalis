@@ -264,7 +264,7 @@ spec = parallel $ do
         map peError (errsOf named) `shouldBe` []
         map peError (errsOf pictured) `shouldBe` []
         pdTimestamp <$> Map.lookup (fromString pictured) (repoDirs final) `shouldBe`
-          Just (Just (LocalTime (fromGregorian 2024 3 1) (TimeOfDay 10 0 0)))
+          Just (LocalTime (fromGregorian 2024 3 1) (TimeOfDay 10 0 0))
       it "uses a finished cached repository, without scanning" $ \ctx -> do
         now <- getZonedTime
         writeDiskCache (ctxConfig ctx) (cached (finished now))

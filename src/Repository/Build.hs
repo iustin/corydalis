@@ -486,16 +486,17 @@ buildFolderFromInodes config name path isSource contents lcache curation =
                          addImg config images' (loadImage config tname parent isSource lcache f)
                       ) Map.empty known
       untracked = map (\ii -> mkFileFromInode parent ii def) otherFiles
-  -- The derived values are left empty: 'finishFolder' computes them,
-  -- once the folder's directories are merged.
+  -- The derived values are left empty, and the date is 'epochDate':
+  -- 'finishFolder' computes them, once the folder's directories are
+  -- merged.
   in PicDir { pdName = tname
             , pdMainPath = dirpath
             , pdSecPaths = []
             , pdImages = images
             , pdTimeSort = Set.empty
             , pdUntracked = untracked
-            , pdYear = Nothing
-            , pdTimestamp = Nothing
+            , pdYear = localDateToYear epochDate
+            , pdTimestamp = epochDate
             , pdExif = def
             , pdStats = zeroStats
             , pdEvent = curation
@@ -623,8 +624,8 @@ finishFolder unshared =
       (timestamp, _) = finishedDate dir { pdImages = images, pdStats = stats }
   in dir { pdImages = images
          , pdTimeSort = buildTimeSort images
-         , pdYear = Just (localDateToYear timestamp)
-         , pdTimestamp = Just timestamp
+         , pdYear = localDateToYear timestamp
+         , pdTimestamp = timestamp
          , pdExif = buildGroupExif images
          , pdStats = stats
          }

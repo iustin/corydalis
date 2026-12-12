@@ -484,16 +484,16 @@ spec = parallel $ do
             folder = finishFolder $ buildFolderFromInodes config "folder" "/p" True
                        (map mkInode names) cache Unreviewed
         Map.size (pdImages folder) `shouldBe` length names
-        pdTimestamp folder `shouldBe` Just (LocalTime (fromGregorian 2024 6 1) midnight)
-        pdYear folder `shouldBe` Just 2024
+        pdTimestamp folder `shouldBe` LocalTime (fromGregorian 2024 6 1) midnight
+        pdYear folder `shouldBe` 2024
       it "dates a folder over all its directories, once merged" $ \config -> do
         let src = buildFolderFromInodes config "folder" "/src/folder" True [mkInode "a.nef"]
                     (Map.fromList [("a.nef", Right (datedExif 2023 6 20))]) Unreviewed
             out = buildFolderFromInodes config "folder" "/out/folder" False [mkInode "b.jpg"]
                     (Map.fromList [("b.jpg", Right (datedExif 2023 6 1))]) Unreviewed
             folder = finishFolder $ foldl' (flip (addDirToRepo config)) Map.empty [src, out] Map.! "folder"
-        pdTimestamp folder `shouldBe` Just (LocalTime (fromGregorian 2023 6 1) midnight)
-        pdYear folder `shouldBe` Just 2023
+        pdTimestamp folder `shouldBe` LocalTime (fromGregorian 2023 6 1) midnight
+        pdYear folder `shouldBe` 2023
         -- The hint spans both directories' dates.
         folderHint folder `shouldBe` Just AWeekOrMore
       it "keeps an explicit yaml event over the dates of a finished folder" $ \config -> do
@@ -514,8 +514,8 @@ spec = parallel $ do
       it "dates a folder by its name when no picture has a date" $ \config -> do
         let folder = finishFolder $ buildFolderFromInodes config "2019-05-04 scans" "/p" True
                        [mkInode "a.nef"] Map.empty Unreviewed
-        pdTimestamp folder `shouldBe` Just (LocalTime (fromGregorian 2019 5 4) midnight)
-        pdYear folder `shouldBe` Just 2019
+        pdTimestamp folder `shouldBe` LocalTime (fromGregorian 2019 5 4) midnight
+        pdYear folder `shouldBe` 2019
       it "dates a folder by the times of its images' files, without a date" $ \config -> do
         let later = fileTimeOn 2021 1 2
             folder = finishFolder $ buildFolderFromInodes config "scans" "/p" True
@@ -523,8 +523,8 @@ spec = parallel $ do
                        , inodeWithTimes "a.jpg" later (fileTimeOn 2020 3 4)
                        , inodeWithTimes "notes.other" later later
                        ] Map.empty Unreviewed
-        pdTimestamp folder `shouldBe` Just (fileTimeDate 2020 3 4)
-        pdYear folder `shouldBe` Just 2020
+        pdTimestamp folder `shouldBe` fileTimeDate 2020 3 4
+        pdYear folder `shouldBe` 2020
       it "dates a folder by the times of its untracked files, without a date" $ \config -> do
         let later = fileTimeOn 2021 1 2
             folder = finishFolder $ buildFolderFromInodes config "scans" "/p" True
@@ -532,8 +532,8 @@ spec = parallel $ do
                        , inodeWithTimes "corydalis.yaml" (fileTimeOn 2020 3 4) later
                        ] Map.empty Unreviewed
         map fileName (pdUntracked folder) `shouldBe` ["corydalis.yaml"]
-        pdTimestamp folder `shouldBe` Just (fileTimeDate 2020 3 4)
-        pdYear folder `shouldBe` Just 2020
+        pdTimestamp folder `shouldBe` fileTimeDate 2020 3 4
+        pdYear folder `shouldBe` 2020
       it "keeps unknown and extensionless files out of the image map" $ \config -> do
         let eImg = datedExif 2024 6 1
             eOther = datedExif 1999 1 1
@@ -553,7 +553,7 @@ spec = parallel $ do
         map fileName (pdUntracked folder) `shouldMatchList`
           ["notes.other", "SHA1SUMS", "corydalis.yaml"]
         let captured = LocalTime (fromGregorian 2024 6 1) midnight
-        pdTimestamp folder `shouldBe` Just captured
+        pdTimestamp folder `shouldBe` captured
         sDateRange (pdStats folder) `shouldBe` Just (captured, captured)
         sUntracked (pdStats folder) `shouldBe` 3
         Map.notMember "notes" (pdImages folder) `shouldBe` True

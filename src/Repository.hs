@@ -459,14 +459,11 @@ data PicDir = PicDir
   , pdImages    :: !(Map ImageName Image)
   , pdTimeSort  :: !(Set ImageTimeKey)
   , pdUntracked :: ![File]           -- ^ Files of unknown type, not treated as images.
-  , pdYear      :: !(Maybe Integer)  -- ^ The approximate year of the
-                                     -- earliest picture.
-  , pdTimestamp :: !(Maybe LocalTime)  -- ^ The folder's date: that
-                                       -- of its earliest picture, else
-                                       -- of its name, else a guess (see
-                                       -- 'Repository.Build.chooseFolderDate');
-                                       -- 'Nothing' until the folder is
-                                       -- finished.
+  , pdYear      :: !Integer          -- ^ The year of 'pdTimestamp'.
+  , pdTimestamp :: !LocalTime        -- ^ The folder's date: that of
+                                     -- its earliest picture, else of its
+                                     -- name, else a guess (see
+                                     -- 'Repository.Build.chooseFolderDate').
   , pdExif      :: !GroupExif
   , pdStats     :: !Stats
   , pdEvent     :: !EventCuration
@@ -1008,4 +1005,4 @@ type CachedRepo = (CacheRevision, Config, Repository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "rdMGwblim__Nq-p3S4WXOz_pLOU="
+repoCacheVersion = hashedVersionConfig "U8OfZcoz3d4BnMH_mIf0xB3diR0="

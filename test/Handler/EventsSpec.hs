@@ -67,11 +67,11 @@ datedPics config name firstDay lastDay =
 
 -- | A folder of the given year, with the given timestamp (day of
 -- January).
-yearDir :: ShortText -> Maybe Integer -> Maybe Int -> PicDir
+yearDir :: ShortText -> Integer -> Int -> PicDir
 yearDir name year day =
   (createTestPicDir name)
     { pdYear = year
-    , pdTimestamp = (\d -> LocalTime (fromGregorian (fromMaybe 2000 year) 1 d) midnight) <$> day
+    , pdTimestamp = LocalTime (fromGregorian year 1 day) midnight
     }
 
 -- | Reads a @corydalis.yaml@ as the scan does.
@@ -218,19 +218,17 @@ spec = parallel $ do
           `shouldBe` [(1, "Cid", True), (2, "Ann", True), (3, "Bob", False)]
 
   describe "byYear" $ do
-    it "groups by year, oldest first, unknown last, by date within a year" $ \_ -> do
-      let dirs = [ yearDir "late-2020" (Just 2020) (Just 20)
-                 , yearDir "nodate" Nothing Nothing
-                 , yearDir "2021" (Just 2021) (Just 1)
-                 , yearDir "early-2020" (Just 2020) (Just 2)
-                 , yearDir "undated-2020" (Just 2020) Nothing ]
+    it "groups by year, oldest first, by date within a year" $ \_ -> do
+      let dirs = [ yearDir "late-2020" 2020 20
+                 , yearDir "2021" 2021 1
+                 , yearDir "early-2020" 2020 2
+                 , yearDir "mid-2020" 2020 10 ]
           grouped = byYear [ (d, ()) | d <- dirs ]
       map (second (map (pdName . fst))) grouped `shouldBe`
-        [ (Just 2020, ["early-2020", "late-2020", "undated-2020"])
-        , (Just 2021, ["2021"])
-        , (Nothing, ["nodate"]) ]
+        [ (Just 2020, ["early-2020", "mid-2020", "late-2020"])
+        , (Just 2021, ["2021"]) ]
     it "orders folders of the same date by name" $ \_ -> do
-      let dirs = [ yearDir "b" (Just 2020) (Just 1), yearDir "a" (Just 2020) (Just 1) ]
+      let dirs = [ yearDir "b" 2020 1, yearDir "a" 2020 1 ]
       map (second (map (pdName . fst))) (byYear [ (d, ()) | d <- dirs ])
         `shouldBe` [(Just 2020, ["a", "b"])]
     it "gives nothing for no folders" $ \_ ->
