@@ -47,7 +47,6 @@ module Handler.Events
   , hintReason
   , folderDays
   , folderDates
-  , yearLabel
   , personChoices
   , YamlTrouble (..)
   , yamlTrouble
@@ -88,16 +87,12 @@ declaredFolders pics =
   ]
 
 -- | Groups folders by year, oldest first, and the folders of a year
--- by date (then name); folders without a year come last.
-byYear :: [(PicDir, a)] -> [(Maybe Integer, [(PicDir, a)])]
+-- by date (then name).
+byYear :: [(PicDir, a)] -> [(Integer, [(PicDir, a)])]
 byYear rows =
-  map (\(_, (year, folders)) -> (year, sortOn (folderOrder . fst) folders)) .
-  Map.toAscList $
-  Map.fromListWith (\new old -> (fst old, snd old ++ snd new))
-    [ (yearOrder year, (year, [row]))
-    | row@(dir, _) <- rows, let year = Just (pdYear dir) ]
+  Map.toAscList . Map.map (sortOn (folderOrder . fst)) $
+  Map.fromListWith (flip (++)) [ (pdYear dir, [row]) | row@(dir, _) <- rows ]
   where
-    yearOrder y = (isNothing y, y)
     folderOrder dir = (pdTimestamp dir, pdName dir)
 
 -- | Why a folder looks like an event, as a short sentence.
@@ -122,10 +117,6 @@ folderDates dir =
       | localDay start == localDay end -> day start
       | otherwise -> day start <> " to " <> day end
   where day = pack . formatTime defaultTimeLocale "%Y-%m-%d"
-
--- | The heading of a year's folders.
-yearLabel :: Maybe Integer -> Text
-yearLabel = maybe "Unknown year" tshow
 
 -- | The label of what a folder's file declares.
 declaredLabel :: EventCuration -> Text

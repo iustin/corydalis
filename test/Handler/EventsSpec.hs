@@ -225,12 +225,12 @@ spec = parallel $ do
                  , yearDir "mid-2020" 2020 10 ]
           grouped = byYear [ (d, ()) | d <- dirs ]
       map (second (map (pdName . fst))) grouped `shouldBe`
-        [ (Just 2020, ["early-2020", "mid-2020", "late-2020"])
-        , (Just 2021, ["2021"]) ]
+        [ (2020, ["early-2020", "mid-2020", "late-2020"])
+        , (2021, ["2021"]) ]
     it "orders folders of the same date by name" $ \_ -> do
       let dirs = [ yearDir "b" 2020 1, yearDir "a" 2020 1 ]
       map (second (map (pdName . fst))) (byYear [ (d, ()) | d <- dirs ])
-        `shouldBe` [(Just 2020, ["a", "b"])]
+        `shouldBe` [(2020, ["a", "b"])]
     it "gives nothing for no folders" $ \_ ->
       null (byYear ([] :: [(PicDir, ())])) `shouldBe` True
 
@@ -289,11 +289,6 @@ spec = parallel $ do
       nameFromFolder "2020-05-17" `shouldBe` "2020-05-17"
       nameFromFolder "2020-05-17--" `shouldBe` "2020-05-17--"
 
-  describe "yearLabel" $
-    it "names the year, or says it is unknown" $ \_ -> do
-      yearLabel (Just 2020) `shouldBe` "2020"
-      yearLabel Nothing `shouldBe` "Unknown year"
-
   describe "hintReason" $
     it "says why for each hint" $ \_ -> do
       hintReason SeveralDays `shouldBe` "Its pictures span more than two days."
@@ -324,8 +319,8 @@ spec = parallel $ do
                    \<td class=\"number\">2</td>\n<td>Getaway</td>\n\
                    \<td>Its pictures span more than two days.</td>"
       -- Its pictures have no date, but its name has one, of the same
-      -- year.
-      bodyNotContains "Unknown year"
+      -- year: a single year for both.
+      htmlCount "#suggested h2" 1
       bodyContains "/curate/events/2020-07-07-picnic\">2020-07-07-picnic</a>\n</td>\n\
                    \<td>unknown</td>\n<td class=\"number\"></td>\n\
                    \<td class=\"number\">52</td>\n<td>Occasion</td>\n\
