@@ -112,22 +112,20 @@ eventSpec =
         statusIs 200
         bodyContains (unpack label <> ":")
         bodyContains "<span>The event</span>"
-        -- The people are plain names, with no search behind them.
+        -- The people are plain names: no search is by them.
         bodyContains "Zoe, Bob"
         htmlCount "a[href*=Zoe]" 0
         bodyContains "This event is declared in"
         bodyContains (dir </> "corydalis.yaml")
-        -- A search by the kind and the event finds the folder, by the
-        -- person or by the event's name, but not by another kind or
-        -- person.
+        -- The kind and the event's name find the folder, but not
+        -- another kind, nor the person as the event.
         let found params n = do
               checkRouteIsWithParams ListFoldersR params 200
               htmlCount "tr[data-name=2020-02-02-event]" n
             otherKind = if kind == "birthday" then "getaway" else "birthday"
-        found [("kind", kind), ("event", "Zoe")] 1
         found [("kind", kind), ("event", "The event")] 1
-        found [("kind", otherKind), ("event", "Zoe")] 0
-        found [("kind", kind), ("event", "Eve")] 0
+        found [("kind", otherKind), ("event", "The event")] 0
+        found [("kind", kind), ("event", "Zoe")] 0
     it "names an unnamed event after the folder" $ do
       _ <- addEventFolder "2020-02-02-event" "kind: birthday\n"
       login

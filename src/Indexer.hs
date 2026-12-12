@@ -117,8 +117,7 @@ import           Repository
 import           Repository.State
 
 import           Types                       hiding (Event (..))
-import           Types                       (eventName, eventPeople)
-import qualified Types                       (Event)
+import           Types                       (eventName)
 import           Utils.Parsing               (parseDecimal, parseReal)
 
 data Symbol = TCountry
@@ -236,7 +235,7 @@ data Atom = Country  StrOp
           | FlashSrc FlashOp
           | FlashMode StrOp
           | Megapixels (NumOp Double)
-          | Event StrOp       -- ^ Matches the name or the people of the declared event
+          | Event StrOp       -- ^ Matches the name of the declared event
           | EventKind KindOp  -- ^ Matches the declared event's kind, or its category
           -- Meta atoms below
           | Not Atom
@@ -848,15 +847,10 @@ atomDescription (Megapixels (OpGe megapixels))   = "with a megapixel count of at
 atomDescription (Megapixels (OpGt megapixels))   = "with a megapixel count of more than" <> toText megapixels
 atomDescription (Megapixels OpNa)                = "with an unknown megapixel count"
 
-atomDescription (Event (OpEqual v)) | v == TS.empty =
-  "event name or one of its people is empty"
-atomDescription (Event (OpEqual v)) =
-  "event name or one of its people is " <> TS.toText v
 atomDescription (Event (OpFuzzy (FuzzyText t))) | t == TS.empty =
   "declares an event"
-atomDescription (Event (OpFuzzy v)) =
-  "event name or people contain " <> unFuzzyToText v
 atomDescription (Event OpMissing) = "declares no event"
+atomDescription (Event name) = describeStr "event name" name
 atomDescription (EventKind (KindIs kind)) = "is " <> kindPhrase kind
 atomDescription (EventKind (KindIn category)) =
   "is " <> categoryPhrase category <> " (" <> phraseOf "or" kinds <> ")"
@@ -952,19 +946,14 @@ flashSearch FlashAny      Nothing                     = False
 flashSearch FlashNone     (Just FlashSourceNone)      = True
 flashSearch FlashNone     _                           = False
 
--- | Whether the name of an event or one of its people matches.
-eventHasText :: StrOp -> Types.Event -> Bool
-eventHasText e ev =
-  evalStr' e (eventName ev) || any (evalStr' e) (eventPeople ev)
-
--- | Whether the event that a folder declares matches by its name or
--- by one of its people. A missing value asks whether the folder
--- declares no event at all, before any text is compared: compared
--- with a name or a person, a missing value matches nothing
--- ('evalStr'').
+-- | Whether the event that a folder declares matches by its name. A
+-- missing value asks whether the folder declares no event at all,
+-- before any text is compared: compared with a name, a missing value
+-- matches nothing ('evalStr'').
 matchDeclaredEvent :: StrOp -> EventCuration -> Bool
 matchDeclaredEvent OpMissing = isNothing . taggedEvent
-matchDeclaredEvent e         = maybe False (eventHasText e) . taggedEvent
+matchDeclaredEvent e         =
+  maybe False (evalStr' e . eventName) . taggedEvent
 
 -- TODO: implement better symbolized searches.
 folderSearchFunction :: Atom -> PicDir -> Bool
@@ -1379,8 +1368,8 @@ fClassStats =
 -- | How many folders declare an event of each name, and how many
 -- declare none (under 'Nothing'): the folders that @no-event@ finds,
 -- the undeclared and the day-to-day ones. A folder is counted by the
--- name of its event only: the event symbol also matches the event's
--- people, but these are not counted.
+-- name of its event, which is what the event symbol matches: the
+-- count of a name is the number of folders that its search finds.
 eventStats :: Repository -> NameStats ShortText
 eventStats =
   foldl' (\stats -> flip bumpCount stats . fmap eventName . taggedEvent . pdEvent)

@@ -1149,11 +1149,15 @@ spec = parallel $ do
       atomDescContains (Megapixels OpNa) "unknown megapixel"
       atomDescContains (Not (Type MediaMovie)) "not "
       atomDescContains ConstTrue "any and all pictures"
-      atomDescContains (Event (OpEqual "John")) "name or one of its people is John"
-      atomDescContains (Event (OpFuzzy (makeFuzzy "Jo"))) "name or people contain jo"
+      atomDescContains (Event (OpEqual "John")) "event name is John"
+      atomDescContains (Event (OpFuzzy (makeFuzzy "Jo"))) "event name contains jo"
       atomDescContains (Event (OpFuzzy (makeFuzzy ""))) "declares an event"
       atomDescContains (Event OpMissing) "declares no event"
-      atomDescription (Event (OpEqual "")) `shouldBe` "event name or one of its people is empty"
+      atomDescription (Event (OpEqual "")) `shouldBe` "event name is empty"
+      -- The event is searched by its name alone.
+      forM_ [ OpEqual "John", OpEqual "", OpFuzzy (makeFuzzy "Jo")
+            , OpFuzzy (makeFuzzy ""), OpMissing ] $ \op ->
+        atomDescription (Event op) `shouldNotSatisfy` ("people" `Text.isInfixOf`)
       map (atomDescription . EventKind) kindOps `shouldBe`
         [ "is an occasion", "is an anniversary", "is a birthday"
         , "is a work trip", "is a getaway", "is a vacation"
@@ -1369,25 +1373,23 @@ spec = parallel $ do
       folderSearchFunction (Any [Folder (OpEqual "missing"), Country (OpEqual "France")]) spainDir `shouldBe` False
       folderSearchFunction ConstTrue spainDir `shouldBe` True
 
-    it "matches an event by its name or by one of its people" $ do
+    it "matches an event by its name, not by its people" $ do
       folderSearchFunction (Event (OpEqual "Paris")) getawayDir `shouldBe` True
-      folderSearchFunction (Event (OpEqual "Eve")) getawayDir `shouldBe` True
       folderSearchFunction (Event (OpFuzzy (makeFuzzy "par"))) getawayDir `shouldBe` True
-      folderSearchFunction (Event (OpFuzzy (makeFuzzy "ev"))) getawayDir `shouldBe` True
+      -- Eve is one of the event's people.
+      folderSearchFunction (Event (OpEqual "Eve")) getawayDir `shouldBe` False
+      folderSearchFunction (Event (OpFuzzy (makeFuzzy "ev"))) getawayDir `shouldBe` False
       folderSearchFunction (Event (OpEqual "Bob")) getawayDir `shouldBe` False
-      folderSearchFunction (Event (OpEqual "Eve")) (createTestPicDir "none") `shouldBe` False
-    it "matches an event by any one of several people, and by none without people" $ do
-      let event people = curatedDir . Tagged "c.yaml" $
-            Types.Event { eventKind = GetawayEvent, eventName = "Rome", eventPeople = people }
-          byZed = folderSearchFunction (Event (OpEqual "Zed"))
-      byZed (event ["Eve", "Zed"]) `shouldBe` True
-      byZed (event ["Zed", "Eve"]) `shouldBe` True
-      byZed (event ["Eve"]) `shouldBe` False
-      byZed (event []) `shouldBe` False
-    prop "matches a declared event exactly by its name and by each of its people" $
+      folderSearchFunction (Event (OpEqual "Paris")) (createTestPicDir "none") `shouldBe` False
+    prop "matches a declared event exactly by its name, whoever its people are" $
       forAll ((,) <$> genEvent <*> elements eventWords) $ \(event, word) ->
         folderSearchFunction (Event (OpEqual word)) (curatedDir (Tagged "c.yaml" event))
-          `shouldBe` (word == eventName event || word `elem` eventPeople event)
+          `shouldBe` (word == eventName event)
+    prop "matches a declared event by a part of its name, whoever its people are" $
+      forAll ((,) <$> genEvent <*> elements ["o", "E", "an", "x"]) $ \(event, part) ->
+        folderSearchFunction (Event (OpFuzzy (makeFuzzy part))) (curatedDir (Tagged "c.yaml" event))
+          `shouldBe` (Text.toLower part `Text.isInfixOf`
+                        Text.toLower (TS.toText (eventName event)))
     it "matches every declared event by an empty part" $ do
       let anyEvent = Event (OpFuzzy (makeFuzzy ""))
       forM_ [spainDir, getawayDir, vacationDir, workDir, occasionDir] $ \dir ->
@@ -1397,8 +1399,8 @@ spec = parallel $ do
       folderSearchFunction (Event OpMissing) (createTestPicDir "none") `shouldBe` True
       -- These folders declare an event, so they must not match. The
       -- answer comes from the declaration: a missing value compared
-      -- with a name or a person matches nothing, for these folders
-      -- and for the one above alike.
+      -- with a name matches nothing, for these folders and for the
+      -- one above alike.
       forM_ [spainDir, getawayDir, occasionDir] $ \dir ->
         folderSearchFunction (Event OpMissing) dir `shouldBe` False
       folderSearchFunction (Not (Event OpMissing)) getawayDir `shouldBe` True
@@ -1416,20 +1418,23 @@ spec = parallel $ do
             ] $ \(params, atom) -> do
         parseAtomParams params `shouldBe` Right atom
         atomToParams atom `shouldBe` params
-    it "matches, by kind and event together, a kind's events with a name or person" $ do
+    it "matches, by kind and event together, a kind's events with a name" $ do
       -- A leisure trip is what the former atom of the vacations found.
       let ofKind kind text = All [EventKind (KindIs kind), Event (OpEqual text)]
           leisureTrip text = All [ Any [EventKind (KindIs GetawayEvent), EventKind (KindIs VacationEvent)]
                               , Event (OpEqual text) ]
       folderSearchFunction (ofKind BirthdayEvent "John") spainDir `shouldBe` True
       folderSearchFunction (ofKind GetawayEvent "John") spainDir `shouldBe` False
-      folderSearchFunction (ofKind GenericEvent "Bob") occasionDir `shouldBe` True
       folderSearchFunction (ofKind GenericEvent "Meetup") occasionDir `shouldBe` True
       folderSearchFunction (ofKind GenericEvent "Meetup") spainDir `shouldBe` False
-      folderSearchFunction (ofKind WorkTripEvent "Ada") workDir `shouldBe` True
+      folderSearchFunction (ofKind WorkTripEvent "Berlin") workDir `shouldBe` True
       folderSearchFunction (leisureTrip "Paris") getawayDir `shouldBe` True
-      folderSearchFunction (leisureTrip "Osamu") vacationDir `shouldBe` True
+      folderSearchFunction (leisureTrip "Japan") vacationDir `shouldBe` True
       folderSearchFunction (leisureTrip "Berlin") workDir `shouldBe` False
+      -- Not by the people of the events (Bob, Ada, Osamu).
+      folderSearchFunction (ofKind GenericEvent "Bob") occasionDir `shouldBe` False
+      folderSearchFunction (ofKind WorkTripEvent "Ada") workDir `shouldBe` False
+      folderSearchFunction (leisureTrip "Osamu") vacationDir `shouldBe` False
     it "matches events by kind" $ do
       folderSearchFunction (EventKind (KindIs BirthdayEvent)) spainDir `shouldBe` True
       folderSearchFunction (EventKind (KindIs GenericEvent)) occasionDir `shouldBe` True
@@ -1586,11 +1591,11 @@ spec = parallel $ do
                           , named "third" "Party" ["Ann"] ]
       getAtoms TEvent repo `shouldMatchList`
         [(Just "Ann", Just "Ann", 2), (Just "Party", Just "Party", 1)]
-      -- The search of a row finds more folders than the row counts
-      -- when its name is also the person of another event.
+      -- The search of a row finds the folders that the row counts,
+      -- also when its name is the person of another event.
       length (filter (folderSearchFunction (Event (OpEqual "Ann")))
                      (Map.elems (repoDirs repo)))
-        `shouldBe` 3
+        `shouldBe` 2
 
     prop "lists the names of the declared events, and the folders without one" $
       forAll (listOf genEventCuration) $ \curations -> do
@@ -1604,7 +1609,7 @@ spec = parallel $ do
           Set.fromList [ Just (TS.toText (eventName e))
                        | Just e <- map (taggedEvent . pdEvent) dirs ]
         forM_ [ (n, c) | (Just n, c) <- Map.toList counts ] $ \(n, c) ->
-          c `shouldSatisfy` (<= finds (Event (OpEqual (TS.fromText n))))
+          c `shouldBe` finds (Event (OpEqual (TS.fromText n)))
 
     it "builds image and folder maps" $ do
       let early = mkImg "a.jpg" "f" (withDate 2020 1 1 def)
@@ -1660,7 +1665,7 @@ spec = parallel $ do
           atom `shouldBe` Province (OpFuzzy (makeFuzzy "andalusia"))
         other -> expectationFailure ("expected a combined search, got " <> show other)
 
-    it "finds events in quick searches by kind and by name or people" $ do
+    it "finds events in quick searches by kind and by name" $ do
       let finds search = case genQuickSearchParams allSymbols populatedRepo search of
             Right (_, Just atom) ->
               [ pdName dir
@@ -1671,7 +1676,9 @@ spec = parallel $ do
       -- atom was used before ("birthday:john").
       finds "kind:birthday event:john" `shouldBe` ["spain"]
       finds "kind:getaway event:john" `shouldBe` []
-      finds "event:eve" `shouldBe` ["getaway"]
+      finds "event:paris" `shouldBe` ["getaway"]
+      -- Not by the people of an event: Eve is one of the getaway's.
+      finds "event:eve" `shouldBe` []
       -- Nothing after the colon: every declared event.
       finds "event:" `shouldBe` ["spain", "getaway", "vacation", "work", "occasion"]
       -- A bare word is tried as a kind too.

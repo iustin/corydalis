@@ -306,9 +306,9 @@ The search atoms are:
 - flash-source: internal (or int), external (or ext), none, any (or
   yes), or unknown
 - flash-mode (string): this is mostly descriptive
-- event (string): the name or the people of the folder's declared
-  event, of any kind (see [Folder events](#folder-events)); `no-event`
-  finds the folders that declare no event
+- event (string): the name of the folder's declared event, of any
+  kind (see [Folder events](#folder-events)), and not its people;
+  `no-event` finds the folders that declare no event
 - kind (set): the kind of the folder's declared event, i.e. occasion,
   anniversary, birthday, work-trip, getaway or vacation, as in the
   folder's file (and read as leniently as there, so `worktrip` works
@@ -319,11 +319,11 @@ The search atoms are:
   (a work trip, a getaway or a vacation). `vacation` finds the real
   vacations only, where the former `vacation` atom also found the
   getaways; `kind=trip` is the wider search. Together with event, kind
-  finds the events of a kind by name or people, e.g.
-  `kind=birthday&event=~ann` (in a quick search, `kind:birthday
-  event:ann`), and `kind=trip&event=~ann` finds the trips of any kind.
-  It has no `no-` form: a folder without a declared event (a
-  day-to-day folder included) has no kind, and `no-event` finds it
+  finds the events of a kind by name, e.g. `kind=birthday&event=~ann`
+  (in a quick search, `kind:birthday event:ann`), and
+  `kind=trip&event=~ann` finds the trips of any kind. It has no `no-`
+  form: a folder without a declared event (a day-to-day folder
+  included) has no kind, and `no-event` finds it
 
 The event atoms only match folders, not images, for now: searching
 images by them finds nothing.
@@ -604,17 +604,16 @@ whether it looks like an event, and why:
 These are only hints, to find the folders worth declaring: a
 `corydalis.yaml` (an event, or day-to-day) always wins.
 
-Events are shown on the folder page (with the file that declares them;
-for a folder without one, the hint), summarised on the home page (in
-the Events card, with a search for each kind that folders declare),
-and folders can be searched by them (see the event atoms in the [full
-search API](#full-search-api)); hints are not searched. The list of
-the events (`/list/events`, linked from that card as "All events",
-next to "All event kinds") has a row for each event name, with the
-number of folders whose event has that name, and one for the folders
-that declare no event. A row links to the folders that the `event`
-filter finds for its name, which also include the events that list
-someone of that name among their people; the row of the folders
+Events are shown on the folder page (with their people and the file
+that declares them; for a folder without one, the hint), summarised on
+the home page (in the Events card, with a search for each kind that
+folders declare), and folders can be searched by them (see the event
+atoms in the [full search API](#full-search-api)); hints are not
+searched. The list of the events (`/list/events`, linked from that
+card as "All events", next to "All event kinds") has a row for each
+event name, with the number of folders whose event has that name, and
+one for the folders that declare no event. A row links to the folders
+that the `event` filter finds for its name; the row of the folders
 without an event links to `no-event`.
 
 [The views of the folders](#the-folders) tell the events apart from
