@@ -57,6 +57,12 @@ spec = parallel $ withApp $ do
       htmlAnyContain "div#main" "Locations"
       htmlAnyContain "div#main" "People"
       htmlAnyContain "div#main" "Keywords"
+    it "links the search for today's date, as a list of its month and day" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [exifImage config "Cake" "1" id]
+      login
+      checkRoute HomeR
+      htmlCount "a[href*=/search?month=][href*=&day=][href$=&all=2]" 1
     it "lists the kinds of the declared events, and nothing for the other folders" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages
