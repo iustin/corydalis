@@ -283,6 +283,8 @@ spec = parallel $ do
         repoSerial current `shouldBe` 5
         Map.keys (repoDirs current) `shouldBe` ["f"]
         show (repoDirs current) `shouldBe` show (repoDirs written)
+        -- Not stored, but built again from the folders by name.
+        show (repoDirsByDay current) `shouldBe` show (repoDirsByDay written)
       it "scans again after an unfinished cached repository" $ \ctx -> do
         now <- getZonedTime
         writeDiskCache (ctxConfig ctx) (cached (RepoScanning (WorkStart now)))

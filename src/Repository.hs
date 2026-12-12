@@ -65,7 +65,10 @@ module Repository
   , repoStatusBusy
   , Repository(repoStats, repoExif, repoStatus, repoSerial)
   , repoDirs
+  , repoDirsByDay
   , setRepoDirs
+  , FoldersByDay
+  , folderDayKey
   , startupRepository
   , StoredRepository(..)
   , toStored
@@ -563,8 +566,18 @@ repoStatusBusy RepoCleaning {}  = True
 repoStatusBusy RepoFinished {}  = False
 repoStatusBusy RepoError {}     = False
 
+-- | The folders in the order of the folders' views: by day, then by
+-- name.
+type FoldersByDay = Map (Day, ShortText) PicDir
+
+-- | A folder's place in that order.
+folderDayKey :: PicDir -> (Day, ShortText)
+folderDayKey dir = (pdDate dir, pdName dir)
+
 data Repository = Repository
   { foldersByName :: !RepoDirs
+  , foldersByDay  :: !FoldersByDay
+    -- ^ The same folders in another order: see 'setRepoDirs'.
   , repoStats     :: !RepoStats
   , repoExif      :: !GroupExif
   , repoStatus    :: !RepoStatus
@@ -575,17 +588,31 @@ data Repository = Repository
 repoDirs :: Repository -> RepoDirs
 repoDirs = foldersByName
 
--- | Sets the folders of a repository. This is the only way to set
--- them.
+-- | The folders by day, then by name.
+repoDirsByDay :: Repository -> FoldersByDay
+repoDirsByDay = foldersByDay
+
+-- | Sets the folders of a repository, in both orders. This is the only
+-- way to set them. The folders must be keyed by their names
+-- ('pdName'), as 'Repository.Build.addDirToRepo' keys them: the
+-- folders by day are keyed by those names too.
 setRepoDirs :: RepoDirs -> Repository -> Repository
-setRepoDirs dirs repo = repo { foldersByName = dirs }
+setRepoDirs dirs repo =
+  repo { foldersByName = dirs
+       , foldersByDay =
+           Map.fromList [ (folderDayKey dir, dir) | dir <- Map.elems dirs ]
+       }
 
 instance NFData Repository where
-  rnf Repository{..} = rnf foldersByName `seq`
-                       rnf repoStats     `seq`
-                       rnf repoExif      `seq`
-                       rnf repoStatus    `seq`
-                       rnf repoSerial
+  rnf Repository{..} =
+    rnf foldersByName `seq`
+    -- The values are those of the map by name, so only the keys are
+    -- left.
+    Map.foldrWithKey (\key _ rest -> rnf key `seq` rest) () foldersByDay `seq`
+    rnf repoStats `seq`
+    rnf repoExif `seq`
+    rnf repoStatus `seq`
+    rnf repoSerial
 
 -- | Value to be set at application startup time.
 --
@@ -593,13 +620,18 @@ instance NFData Repository where
 startupRepository :: Repository
 startupRepository =
    Repository { foldersByName = Map.empty
+              , foldersByDay  = Map.empty
               , repoStats     = def
               , repoExif      = def
               , repoStatus    = def
               , repoSerial    = 0
               }
 
--- | What the repository cache holds of a repository.
+-- | What the repository cache holds of a repository: all of it but the
+-- folders by day, which 'fromStored' builds again from the folders by
+-- name. A new field of 'Repository' is stored only if it gets a field
+-- here too; 'fromStored' names every field of 'Repository', so that
+-- the compiler asks where a new one comes from.
 data StoredRepository = StoredRepository
   { srDirs   :: !RepoDirs
   , srStats  :: !RepoStats
@@ -620,12 +652,13 @@ toStored repo =
                    , srSerial = repoSerial repo
                    }
 
--- | The repository that the cache holds.
+-- | The repository that the cache holds, with its folders by day.
 fromStored :: StoredRepository -> Repository
 fromStored stored =
   -- Every field is named, so that the compiler asks for a new one.
   setRepoDirs (srDirs stored)
     Repository { foldersByName = Map.empty
+               , foldersByDay  = Map.empty
                , repoStats     = srStats stored
                , repoExif      = srExif stored
                , repoStatus    = srStatus stored
@@ -1040,14 +1073,16 @@ repoProblems =
 --
 -- Rename it as well when a value derived while building the folders
 -- and the repository is computed differently from the same files
--- (such as the folders' statistics), so that the values of an
--- older cache aren't loaded: the folders' are computed again when
--- loading it (see 'Repository.Build.restoreSharing'), but the
--- repository's own ('repoStats' and 'repoExif', and the errors the
--- scan recorded, such as 'Repository.Build.guessedDates') are loaded
--- as they are, and wouldn't match them. (A change to how a file's exif is
--- read needs a new 'Exif.BExifRevision' too, as a scan reads the
--- binary exif cache first.)
+-- (such as the folders' statistics), so that the values of an older
+-- cache aren't loaded: the folders' are computed again when loading
+-- it (see 'Repository.Build.restoreSharing'), but the repository's
+-- own ('repoStats' and 'repoExif', and the errors the scan recorded,
+-- such as 'Repository.Build.guessedDates') are loaded as they are,
+-- and wouldn't match them. (A change to how a file's exif is read
+-- needs a new 'Exif.BExifRevision' too, as a scan reads the binary
+-- exif cache first.) The folders by day aren't stored, but built
+-- again on every load, so a change to 'folderDayKey' needs no
+-- renaming.
 data CacheRevision = CacheRevision3
   deriving (Show, Eq, Generic, Data)
 

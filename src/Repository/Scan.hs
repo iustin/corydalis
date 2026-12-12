@@ -861,7 +861,9 @@ loadCacheOrScan ctx old@(repoStatus -> RepoEmpty) = do
        -- The folders are also keyed by their own names, as after a scan
        -- (see 'addDirToRepo'), and not by the decoded keys, which are
        -- copies of them; as each key equals its folder's name, the list
-       -- is still in ascending order.
+       -- is still in ascending order. 'fromStored' builds the folders by
+       -- day from these folders, so it comes after their sharing is
+       -- restored, and both maps hold the same values.
        let dirs = Map.fromDistinctAscList
                     [ (pdName dir', dir')
                     | (_, dir) <- Map.toAscList (srDirs stored)

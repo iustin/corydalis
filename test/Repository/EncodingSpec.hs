@@ -74,6 +74,15 @@ spec = parallel $ withConfig $ do
       -- The sample has the links, to check that they are encoded.
       roles `shouldMatchList` [ComponentOf ("d_01-02" :| []), CompositeOf (ImageRange "d_" 1 2 2) ["d_01"]]
       decodeShown (encodeRepository (c, repo)) `shouldBe` Just (c, show repo)
+    it "build the folders by day again" $ \config -> do
+      -- Names in the opposite order of the days.
+      let folder (name, day) =
+            (name, (createTestPicDir name) { pdDate = fromGregorian 2024 1 day })
+          repo = setRepoDirs (Map.fromList (map folder [("a", 3), ("b", 2), ("c", 1)]))
+                   startupRepository
+          decoded = either (const Nothing) (Just . fromStored . snd)
+                      (decodeRepository (encodeRepository (config, repo)))
+      map pdName . Map.elems . repoDirsByDay <$> decoded `shouldBe` Just ["c", "b", "a"]
     it "refuse another format version" $ \config -> do
       let encoded = encodeRepository (sampleRepository config)
       decodeShown (otherCacheVersion encoded) `shouldBe` Nothing

@@ -75,6 +75,7 @@ each with these sections.
   with stepping by event)
 - 2026-12-12: [The canonical form of a search](2026-12-12-canonical-search-form.md)
 - 2026-12-12: [A date for every folder](2026-12-12-folder-dates.md)
+- 2026-12-13: [The folders by day](2026-12-13-folders-by-day.md)
 
 The records dated before 2026-11-28 were written on that day, after
 the fact, from the pull requests, commit messages and investigation

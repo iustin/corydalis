@@ -25,12 +25,15 @@ module RepositorySpec (spec) where
 import           Data.Default
 import qualified Data.Map         as Map
 import qualified Data.Set         as Set
+import qualified Data.Text.Short  as TS
 import           Data.Time (LocalTime (..), ZonedTime (..), midnight,
                             zonedTimeToLocalTime)
 
 import           Exif
 import           Repository
 import           Repository.Build  (finishFolder)
+import           Test.QuickCheck   (Gen, arbitrary, elements, forAll, listOf,
+                                    oneof)
 import           TestImport
 import           Utils.Timestamp   (Timestamp (..))
 
@@ -38,6 +41,19 @@ import           Utils.Timestamp   (Timestamp (..))
 fileWithMimeType :: Maybe Text -> File
 fileWithMimeType mime =
   (simpleFile "a.jpg") { fileExif = def { exifMimeType = mkSym <$> mime } }
+
+-- | Folders by name, whose names and days are chosen apart, so that
+-- the order of their days is not that of their names: often from a
+-- few shared ones, so that days hold several folders, and sometimes
+-- any.
+genDatedFolders :: Gen RepoDirs
+genDatedFolders = Map.fromList <$> listOf (do
+  name <- oneof [ elements ["a", "b", "c", "2024-01-02 x"]
+                , TS.fromText . pack <$> arbitrary ]
+  day <- oneof [ elements [ fromGregorian 2023 12 31, fromGregorian 2024 1 1
+                          , fromGregorian 2024 1 2 ]
+               , ModifiedJulianDay <$> arbitrary ]
+  return (name, (createTestPicDir name) { pdDate = day }))
 
 spec :: Spec
 spec = parallel $ do
@@ -301,6 +317,16 @@ spec = parallel $ do
                     { pdDate = fromGregorian 2019 5 4 }
         folderDaySpan dir `shouldBe` (fromGregorian 2019 5 4, fromGregorian 2019 5 4)
         folderDayCount dir `shouldBe` 1
+
+    describe "setRepoDirs" $ do
+      -- Over a repository that already has folders, which are all
+      -- replaced.
+      it "keeps the same folders by day, then by name" $ \_ ->
+        forAll genDatedFolders $ \old -> forAll genDatedFolders $ \dirs ->
+          let repo = setRepoDirs old startupRepository
+              byDay = repoDirsByDay (setRepoDirs dirs repo)
+              expected = sortOn (\dir -> (pdDate dir, pdName dir)) (Map.elems dirs)
+          in map pdName (Map.elems byDay) `shouldBe` map pdName expected
 
     describe "imageNeighbours" $ do
       let results config =
