@@ -96,8 +96,8 @@ import           Data.Bifunctor
 import           Data.List                   (find, inits, nub, partition,
                                               tails)
 import qualified Data.Map.Strict             as Map
-import           Data.Maybe                  (fromMaybe, isNothing,
-                                              mapMaybe)
+import           Data.Maybe                  (catMaybes, fromMaybe, isNothing,
+                                              mapMaybe, maybeToList)
 import           Data.Set                    (Set)
 import qualified Data.Set                    as Set
 import           Data.Text                   (Text)
@@ -1891,7 +1891,23 @@ type Neighbours = ([(Text, Atom)], [(Text, Atom)])
 -- whose search may find something (and maybe more). None for any
 -- other term.
 neighbours :: Repository -> Atom -> Maybe (Symbol, Neighbours)
+-- The years: those of the days of the folders' pictures (see
+-- 'gExifDays'), and the folders' own years, which a search by year
+-- also finds them by (see 'folderSearchFunction').
+neighbours repo (Year (OpEq year)) =
+  Just (TYear, around (\y -> (sformat int y, Year (OpEq y))) year years)
+  where
+    years = Set.fromList
+      [ y | dir <- Map.elems (repoDirs repo)
+          , y <- maybeToList (pdYear dir) ++
+                 map dayYear (catMaybes (Map.keys (gExifDays (pdExif dir)))) ]
 neighbours _ _ = Nothing
+
+-- | The values of a set around the given one, as 'Neighbours'.
+around :: (Ord k) => (k -> (Text, Atom)) -> k -> Set k -> Neighbours
+around to here values =
+  let (before, after) = Set.split here values
+  in (map to (Set.toDescList before), map to (Set.toAscList after))
 
 -- | Where a search steps to, if exactly one of its terms steps (see
 -- 'conjuncts' and 'neighbours'). With none, there is nothing to step
