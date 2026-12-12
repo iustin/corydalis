@@ -604,6 +604,51 @@ spec = parallel $ do
       atomDescContains atom "country is Spain"
       atomDescContains atom  "taken in the year 2020"
 
+    describe "of a list of terms" $ do
+      let spain = Country (OpEqual "Spain")
+          john = Person (OpEqual "John")
+          year = Year (OpEq 2020)
+          movies = Type MediaMovie
+          sunny = Keyword (OpEqual "sunny")
+          desc = atomDescription
+          combined = [ ("all", "and", All), ("any", "or", Any) ]
+
+      it "joins two to four terms into a phrase" $
+        forM_ combined $ \(_, word, list) -> do
+          desc (list [spain, john]) `shouldBe`
+            "(" <> desc spain <> " " <> word <> " " <> desc john <> ")"
+          desc (list [spain, john, year]) `shouldBe`
+            "(" <> desc spain <> ", " <> desc john <> " " <> word <> " " <>
+            desc year <> ")"
+          desc (list [spain, john, year, movies]) `shouldBe`
+            "(" <> desc spain <> ", " <> desc john <> ", " <> desc year <>
+            " " <> word <> " " <> desc movies <> ")"
+
+      it "lists five terms or more under a heading" $
+        forM_ combined $ \(heading, _, list) ->
+          desc (list [spain, john, year, movies, sunny]) `shouldBe`
+            "(" <> heading <> " of: " <>
+            Text.intercalate ", " (map desc [spain, john, year, movies, sunny])
+            <> ")"
+
+      it "lists a single term, or none, under a heading too" $
+        forM_ combined $ \(heading, _, list) -> do
+          desc (list [spain]) `shouldBe`
+            "(" <> heading <> " of: " <> desc spain <> ")"
+          desc (list []) `shouldBe` "(" <> heading <> " of: )"
+
+      it "describes a month and a day of the month as a date" $ do
+        let march15 = [Month March, Day (MonthDay 15)]
+        forM_ [march15, reverse march15] $ \date -> do
+          desc (All date) `shouldSatisfy` ("March 15th" `Text.isInfixOf`)
+          desc (All date) `shouldNotSatisfy` (" and " `Text.isInfixOf`)
+        -- As is the search read back from its address.
+        (desc <$> parseAtomParams (atomToParams (All march15)))
+          `shouldBe` Right (desc (All march15))
+        -- Alternatives are no date, nor are three terms.
+        forM_ [Any march15, All (spain : march15), All (march15 ++ [spain])] $
+          \atom -> desc atom `shouldNotSatisfy` ("March 15th" `Text.isInfixOf`)
+
   describe "atomSymbols" $ do
     it "names the symbol of each simple atom" $
       forM_ [minBound .. maxBound] $ \s -> do
@@ -1094,8 +1139,6 @@ spec = parallel $ do
       atomDescContains (And (Day (MonthDay 1)) (Month January)) "January 1st"
       atomDescContains (Or (City (OpEqual "A")) (City (OpEqual "B"))) " or "
       atomDescContains (Not (Type MediaMovie)) "not "
-      atomDescContains (All [Year (OpEq 2020), Country (OpEqual "Spain")]) "all of"
-      atomDescContains (Any [Year (OpEq 2020), Country (OpEqual "Spain")]) "any of"
       atomDescContains ConstTrue "any and all pictures"
       atomDescContains (Event (OpEqual "John")) "name or one of its people is John"
       atomDescContains (Event (OpFuzzy (makeFuzzy "Jo"))) "name or people contain jo"
