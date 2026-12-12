@@ -1,4 +1,6 @@
-<h1>Listing images
+<div .search-head>
+  ^{searchStepLinks ListImagesR steps}
+  <h1>Listing images
 
 <div .row>
  <div .col-12>

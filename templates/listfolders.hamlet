@@ -1,5 +1,7 @@
 $if null fpFolders
-  <h1>Folders
+  <div .page-head>
+    ^{searchStepLinks (foldersViewRoute FoldersList) fpSteps}
+    <h1>Folders
   ^{noItemsFound fpSearch False}
 $else
   ^{foldersHead FoldersList page tools}

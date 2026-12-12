@@ -248,6 +248,15 @@ The search is image-based; i.e. all the search atoms operate on a
 picture level, and if the filter is applied to a folder, if means
 "does this folder contain any pictures that match the criteria?".
 
+A search by one year (`year=2015`, alone or together with other
+filters that must all match) has previous and next buttons at the top
+of its pages, the folders and the pictures. They lead to the same
+search, with the other filters kept, in the nearest earlier or later
+year in which it finds something: on the folders' pages, a year with
+folders; on the pictures' pages, a year with pictures. A search with
+two years, or with the year inside an `or` or a `not`, has no such
+buttons.
+
 #### Full search API
 
 The full search capability is not yet exposed in the UI, but is

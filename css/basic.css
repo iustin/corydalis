@@ -528,6 +528,15 @@ table.sortable tr.group-header .group-count {
     margin: 0;
 }
 
+/* The title of the pictures' pages of a search, after the buttons
+ * stepping the search (see searchStepLinks); the title keeps its size
+ * and place, as the grid's place on the page doesn't change. */
+.search-head {
+    display: flex;
+    align-items: center;
+    gap: 0.5rem;
+}
+
 .summary {
     display: flex;
     flex-wrap: wrap;

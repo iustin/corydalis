@@ -618,6 +618,58 @@ spec = parallel $ withApp $ do
       htmlCount "table#folderlist a[href$=/folder/2024-03-01%20Mix?status=orphaned]" 2
       checkRouteIsWithParams (ViewR "2024-03-01 Mix" "b") [("status", "orphaned")] 404
       checkRouteIsWithParams (FolderR "2024-03-01 Mix") [("status", "orphaned")] 200
+  describe "the steps of a search by year" $ do
+    let injectYears = do
+          config <- ctxConfig . appContext <$> getTestYesod
+          injectImages [ dated config "2022-05-01 Spring" "1" 2022 5 1
+                       , dated config "2024-03-02 Hike" "1" 2024 3 2
+                       , dated config "2025-07-01 Lake" "1" 2025 7 1
+                       , exifImage config "No date" "1" id ]
+    it "lead the folders to the nearest years with folders" $ do
+      injectYears
+      login
+      checkRouteIsWithParams BrowseFoldersR [("year", "2024")] 200
+      htmlCount ".page-head .search-steps a" 2
+      htmlCount ".page-head .search-steps a[href$=/search/folders/covers?year=2022]" 1
+      htmlCount ".page-head .search-steps a[href$=/search/folders/covers?year=2025]" 1
+      bodyContains "title=\"Previous: 2022\""
+      bodyContains "title=\"Next: 2025\""
+      bodyContains "aria-label=\"Step through the years\""
+      -- The list steps to the list, and the last year to none.
+      checkRouteIsWithParams ListFoldersR [("year", "2025")] 200
+      htmlCount ".page-head .search-steps a" 1
+      htmlCount ".page-head .search-steps a[href$=/search/folders/list?year=2024]" 1
+      htmlCount ".page-head .search-steps button[disabled]" 1
+      -- Also from a year without folders.
+      checkRouteIsWithParams BrowseFoldersR [("year", "2023")] 200
+      bodyContains "Nothing found"
+      htmlCount ".page-head .search-steps a[href$=/search/folders/covers?year=2022]" 1
+      htmlCount ".page-head .search-steps a[href$=/search/folders/covers?year=2024]" 1
+      checkRouteIsWithParams ListFoldersR [("year", "2023")] 200
+      htmlCount ".page-head .search-steps a[href$=/search/folders/list?year=2024]" 1
+    it "lead the pictures to the nearest years with pictures" $ do
+      injectYears
+      login
+      checkRouteIsWithParams ListImagesR [("year", "2022")] 200
+      htmlCount ".search-head .search-steps a" 1
+      htmlCount ".search-head .search-steps a[href$=/search/images/list?year=2024]" 1
+      -- Also from a year without pictures.
+      checkRouteIsWithParams ListImagesR [("year", "2023")] 200
+      htmlCount ".search-head .search-steps a" 2
+    it "keep the rest of the search" $ do
+      injectYears
+      login
+      checkRouteIsWithParams BrowseFoldersR [("type", "image"), ("year", "2024")] 200
+      htmlCount ".page-head .search-steps a[href$=/search/folders/covers?type=image&year=2022&and]" 1
+    it "aren't there without one year to step" $ do
+      injectYears
+      login
+      forM_ [ [], [("year", ">2022")], [("no-year", "")]
+            , [("year", "2022"), ("year", "2024")] ] $ \params -> do
+        checkRouteIsWithParams BrowseFoldersR params 200
+        htmlCount ".search-steps" 0
+        checkRouteIsWithParams ListImagesR params 200
+        htmlCount ".search-steps" 0
   it "lists images" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages [exifImage config "list-a" "img1" id]

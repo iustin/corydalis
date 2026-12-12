@@ -147,6 +147,29 @@ generatePrevNext k m r = do
       nextRoute = r <$> Set.lookupGT k m
   $(widgetFile "prevnext")
 
+-- | The links of a search page to the given page (the first page of
+-- a grid) of the searches one step away (see 'searchSteps'), if the
+-- search steps.
+searchStepLinks :: Route App -> Maybe SearchSteps -> Widget
+searchStepLinks _ Nothing = return ()
+searchStepLinks route (Just steps) = [whamlet|
+  <div .btn-group .search-steps role="group" aria-label="Step through the #{stepsWhat steps}">
+    ^{stepLink "Previous" "fa-caret-left" (stepsPrev steps)}
+    ^{stepLink "Next" "fa-caret-right" (stepsNext steps)}
+  |]
+  where
+    stepLink :: Text -> Text -> Maybe SearchStep -> Widget
+    stepLink which icon (Just step) =
+      let label = which <> ": " <> stepLabel step
+      in [whamlet|
+        <a href=@?{(route, stepParams step)} .btn .btn-light .btn-sm title=#{label} aria-label=#{label}>
+          <span .fa-solid .#{icon} .fa-lg aria-hidden="true">
+        |]
+    stepLink which icon Nothing = [whamlet|
+      <button .btn .btn-light .btn-sm disabled=disabled aria-label="#{which}: none">
+        <span .fa-solid .#{icon} .fa-lg aria-hidden="true">
+      |]
+
 imageList :: Int -> UrlParams -> Bool -> Bool -> [Image] -> Widget
 imageList thumbsize params showParent hideStatus images = do
   let exifs = map imgExif images

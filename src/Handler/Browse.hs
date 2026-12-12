@@ -63,8 +63,9 @@ browseImages onlyPage page = do
     invalidArgs ["Negative page index"]
   (ctx, config, params, atom, search_string, _) <- searchContext
   foldersR <- getFoldersRoute
-  elems' <- liftIO $ Map.elems . fst <$> searchImages ctx atom
-  let pageSize = cfgPageSize config
+  (results, searchSteps') <- liftIO $ searchImagesAndSteps ctx atom
+  let elems' = Map.elems (fst results)
+      pageSize = cfgPageSize config
       -- Computed as Integers, as page times page size can be past the
       -- largest Int (for a crafted page number); they are only turned
       -- back into Ints once within the list. A page past the last
@@ -81,6 +82,9 @@ browseImages onlyPage page = do
       firstPage = if onlyPage then page else 0
       nextPage = page + 1
       can_find_elems = atomFindsFiles atom
+      -- Only the whole page has the links (the script takes the
+      -- grid's items alone from one page).
+      steps = if onlyPage then Nothing else searchSteps'
   debug <- encodeToLazyText . appShouldLogAll . appSettings <$> getYesod
   defaultLayout $ do
     setHtmlTitle "browsing images"
