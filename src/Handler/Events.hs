@@ -45,7 +45,6 @@ module Handler.Events
   , declaredFolders
   , byYear
   , hintReason
-  , folderDays
   , folderDates
   , personChoices
   , YamlTrouble (..)
@@ -56,7 +55,6 @@ import           Data.Char            (isDigit)
 import qualified Data.Map.Strict      as Map
 import qualified Data.Text            as Text
 import qualified Data.Text.Short      as TS
-import           Data.Time            (diffDays)
 
 import           Exif                 (GroupExif (gExifPeople))
 import           Handler.FolderGroups (FolderKind (..), folderKindName)
@@ -100,13 +98,6 @@ hintReason :: EventHint -> Text
 hintReason SeveralDays  = "Its pictures span more than two days."
 hintReason AWeekOrMore  = "Its pictures span a week or more."
 hintReason ManyPictures = "It has at least " <> tshow hintMinPics <> " pictures."
-
--- | The number of days a folder spans (see 'folderDaySpan'), counting
--- the first and the last one.
-folderDays :: PicDir -> Integer
-folderDays dir =
-  let (start, end) = folderDaySpan dir
-  in diffDays end start + 1
 
 -- | The days a folder spans (see 'folderDaySpan'), as text.
 folderDates :: PicDir -> Text

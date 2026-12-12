@@ -44,7 +44,7 @@
                   <td>
                     <a href=@{CurateFolderEventR (pdName dir)}>#{pdName dir}
                   <td>#{folderDates dir}
-                  <td .number>#{folderDays dir}
+                  <td .number>#{folderDayCount dir}
                   <td .number>#{Map.size (pdImages dir)}
                   <td>#{folderKindName (EventFolder (hintKind hint))}
                   <td>#{hintReason hint}
@@ -74,7 +74,7 @@
                   <td>
                     <a href=@{CurateFolderEventR (pdName dir)}>#{pdName dir}
                   <td>#{folderDates dir}
-                  <td .number>#{folderDays dir}
+                  <td .number>#{folderDayCount dir}
                   <td .number>#{Map.size (pdImages dir)}
                   <td>#{declaredLabel (pdEvent dir)}
                   <td>#{fromMaybe "" (declaredName (pdEvent dir))}

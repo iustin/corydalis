@@ -200,12 +200,6 @@ spec = parallel $ do
         yamlTrouble (dir used [unused])
           `shouldBe` YamlTrouble [] ["/src2/f/corydalis.yaml"] True
 
-    describe "folderDays" $
-      it "counts the days of the pictures, the first and last included" $ \config -> do
-        folderDays (datedPics config "one" 3 3) `shouldBe` 1
-        folderDays (datedPics config "four" 1 4) `shouldBe` 4
-        -- Without dated pictures, the folder's own day.
-        folderDays (createTestPicDir "none") `shouldBe` 1
     describe "folderDates" $
       it "gives the first and the last day of the pictures" $ \config -> do
         -- Without dated pictures, the folder's own day.
