@@ -217,7 +217,9 @@ test.describe('logged in user', () => {
     r = await get(ctx, '/list/problems');
     expect(r.status).toBe(200);
     expect(r.body).toContain(PROBLEM);
-    r = await get(ctx, FURL + '/images/IMG_BAD');
+    r = await get(ctx, FURL + '/image-metadata/IMG_BAD');
+    expect(r.body, 'the exif warning').toContain(PROBLEM);
+    r = await get(ctx, FURL + '/image-record/IMG_BAD');
     expect(r.body, 'the exif warning').toContain(PROBLEM);
     expect(r.body, 'full paths').toContain(lib());
   });
