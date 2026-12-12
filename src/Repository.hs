@@ -461,8 +461,12 @@ data PicDir = PicDir
   , pdUntracked :: ![File]           -- ^ Files of unknown type, not treated as images.
   , pdYear      :: !(Maybe Integer)  -- ^ The approximate year of the
                                      -- earliest picture.
-  , pdTimestamp :: !(Maybe LocalTime)  -- ^ The approximate date of the
-                                       -- first picture.
+  , pdTimestamp :: !(Maybe LocalTime)  -- ^ The folder's date: that
+                                       -- of its earliest picture, else
+                                       -- of its name, else a guess (see
+                                       -- 'Repository.Build.chooseFolderDate');
+                                       -- 'Nothing' until the folder is
+                                       -- finished.
   , pdExif      :: !GroupExif
   , pdStats     :: !Stats
   , pdEvent     :: !EventCuration
@@ -979,11 +983,12 @@ repoProblems =
 -- (such as the folders' statistics), so that the values of an
 -- older cache aren't loaded: the folders' are computed again when
 -- loading it (see 'Repository.Build.restoreSharing'), but the
--- repository's own ('repoStats' and 'repoExif') are loaded as they
--- are, and wouldn't match them. (A change to how a file's exif is
+-- repository's own ('repoStats' and 'repoExif', and the errors the
+-- scan recorded, such as 'Repository.Build.guessedDates') are loaded
+-- as they are, and wouldn't match them. (A change to how a file's exif is
 -- read needs a new 'Exif.BExifRevision' too, as a scan reads the
 -- binary exif cache first.)
-data CacheRevision = CacheRevision2
+data CacheRevision = CacheRevision3
   deriving (Show, Eq, Generic, Data)
 
 instance Store CacheRevision
@@ -1003,4 +1008,4 @@ type CachedRepo = (CacheRevision, Config, Repository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "48m5DbQtQO2v-YKXN0-B5wlHaLo="
+repoCacheVersion = hashedVersionConfig "rdMGwblim__Nq-p3S4WXOz_pLOU="

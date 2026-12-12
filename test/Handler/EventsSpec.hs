@@ -325,7 +325,9 @@ spec = parallel $ do
                    \<td>2020-06-01 to 2020-06-05</td>\n<td class=\"number\">5</td>\n\
                    \<td class=\"number\">2</td>\n<td>Getaway</td>\n\
                    \<td>Its pictures span more than two days.</td>"
-      bodyContains "<h2 class=\"h4\">Unknown year</h2>"
+      -- Its pictures have no date, but its name has one, of the same
+      -- year.
+      bodyNotContains "Unknown year"
       bodyContains "/curate/events/2020-07-07-picnic\">2020-07-07-picnic</a>\n</td>\n\
                    \<td>unknown</td>\n<td class=\"number\"></td>\n\
                    \<td class=\"number\">52</td>\n<td>Occasion</td>\n\

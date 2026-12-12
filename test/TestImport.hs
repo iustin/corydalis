@@ -963,6 +963,16 @@ convertTestImage args = do
 writeRealJpeg :: FilePath -> IO ()
 writeRealJpeg path = convertTestImage ["-size", "8x8", "xc:white", "jpeg:" ++ path]
 
+-- | Writes a real JPEG image, whose exif says when it was taken
+-- (@YYYY:MM:DD HH:MM:SS@), using ImageMagick and exiftool.
+writeDatedJpeg :: FilePath -> String -> IO ()
+writeDatedJpeg path time = do
+  writeRealJpeg path
+  (code, _, err) <- readProcess $
+    proc "exiftool" ["-q", "-overwrite_original", "-DateTimeOriginal=" ++ time, path]
+  unless (code == ExitSuccess) $
+    expectationFailure ("Failed to date test image: " ++ show err)
+
 -- | Writes a non-empty file, creating its directory if needed.
 writeNonEmpty :: FilePath -> IO ()
 writeNonEmpty path = do

@@ -270,7 +270,10 @@ spec = parallel $ do
         v <- responseJson
         jsonShouldBe v ["folder"] "nav-b"
         jsonShouldBe v ["image"] "1"
-        jsonShouldBe v ["year"] "?"
+        -- Neither the folder's name nor its pictures have a date: its
+        -- date is a guess from its files' times, which are zero here.
+        jsonShouldBe v ["year"] "1970"
+        jsonShouldBe v ["yearurl"] "http://localhost:3000/search/folders/by-year/1970"
         jsonShouldBe v ["current", "name"] "1"
         jsonShouldBe v ["current", "info"] "http://localhost:3000/image/info/nav-b/1?all=0"
         jsonShouldBe v ["current", "view"] "http://localhost:3000/view/nav-b/1?all=0"

@@ -1795,8 +1795,9 @@ searchFindsImages atom = any finds
 -- none does, and the search for pictures skips the folder without
 -- testing them. Terms that a folder tests through its statistics (or
 -- its name or event) give the folder search, which finds a folder
--- when one of its pictures matches (and sometimes more, such as an
--- empty folder for an unknown year); terms that a folder would test
+-- when one of its pictures matches (and sometimes more, such as a
+-- folder for its own year, which none of its pictures may have);
+-- terms that a folder would test
 -- through each picture, and negations, give no answer ('True').
 folderMayMatch :: Atom -> PicDir -> Bool
 -- The tests of the sub-terms are built once, not for each folder.
