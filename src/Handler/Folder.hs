@@ -77,13 +77,7 @@ showFolderEvent showPath (Tagged path ev) _ = do
       kindLabel = folderKindName kind
       kindClasses = folderKindIcon kind
       eventNameText = TS.toText (eventName ev)
-      people = eventPeople ev
-      -- The events of this kind that have the person (or whose name
-      -- is the person's).
-      personParams p =
-        [ (symbolName TEventKind, eventKindKeyword (eventKind ev))
-        , (symbolName TEvent, p)
-        ]
+      people = Text.intercalate ", " . map (formatPerson True) $ eventPeople ev
   [whamlet|
     <div .mb-2>
       <span>
@@ -95,11 +89,7 @@ showFolderEvent showPath (Tagged path ev) _ = do
     $if null people
       <div .text-muted>No people annotated for this event.
     $else
-      $forall p <- people
-        $with pText <- TS.toText p
-          $with searchParams <- personParams pText
-            <a .btn .btn-light .btn-sm .me-1 .mb-1 href="@?{(SearchR,searchParams)}">
-              #{formatPerson True p}
+      <div .mb-2>People: #{people}
 
     <div .text-muted>This event is declared in #
       <span .monolight>#{quoteMarkup $ showPath $ TS.toString path}
