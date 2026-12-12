@@ -659,8 +659,10 @@ spec = parallel $ withApp $ do
     it "keep the rest of the search" $ do
       injectYears
       login
+      -- The address is year=2024&type=image: the test's requests have
+      -- their parameters in reverse. The link keeps that order.
       checkRouteIsWithParams BrowseFoldersR [("type", "image"), ("year", "2024")] 200
-      htmlCount ".page-head .search-steps a[href$=/search/folders/covers?type=image&year=2022&all=2]" 1
+      htmlCount ".page-head .search-steps a[href$=/search/folders/covers?year=2022&type=image&all=2]" 1
     it "aren't there without one year to step" $ do
       injectYears
       login

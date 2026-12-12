@@ -1520,7 +1520,8 @@ anyAtom = go . nub
 -- to the stack.
 --
 -- Useful for any/all to correctly pop the required amount of items
--- from the stack, and not all.
+-- from the stack, and not all. The function gets the items in the
+-- order of their parameters (the stack has the last one first).
 anyAllParser :: ([Atom] -> Atom) -> [Atom] -> Int -> Either Text [Atom]
 anyAllParser _ _ count | count < 0 =
   Left $ sformat ("Invalid number of items to combine (must not be negative): " % int) count
@@ -1528,7 +1529,7 @@ anyAllParser fn stack count =
   let (selected, remaining) = splitAt count stack
   in if length selected < count
      then Left $ sformat ("Failed to pop " % int % " items from the stack " % shown) count stack
-     else Right $ fn selected:remaining
+     else Right $ fn (reverse selected):remaining
 
 rpnParser :: [Atom] -> (Text, Text) -> Either Text [Atom]
 -- Short forms of @all=2@ and @any=2@.
@@ -1606,10 +1607,10 @@ showShutterSpeed v
   | v >= 1 = sformat (shortest % "s") v
   | otherwise = sformat ("1/" % fixed 0 % "s") (1/v)
 
--- | Parses search parameters into one atom, combining the atoms in
--- their stack's order (see 'parseAtomStack').
+-- | Parses search parameters into one atom, combining the atoms that
+-- they give (see 'parseAtomListParams'), in the parameters' order.
 parseAtomParams :: [(Text, Text)] -> Either Text Atom
-parseAtomParams = fmap allAtom . parseAtomStack
+parseAtomParams = fmap allAtom . parseAtomListParams
 
 -- | Parses the parameters of a list of atoms, as given by concatenating
 -- their 'atomToParams'; 'parseAtomParams' combines them into one.
