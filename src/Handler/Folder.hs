@@ -77,6 +77,7 @@ showFolderEvent showPath (Tagged path ev) _ = do
       kindLabel = folderKindName kind
       kindClasses = folderKindIcon kind
       eventNameText = TS.toText (eventName ev)
+      -- Plain names: no search finds an event by its people.
       people = Text.intercalate ", " . map (formatPerson True) $ eventPeople ev
   [whamlet|
     <div .mb-2>

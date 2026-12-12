@@ -2,6 +2,8 @@
 
 Date: 2026-12-04. Status: accepted; implemented in three pull requests
 (see [the plan](#plan)), of which the first carried this record.
+Extended on 2026-12-12 with [the event atom by name
+only](#the-event-atom-by-name-only-2026-12-12).
 
 Folder events keep a fixed list of kinds in the code, but the list
 gets a second level: each kind may belong to a category, and the code
@@ -192,7 +194,8 @@ next to other words, while an address stands alone and has to say
 what it lists (as `/list/image-status` does for the atom `status`).
 
 **`event`** is a text atom, and it looks at the people as well as the
-name.
+name. (No longer: see [the event atom by name
+only](#the-event-atom-by-name-only-2026-12-12).)
 
 | In an address | In a quick search | Finds the folders |
 | --- | --- | --- |
@@ -496,3 +499,57 @@ attributes of the folders list and its scripts (`DAY_TO_DAY` in
 therefore changes those scripts and their tests for `noevent`. The
 keywords that the later two rename change the pages' data only, as no
 script names a kind of event.
+
+## The event atom by name only (2026-12-12)
+
+A change to the `event` atom: it matches the name of the event only,
+no longer its people.
+
+### Context
+
+`event` matched the name of an event or one of its people (see
+["Search"](#search) above), as the atoms of the kinds had before it:
+`kind=birthday&event=Ann` found the birthdays of Ann whatever they
+were named, and each person on a folder's page was a link to such a
+search.
+
+One atom for two things did not hold up:
+
+- A search for "Ann" as an event found the event named Ann, and also
+  every event that Ann was merely part of.
+- The atom could not be described or listed simply. Its description
+  read "event name or people contain rome". The list of events has a
+  row per name, so the search of a row could find more folders than
+  the row counted, when its name was also a person of another event.
+
+### Decision
+
+`event` matches the name of the event, whole or by a part of it. The
+forms for every declared event (`event=~`) and for none (`no-event`)
+stay as they were.
+
+| In an address | In a quick search | Finds the folders |
+| --- | --- | --- |
+| `event=Rome` | | whose event has exactly that name |
+| `event=~rome` | `event:rome` | whose event's name contains the text |
+
+The people of an event are not searched. A folder's page shows them
+as plain names, in one line, where it had a link for each. The
+description of the atom reads "event name contains rome". In the list
+of events, the search of a row finds exactly the folders that the row
+counts.
+
+### Alternatives
+
+| Alternative | For it | Why not |
+| --- | --- | --- |
+| A second atom for the people of an event | The events of a person stay searchable | One more atom for one field of one kind of folder, next to the atom for the people in the pictures, which finds the pictures of a person in any folder. |
+| Keeping the people in the atom, and listing them among the events | The list and the atom would agree | A list of names and people mixed reads badly, and the search for a name would still find the events that a person of that name was part of. |
+
+### Consequences
+
+- A search that gave a person as the event (`kind=birthday&event=Ann`)
+  finds only the events of that name. An event that should be found
+  by a person says so in its name.
+- The quick search `kind:birthday event:ann` looks at the names of the
+  birthdays only.

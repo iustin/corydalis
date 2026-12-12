@@ -6,6 +6,9 @@
 
 - The repository cache has a new format, so the first start after
   upgrading scans the library again.
+- The `event` search filter matches the name of an event only, no
+  longer its people: change a saved search that gave a person as the
+  event (such as `kind=birthday&event=Ann`) to the event's name.
 
 ### Improvements
 
