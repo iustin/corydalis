@@ -29,7 +29,8 @@ import qualified Data.Map         as Map
 import qualified Data.Set         as Set
 import qualified Data.Text        as Text
 import qualified Data.Text.Short  as TS
-import           Data.Time (LocalTime (..), midnight, showGregorian)
+import           Data.Time (LocalTime (..), TimeOfDay (..), ZonedTime (..),
+                            hoursToTimeZone, midnight, showGregorian)
 import           Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
 import           Test.QuickCheck   (Gen, arbitrary, choose, elements,
                                     forAll, listOf, oneof, (===))
@@ -491,6 +492,17 @@ spec = parallel $ do
         pdYear folder `shouldBe` 2023
         -- The hint spans both directories' dates.
         folderHint folder `shouldBe` Just AWeekOrMore
+      it "dates a folder by the day where its picture was taken, not in UTC" $ \config -> do
+        let takenAt y m d hour zone =
+              def { exifCreateDate = Just . ExifTime $
+                      ZonedTime (LocalTime (fromGregorian y m d) (TimeOfDay hour 0 0))
+                                (hoursToTimeZone zone) }
+            folder exif = finishFolder $ buildFolderFromInodes config "folder" "/p" True
+                            [mkInode "a.nef"] (Map.singleton "a.nef" (Right exif)) Unreviewed
+        -- In UTC, 2024-06-01 17:00: a day earlier.
+        pdDate (folder (takenAt 2024 6 2 2 9)) `shouldBe` fromGregorian 2024 6 2
+        -- In UTC, 2024-06-02 07:00: a day later.
+        pdDate (folder (takenAt 2024 6 1 23 (-8))) `shouldBe` fromGregorian 2024 6 1
       it "keeps an explicit yaml event over the dates of a finished folder" $ \config -> do
         let ev = Event { eventKind = BirthdayEvent, eventName = "Birthday", eventPeople = [] }
             cache = Map.fromList [("a.nef", Right (datedExif 2024 6 1)), ("b.nef", Right (datedExif 2024 6 20))]
