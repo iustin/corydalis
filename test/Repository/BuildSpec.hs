@@ -511,9 +511,29 @@ spec = parallel $ do
             again = finishFolder folder { pdImages = Map.insert "c" dated (pdImages folder) }
         folderHint folder `shouldBe` Just SeveralDays
         folderHint again `shouldBe` Just AWeekOrMore
-        let undated = finishFolder $ buildFolderFromInodes config "folder" "/p" True
-                        [mkInode "a.nef"] Map.empty Unreviewed
-        pdTimestamp undated `shouldBe` Nothing
+      it "dates a folder by its name when no picture has a date" $ \config -> do
+        let folder = finishFolder $ buildFolderFromInodes config "2019-05-04 scans" "/p" True
+                       [mkInode "a.nef"] Map.empty Unreviewed
+        pdTimestamp folder `shouldBe` Just (LocalTime (fromGregorian 2019 5 4) midnight)
+        pdYear folder `shouldBe` Just 2019
+      it "dates a folder by the times of its images' files, without a date" $ \config -> do
+        let later = fileTimeOn 2021 1 2
+            folder = finishFolder $ buildFolderFromInodes config "scans" "/p" True
+                       [ inodeWithTimes "a.nef" later later
+                       , inodeWithTimes "a.jpg" later (fileTimeOn 2020 3 4)
+                       , inodeWithTimes "notes.other" later later
+                       ] Map.empty Unreviewed
+        pdTimestamp folder `shouldBe` Just (fileTimeDate 2020 3 4)
+        pdYear folder `shouldBe` Just 2020
+      it "dates a folder by the times of its untracked files, without a date" $ \config -> do
+        let later = fileTimeOn 2021 1 2
+            folder = finishFolder $ buildFolderFromInodes config "scans" "/p" True
+                       [ inodeWithTimes "a.nef" later later
+                       , inodeWithTimes "corydalis.yaml" (fileTimeOn 2020 3 4) later
+                       ] Map.empty Unreviewed
+        map fileName (pdUntracked folder) `shouldBe` ["corydalis.yaml"]
+        pdTimestamp folder `shouldBe` Just (fileTimeDate 2020 3 4)
+        pdYear folder `shouldBe` Just 2020
       it "keeps unknown and extensionless files out of the image map" $ \config -> do
         let eImg = datedExif 2024 6 1
             eOther = datedExif 1999 1 1

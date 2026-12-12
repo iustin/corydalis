@@ -258,11 +258,10 @@ folders; on the pictures' pages, a year with pictures.
 A search by the whole name of one event (`event=Rome`) has the same
 buttons on the folders' pages. They lead to the nearest event before
 and after it for which the search finds folders, with the events in
-the order in which they start (each with its earliest folder; the
-events without a dated folder come last). With a kind added
-(`kind=birthday`), they step through the birthdays. A search by a part
-of a name (`event=~rome`), or by a name that no folder declares,
-doesn't step.
+the order in which they start (each with its earliest folder). With a
+kind added (`kind=birthday`), they step through the birthdays. A
+search by a part of a name (`event=~rome`), or by a name that no
+folder declares, doesn't step.
 
 There are no such buttons when a search has two filters that step (two
 years, or a year and the whole name of an event), or when the year or
@@ -432,13 +431,15 @@ However, even for some simple cases this fails:
 - an empty search filter, meaning "match all" (technically, _all_ with
   no parameters) will return also folders with no pictures; I consider
   this the natural behaviour when wanting to list all _folders_.
-- a search for "no year information" will return the combination of
-  the usual "folders containing pictures with no date information" and
-  folders for which we can't determined the date at all (meaning no
-  pictures with date information at all); again, I think this is more
-  natural and allows cleaning mistakes in the repository.
+- a search for "no year information" returns the folders containing
+  pictures with no date information, which allows cleaning mistakes in
+  the repository. It doesn't look at the folders' own dates: every
+  folder has one (see [Folders](#folders)).
+- a search by year (`year=2024`) also returns the folders whose own
+  date is in that year, from their name or a guess, even when none of
+  their pictures is.
 
-These two exceptions show that the mapping of the atom types
+These exceptions show that the mapping of the atom types
 between folders and images is not an exact `1:1`, so starting with
 version 0.4 the meaning has changed significantly for complex
 searches. Folder search now means returning the folders which can
@@ -566,7 +567,20 @@ movie (including files with no extension, checksum files, and
 `corydalis.yaml`) are not treated as pictures. They are still listed
 in the details of the folder's page as untracked files (except a
 `corydalis.yaml` that says what the folder is), but they are not
-viewed, rendered, or used for folder timestamps.
+viewed or rendered, and their times only count for a folder's date
+when it is a guess (see below).
+
+Every folder has a date. It is the date of the folder's earliest
+picture; when no picture has a date, it is the first date written as
+`YYYY-MM-DD` in the folder's name, wherever it stands (`trip
+2024-05-04` is dated 4 May 2024; ten such characters within a longer
+number, as in `12024-05-04`, don't count). When the name holds no date
+either, the date is a guess: the earliest modification or change time
+of the folder's files, its untracked files included, in UTC (or 1
+January 1970 for a folder without any file). The scan lists each
+folder with a guessed date among its errors, with the date it got; to
+clear the error, add a picture with a date to the folder, or put the
+date in its name.
 
 The classification of folders into only one of these categories is not
 perfect; for example, an _unprocessed_ folder can contain standalone

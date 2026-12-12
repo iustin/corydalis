@@ -559,17 +559,6 @@ linkedStatus images img =
     (_, status) -> status
   where hasMaster name = maybe False (isJust . imgRawPath) (Map.lookup name images)
 
--- | The earliest date among images, if any has one.
-earliestDate :: Map ImageName Image -> Maybe LocalTime
-earliestDate =
-  -- Evaluated at each step (not only down to its Just).
-  Map.foldl' (\a img ->
-                case (a, imageLocalDate img) of
-                  (Just x, Just y) -> Just $! min x y
-                  (Nothing, d)     -> d
-                  (_, Nothing)     -> a
-             ) Nothing
-
 -- | Fills in a composite image's exif from its first component's (see
 -- 'fillCompositeExif'). Other images are left as they are.
 linkedExif :: Map ImageName Image -> Image -> Exif
@@ -631,11 +620,11 @@ finishFolder unshared =
                                     , imgExif = linkedExif linked img
                                     }) linked
       stats = addUntrackedFiles (pdUntracked dir) (computeImagesStats images)
-      timestamp = earliestDate images
+      (timestamp, _) = finishedDate dir { pdImages = images, pdStats = stats }
   in dir { pdImages = images
          , pdTimeSort = buildTimeSort images
-         , pdYear = localDateToYear <$> timestamp
-         , pdTimestamp = timestamp
+         , pdYear = Just (localDateToYear timestamp)
+         , pdTimestamp = Just timestamp
          , pdExif = buildGroupExif images
          , pdStats = stats
          }

@@ -31,7 +31,7 @@ import qualified Data.Map         as Map
 import qualified Data.Set         as Set
 import qualified Data.Store
 import qualified Data.Text.Short  as TS
-import           Data.Time        (getZonedTime)
+import           Data.Time        (LocalTime (..), TimeOfDay (..), getZonedTime)
 import           Control.Concurrent.STM.TSem (signalTSem, waitTSem)
 import           Data.Char        (isDigit)
 import qualified Data.Text        as Text
@@ -245,6 +245,26 @@ spec = parallel $ do
           all (\e -> all (`Text.isInfixOf` e) [pack (src </> "corydalis.yaml"), pack (out </> "corydalis.yaml")])
         pdEventErrors <$> Map.lookup (fromString name) (repoDirs final) `shouldBe`
           Just [EventFileUnused (fromString (out </> "corydalis.yaml"))]
+      it "reports a folder whose date is a guess, and only that one" $ \ctx -> do
+        -- All names match the default pattern of the folders' names,
+        -- but only the second holds a real date. The picture of the
+        -- first has none, the one of the third has one.
+        let guessed = "2024-02-30 x"
+            named = "2024-06-06 y"
+            pictured = "2024-02-31 z"
+            folder name = sourceDir ctx </> "2024" </> name
+        forM_ [guessed, named] $ \name -> touchFile (folder name </> "a.nef")
+        createDirectoryIfMissing True (folder pictured)
+        writeDatedJpeg (folder pictured </> "a.jpg") "2024:03:01 10:00:00"
+        _ <- scanAll ctx
+        final <- waitForScan ctx
+        let errsOf name = filter ((== pack name) . peItem)
+                            . pgErrors . wrDone . rsScanResults $ repoStatus final
+        length (errsOf guessed) `shouldBe` 1
+        map peError (errsOf named) `shouldBe` []
+        map peError (errsOf pictured) `shouldBe` []
+        pdTimestamp <$> Map.lookup (fromString pictured) (repoDirs final) `shouldBe`
+          Just (Just (LocalTime (fromGregorian 2024 3 1) (TimeOfDay 10 0 0)))
       it "uses a finished cached repository, without scanning" $ \ctx -> do
         now <- getZonedTime
         writeDiskCache (ctxConfig ctx) (cached (finished now))

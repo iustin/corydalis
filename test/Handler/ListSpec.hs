@@ -38,7 +38,6 @@ import           Handler.Widgets      (CoverBox (..), coverSizes,
                                        previewWidths)
 import           Indexer
 import           Repository
-import           Repository.Build     (hintMinPics)
 import           Repository.Scan      (launchScanFileSystem, waitForScan)
 import           Utils.Timestamp      (Timestamp (..))
 
@@ -143,7 +142,8 @@ spec = parallel $ withApp $ do
         , dated config "2024-03-02 Hike" "2" 2024 3 2
         , dated config "2024-03-09" "1" 2024 3 9
         , dated config "2023-12-24 Christmas" "1" 2023 12 24
-        , exifImage config "No date" "1" id
+          -- Dated by its name alone.
+        , exifImage config "2023-12-30 Scans" "1" id
         ]
       login
       checkRoute BrowseFoldersR
@@ -153,18 +153,17 @@ spec = parallel $ withApp $ do
       htmlAnyContain ".summary" "2023 – 2024"
       htmlAllContain ".toolbar .nav-link.active" "Covers"
       htmlCount ".toolbar .nav-link" 2
-      -- The years, the oldest first, and the folders without a date.
-      htmlCount ".year-group" 3
+      -- The years, the oldest first.
+      htmlCount ".year-group" 2
       htmlCount "#y2023" 1
       htmlCount "#y2024" 1
-      htmlCount "#undated" 1
       htmlAnyContain "#y2024 .group-head" "2 folders · 3 pictures"
       -- The months, and their folders.
-      htmlCount ".month-row" 3
+      htmlCount ".month-row" 2
       htmlAnyContain "#m2024-03 .month-label" "March"
       htmlAnyContain "#m2024-03 .month-label" "2 day-to-day"
       htmlCount "#m2024-03 .folder-tile" 2
-      htmlCount "#m2023-12 .folder-tile" 1
+      htmlCount "#m2023-12 .folder-tile" 2
       htmlCount ".folder-tile .cover img" 4
       -- A choice of previews, unlike the list's thumbnails: these
       -- pictures have no dimensions, so are taken to be square.
@@ -223,21 +222,6 @@ spec = parallel $ withApp $ do
       htmlAllContain "#m2024-03 .tile-info" "20 Mar"
       checkRoute ListFoldersR
       htmlCount "tr[data-month=2024-03] td[data-text=2019-01-01 Scans]" 1
-    it "shows a folder without a date by its pictures alone, with nothing to separate" $ do
-      config <- ctxConfig . appContext <$> getTestYesod
-      injectImages $
-        [ dated config "2024-03-02 Hike" "1" 2024 3 2
-        , exifImage config "No date" "1" id ] ++
-        -- Many pictures: it looks like an event, so it has a kind.
-        [ exifImage config "No date either" (tshow i) id | i <- [1 .. hintMinPics] ]
-      login
-      checkRoute BrowseFoldersR
-      htmlCount "#undated .folder-tile" 2
-      htmlAnyContain "#undated .folder-tile[data-kind=day-to-day] .tile-info .visually-hidden" "1 picture"
-      htmlCount "#undated .folder-tile[data-kind=occasion] .tile-info .kind-icon" 1
-      htmlNoneContain "#undated .tile-info" "·"
-      -- A date is still told apart from the pictures.
-      htmlAllContain "#m2024-03 .tile-info" "·"
     it "shows the kind of the events" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages $
@@ -514,13 +498,12 @@ spec = parallel $ withApp $ do
       htmlAllContain (trip <> " .sub.d-sm-none") "2024-05-01"
       htmlAllContain (trip <> " .sub.d-sm-none") "4 days"
       htmlCount (trip <> " .sub.d-sm-none .kind-icon[role=img][aria-label=Getaway]") 1
-    it "has an empty month for a folder without a date" $ do
+    it "has the month of a folder dated by its name alone" $ do
       config <- ctxConfig . appContext <$> getTestYesod
-      injectImages [ exifImage config "No date" "1" id ]
+      injectImages [ exifImage config "2024-05-04 Scans" "1" id ]
       login
       checkRoute ListFoldersR
-      htmlCount "tr[data-name=No date][data-month]" 1
-      bodyContains "data-month=\"\""
+      htmlCount "tr[data-name=2024-05-04 Scans][data-month=2024-05]" 1
     it "has no switch to the events when the folders are of one sort" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [ dated config "2024-05-20" "1" 2024 5 20
@@ -573,7 +556,7 @@ spec = parallel $ withApp $ do
       htmlCount ".jump-menu a" 2
       htmlAnyContain ".jump-menu a" "2023"
       bodyContains "href=\"#y2024\""
-    it "has nowhere to jump to in a single group, and names the folders without a date" $ do
+    it "has nowhere to jump to in a single group, and jumps to the year of a folder dated by its name" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [ dated config "2024-03-02 Hike" "1" 2024 3 2
                    , dated config "2024-03-09 Walk" "1" 2024 3 9 ]
@@ -583,13 +566,13 @@ spec = parallel $ withApp $ do
         htmlCount ".jump-toggle" 0
         htmlCount ".jump-menu" 0
       injectImages [ dated config "2024-03-02 Hike" "1" 2024 3 2
-                   , exifImage config "No date" "1" id ]
+                   , exifImage config "2023-07-01 Scans" "1" id ]
       forM_ [BrowseFoldersR, ListFoldersR] $ \route -> do
         checkRoute route
         htmlCount ".jump-menu a" 2
         htmlAnyContain ".jump-menu a" "2024"
-        htmlAnyContain ".jump-menu a" "No date"
-        bodyContains "href=\"#undated\""
+        htmlAnyContain ".jump-menu a" "2023"
+        bodyContains "href=\"#y2023\""
     it "links a folder's cover to the folder when the cover picture doesn't match the search" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       -- A folder matched by two people on different pictures (no single
