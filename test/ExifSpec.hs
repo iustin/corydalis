@@ -294,6 +294,61 @@ spec = parallel $ do
       showLensType (lensType (LensInfo (mkSym "unknown") (mkSym "unknown") Nothing Nothing Nothing))
         `shouldBe` "unknown"
 
+  describe "promoteFileExif" $ do
+    let sym = Just . mkSym
+        withCountry c = def { exifCountry = sym c }
+        names = setFromList . map mkSym
+    it "gives the default exif for an image without files" $
+      promoteFileExif Nothing Nothing [] Nothing [] `shouldBe` def
+    it "takes a value from the first file that has it" $ do
+      let country re se je mm me = exifCountry (promoteFileExif re se je mm me)
+      -- The order is: the raw file, the sidecar, the processed files,
+      -- the master movie, then the other movies.
+      country (Just (withCountry "raw")) (Just (withCountry "sidecar"))
+              [withCountry "jpeg 1", withCountry "jpeg 2"]
+              (Just (withCountry "master movie")) [withCountry "movie"]
+        `shouldBe` sym "raw"
+      country (Just def) (Just (withCountry "sidecar")) [withCountry "jpeg 1"]
+              Nothing [] `shouldBe` sym "sidecar"
+      country (Just def) (Just def) [def, withCountry "jpeg 2"]
+              (Just (withCountry "master movie")) [] `shouldBe` sym "jpeg 2"
+      country Nothing Nothing [def] (Just (withCountry "master movie"))
+              [withCountry "movie"] `shouldBe` sym "master movie"
+      country Nothing Nothing [] (Just def) [def, withCountry "movie 2"]
+        `shouldBe` sym "movie 2"
+    it "takes each field on its own" $ do
+      let raw = def { exifCountry = sym "raw", exifRating = Just 0 }
+          sidecar = def { exifCountry = sym "sidecar", exifRating = Just 3
+                        , exifTitle = sym "sidecar" }
+          merged = promoteFileExif (Just raw) (Just sidecar) [] Nothing []
+      (exifCountry merged, exifRating merged, exifTitle merged) `shouldBe`
+        (sym "raw", Just 0, sym "sidecar")
+    it "takes the orientation of the first file, even if it is the default one" $ do
+      let turned = def { exifOrientation = OrientationRightTop }
+      exifOrientation (promoteFileExif (Just def) Nothing [turned] Nothing [])
+        `shouldBe` OrientationTopLeft
+      exifOrientation (promoteFileExif Nothing Nothing [turned] Nothing [])
+        `shouldBe` OrientationRightTop
+    it "takes the lens name from the first file that knows it" $ do
+      let raw = def { exifLens = unknownLens { liFL = Just (Prime 50) } }
+          jpeg = def { exifLens = unknownLens { liName = mkSym "Lens B"
+                                              , liFL = Just (Prime 35) } }
+          lens = exifLens (promoteFileExif (Just raw) Nothing [jpeg] Nothing [])
+      (liName lens, liFL lens) `shouldBe` (mkSym "Lens B", Just (Prime 50))
+    it "combines the people, keywords and warnings of all files" $ do
+      let raw = def { exifPeople = names ["Alice"], exifKeywords = names ["sea", "Bob"]
+                    , exifWarning = setFromList ["raw warning"] }
+          jpeg = def { exifPeople = names ["Bob"], exifKeywords = names ["sky"]
+                     , exifWarning = setFromList ["jpeg warning"] }
+          merged = promoteFileExif (Just raw) Nothing [jpeg] Nothing []
+      exifPeople merged `shouldBe` names ["Alice", "Bob"]
+      -- A keyword that is a person in another file is a person.
+      exifKeywords merged `shouldBe` names ["sea", "sky"]
+      exifWarning merged `shouldBe` setFromList ["raw warning", "jpeg warning"]
+    it "never takes the MIME type, which is each file's own" $ do
+      let jpeg = def { exifMimeType = sym "image/jpeg" }
+      exifMimeType (promoteFileExif Nothing Nothing [jpeg] Nothing []) `shouldBe` Nothing
+
   describe "fillCompositeExif" $ do
     let date d = Just (ExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 d) (TimeOfDay 10 0 0)) (TimeZone 0 False "")))
         lens = LensInfo (mkSym "Lens A") (mkSym "Lens A") (Just (Prime 50)) Nothing Nothing
