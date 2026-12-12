@@ -114,5 +114,8 @@ finished yet.
 - Every event has a start, that of its earliest folder, so the steps
   from one event to the next no longer put the events without a dated
   folder last.
+- The folders' views have no group without a date: its heading ("No
+  date"), its entry in "Jump to", its address (`#undated`), and its
+  rows with an empty `data-month` are gone.
 - The scan errors of a cache from before this change lack the guessed
   dates, so the cache revision changed (`CacheRevision3`).

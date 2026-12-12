@@ -54,6 +54,8 @@ module Handler.FolderGroups
   ) where
 
 import           Data.Char           (isDigit)
+import           Data.List.NonEmpty  (NonEmpty (..))
+import qualified Data.List.NonEmpty  as NonEmpty
 import qualified Data.Map.Strict     as Map
 import qualified Data.Text           as Text
 import qualified Data.Text.Short     as TS
@@ -131,11 +133,9 @@ folderDisplayName range name =
            in maybe t' (go . snd) $ leadingDate t'
     isSeparator c = c `elem` (" -_.,"::String)
 
--- | The folders of a year, month by month. The year is missing for
--- the folders without a date, which are in a single group, at the
--- end.
+-- | The folders of a year, month by month.
 data YearGroup a = YearGroup
-  { ygYear   :: !(Maybe Integer)
+  { ygYear   :: !Integer
   , ygMonths :: ![MonthGroup a]
   } deriving (Show, Eq)
 
@@ -144,7 +144,7 @@ data YearGroup a = YearGroup
 -- a single item (the day-to-day folders of a month, in a year with
 -- many folders), and not on its own.
 data MonthGroup a = MonthGroup
-  { mgMonth   :: !(Maybe Int)  -- ^ From 1 to 12; missing with the year.
+  { mgMonth   :: !Int  -- ^ From 1 to 12.
   , mgFolders :: ![(a, Bool)]
   } deriving (Show, Eq)
 
@@ -178,36 +178,32 @@ foldMinDayToDay :: Int
 foldMinDayToDay = 2
 
 -- | Groups folders by year and month, in the order of their dates
--- (the oldest first), the folders without a date last. Folders of the
--- same date keep their order.
+-- (the oldest first). Folders of the same date keep their order.
 --
 -- In a year with at least 'foldMinFolders' folders, the folders that
 -- aren't events are folded in every month that has at least
--- 'foldMinDayToDay' of them. The folders without a date count as a
--- year of a single month.
-groupFolders :: (a -> Maybe Day)  -- ^ The date of a folder.
-             -> (a -> Bool)       -- ^ Whether a folder is an event.
+-- 'foldMinDayToDay' of them.
+groupFolders :: (a -> Day)   -- ^ The date of a folder.
+             -> (a -> Bool)  -- ^ Whether a folder is an event.
              -> [a]
              -> [YearGroup a]
 groupFolders date isEvent =
-  map yearGroup . groupOn (fmap fst . fst) .
-  map (\f -> (yearMonth <$> date f, f)) .
-  sortOn (\f -> (isNothing (date f), date f))
+  map yearGroup . groupOn (fst . fst) .
+  map (\f -> (yearMonth (date f), f)) .
+  sortOn date
   where
     yearMonth day = let (y, m, _) = toGregorian day in (y, m)
-    groupOn key = groupBy ((==) `on` key)
-    yearGroup [] = YearGroup Nothing []
-    yearGroup fs@((ym, _):_) =
-      let folding = length fs >= foldMinFolders
-      in YearGroup { ygYear = fst <$> ym
-                   , ygMonths = map (monthGroup folding . map snd) $
-                                groupOn fst fs
-                   }
-    monthGroup folding fs =
-      let month = listToMaybe fs >>= date >>= Just . snd . yearMonth
-          others = length $ filter (not . isEvent) fs
+    groupOn key = NonEmpty.groupBy ((==) `on` key)
+    yearGroup fs@(((year, _), _) :| _) =
+      YearGroup { ygYear = year
+                , ygMonths = map (monthGroup (length fs >= foldMinFolders)) $
+                             groupOn fst fs
+                }
+    monthGroup folding fs@(((_, month), _) :| _) =
+      let folders = map snd (toList fs)
+          others = length $ filter (not . isEvent) folders
           folded f = folding && others >= foldMinDayToDay && not (isEvent f)
-      in MonthGroup month [ (f, folded f) | f <- fs ]
+      in MonthGroup month [ (f, folded f) | f <- folders ]
 
 -- | The sub-folder that an image is in, below its folder: an image is
 -- named by the path of its files from the folder, so this is that

@@ -21,18 +21,13 @@ $else
       $with yearAll <- concatMap monthFolders monthGroups
         <section .year-group id="#{groupId year Nothing}">
           <div .group-head>
-            <span .group-name>
-              $maybe y <- year
-                #{y}
-              $nothing
-                No date
+            <span .group-name>#{year}
             <span .group-meta>#{groupSummary yearAll}
           $forall mg <- monthGroups
             $with events <- length (filter fiIsEvent (monthFolders mg)), others <- length (filter (not . fiIsEvent) (monthFolders mg))
-              <div .month-row *{monthAttrs year (mgMonth mg)}>
+              <div .month-row id="#{groupId year (Just (mgMonth mg))}">
                 <div .month-label>
-                  $maybe m <- mgMonth mg
-                    <div .group-name>#{monthName m}
+                  <div .group-name>#{monthName (mgMonth mg)}
                   <div .group-meta>
                     $if events > 0
                       <span>#{countedEvents events}
@@ -42,4 +37,4 @@ $else
                   $forall (f, folded) <- mgFolders mg
                     ^{folderTile page folded f}
                   $if not (null (mgFolded mg))
-                    ^{foldedTile page (groupId year (mgMonth mg)) (mgFolded mg)}
+                    ^{foldedTile page (groupId year (Just (mgMonth mg))) (mgFolded mg)}
