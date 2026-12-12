@@ -427,8 +427,8 @@ instance Yesod App where
 folderBreadcrumb :: ShortText -> Handler (Text, Maybe (Route App))
 folderBreadcrumb name = do
   pics <- getPics
-  let r = maybe SearchFoldersNoYearR (SearchFoldersByYearR . sformat int) $
-          Map.lookup name (repoDirs pics) >>= pdYear
+  let r = maybe SearchFoldersNoYearR (SearchFoldersByYearR . sformat int . pdYear) $
+          Map.lookup name (repoDirs pics)
   return (TS.toText name, Just r)
 
 -- Define breadcrumbs.

@@ -108,7 +108,7 @@ folderInfo atom dir =
        , fiName      = name
        , fiTitle     = folderDisplayName range name
        , fiKind      = folderKind dir
-       , fiDay       = localDay <$> pdTimestamp dir
+       , fiDay       = Just (localDay (pdTimestamp dir))
        , fiDays      = maybe 1 days range
        , fiPics      = Map.size (pdImages dir)
        , fiMovies    = Map.size $ Map.filter ((== MediaMovie) . imgType) (pdImages dir)
@@ -225,7 +225,7 @@ foldersHead view FoldersPage{..} tools = do
       numFolders = length fpFolders
       numEvents = length $ filter fiIsEvent fpFolders
       pictures = sum $ map fiPics fpFolders
-      years = mapMaybe (pdYear . fiFolder) fpFolders
+      years = map (pdYear . fiFolder) fpFolders
       yearSpan = case (minimumMay years, maximumMay years) of
         (Just a, Just b) | a == b    -> Just (tshow a)
                          | otherwise -> Just (tshow a <> " – " <> tshow b)
