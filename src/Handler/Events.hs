@@ -91,7 +91,7 @@ declaredFolders pics =
 byYear :: [(PicDir, a)] -> [(Integer, [(PicDir, a)])]
 byYear rows =
   Map.toAscList . Map.map (sortOn (folderOrder . fst)) $
-  Map.fromListWith (flip (++)) [ (pdYear dir, [row]) | row@(dir, _) <- rows ]
+  Map.fromListWith (++) [ (pdYear dir, [row]) | row@(dir, _) <- rows ]
   where
     folderOrder dir = (pdTimestamp dir, pdName dir)
 
