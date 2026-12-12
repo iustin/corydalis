@@ -86,6 +86,14 @@ pageSpec = do
     htmlAllContain "h1" "Corydalis"
     htmlCount "div#images" 0
     htmlNoneContain "div#images" "contains 0 images"
+  it "links a class of folders to its filter alone, not to a list of one" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    injectImages [exifImage config "curate" "one" id]
+    login
+    checkRoute CurateR
+    htmlAnyContain "#folders li" "folders of type"
+    htmlCount "#folders li a[href*=folder-class=]" 1
+    htmlCount "#folders li a[href*=any=]" 0
   it "shows the problems to logged in users" $ do
     injectProblemImage
     login

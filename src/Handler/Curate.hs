@@ -247,7 +247,7 @@ getCurateR = do
       problems' = bimap (map TS.toText) (map TS.toText) problems
       exifstats = repoExif pics
       imageFilter s = (ListImagesR, atomToParams (Status s))
-      folderFilter cs = (foldersR, atomToParams (Any (map FClass cs)))
+      folderFilter cs = (foldersR, atomToParams (anyAtom (map FClass cs)))
   allowed <- getSymbolAccess
   isAuth <- isJust <$> maybeAuthId
   let html = do

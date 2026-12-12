@@ -72,6 +72,14 @@ steps of a search and the quick search do), not the `All` and `Any`
 constructors, unless the terms are known to be two or more different
 terms, none of them a list.
 
+**The pages.** A page gets the search of its request from
+`getAtomParams`, with the parameters for its own links: those that
+the search read is written back as, not those of the request (and
+none for a request without a search). So every page that keeps a
+search in its links writes the canonical form, whatever address it
+was reached by: the pages of a search, the page of a folder and the
+page of an image.
+
 ## Alternatives
 
 | Alternative | For it | Why not |

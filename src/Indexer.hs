@@ -44,6 +44,8 @@ module Indexer ( Symbol(..)
                , getAtoms
                , parseAtomParams
                , parseAtomListParams
+               , allAtom
+               , anyAtom
                , buildImageMap
                , atomIsAboutFiles
                , imagesShownForAtom
