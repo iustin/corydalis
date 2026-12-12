@@ -141,11 +141,16 @@ viewsToolbar tabs tools = $(widgetFile "viewstoolbar")
 jumpMenu :: [(Text, Text)] -> Widget
 jumpMenu jumps = $(widgetFile "jumpmenu")
 
+-- | The previous and next buttons of a page, to the given pages (a
+-- disabled button for none), with the given parameters.
+prevNextLinks :: UrlParams -> Maybe (Route App) -> Maybe (Route App) -> Widget
+prevNextLinks params prevRoute nextRoute = $(widgetFile "prevnext")
+
+-- | The previous and next buttons to the pages of the keys before and
+-- after a key, in a set of keys.
 generatePrevNext :: (Ord k) => k -> Set k -> (k -> Route App) -> Widget
-generatePrevNext k m r = do
-  let prevRoute = r <$> Set.lookupLT k m
-      nextRoute = r <$> Set.lookupGT k m
-  $(widgetFile "prevnext")
+generatePrevNext k m r =
+  prevNextLinks [] (r <$> Set.lookupLT k m) (r <$> Set.lookupGT k m)
 
 -- | The links of a search page to the given page (the first page of
 -- a grid) of the searches one step away (see 'searchSteps'), if the
