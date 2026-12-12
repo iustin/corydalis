@@ -706,8 +706,8 @@ spec = parallel $ do
     it "parses multiple atom params" $ do
       let params = [("country", "Spain"), ("year", "2020"), ("and", "")]
       case parseAtomParams params of
-        Right (And a b) -> do
-          [a,b] `shouldMatchList` [Country (OpEqual "Spain"), Year (OpEq 2020)]
+        Right (All terms) ->
+          terms `shouldMatchList` [Country (OpEqual "Spain"), Year (OpEq 2020)]
         _ -> expectationFailure "Failed to parse atom params correctly"
 
     it "returns an error for too many params" $ do
@@ -949,7 +949,20 @@ spec = parallel $ do
       parseAtomParams [("country", "Spain"), ("not", ""), ("not", "")]
         `shouldBe` Right (Country (OpEqual "Spain"))
       parseAtomParams [("month", "January"), ("month", "February"), ("or", "")]
-        `shouldBe` Right (Or (Month February) (Month January))
+        `shouldBe` Right (Any [Month February, Month January])
+
+    it "reads and, or as all and any of two" $ do
+      let three = [("country", "A"), ("city", "B"), ("year", "2020")]
+      forM_ [("and", "all", All), ("or", "any", Any)] $ \(short, long, list) -> do
+        let parsed = parseAtomParams (three ++ [(short, "")])
+        parsed `shouldBe` parseAtomParams (three ++ [(long, "2")])
+        -- Only the last two terms are combined, not all three.
+        parsed `shouldBe`
+          Right (All [ list [Year (OpEq 2020), City (OpEqual "B")]
+                     , Country (OpEqual "A") ])
+        -- A term combined with itself is that term.
+        parseAtomParams [("city", "B"), ("city", "B"), (short, "")]
+          `shouldBe` Right (City (OpEqual "B"))
 
     it "parses all/any and ConstTrue" $ do
       parseAtomParams [] `shouldBe` Right ConstTrue
@@ -966,13 +979,19 @@ spec = parallel $ do
       parseAtomParams [("country", "A"), ("any", "1")]
         `shouldBe` Right (Country (OpEqual "A"))
       parseAtomParams [("country", "A"), ("city", "B"), ("any", "2")]
-        `shouldBe` Right (Or (City (OpEqual "B")) (Country (OpEqual "A")))
+        `shouldBe` Right (Any [City (OpEqual "B"), Country (OpEqual "A")])
+      parseAtomParams [("country", "A"), ("city", "B"), ("all", "2")]
+        `shouldBe` Right (All [City (OpEqual "B"), Country (OpEqual "A")])
 
     it "returns errors for invalid RPN" $ do
       parseAtomParams [("bogus", "x")] `shouldBeLeftWithMessage` "Failed to parse the atom"
       parseAtomParams [("all", "2")] `shouldBeLeftWithMessage` "Failed to pop"
       parseAtomParams [("any", "3")] `shouldBeLeftWithMessage` "Failed to pop"
-      parseAtomParams [("and", "")] `shouldBeLeftWithMessage` "Failed to parse the atom"
+      -- The short forms fail as the forms they stand for.
+      parseAtomParams [("and", "")] `shouldBe` parseAtomParams [("all", "2")]
+      parseAtomParams [("country", "A"), ("or", "")]
+        `shouldBe` parseAtomParams [("country", "A"), ("any", "2")]
+      parseAtomParams [("country", "A"), ("any", "2")] `shouldSatisfy` isLeft
       parseAtomParams [("not", "")] `shouldBeLeftWithMessage` "Failed to parse the atom"
       parseAtomParams [("all", "x")] `shouldBeLeftWithMessage` "Failed"
 
@@ -1017,13 +1036,13 @@ spec = parallel $ do
       let andAtom = And (Country (OpEqual "Spain")) (Year (OpEq 2020))
           orAtom = Or (Month January) (Month February)
       case parseAtomParams (atomToParams andAtom) of
-        Right (And x y) -> [x, y] `shouldMatchList`
+        Right (All terms) -> terms `shouldMatchList`
           [Country (OpEqual "Spain"), Year (OpEq 2020)]
-        other -> expectationFailure ("expected And, got " <> show other)
+        other -> expectationFailure ("expected All, got " <> show other)
       case parseAtomParams (atomToParams orAtom) of
-        Right (Or x y) -> [x, y] `shouldMatchList`
+        Right (Any terms) -> terms `shouldMatchList`
           [Month January, Month February]
-        other -> expectationFailure ("expected Or, got " <> show other)
+        other -> expectationFailure ("expected Any, got " <> show other)
 
   describe "atom metadata" $ do
     it "has names, descriptions and file-finding flags for every symbol" $ do
@@ -1847,13 +1866,13 @@ spec = parallel $ do
       imageSearchSteps repo (year 2014) `shouldBe`
         years Nothing (step 2015 (year 2015))
     it "keeps the other terms, and skips the years they find nothing in" $ do
-      let inChile y = And (country "Chile") (year y)
+      let inChile y = All [country "Chile", year y]
       folderSearchSteps repo (inChile 2015) `shouldBe`
         years (step 2014 (inChile 2014)) (step 2019 (inChile 2019))
       imageSearchSteps repo (inChile 2015) `shouldBe`
         years (step 2014 (inChile 2014)) (step 2019 (inChile 2019))
       -- Another year term, which doesn't step.
-      let laterThan y = And (year y) (Year (OpGt 2014))
+      let laterThan y = All [year y, Year (OpGt 2014)]
       folderSearchSteps repo (laterThan 2017) `shouldBe`
         years (step 2015 (laterThan 2015)) (step 2019 (laterThan 2019))
     it "leads to the search's terms as one list, in their order" $ do
@@ -1861,8 +1880,8 @@ spec = parallel $ do
           later = Year (OpGt 2013)
           -- A step to 2014 and to 2019, as these searches.
           steps to = years (step 2014 (to 2014)) (step 2019 (to 2019))
-      folderSearchSteps repo (All [chile, year 2015]) `shouldBe`
-        steps (And chile . year)
+      folderSearchSteps repo (And chile (year 2015)) `shouldBe`
+        steps (\y -> All [chile, year y])
       folderSearchSteps repo (All [chile, year 2015, later]) `shouldBe`
         steps (\y -> All [chile, year y, later])
       folderSearchSteps repo (And chile (All [later, year 2015])) `shouldBe`
@@ -1875,7 +1894,7 @@ spec = parallel $ do
       let mixed = yearsDir "mixed" Nothing
             [ withDate 2016 6 1 def { exifPeople = Set.singleton (mkSym "Ann") }
             , withDate 2018 6 1 def { exifPeople = Set.singleton (mkSym "Bob") } ]
-          ann y = And (year y) (person "Ann")
+          ann y = All [year y, person "Ann"]
       folderSearchSteps (testRepo [mixed]) (ann 2017) `shouldBe`
         years (step 2016 (ann 2016)) (step 2018 (ann 2018))
       imageSearchSteps (testRepo [mixed]) (ann 2017) `shouldBe`
@@ -1896,7 +1915,7 @@ spec = parallel $ do
       forAll (chooseEnum (2008, 2017)) $ \y ->
       forAll (elements [Nothing, Just "Chile", Just "Peru"]) $ \c ->
         let repo' = yearsRepo dirs
-            search y' = maybe (year y') (And (year y') . country) c
+            search y' = maybe (year y') (\name -> All [year y', country name]) c
             expected finds =
               let found = filter (finds . search) [2007 .. 2018]
                   stepTo y' = SearchStep (tshow y') (atomToParams (search y'))

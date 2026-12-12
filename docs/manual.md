@@ -254,8 +254,8 @@ of its pages, the folders and the pictures. They lead to the same
 search, with the other filters kept, in the nearest earlier or later
 year in which it finds something: on the folders' pages, a year with
 folders; on the pictures' pages, a year with pictures. A search with
-two years, or with the year inside an `or` or a `not`, has no such
-buttons.
+two years, or with the year inside an `any`, an `or` or a `not`, has
+no such buttons.
 
 #### Full search API
 
@@ -362,11 +362,11 @@ meaningfully, for example the filename atom.
 On top of that, arbitrarily complex combinations of atoms can be made
 by operators such as:
 
-- `and` (logical _and_ of two atoms)
-- `or` (logical _or_ of two atoms)
-- `all` (logical _and_ of multiple atoms)
-- `any` (logical _or_ of multiple atoms)
-- `not` (negates on atom)
+- `all` (logical _and_ of a number of atoms, given as its value, e.g.
+  `all=3`)
+- `any` (logical _or_ of a number of atoms, given the same way)
+- `and`, `or` (short forms of `all=2` and `any=2`)
+- `not` (negates one atom)
 
 As an example of a search: _((year 2017 and keyword beach) or (year 2018
 and keyword winter)) and person xxx_.
@@ -397,6 +397,9 @@ Example 3: searching for all pictures taken on somebody's birthday,
 e.g. _February 29th_: `month=february&day=29th&and`.
 
 Note: due to the RPN parser, the order is critical in the parameters.
+
+Note: the links of the pages themselves are written with `all` and
+`any` only, so a search entered with `and` shows as `all=2` in them.
 
 Note: the flash atoms are mostly Nikon-focused. Olympus for example is
 not supported, as it doesn't use the "FlashSource" field, and instead

@@ -101,7 +101,7 @@ allPicsDiv randomImage = do
       dow = dayOfWeek today
       -- It's unlikely that we can't resolve the month, but…
       thisMonthOp = fromMaybe Indexer.January (intToMonth thisMonth)
-      onThisDate = atomToParams $ And (Month thisMonthOp) (Day (MonthDay thisDay))
+      onThisDate = atomToParams $ All [Month thisMonthOp, Day (MonthDay thisDay)]
       -- We're lucky here that the Data.Time.Calendar days of week enum
       -- indices are the same as ours.
       onThisDoW = atomToParams . Day . fromMaybe Indexer.Monday . intToWeekDay . fromEnum $ dow

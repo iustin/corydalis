@@ -1549,24 +1549,22 @@ folderDaysMatch ok =
 --
 -- Builds an 'All' atom, with special casing for small values:
 -- * no sense in over-wrapping a single value.
--- * x and y is better (cleaner) than All [x, y].
 -- * no child atoms means a ConstTrue atom.
+-- A repeated term counts once.
 allAtom :: [Atom] -> Atom
 allAtom = go . nub
-  where go []     = ConstTrue
-        go [x]    = x
-        go [x, y] = And x y -- 'x and y' is better than 'all of [x, y]'.
-        go xs     = All xs  -- and normal wrapping.
+  where go []  = ConstTrue
+        go [x] = x
+        go xs  = All xs
 
 -- | Builder for any atom.
 --
--- Builds an 'Any' atom, with special casing for small values. See
+-- Builds an 'Any' atom, with special casing for a single value. See
 -- 'allAtom' for explanations.
 anyAtom :: [Atom] -> Atom
 anyAtom = go . nub
-  where go [x]    = x
-        go [x, y] = Or x y
-        go xs     = Any xs
+  where go [x] = x
+        go xs  = Any xs
 
 -- | Helper that applies a "pop N from stack and build atom" function
 -- to the stack.
@@ -1583,8 +1581,9 @@ anyAllParser fn stack count =
      else Right $ fn selected:remaining
 
 rpnParser :: [Atom] -> (Text, Text) -> Either Text [Atom]
-rpnParser (x:y:ys) ("and",_) = Right $ And x y:ys
-rpnParser (x:y:ys) ("or",_) = Right $ Or x y:ys
+-- Short forms of @all=2@ and @any=2@.
+rpnParser xs ("and", _) = anyAllParser allAtom xs 2
+rpnParser xs ("or", _) = anyAllParser anyAtom xs 2
 rpnParser (x:xs) ("not", _) =
   let a = case x of
             Not y -> y

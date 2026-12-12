@@ -660,7 +660,7 @@ spec = parallel $ withApp $ do
       injectYears
       login
       checkRouteIsWithParams BrowseFoldersR [("type", "image"), ("year", "2024")] 200
-      htmlCount ".page-head .search-steps a[href$=/search/folders/covers?type=image&year=2022&and]" 1
+      htmlCount ".page-head .search-steps a[href$=/search/folders/covers?type=image&year=2022&all=2]" 1
     it "aren't there without one year to step" $ do
       injectYears
       login
