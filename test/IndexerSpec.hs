@@ -2076,6 +2076,155 @@ spec = parallel $ do
                         , if atomFindsFiles (search y)
                             then expected (not . null . images) else Nothing )
 
+  describe "the steps of a search by event" $ do
+    let event = Event . OpEqual
+        step :: ShortText -> Atom -> Maybe SearchStep
+        step name a = Just (SearchStep (TS.toText name) (atomToParams a))
+        events prev next = Just (SearchSteps (atomTypeDescriptions TEvent) prev next)
+        -- An event of two folders, the later one first by name, and
+        -- an event without a date. By name, Rome would be the last.
+        repo = testRepo
+          [ eventDir "a" (Just (2019, 5, 1)) GetawayEvent "Rome"
+          , eventDir "b" (Just (2020, 8, 1)) BirthdayEvent "Ann's birthday"
+          , eventDir "c" (Just (2019, 8, 1)) BirthdayEvent "Ann's birthday"
+          , eventDir "d" (Just (2019, 11, 1)) BirthdayEvent "Bob's birthday"
+          , eventDir "e" Nothing GenericEvent "Picnic"
+          , createTestPicDir "f" ]
+    it "steps an event to the nearest events by when they start" $ do
+      folderSearchSteps repo (event "Rome") `shouldBe`
+        events Nothing (step "Ann's birthday" (event "Ann's birthday"))
+      folderSearchSteps repo (event "Ann's birthday") `shouldBe`
+        events (step "Rome" (event "Rome")) (step "Bob's birthday" (event "Bob's birthday"))
+      folderSearchSteps repo (event "Bob's birthday") `shouldBe`
+        events (step "Ann's birthday" (event "Ann's birthday")) (step "Picnic" (event "Picnic"))
+    it "has the events without a date last" $
+      folderSearchSteps repo (event "Picnic") `shouldBe`
+        events (step "Bob's birthday" (event "Bob's birthday")) Nothing
+    it "starts an event with its earliest dated folder, whatever its other folders" $ do
+      let repo' = testRepo
+            [ eventDir "a" Nothing GenericEvent "Fair"
+            , eventDir "b" (Just (2019, 6, 1)) GenericEvent "Fair"
+            , eventDir "c" (Just (2019, 5, 1)) GenericEvent "Hike"
+            , eventDir "d" (Just (2019, 7, 1)) GenericEvent "Walk"
+            , eventDir "e" (Just (2019, 8, 1)) GenericEvent "Hike" ]
+      -- The earliest folder of the fair is its last by name, that of
+      -- the hike its first.
+      folderSearchSteps repo' (event "Fair") `shouldBe`
+        events (step "Hike" (event "Hike")) (step "Walk" (event "Walk"))
+    it "orders the events of a day by their time, and those of one time by name" $ do
+      -- By name, Arch would be the first and Zoo the last.
+      let at hour dir = dir { pdTimestamp = Just (LocalTime (fromGregorian 2019 5 1) (TimeOfDay hour 0 0)) }
+          repo' = testRepo
+            [ at 9 (eventDir "a" Nothing GenericEvent "Zoo")
+            , at 12 (eventDir "b" Nothing GenericEvent "Lake")
+            , at 12 (eventDir "c" Nothing GenericEvent "Hill")
+            , at 15 (eventDir "d" Nothing GenericEvent "Arch") ]
+      folderSearchSteps repo' (event "Hill") `shouldBe`
+        events (step "Zoo" (event "Zoo")) (step "Lake" (event "Lake"))
+      folderSearchSteps repo' (event "Lake") `shouldBe`
+        events (step "Hill" (event "Hill")) (step "Arch" (event "Arch"))
+    it "keeps the other terms, such as the kind" $ do
+      let birthday name = All [EventKind (KindIs BirthdayEvent), event name]
+      folderSearchSteps repo (birthday "Ann's birthday") `shouldBe`
+        events Nothing (step "Bob's birthday" (birthday "Bob's birthday"))
+      folderSearchSteps repo (birthday "Bob's birthday") `shouldBe`
+        events (step "Ann's birthday" (birthday "Ann's birthday")) Nothing
+    it "looks for an event in all its folders" $ do
+      -- Only the last folder of each event is a birthday.
+      let birthday name = All [EventKind (KindIs BirthdayEvent), event name]
+          repo' = testRepo
+            [ eventDir "a" (Just (2019, 5, 1)) GetawayEvent "Hike"
+            , eventDir "b" (Just (2019, 5, 2)) GenericEvent "Hike"
+            , eventDir "c" (Just (2019, 5, 3)) BirthdayEvent "Hike"
+            , eventDir "d" (Just (2019, 6, 1)) GetawayEvent "Walk"
+            , eventDir "e" (Just (2019, 6, 2)) GenericEvent "Walk"
+            , eventDir "f" (Just (2019, 6, 3)) BirthdayEvent "Walk" ]
+      folderSearchSteps repo' (birthday "Hike") `shouldBe`
+        events Nothing (step "Walk" (birthday "Walk"))
+      folderSearchSteps repo' (birthday "Walk") `shouldBe`
+        events (step "Hike" (birthday "Hike")) Nothing
+    it "steps nothing but the whole name of an event that some folder declares" $
+      -- Not a name that no folder declares; not a part of a name, even
+      -- one that finds one event or that is a whole name; not the
+      -- folders without an event; not a name that the search excludes.
+      forM_ [ event "Ann", Event (OpFuzzy (makeFuzzy "birthday"))
+            , Event (OpFuzzy (makeFuzzy "rom")), Event (OpFuzzy (makeFuzzy "Rome"))
+            , Event OpMissing, Not (event "Rome") ] $ \atom ->
+        (atom, folderSearchSteps repo atom) `shouldBe` (atom, Nothing)
+    it "doesn't step the pictures, which an event doesn't find" $
+      imageSearchSteps repo (event "Rome") `shouldBe` Nothing
+    it "has no steps for a year and an event, or for two events, which both step" $ do
+      folderSearchSteps repo (All [Year (OpEq 2019), event "Rome"]) `shouldBe` Nothing
+      folderSearchSteps repo (All [event "Picnic", event "Rome"]) `shouldBe` Nothing
+    it "doesn't count a name that no folder declares as a second term" $
+      -- So the year steps.
+      fmap stepsWhat (folderSearchSteps repo (All [Year (OpEq 2019), event "Ann"]))
+        `shouldBe` Just (atomTypeDescriptions TYear)
+    prop "steps to the nearest events with which the whole search finds a folder" $
+      forAll genEventDirs $ \dirs ->
+      forAll (elements eventWords) $ \name ->
+      forAll genEventRest $ \rest ->
+        let repo' = testRepo
+              [ (createTestPicDir (TS.fromText ("d" <> tshow i)))
+                  { pdEvent = curation
+                  , pdTimestamp = (\(d, h) -> LocalTime (fromGregorian 2020 1 d) (TimeOfDay h 0 0)) <$> time }
+              | (i, (curation, time)) <- zip [1 :: Int ..] dirs ]
+            terms = rest ++ [event name]
+            -- The times of the folders that declare an event.
+            times n = [ pdTimestamp dir | dir <- Map.elems (repoDirs repo')
+                                        , declaredName dir == Just n ]
+            declaredName = fmap Types.eventName . taggedEvent . pdEvent
+            -- An event's place: by its earliest time, those without
+            -- any last, then by its name.
+            place n = case catMaybes (times n) of
+              []     -> (True, Nothing, n)
+              dated  -> (False, minimumMay dated, n)
+            -- The events that step: those that a term names whole,
+            -- and that some folder declares.
+            stepping = List.nub [ n | Event (OpEqual n) <- terms, not (null (times n)) ]
+            -- The search with another event in the place of one.
+            search from to =
+              allAtom [ if term == event from then event to else term | term <- terms ]
+            expected = case stepping of
+              [from] ->
+                let found = sortOn place [ n | n <- eventWords
+                                             , not . null $ buildFolderMap (search from n) repo' ]
+                    stepTo n = SearchStep (TS.toText n) (atomToParams (search from n))
+                in events (stepTo <$> lastMay (filter ((< place from) . place) found))
+                          (stepTo <$> headMay (filter ((> place from) . place) found))
+              -- No event steps, or it is not clear which one.
+              _ -> Nothing
+        in folderSearchSteps repo' (allAtom terms) `shouldBe` expected
+
+-- | A folder that declares an event, and that starts on the given
+-- day, if any.
+eventDir :: ShortText -> Maybe (Integer, Int, Int) -> EventKind -> ShortText -> PicDir
+eventDir name day kind event =
+  (createTestPicDir name)
+    { pdEvent = Tagged "c.yaml" (Types.Event kind event [])
+    , pdTimestamp = (\(y, m, d) -> LocalTime (fromGregorian y m d) midnight) <$> day }
+
+-- | What the folders of a library say about their events (see
+-- 'genEventCuration'), each with the day of January and the hour of
+-- its first picture, or none: few of both, so that events start on
+-- the same day, and at the same time.
+genEventDirs :: Gen [(EventCuration, Maybe (Int, Int))]
+genEventDirs =
+  listOf $ (,) <$> genEventCuration
+               <*> oneof [ pure Nothing
+                         , Just <$> ((,) <$> chooseEnum (1, 4) <*> chooseEnum (8, 10)) ]
+
+-- | The rest of a search, besides the name of an event: a few terms
+-- about events, among them names of events, the same one or others.
+genEventRest :: Gen [Atom]
+genEventRest = resize 3 . listOf $ oneof
+  [ EventKind <$> elements kindOps
+  , Not . EventKind <$> elements kindOps
+  , Event . OpEqual <$> elements eventWords
+  , Event . OpFuzzy . makeFuzzy <$> elements ["n", "o", "e"]
+  , Not . Event . OpEqual <$> elements eventWords
+  , Any <$> listOf (Event . OpEqual <$> elements eventWords) ]
+
 -- | A folder of the given pictures, by their exif data, and with a
 -- year of its own if given.
 yearsDir :: ShortText -> Maybe Integer -> [Exif] -> PicDir

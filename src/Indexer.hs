@@ -1871,7 +1871,8 @@ type Neighbours = ([Neighbour], [Neighbour])
 -- are in an order (@year=2015@, but not @year>2015@): the symbol, and
 -- the values of the library around the term's, which are all those
 -- whose search may find something (and maybe more). None for any
--- other term.
+-- other term, or for a value that has no place in the order (an
+-- event that no folder declares).
 neighbours :: Repository -> Atom -> Maybe (Symbol, Neighbours)
 -- The years: those of the days of the folders' pictures (see
 -- 'gExifDays'), and the folders' own years, which a search by year
@@ -1887,6 +1888,24 @@ neighbours repo (Year (OpEq year)) =
     folderYears dir = Set.toList . Set.fromList $
       maybeToList (pdYear dir) ++
       map dayYear (catMaybes (Map.keys (gExifDays (pdExif dir))))
+-- The events that the folders declare (one per name), in the order in
+-- which they start, then by name. A name that no folder declares has
+-- no place in that order, so a search for it doesn't step.
+neighbours repo (Event (OpEqual name)) = do
+  (start, _) <- Map.lookup name events
+  Just (TEvent, around (\(_, n) dirs -> (TS.toText n, Event (OpEqual n), dirs))
+                       (start, name) inOrder)
+  where
+    -- Each event's start and folders. It starts when the earliest of
+    -- its folders does (see 'pdTimestamp'), and after all the dated
+    -- ones if none of its folders has a date.
+    events = Map.fromListWith (\(s1, d1) (s2, d2) -> (min s1 s2, d1 ++ d2))
+      [ (eventName ev, ((isNothing date, date), [dir]))
+      | dir <- Map.elems (repoDirs repo)
+      , let date = pdTimestamp dir
+      , Just ev <- [taggedEvent (pdEvent dir)] ]
+    inOrder = Map.fromList
+      [ ((s, n), dirs) | (n, (s, dirs)) <- Map.toList events ]
 neighbours _ _ = Nothing
 
 -- | The values around the given one, as 'Neighbours', of a map from

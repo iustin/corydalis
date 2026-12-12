@@ -19,9 +19,9 @@
 - A folder's event page (under Curate) also gives a shell command that
   writes the folder's `corydalis.yaml`, ready to paste in a shell on
   the server.
-- The pages of a search by one year have previous and next buttons,
-  which lead to the same search in the nearest earlier or later year
-  that it finds something in.
+- The pages of a search by one year or by one event have previous and
+  next buttons, which lead to the same search in the nearest earlier
+  or later year or event in which it finds something.
 
 ### Fixed bugs
 
