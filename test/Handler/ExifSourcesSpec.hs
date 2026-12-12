@@ -1,0 +1,140 @@
+{-
+
+Copyright (C) 2013 Iustin Pop
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+-}
+
+{-# LANGUAGE NoImplicitPrelude #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+module Handler.ExifSourcesSpec (spec) where
+
+import           Data.Default        (def)
+import qualified Data.Map.Strict     as Map
+
+import           Exif
+import           Handler.ExifSources
+import           Repository
+import           TestImport
+
+-- | The role and name of each source.
+roleNames :: [ExifSource] -> [(SourceRole, Text)]
+roleNames = map (\s -> (srcRole s, srcName s))
+
+-- | The roles and names of the sources a field was taken from.
+takenFrom :: ImageExifSources -> ExifField -> [(SourceRole, Text)]
+takenFrom ies field = roleNames [ s | (f, s) <- iesNotes ies, f == field ]
+
+-- | The row of a field.
+rowOf :: ImageExifSources -> ExifField -> FieldRow
+rowOf ies field =
+  case filter ((== field) . frField) (fieldRows ies) of
+    row:_ -> row
+    []    -> error $ "no row for " <> show field
+
+spec :: Spec
+spec = parallel $ do
+  withConfig $ describe "imageExifSources" $ do
+    it "merges each image's exif as the scan does" $ \config -> do
+      let dir = mixedExifFolder config
+          images = pdImages dir
+      forM_ (Map.elems images) $ \img ->
+        (imgName img, iesExif (imageExifSources images img)) `shouldBe` (imgName img, imgExif img)
+    it "gives an image's files in the merge's order, and what it took from each" $ \config -> do
+      let images = pdImages (mixedExifFolder config)
+          ies = imageExifSources images (images Map.! "a")
+      roleNames (iesSources ies) `shouldBe`
+        [ (RoleRaw, "a.nef"), (RoleSidecar, "a.xmp")
+        , (RoleProcessed, "a.jpeg"), (RoleProcessed, "a.jpg") ]
+      map (takenFrom ies) [FieldCamera, FieldCity, FieldPeople, FieldKeywords, FieldTitle]
+        `shouldBe` [ [(RoleRaw, "a.nef")], [(RoleRaw, "a.nef")], [(RoleSidecar, "a.xmp")]
+                   , [(RoleProcessed, "a.jpeg"), (RoleProcessed, "a.jpg")], [] ]
+      roleNames (sourcesOfFields ies [FieldPeople, FieldCity, FieldTitle])
+        `shouldBe` [(RoleRaw, "a.nef"), (RoleSidecar, "a.xmp")]
+    it "gives a movie's files" $ \config -> do
+      let images = pdImages (mixedExifFolder config)
+          ies = imageExifSources images (images Map.! "b")
+      map srcRole (iesSources ies) `shouldBe` [RoleMasterMovie, RoleMovie]
+    it "adds a composite image's first component, and what it took from it" $ \config -> do
+      let images = pdImages (mixedExifFolder config)
+          ies = imageExifSources images (images Map.! "d_01-02")
+      roleNames (iesSources ies) `shouldBe`
+        [(RoleProcessed, "d_01-02.jpg"), (RoleComponent, "d_01")]
+      -- The component is no file of the composite's.
+      map (fmap fileName . srcFile) (iesSources ies) `shouldBe` [Just "d_01-02.jpg", Nothing]
+      map (takenFrom ies) [FieldCamera, FieldCreateDate, FieldPeople]
+        `shouldBe` [ [(RoleComponent, "d_01")], [(RoleComponent, "d_01")]
+                   , [(RoleProcessed, "d_01-02.jpg")] ]
+      -- A component has no component of its own.
+      map srcRole (iesSources (imageExifSources images (images Map.! "d_01")))
+        `shouldBe` [RoleRaw]
+
+  withConfig $ describe "rowGroup" $ do
+    it "groups the fields by how they compare between the files" $ \config -> do
+      let images = pdImages (mixedExifFolder config)
+          ies = imageExifSources images (images Map.! "a")
+          groupOf = rowGroup . rowOf ies
+      map groupOf [ FieldCity, FieldCamera, FieldPeople, FieldOrientation
+                  , FieldMimeType, FieldTitle ]
+        `shouldBe` [ GroupDiffer, GroupDiffer, GroupMissingInSome, GroupSameInAll
+                   , GroupNotMerged, GroupInNone ]
+    it "counts a component's value only if the composite took it" $ \config -> do
+      let images = pdImages (mixedExifFolder config)
+          ies = imageExifSources images (images Map.! "d_01-02")
+          groupOf = rowGroup . rowOf ies
+      -- The composite has no camera, and takes the component's.
+      groupOf FieldCamera `shouldBe` GroupMissingInSome
+      -- It has its own people, and never takes the component's.
+      groupOf FieldPeople `shouldBe` GroupSameInAll
+      let component = ExifSource RoleComponent "c" Nothing def { exifISO = Just 100 }
+          file = ExifSource RoleProcessed "f.jpg" Nothing def
+          row from = FieldRow FieldISO (Just "100") from
+                       [(file, Nothing), (component, Just "100")]
+      map (rowGroup . row) [[], [component]] `shouldBe` [GroupInNone, GroupMissingInSome]
+
+  describe "the rows" $ do
+    it "show the result and each source's value" $ do
+      let raw = ExifSource RoleRaw "a.nef" Nothing def { exifCity = Just (mkSym "C1") }
+          jpeg = ExifSource RoleProcessed "a.jpg" Nothing def { exifCity = Just (mkSym "C2") }
+          ies = ImageExifSources [raw, jpeg] (srcExif raw) [(FieldCity, raw)]
+          row = rowOf ies FieldCity
+      (frResult row, roleNames (frFrom row), map snd (frCells row))
+        `shouldBe` (Just "C1", [(RoleRaw, "a.nef")], [Just "C1", Just "C2"])
+    it "are one per field, in their order" $
+      map frField (fieldRows (ImageExifSources [] def []))
+        `shouldBe` [minBound .. maxBound]
+
+  describe "fieldText" $ do
+    it "has no value for a field the exif doesn't have" $
+      [ field | field <- [minBound .. maxBound], isJust (fieldText field def) ]
+        `shouldBe` [FieldOrientation]
+    it "shows the values in words and units" $ do
+      let lens = LensInfo (mkSym "Lens A") (liSpec unknownLens) (Just (Zoom 24 70))
+                          (Just (VariableAperture 3.5 5.6)) Nothing
+          e = def { exifPeople = setFromList [mkSym "Bob", mkSym "Alice"]
+                  , exifRating = Just 0, exifLens = lens
+                  , exifOrientation = OrientationRightTop
+                  , exifFocalLength = Just 35, exifSSpeedDesc = Just (mkSym "1/250") }
+      map (`fieldText` e) [ FieldPeople, FieldRating, FieldLensName, FieldLensSpec
+                          , FieldLensFL, FieldLensAperture, FieldOrientation
+                          , FieldFocalLength, FieldSSpeedDesc ]
+        `shouldBe` [ Just "Alice, Bob", Just "unrated (0)", Just "Lens A", Nothing
+                   , Just "24-70 mm", Just "3.5-5.6", Just "rotated 90° clockwise"
+                   , Just "35.0 mm", Just "1/250 s" ]
+      fieldText FieldRating def { exifRating = Just 1 } `shouldBe` Just "1 star"
+    it "has a label of its own for each field" $ do
+      let labels = map fieldLabel [minBound .. maxBound]
+      length (ordNub labels) `shouldBe` length labels

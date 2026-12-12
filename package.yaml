@@ -145,6 +145,7 @@ library:
     - Handler.Cookies
     - Handler.Curate
     - Handler.Events
+    - Handler.ExifSources
     - Handler.FlaggedImages
     - Handler.Folder
     - Handler.FolderGroups
