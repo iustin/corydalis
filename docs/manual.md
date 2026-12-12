@@ -253,9 +253,20 @@ filters that must all match) has previous and next buttons at the top
 of its pages, the folders and the pictures. They lead to the same
 search, with the other filters kept, in the nearest earlier or later
 year in which it finds something: on the folders' pages, a year with
-folders; on the pictures' pages, a year with pictures. A search with
-two years, or with the year inside an `any`, an `or` or a `not`, has
-no such buttons.
+folders; on the pictures' pages, a year with pictures.
+
+A search by the whole name of one event (`event=Rome`) has the same
+buttons on the folders' pages. They lead to the nearest event before
+and after it for which the search finds folders, with the events in
+the order in which they start (each with its earliest folder; the
+events without a dated folder come last). With a kind added
+(`kind=birthday`), they step through the birthdays. A search by a part
+of a name (`event=~rome`), or by a name that no folder declares,
+doesn't step.
+
+There are no such buttons when a search has two filters that step (two
+years, or a year and the whole name of an event), or when the year or
+the event is inside an `any`, an `or` or a `not`.
 
 #### Full search API
 

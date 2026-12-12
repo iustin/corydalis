@@ -1,7 +1,8 @@
 # Previous and next in a search
 
 Date: 2026-12-09. Status: accepted. Extended on 2026-12-12 with [a
-value tried in its own folders](#a-value-is-tried-in-its-own-folders-2026-12-12).
+value tried in its own folders](#a-value-is-tried-in-its-own-folders-2026-12-12)
+and [stepping by event](#stepping-by-event-2026-12-12).
 
 ## Context
 
@@ -93,6 +94,9 @@ are not evaluated with the results).
 - The year, by number. The values are the years of the days of the
   folders' pictures (which each folder keeps), and the folders' own
   years, by which a search by year also finds a folder.
+
+(Since 2026-12-12 the event steps too: see [stepping by
+event](#stepping-by-event-2026-12-12).)
 
 The buttons look like the folder page's previous and next buttons,
 with the value they lead to in their title. The pages the image grid's
@@ -268,3 +272,104 @@ on the smaller library, from another program on another day.)
 - The pass that lists the values is still made for each page that
   shows the steps of the folders (those of the pictures are kept in
   the search cache).
+
+## Stepping by event (2026-12-12)
+
+A search by the name of one event steps to the neighbouring events.
+
+### Context
+
+Only the year stepped. A search by an event (`event=Rome`) is also
+one of a sequence: one event among the events of the library, and with
+a kind (`kind=trip`) one trip among the trips. The rule above was
+written so that another symbol only has to give its values in an
+order (each with its folders, since the part above). Stepping by
+event waited until the `event` search was settled:
+it also matched the people of an event, and a person has no place in
+an order of events. Since [the event atom matches the name
+only](2026-12-04-event-kinds-and-categories.md#the-event-atom-by-name-only-2026-12-12),
+a search for a whole name is a search for one event.
+
+### Decision
+
+The event is the second symbol that steps, by an equation of its own
+in `neighbours`. The rule for which term steps and where a step goes
+is the one above, unchanged.
+
+**Which term.** A search for the whole name of an event that some
+folder declares (`event=Rome`). A search by a part of a name
+(`event=~rome`) can find several events, and a name that no folder
+declares has no place among the events: neither steps, and neither
+counts as a second term that does. (A year that no folder has does
+step: it has a place among the years.) A search by a year and an
+event, or by two events, has two terms that step, and so no buttons.
+
+**The order.** The events are in the order in which they start: each
+when the earliest of the folders that declare it does (a folder
+starts with its first picture, at that picture's date and time), and
+those that start together by name. An event none of whose folders has
+a date comes after all the dated ones, as folders without a date do
+in the lists of folders.
+
+**The values.** The names of all the declared events, each with the
+folders that declare it, found in one pass over the folders, which
+reads each folder's event and date and none of its pictures. As for
+a year, a step goes to the nearest of them with which the whole
+search finds something. So with a kind in the search
+(`kind=trip&event=Rome`), the buttons step through the trips.
+
+**The pages.** The folders' pages have the buttons, with the name of
+the event that each leads to in its title. A search by event finds
+folders only, so the pictures' pages have none.
+
+### Alternatives
+
+| Alternative | For it | Why not |
+| --- | --- | --- |
+| Stepping through the folders that share the event's name | An event of several folders is walked folder by folder | The search by an event already finds all its folders: the step at the level of the search is to another event. |
+| The order of the list of events, by name | One order for the list and the buttons | Events happen in time: the neighbour looked for is the event before or after, not the next in the alphabet. |
+| Stepping from a part of a name | More searches step | Such a search can find several events, so it has no one place to step from. |
+
+### Measurements
+
+Measured with [the part
+above](#a-value-is-tried-in-its-own-folders-2026-12-12), in the same
+way and on the same two libraries. In them, one folder in four
+declares an event of its own (500 and 1,000 events), one in ten of
+them a birthday and the others getaways. "All folders" was never the
+code: the program does it, to compare. The times are those of the
+folders' steps, and include the pass that lists the events. On the
+smaller library:
+
+| Search                            | Events tried | All folders | Own folders |
+|-----------------------------------|--------------|-------------|-------------|
+| One event                         | 2            | 0.6–0.7 ms  | 0.5–0.6 ms  |
+| One event, with its kind          | 4 or 5       | 0.5–0.7 ms  | 0.4–0.6 ms  |
+| One event, with a title (no step) | 499          | 680–750 ms  | 1–2 ms      |
+
+The search with a kind was measured for a birthday (5 events tried)
+and for a getaway (4). On the larger library, the event with a title
+(999 events tried) took 5–6 s over all the folders and 4–8 ms over
+its own, and an event with a country, where 187 events were tried
+before one was found, took 220–310 ms and 2–5 ms. The pass that lists
+the events with their folders is nearly all of the time of the first
+two rows: under 1 ms on the smaller library, about 2 ms on the
+larger.
+
+### Consequences
+
+- Folders that declare an event of the same name are one event, here
+  as in the search and in the list of events. An event that comes back
+  under one name (a birthday each year) has one place in the order,
+  where it first starts, and its search finds the folders of all the
+  years.
+- The order of the buttons (by time) differs from the order of the
+  list of events (by name).
+- A search by a year and an event had the buttons of the year, and
+  has none now.
+- Whether an event steps depends on the library (a folder has to
+  declare the name), so the pass that lists the events is made for
+  every folders' page whose search has the whole name of an event
+  among its terms, also when the page then has no buttons (a year and
+  an event). The pass of a year is made only when its buttons are
+  shown.

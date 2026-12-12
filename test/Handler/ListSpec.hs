@@ -672,6 +672,39 @@ spec = parallel $ withApp $ do
         htmlCount ".search-steps" 0
         checkRouteIsWithParams ListImagesR params 200
         htmlCount ".search-steps" 0
+  describe "the steps of a search by event" $
+    it "lead the folders to the nearest events by when they start, and the pictures nowhere" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ dated config "2024-03-02 Hike" "1" 2024 3 2
+                   , dated config "2024-05-01 Party" "1" 2024 5 1
+                   , dated config "2023-12-24 Dinner" "1" 2023 12 24 ]
+      -- Named so that their order by name is the other way round.
+      let declare folder name = changeFolder folder $ \dir ->
+            dir { pdEvent = named name (declaredEvent GenericEvent) }
+      declare "2024-03-02 Hike" "Hike"
+      declare "2024-05-01 Party" "Apple & pear"
+      declare "2023-12-24 Dinner" "Zoo"
+      login
+      checkRouteIsWithParams BrowseFoldersR [("event", "Hike")] 200
+      htmlCount ".page-head .search-steps a" 2
+      htmlCount ".page-head .search-steps a[href$=/search/folders/covers?event=Zoo]" 1
+      bodyContains "/search/folders/covers?event=Apple%20%26%20pear\""
+      bodyContains "title=\"Previous: Zoo\""
+      bodyContains "title=\"Next: Apple &amp; pear\""
+      bodyContains "aria-label=\"Step through the events\""
+      -- A name that an address has to encode leads back.
+      checkRouteIsWithParams BrowseFoldersR [("event", "Apple & pear")] 200
+      htmlCount ".page-head .search-steps a" 1
+      htmlCount ".page-head .search-steps button[disabled]" 1
+      bodyContains "title=\"Previous: Hike\""
+      -- A part of a name, a name that no folder declares, and an event
+      -- with a year don't step.
+      forM_ [ [("event", "~Hik")], [("event", "Walk")]
+            , [("year", "2024"), ("event", "Hike")] ] $ \params -> do
+        checkRouteIsWithParams BrowseFoldersR params 200
+        htmlCount ".search-steps" 0
+      checkRouteIsWithParams ListImagesR [("event", "Hike")] 200
+      htmlCount ".search-steps" 0
   it "lists images" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages [exifImage config "list-a" "img1" id]
