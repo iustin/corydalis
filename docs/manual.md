@@ -193,15 +193,18 @@ A folder reached from a search still shows all its pictures. A
 picture that the search finds opens in the viewer within that search
 (so the viewer moves among the pictures found, in this and in other
 folders); any other picture opens without the search, among all the
-pictures. The links to the previous and the next folder stay within
-the search too: they lead to the folders that it finds, before and
-after this one in the order of the views of the folders (by date, the
-folders without one last), and keep the search. A folder opened from
-a page that shows everything, such as the views of all the folders,
-is within a search as well, the one for everything, so its links
-follow the order of the views. Only a folder opened without any
-search (from its event page, or by its address alone) has links to
-the folders before and after it by name.
+pictures. In the list, the name of a picture leads to its page the
+same way: with the search for a picture that it finds, and without
+it for any other, whose page then stays within the folder. The links
+to the previous and the next folder stay within the search too: they
+lead to the folders that it finds, before and after this one in the
+order of the views of the folders (by date, the folders without one
+last), and keep the search. A folder opened from a page that shows
+everything, such as the views of all the folders, is within a search
+as well, the one for everything, so its links follow the order of the
+views. Only a folder opened without any search (from its event page,
+or by its address alone) has links to the folders before and after it
+by name.
 
 ### Tables
 

@@ -26,7 +26,7 @@
                           <span .fa-regular .fa-folder>
                           #{p}
                     <td>
-                        <a href=@{ImageR p (imgName img)}>#{imgName img}
+                        <a href=@?{(ImageR p (imgName img), params)}>#{imgName img}
                     <td>#{showExifDate img}
                     $if numCameras > 1
                       <td>

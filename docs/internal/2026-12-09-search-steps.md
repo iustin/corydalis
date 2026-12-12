@@ -544,6 +544,15 @@ a typed address leads there.
 
 **The pictures come from the search cache**, as the viewer's do.
 
+**The names of the pictures in the lists keep the search**, as the
+links to the viewer beside them do: in the list of a search's
+pictures, and in the list of a folder for the pictures that the
+search shows. The page that a name opens then steps within the
+search. A list of all the pictures links with the search for
+everything, so the page moves there as the viewer does: on into the
+next folder, and past the hidden components of composite images,
+which a page without any search goes through.
+
 ### Alternatives
 
 | Alternative | For it | Why not |

@@ -119,10 +119,11 @@ data FolderPage = FolderPage
     -- ^ The search that the request came with, which the page's tabs
     -- and its previous and next buttons keep.
   , pgPicParams :: !(Image -> UrlParams)
-    -- ^ The parameters of an image's link to the viewer: the search,
-    -- if it shows the image (see 'searchShowsImage'). The page has
-    -- all the pictures of the folder, whatever the search, and the
-    -- viewer refuses an image that is not part of its search.
+    -- ^ The parameters of an image's links, to the viewer and to its
+    -- page: the search, if it shows the image (see
+    -- 'searchShowsImage'). The folder's page has all the pictures of
+    -- the folder, whatever the search, and the viewer refuses an
+    -- image that is not part of its search.
   , pgInfo      :: !FolderInfo
   , pgImages    :: ![Image]
     -- ^ All the images of the folder, in the viewer's order.

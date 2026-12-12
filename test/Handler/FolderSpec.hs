@@ -639,7 +639,10 @@ pageSpec = do
       checkRouteIsWithParams (FolderListR "trip") [("person", "Rudolf")] 200
       htmlCount "table#imagelist tbody tr" 6
       htmlCount "table#imagelist a[href$=/view/trip/hills/h1?person=Rudolf]" 1
-      htmlCount "table#imagelist a[href*=person=Rudolf]" 1
+      -- The name of a picture leads to its page the same way.
+      htmlCount "table#imagelist a[href$=/folder/trip/images/hills/h1?person=Rudolf]" 1
+      htmlCount "table#imagelist a[href$=/folder/trip/images/hills/h2]" 1
+      htmlCount "table#imagelist a[href*=person=Rudolf]" 2
     it "keeps the search for a hidden component of a composite image it finds" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       let dir = compositeFolder config

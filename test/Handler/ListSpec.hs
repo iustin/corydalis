@@ -705,6 +705,12 @@ spec = parallel $ withApp $ do
         htmlCount ".search-steps" 0
       checkRouteIsWithParams ListImagesR [("event", "Hike")] 200
       htmlCount ".search-steps" 0
+  it "links the names of the pictures to their pages within the search" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    injectImages [exifImage config "list-a" "img1" id]
+    login
+    checkRouteIsWithParams ListImagesR [("folder", "list-a")] 200
+    htmlCount "#imagelist a[href$=/folder/list-a/images/img1?folder=list-a]" 1
   it "lists images" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages [exifImage config "list-a" "img1" id]
