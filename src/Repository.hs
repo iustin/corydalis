@@ -48,6 +48,7 @@ module Repository
   , InodeInfo(..)
   , inodeFullName
   , localDateToYear
+  , epochDate
   , imageYear
   , imageYearMonth
   , imageLocalDate
@@ -336,6 +337,12 @@ instance NFData InodeInfo where
                       inodeCTime      `seq`
                       inodeSize       `seq`
                       ()
+
+-- | The date of a folder with nothing to date it by, and of a folder
+-- that isn't finished yet (see 'Repository.Build.finishFolder'): the
+-- day that the times of files count from.
+epochDate :: LocalTime
+epochDate = LocalTime (fromGregorian 1970 1 1) midnight
 
 -- | Extracts the year from a timestamp
 localDateToYear :: LocalTime -> Integer
