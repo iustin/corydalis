@@ -23,6 +23,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE NoImplicitPrelude   #-}
 {-# LANGUAGE OverloadedStrings   #-}
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE TupleSections       #-}
 
 -- | Building images and folders from scanned files, and merging the
 -- directories of a folder.
@@ -33,6 +34,7 @@ module Repository.Build
   , finishFolder
   , restoreSharing
   , eventFileConflicts
+  , leadingDate
   , isUnderSourceDir
   , folderHint
   , folderHighlighted
@@ -56,6 +58,7 @@ module Repository.Build
 
 import           Control.Applicative
 import           Control.DeepSeq
+import           Data.Char               (isDigit)
 import           Data.List.NonEmpty      (NonEmpty (..))
 import qualified Data.Map.Strict         as Map
 import qualified Data.Set                as Set
@@ -230,6 +233,17 @@ eventFileConflicts dirs =
   , let unused = [ f | EventFileUnused f <- pdEventErrors d ]
   , not (null unused)
   , let files = maybeToList (curationFile (pdEvent d)) ++ unused ]
+
+-- | A date (@YYYY-MM-DD@, a day that exists) at the start of a text,
+-- and the rest of the text.
+leadingDate :: Text -> Maybe (Day, Text)
+leadingDate t = do
+  let (date, rest) = Text.splitAt 10 t
+  [year, month, day] <- Just $ Text.splitOn "-" date
+  guard $ map Text.length [year, month, day] == [4, 2, 2]
+  guard $ Text.all isDigit (year <> month <> day)
+  valid <- fromGregorianValid <$> readMay year <*> readMay month <*> readMay day
+  (, rest) <$> valid
 
 addDirToRepo :: Config -> PicDir -> RepoDirs -> RepoDirs
 addDirToRepo config dir =

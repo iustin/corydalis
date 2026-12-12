@@ -27,7 +27,8 @@ import           Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Map         as Map
 import qualified Data.Set         as Set
 import qualified Data.Text.Short  as TS
-import           Data.Time (LocalTime (..), midnight)
+import           Data.Time (LocalTime (..), midnight, showGregorian)
+import           Test.QuickCheck   (Gen, choose, forAll, (===))
 
 import           Exif
 import           Pics              (imageViewSource)
@@ -74,6 +75,12 @@ linksAreConsistent dir =
           Just (CompositeOf _ components) -> components `shouldContain` [name]
           other -> expectationFailure $ show c ++ " is not a composite: " ++ show other
       PlainImage -> return ()
+
+-- | Any day whose year has four digits, as dates are written in names.
+genFourDigitDay :: Gen Day
+genFourDigitDay =
+  ModifiedJulianDay <$> choose (toModifiedJulianDay (fromGregorian 0 1 1),
+                                toModifiedJulianDay (fromGregorian 9999 12 31))
 
 -- | A folder's stored counts: unprocessed, standalone, processed and
 -- movies.
@@ -163,6 +170,27 @@ spec = parallel $ do
     it "keeps the hint of the dates for few pictures" $ \_ -> do
       eventHint (range 1 4) tooFew `shouldBe` Just SeveralDays
       eventHint (range 1 8) 0 `shouldBe` Just AWeekOrMore
+
+  describe "leadingDate" $ do
+    it "reads a date, and gives the rest of the text" $ \_ -> do
+      leadingDate "2024-07-11 Norway" `shouldBe` Just (fromGregorian 2024 7 11, " Norway")
+      leadingDate "2024-07-11" `shouldBe` Just (fromGregorian 2024 7 11, "")
+    it "gives nothing for a text that doesn't start with a date" $ \_ -> do
+      leadingDate "Norway 2024-07-11" `shouldBe` Nothing
+      leadingDate "2024-7-11 Norway" `shouldBe` Nothing
+      leadingDate "2024_07_11 Norway" `shouldBe` Nothing
+      -- Numbers that read well, but aren't written as a date.
+      leadingDate "024-007-11 Norway" `shouldBe` Nothing
+      leadingDate " 024-07-11 Norway" `shouldBe` Nothing
+    it "gives nothing for a date shape that is no real day" $ \_ -> do
+      leadingDate "2024-02-30 trip" `shouldBe` Nothing
+      leadingDate "2024-13-01 trip" `shouldBe` Nothing
+    it "gives nothing for a text shorter than a date" $ \_ -> do
+      leadingDate "2024-07-1" `shouldBe` Nothing
+      leadingDate "" `shouldBe` Nothing
+    it "reads any day with a four-digit year, before any text" $
+      forAll genFourDigitDay $ \day rest ->
+        leadingDate (pack (showGregorian day) <> rest) === Just (day, rest)
 
   withConfig $ do
     describe "folderHighlighted" $ do
