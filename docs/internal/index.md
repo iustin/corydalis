@@ -71,8 +71,8 @@ each with these sections.
 - 2026-12-06: [Thumbnails for the lists of pictures](2026-12-06-table-thumbnails.md)
 - 2026-12-06: [Preview sizes: a srcset everywhere, no browsing size](2026-12-06-preview-sizes.md)
 - 2026-12-09: [Previous and next in a search](2026-12-09-search-steps.md)
-  (extended on 2026-12-12 with a value tried in its own folders, and
-  with stepping by event)
+  (extended on 2026-12-12 with a value tried in its own folders, with
+  stepping by event, and with the folder page within a search)
 - 2026-12-12: [The canonical form of a search](2026-12-12-canonical-search-form.md)
 
 The records dated before 2026-11-28 were written on that day, after

@@ -1,5 +1,5 @@
 <div .page-head>
-  ^{generatePrevNext pgName pgFolders (folderViewRoute view)}
+  ^{prevNextLinks pgParams (folderViewRoute view <$> pgPrev) (folderViewRoute view <$> pgNext)}
   <h1>#{pgName}
 
 <div .summary>

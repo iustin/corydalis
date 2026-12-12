@@ -31,6 +31,7 @@ module Handler.Folder
   ( getFolderR
   , getFolderListR
   , getFolderDetailsR
+  , folderNeighbours
   ) where
 
 import           Control.Monad        (mfilter)
@@ -43,8 +44,9 @@ import           Handler.List         (FolderInfo (..), counted,
 import           Handler.Utils
 import           Handler.Widgets
 import           Import
-import           Indexer              (Symbol (..), searchShowsImage,
-                                       symbolName)
+import           Indexer              (Atom, Symbol (..),
+                                       folderSearchFunction,
+                                       searchShowsImage, symbolName)
 import           Repository
 import           Repository.Build     (folderHint)
 
@@ -108,13 +110,14 @@ eventLinkText _ _                 = "Change it"
 data FolderPage = FolderPage
   { pgName      :: !ShortText
   , pgDir       :: !PicDir
-  , pgFolders   :: !(Set ShortText)
-    -- ^ The names of all the folders, for the links to the previous
-    -- and to the next one.
+  , pgPrev      :: !(Maybe ShortText)
+    -- ^ The folder before this one (see 'folderNeighbours').
+  , pgNext      :: !(Maybe ShortText)
+    -- ^ The folder after this one.
   , pgConfig    :: !Config
   , pgParams    :: !UrlParams
     -- ^ The search that the request came with, which the page's tabs
-    -- keep.
+    -- and its previous and next buttons keep.
   , pgPicParams :: !(Image -> UrlParams)
     -- ^ The parameters of an image's link to the viewer: the search,
     -- if it shows the image (see 'searchShowsImage'). The page has
@@ -160,10 +163,13 @@ folderPage name = do
   (params, atom) <- getAtomParams
   let images = sortOn imageTimeKey . Map.elems $ pdImages dir
       inSearch = searchShowsImage atom dir
+      (before, after) =
+        folderNeighbours pics (if null params then Nothing else Just atom) dir
   return FolderPage
     { pgName      = name
     , pgDir       = dir
-    , pgFolders   = Map.keysSet (repoDirs pics)
+    , pgPrev      = before
+    , pgNext      = after
     , pgConfig    = config
     , pgParams    = params
     , pgPicParams = if null params
@@ -176,6 +182,41 @@ folderPage name = do
                     | (position, (sub, subImages)) <-
                         zip [1 ..] (groupBySubFolder imgName images) ]
     }
+
+-- | The folders before and after a folder. Without a search: among
+-- all the folders, by name. Within a search: the nearest folders that
+-- the search finds, whether or not it finds the folder itself, in the
+-- order of the views of the folders: by date, those without one last,
+-- and by name within a day (the views get the folders by name, and
+-- 'groupFolders' puts them in the order of their days).
+--
+-- The search is not run over all the folders: in one pass over them,
+-- it is only asked about a folder that is nearer than the nearest
+-- found so far on its side. The pass goes outward from the folder by
+-- name, as names often follow the dates: the nearest folders by date
+-- are then met first, and the search is asked about no folder beyond
+-- the first that it finds on each side.
+folderNeighbours :: Repository -> Maybe Atom -> PicDir
+                 -> (Maybe ShortText, Maybe ShortText)
+folderNeighbours pics Nothing dir =
+  ( fst <$> Map.lookupLT (pdName dir) (repoDirs pics)
+  , fst <$> Map.lookupGT (pdName dir) (repoDirs pics) )
+folderNeighbours pics (Just atom) dir =
+  bimap (fmap pdName) (fmap pdName) $ foldl' nearer (Nothing, Nothing) outward
+  where
+    place d = let day = localDay <$> pdTimestamp d
+              in (isNothing day, day, pdName d)
+    here = place dir
+    found = folderSearchFunction atom
+    (lower, upper) = Map.split (pdName dir) (repoDirs pics)
+    outward = map snd (Map.toDescList lower) ++ Map.elems upper
+    -- The nearest folders so far, before and after, with one more
+    -- folder taken into account.
+    nearer (before, after) d
+      | p < here, all ((< p) . place) before, found d = (Just d, after)
+      | p > here, all ((> p) . place) after, found d = (before, Just d)
+      | otherwise = (before, after)
+      where p = place d
 
 -- | The images that browsing shows (see 'isHiddenComponent').
 shownImages :: [Image] -> [Image]
