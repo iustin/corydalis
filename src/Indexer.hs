@@ -1507,6 +1507,12 @@ allAtom = go . nub
         go [x] = x
         go xs  = All xs
 
+-- | The terms that all the results of a search meet: the search
+-- itself, or the terms of its 'All' list (and of theirs).
+conjuncts :: Atom -> [Atom]
+conjuncts (All as) = concatMap conjuncts as
+conjuncts a        = [a]
+
 -- | Builder for any atom.
 --
 -- Builds an 'Any' atom, with special casing for a single value. See
@@ -1833,12 +1839,6 @@ buildFolderMap atom =
 -- would have among its results), stopping at the first.
 searchFindsFolders :: Atom -> Repository -> Bool
 searchFindsFolders atom = any (folderSearchFunction atom) . repoDirs
-
--- | The terms that all the results of a search meet: the search
--- itself, or the terms of its 'All' list (and of theirs).
-conjuncts :: Atom -> [Atom]
-conjuncts (All as) = concatMap conjuncts as
-conjuncts a        = [a]
 
 -- | The values a search can step to, before and after its own: each
 -- list from the nearest, each value as its label and the atom that
