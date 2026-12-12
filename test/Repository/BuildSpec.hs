@@ -22,13 +22,15 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Repository.BuildSpec (spec) where
 
+import           Data.Char        (isDigit)
 import           Data.Default
 import           Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Map         as Map
 import qualified Data.Set         as Set
+import qualified Data.Text        as Text
 import qualified Data.Text.Short  as TS
 import           Data.Time (LocalTime (..), midnight, showGregorian)
-import           Test.QuickCheck   (Gen, choose, forAll, (===))
+import           Test.QuickCheck   (Gen, arbitrary, choose, forAll, (===))
 
 import           Exif
 import           Pics              (imageViewSource)
@@ -185,12 +187,26 @@ spec = parallel $ do
     it "gives nothing for a date shape that is no real day" $ \_ -> do
       leadingDate "2024-02-30 trip" `shouldBe` Nothing
       leadingDate "2024-13-01 trip" `shouldBe` Nothing
+    it "gives nothing for ten characters followed by a digit" $ \_ -> do
+      leadingDate "2024-05-045 trip" `shouldBe` Nothing
+      leadingDate "2024-05-0456" `shouldBe` Nothing
     it "gives nothing for a text shorter than a date" $ \_ -> do
       leadingDate "2024-07-1" `shouldBe` Nothing
       leadingDate "" `shouldBe` Nothing
-    it "reads any day with a four-digit year, before any text" $
-      forAll genFourDigitDay $ \day rest ->
-        leadingDate (pack (showGregorian day) <> rest) === Just (day, rest)
+    it "reads any day with a four-digit year, before any text not starting with a digit" $
+      forAll genFourDigitDay $ \day text ->
+        let rest = Text.dropWhile isDigit text
+        in leadingDate (pack (showGregorian day) <> rest) === Just (day, rest)
+    let readsOnlyTheStart text = case leadingDate text of
+          Nothing -> True
+          Just (day, rest) ->
+            text == pack (showGregorian day) <> rest &&
+            not (maybe False (isDigit . fst) (Text.uncons rest))
+    it "gives only the date at the start, for texts starting with a date" $
+      forAll ((\day rest -> pack (showGregorian day) <> rest) <$> genFourDigitDay <*> arbitrary)
+        readsOnlyTheStart
+    it "gives only the date at the start, for any text" $
+      forAll arbitrary readsOnlyTheStart
 
   withConfig $ do
     describe "folderHighlighted" $ do

@@ -182,6 +182,7 @@ spec = parallel $ do
       shownName "20240711 Norway" `shouldBe` "20240711 Norway"
       shownName "2024-13-11 Norway" `shouldBe` "2024-13-11 Norway"
       shownName "2024-07-32 Norway" `shouldBe` "2024-07-32 Norway"
+      shownName "2024-07-115 Norway" `shouldBe` "2024-07-115 Norway"
     it "keeps the dates that come later in the name" $
       shownName "2024-07-11 Norway 2024-07-19" `shouldBe` "Norway 2024-07-19"
     it "keeps what follows a date that isn't one" $
