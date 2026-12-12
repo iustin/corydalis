@@ -39,7 +39,8 @@ import           GHC.Stack           ()
 import           Test.QuickCheck     (Arbitrary (..), Gen, choose,
                                       chooseEnum, elements, forAll, frequency,
                                       listOf, oneof, resize, sized,
-                                      sublistOf, vectorOf, withMaxSuccess)
+                                      sublistOf, suchThat, vectorOf,
+                                      withMaxSuccess)
 
 import           AtomTypes
 import           Exif
@@ -1682,6 +1683,21 @@ spec = parallel $ do
       -- The folder's earliest image is one of those shown.
       let folders = snd $ buildImageMap ConstTrue (compositeRepo config)
       map imgName (Map.elems folders) `shouldSatisfy` all (`elem` ["d_01-03", "d_02"])
+    it "steps to the years of hidden components, whose composite it shows" $ \config -> do
+      -- The composite image is of another year than its components.
+      let dated y = Right (datedExif y 6 1)
+          cache = Map.fromList [ ("d_01.nef", dated 2021), ("d_02.nef", dated 2022)
+                               , ("d_01-02.jpg", dated 2020) ]
+          repo = testRepo [compositeFolderWith cache config
+                             [[("d_01.nef", 10), ("d_02.nef", 10)]]
+                             [[("d_01-02.jpg", 50)]]]
+          year = Year . OpEq
+          step y = Just (SearchStep (tshow y) (atomToParams (year y)))
+      map imgName (Map.elems . fst $ buildImageMap ConstTrue repo) `shouldBe` ["d_01-02"]
+      imageSearchSteps repo (year 2030) `shouldBe` Just (SearchSteps (atomTypeDescriptions TYear) (step (2022 :: Integer)) Nothing)
+      imageSearchSteps repo (year 2020) `shouldBe` Just (SearchSteps (atomTypeDescriptions TYear) Nothing (step (2021 :: Integer)))
+      -- And the search for such a year shows the composite image.
+      map imgName (Map.elems . fst $ buildImageMap (year 2022) repo) `shouldBe` ["d_01-02"]
     it "shows the composite image for a hidden component found" $ \config -> do
       found config (iso 100) `shouldBe` ["d_01-03"]
     it "shows the composite image once, however many components are found" $ \config ->
@@ -1757,3 +1773,184 @@ spec = parallel $ do
       atomIsAboutFiles ConstTrue `shouldBe` False
       atomIsAboutFiles (Iso (OpEq 100)) `shouldBe` False
       atomIsAboutFiles (Any [Year (OpEq 2024), Folder (OpEqual "f")]) `shouldBe` False
+  describe "folderSearchSteps and imageSearchSteps" $ do
+    let year = Year . OpEq
+        country = Country . OpEqual
+        person = Person . OpEqual
+        step :: Integer -> Atom -> Maybe SearchStep
+        step y a = Just (SearchStep (tshow y) (atomToParams a))
+        years prev next = Just (SearchSteps (atomTypeDescriptions TYear) prev next)
+        -- The countries' folders, of pictures of the given years; the
+        -- last only has a year of its own.
+        repo = yearsRepo
+          [ (Nothing, [(2014, "Chile")]), (Nothing, [(2015, "Chile")])
+          , (Nothing, [(2017, "Peru")]), (Nothing, [(2019, "Chile")])
+          , (Just 2012, []) ]
+    it "steps a year to the nearest years with results" $ do
+      folderSearchSteps repo (year 2015) `shouldBe`
+        years (step 2014 (year 2014)) (step 2017 (year 2017))
+      imageSearchSteps repo (year 2015) `shouldBe`
+        years (step 2014 (year 2014)) (step 2017 (year 2017))
+    it "steps from a year without results, and stops at the ends" $ do
+      folderSearchSteps repo (year 2016) `shouldBe`
+        years (step 2015 (year 2015)) (step 2017 (year 2017))
+      folderSearchSteps repo (year 2019) `shouldBe`
+        years (step 2017 (year 2017)) Nothing
+      folderSearchSteps repo (year 2030) `shouldBe`
+        years (step 2019 (year 2019)) Nothing
+    it "counts the year of a folder for folders, not for pictures" $ do
+      folderSearchSteps repo (year 2014) `shouldBe`
+        years (step 2012 (year 2012)) (step 2015 (year 2015))
+      imageSearchSteps repo (year 2014) `shouldBe`
+        years Nothing (step 2015 (year 2015))
+    it "keeps the other terms, and skips the years they find nothing in" $ do
+      let inChile y = And (country "Chile") (year y)
+      folderSearchSteps repo (inChile 2015) `shouldBe`
+        years (step 2014 (inChile 2014)) (step 2019 (inChile 2019))
+      imageSearchSteps repo (inChile 2015) `shouldBe`
+        years (step 2014 (inChile 2014)) (step 2019 (inChile 2019))
+      -- Another year term, which doesn't step.
+      let laterThan y = And (year y) (Year (OpGt 2014))
+      folderSearchSteps repo (laterThan 2017) `shouldBe`
+        years (step 2015 (laterThan 2015)) (step 2019 (laterThan 2019))
+    it "leads to the search's terms as one list, in their order" $ do
+      let chile = country "Chile"
+          later = Year (OpGt 2013)
+          -- A step to 2014 and to 2019, as these searches.
+          steps to = years (step 2014 (to 2014)) (step 2019 (to 2019))
+      folderSearchSteps repo (All [chile, year 2015]) `shouldBe`
+        steps (And chile . year)
+      folderSearchSteps repo (All [chile, year 2015, later]) `shouldBe`
+        steps (\y -> All [chile, year y, later])
+      folderSearchSteps repo (And chile (All [later, year 2015])) `shouldBe`
+        steps (\y -> All [chile, later, year y])
+      folderSearchSteps repo (And (And (year 2015) chile) later) `shouldBe`
+        steps (\y -> All [year y, chile, later])
+    it "goes by what the search finds, folders or pictures" $ do
+      -- A folder with pictures of Ann and of Bob, of different years:
+      -- the folder has both people, but no picture has both.
+      let mixed = yearsDir "mixed" Nothing
+            [ withDate 2016 6 1 def { exifPeople = Set.singleton (mkSym "Ann") }
+            , withDate 2018 6 1 def { exifPeople = Set.singleton (mkSym "Bob") } ]
+          ann y = And (year y) (person "Ann")
+      folderSearchSteps (testRepo [mixed]) (ann 2017) `shouldBe`
+        years (step 2016 (ann 2016)) (step 2018 (ann 2018))
+      imageSearchSteps (testRepo [mixed]) (ann 2017) `shouldBe`
+        years (step 2016 (ann 2016)) Nothing
+    it "has no steps without exactly one year to step" $
+      forM_ [ ConstTrue, country "Chile", Year (OpGt 2015), Year OpNa
+            , Or (year 2015) (year 2017), Not (year 2015)
+            , Any [year 2015], All [year 2015, year 2017]
+            , And (year 2015) (And (country "Chile") (year 2015)) ] $ \atom -> do
+        (atom, folderSearchSteps repo atom) `shouldBe` (atom, Nothing)
+        (atom, imageSearchSteps repo atom) `shouldBe` (atom, Nothing)
+    it "has no steps for pictures of a search that can't find them" $ do
+      let atom = All [year 2015, Event OpMissing]
+      folderSearchSteps repo atom `shouldSatisfy` isJust
+      imageSearchSteps repo atom `shouldBe` Nothing
+    prop "steps to the nearest years that the whole search finds something in" $
+      forAll genYearsDirs $ \dirs ->
+      forAll (chooseEnum (2008, 2017)) $ \y ->
+      forAll (elements [Nothing, Just "Chile", Just "Peru"]) $ \c ->
+        let repo' = yearsRepo dirs
+            search y' = maybe (year y') (And (year y') . country) c
+            expected finds =
+              let found = filter (finds . search) [2007 .. 2018]
+                  stepTo y' = SearchStep (tshow y') (atomToParams (search y'))
+              in years (stepTo <$> lastMay (filter (< y) found))
+                       (stepTo <$> headMay (filter (> y) found))
+            findsFolders a = not . null $ buildFolderMap a repo'
+            findsImages a = not . null . fst $ buildImageMap a repo'
+        in (folderSearchSteps repo' (search y), imageSearchSteps repo' (search y))
+             `shouldBe` (expected findsFolders, expected findsImages)
+    prop "does so for any library, and any rest of the search" $
+      forAll genPicturesDirs $ \dirs ->
+      forAll (chooseEnum (1985, 2035)) $ \y ->
+      -- Small enough for the search's address to be read back (a
+      -- search has a largest number of parameters).
+      forAll (genRest 3 `suchThat` ((<= 40) . length . atomToParams)) $ \rest ->
+      forAll (chooseEnum (0, 2 :: Int)) $ \placing ->
+        let repo' = picturesRepo dirs
+            -- Where the year term is.
+            place t = case placing of
+              0 -> And t rest
+              1 -> All [rest, t]
+              _ -> And rest (All [ConstTrue, t])
+            search = place . year
+            folders a = Map.keys (buildFolderMap a repo')
+            images a = Map.keys . fst $ buildImageMap a repo'
+            -- A step, by the year it names and by what its search
+            -- finds: its terms come as one list, so it is not the
+            -- search above, but it must find the same.
+            target s = ( stepLabel s
+                       , (\a -> (folders a, images a)) <$> parseAtomParams (stepParams s) )
+            targets = fmap (\s -> (target <$> stepsPrev s, target <$> stepsNext s))
+            expected finds =
+              let found = filter (finds . search) [1980 .. 2040]
+                  to y' = (tshow y', Right (folders (search y'), images (search y')))
+              in Just ( to <$> lastMay (filter (< y) found)
+                      , to <$> headMay (filter (> y) found) )
+        in ( targets (folderSearchSteps repo' (search y))
+           , targets (imageSearchSteps repo' (search y)) )
+             `shouldBe` ( expected (not . null . folders)
+                        , if atomFindsFiles (search y)
+                            then expected (not . null . images) else Nothing )
+
+-- | A folder of the given pictures, by their exif data, and with a
+-- year of its own if given.
+yearsDir :: ShortText -> Maybe Integer -> [Exif] -> PicDir
+yearsDir name dirYear exifs =
+  (picDirWith name [ mkImg (tshow i <> ".jpg") name exif
+                   | (i, exif) <- zip [1 :: Int ..] exifs ])
+    { pdYear = dirYear }
+
+-- | Folders, each with a year of its own or not, and pictures of
+-- the given years and countries.
+yearsRepo :: [(Maybe Integer, [(Integer, Text)])] -> Repository
+yearsRepo dirs =
+  picturesRepo [ (dirYear, [ (Just y, Just c) | (y, c) <- pics ])
+               | (dirYear, pics) <- dirs ]
+
+-- | As 'yearsRepo', with pictures that may have no date or no
+-- country.
+picturesRepo :: [(Maybe Integer, [(Maybe Integer, Maybe Text)])] -> Repository
+picturesRepo dirs = testRepo
+  [ yearsDir (TS.fromText ("d" <> tshow i)) dirYear
+      [ maybe id (\y' -> withDate y' 6 1) y def { exifCountry = mkSym <$> c }
+      | (y, c) <- pics ]
+  | (i, (dirYear, pics)) <- zip [1 :: Int ..] dirs ]
+
+-- | What 'picturesRepo' builds from, in general: folders with a year
+-- of their own or not, and pictures of any year in a wide range or
+-- none, in a country or none.
+genPicturesDirs :: Gen [(Maybe Integer, [(Maybe Integer, Maybe Text)])]
+genPicturesDirs = listOf $ do
+  let maybeOf g = oneof [pure Nothing, Just <$> g]
+  dirYear <- maybeOf (chooseEnum (1990, 2030))
+  pics <- listOf $ (,) <$> maybeOf (chooseEnum (1990, 2030))
+                       <*> maybeOf (elements ["Chile", "Peru", "Laos"])
+  return (dirYear, pics)
+
+-- | The rest of a search, besides a year term: any search by
+-- countries and years that doesn't step (no @year=N@), with any
+-- combination of its terms.
+genRest :: Int -> Gen Atom
+genRest depth =
+  oneof $ leaves ++ if depth <= 0 then [] else
+    [ And <$> sub <*> sub, Or <$> sub <*> sub, Not <$> sub
+    , All <$> listOf sub, Any <$> listOf sub ]
+  where
+    sub = genRest (depth - 1)
+    year = chooseEnum (1990, 2030)
+    leaves = [ Country . OpEqual <$> elements ["Chile", "Peru", "Laos"]
+             , pure (Country OpMissing)
+             , Year . OpGt <$> year, Year . OpLt <$> year
+             , pure (Year OpNa), pure ConstTrue ]
+
+-- | What 'yearsRepo' builds from: a few folders, of a few years, in
+-- two countries, so that years and countries repeat.
+genYearsDirs :: Gen [(Maybe Integer, [(Integer, Text)])]
+genYearsDirs = listOf $ do
+  dirYear <- oneof [pure Nothing, Just <$> chooseEnum (2010, 2015)]
+  pics <- listOf $ (,) <$> chooseEnum (2010, 2015) <*> elements ["Chile", "Peru"]
+  return (dirYear, pics)
