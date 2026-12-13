@@ -221,8 +221,9 @@ spec = parallel $ withApp $ do
       htmlAllContain "#m2024-03 .tile-name" "Scans"
       htmlNoneContain "#m2024-03 .tile-name" "2024-03-20"
       htmlAllContain "#m2024-03 .tile-info" "March 20"
-      -- The year, which only a flat view of several years shows.
-      htmlAllContain "#m2024-03 .tile-year" ", 2024"
+      -- The year, which only a flat view of several years shows,
+      -- right after the day.
+      bodyContains "<span>March 20<span class=\"tile-year\">, 2024</span></span>"
       checkRoute ListFoldersR
       htmlCount "tr[data-month=2024-03] td[data-text=Scans]" 1
     it "keeps in a name the date that isn't of the folder's pictures" $ do

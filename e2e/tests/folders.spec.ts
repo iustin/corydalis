@@ -113,7 +113,7 @@ test.describe('covers view', () => {
     await expect(page.locator('.month-label:visible')).toHaveCount(0);
     // Without the groups, a cover says its year.
     await expect(tiles(page).first().locator('.tile-info')).toContainText(
-      /\d+ \w+\s+20\d\d/,
+      /\w+ \d+, 20\d\d/,
     );
     // The covers are in one set of rows: the first two side by side.
     const [a, b] = [
