@@ -1748,6 +1748,16 @@ spec = parallel $ do
       Map.member "f" (buildFolderMap (Country (OpEqual "Spain")) repo)
         `shouldBe` False
 
+    it "gives the folders a search finds by day, then by name" $ do
+      -- Named so that their order by name is not that of their days.
+      let dated name day dir = dir { pdName = name, pdDate = fromGregorian 2020 1 day }
+          repo = testRepo [ dated "a" 2 spainDir, dated "b" 1 spainDir, dated "c" 1 spainDir
+                          , dated "d" 1 (picDirWith "d" []) ]
+          spain = Country (OpEqual "Spain")
+      map pdName (foldersFoundByDay spain repo) `shouldBe` ["b", "c", "a"]
+      sort (map pdName (foldersFoundByDay spain repo))
+        `shouldBe` Map.keys (buildFolderMap spain repo)
+
     it "limits the quick search length" $ do
       let atMost = Text.replicate maxQuickSearchLength "x"
       genQuickSearchParams allSymbols populatedRepo atMost `shouldSatisfy` isRight

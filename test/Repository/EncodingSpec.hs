@@ -57,13 +57,13 @@ sampleRepository config =
                       { pdEvent = DayToDay "/src/day/corydalis.yaml"
                       , pdEventErrors = [ EventFileUnused "/out/day/corydalis.yaml"
                                         , EventFileIgnored "/out2/day/corydalis.yaml" "bad" ] })
-  in (config, startupRepository { repoDirs = declared, repoSerial = 5 })
+  in (config, setRepoDirs declared startupRepository { repoSerial = 5 })
 
 -- | Decodes a repository cache, keeping only whether it worked, and
 -- what was decoded, shown (as 'Repository' has no 'Eq' instance).
 decodeShown :: ByteString -> Maybe (Config, String)
 decodeShown =
-  either (const Nothing) (\(c, r) -> Just (c, show r)) . decodeRepository
+  either (const Nothing) (\(c, r) -> Just (c, show (fromStored r))) . decodeRepository
 
 spec :: Spec
 spec = parallel $ withConfig $ do
@@ -74,9 +74,18 @@ spec = parallel $ withConfig $ do
       -- The sample has the links, to check that they are encoded.
       roles `shouldMatchList` [ComponentOf ("d_01-02" :| []), CompositeOf (ImageRange "d_" 1 2 2) ["d_01"]]
       decodeShown (encodeRepository (c, repo)) `shouldBe` Just (c, show repo)
+    it "build the folders by day again" $ \config -> do
+      -- Names in the opposite order of the days.
+      let folder (name, day) =
+            (name, (createTestPicDir name) { pdDate = fromGregorian 2024 1 day })
+          repo = setRepoDirs (Map.fromList (map folder [("a", 3), ("b", 2), ("c", 1)]))
+                   startupRepository
+          decoded = either (const Nothing) (Just . fromStored . snd)
+                      (decodeRepository (encodeRepository (config, repo)))
+      map pdName . Map.elems . repoDirsByDay <$> decoded `shouldBe` Just ["c", "b", "a"]
     it "refuse another format version" $ \config -> do
       let encoded = encodeRepository (sampleRepository config)
       decodeShown (otherCacheVersion encoded) `shouldBe` Nothing
     it "refuse a cache from before format versions" $ \config ->
-      decodeShown (Data.Store.encode (sampleRepository config))
+      decodeShown (Data.Store.encode (toStored <$> sampleRepository config))
         `shouldBe` Nothing

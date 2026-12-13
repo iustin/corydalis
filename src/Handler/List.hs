@@ -191,6 +191,7 @@ data FoldersPage = FoldersPage
   , fpAtom    :: !Atom
   , fpSearch  :: !Text
   , fpFolders :: ![FolderInfo]
+    -- ^ By day, then by name (see 'foldersFoundByDay').
   , fpStats   :: !Stats
   , fpSteps   :: !(Maybe SearchSteps)
     -- ^ Where the search steps to (see 'folderSearchSteps').
@@ -200,7 +201,7 @@ foldersPage :: Handler FoldersPage
 foldersPage = do
   (_, config, params, atom, search_string, pics) <- searchContext
   folderR <- getFolderRoute
-  let folders = Map.elems $ buildFolderMap atom pics
+  let folders = foldersFoundByDay atom pics
   return FoldersPage
     { fpConfig  = config
     , fpFolderR = folderR

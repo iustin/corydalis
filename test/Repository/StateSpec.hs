@@ -160,7 +160,7 @@ spec = parallel $ do
                   when (n <= publishes) $ do
                     let name = TS.pack ("new" ++ show n)
                         dirs = Map.insert name (createTestPicDir name) (repoDirs repo)
-                    updateRepo ctx repo { repoDirs = dirs } >>= (`shouldBe` True)
+                    updateRepo ctx (setRepoDirs dirs repo) >>= (`shouldBe` True)
                   return $ listed repo
             return (search, readIORef runs)
           folderNames = Map.keys . snd
@@ -191,7 +191,7 @@ spec = parallel $ do
             search repo = unsafePerformIO $ do
               modifyIORef' runs (+ 1)
               let dirs = Map.insert "new1" (createTestPicDir "new1") (repoDirs repo)
-              updateRepo ctx repo { repoDirs = dirs } >>= (`shouldBe` True)
+              updateRepo ctx (setRepoDirs dirs repo) >>= (`shouldBe` True)
               _ <- cached ctx (const fresh) []
               return (Map.empty, image <$ repoDirs repo)
         results <- cached ctx search []

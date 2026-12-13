@@ -64,8 +64,16 @@ module Repository
   , RepoDirs
   , RepoStatus(..)
   , repoStatusBusy
-  , Repository(..)
+  , Repository(repoStats, repoExif, repoStatus, repoSerial)
+  , repoDirs
+  , repoDirsByDay
+  , setRepoDirs
+  , FoldersByDay
+  , folderDayKey
   , startupRepository
+  , StoredRepository(..)
+  , toStored
+  , fromStored
   , rescanningRepository
   , Stats(..)
   , RepoStats(..)
@@ -569,34 +577,104 @@ repoStatusBusy RepoCleaning {}  = True
 repoStatusBusy RepoFinished {}  = False
 repoStatusBusy RepoError {}     = False
 
-data Repository = Repository
-  { repoDirs   :: !RepoDirs
-  , repoStats  :: !RepoStats
-  , repoExif   :: !GroupExif
-  , repoStatus :: !RepoStatus
-  , repoSerial :: !Int
-  } deriving (Show, Generic, Data)
+-- | The folders in the order of the folders' views: by day, then by
+-- name.
+type FoldersByDay = Map (Day, ShortText) PicDir
 
-instance Store Repository
+-- | A folder's place in that order.
+folderDayKey :: PicDir -> (Day, ShortText)
+folderDayKey dir = (pdDate dir, pdName dir)
+
+data Repository = Repository
+  { foldersByName :: !RepoDirs
+  , foldersByDay  :: !FoldersByDay
+    -- ^ The same folders in another order: see 'setRepoDirs'.
+  , repoStats     :: !RepoStats
+  , repoExif      :: !GroupExif
+  , repoStatus    :: !RepoStatus
+  , repoSerial    :: !Int
+  } deriving (Show)
+
+-- | The folders by name.
+repoDirs :: Repository -> RepoDirs
+repoDirs = foldersByName
+
+-- | The folders by day, then by name.
+repoDirsByDay :: Repository -> FoldersByDay
+repoDirsByDay = foldersByDay
+
+-- | Sets the folders of a repository, in both orders. This is the only
+-- way to set them. The folders must be keyed by their names
+-- ('pdName'), as 'Repository.Build.addDirToRepo' keys them: the
+-- folders by day are keyed by those names too.
+setRepoDirs :: RepoDirs -> Repository -> Repository
+setRepoDirs dirs repo =
+  repo { foldersByName = dirs
+       , foldersByDay =
+           Map.fromList [ (folderDayKey dir, dir) | dir <- Map.elems dirs ]
+       }
 
 instance NFData Repository where
-  rnf Repository{..} = rnf repoDirs   `seq`
-                       rnf repoStats  `seq`
-                       rnf repoExif   `seq`
-                       rnf repoStatus `seq`
-                       rnf repoSerial
+  rnf Repository{..} =
+    rnf foldersByName `seq`
+    -- The values are those of the map by name, so only the keys are
+    -- left.
+    Map.foldrWithKey (\key _ rest -> rnf key `seq` rest) () foldersByDay `seq`
+    rnf repoStats `seq`
+    rnf repoExif `seq`
+    rnf repoStatus `seq`
+    rnf repoSerial
 
 -- | Value to be set at application startup time.
 --
 -- This will allow differentiation from "in progess of rescanning".
 startupRepository :: Repository
 startupRepository =
-   Repository { repoDirs   = Map.empty
-              , repoStats  = def
-              , repoExif   = def
-              , repoStatus = def
-              , repoSerial = 0
+   Repository { foldersByName = Map.empty
+              , foldersByDay  = Map.empty
+              , repoStats     = def
+              , repoExif      = def
+              , repoStatus    = def
+              , repoSerial    = 0
               }
+
+-- | What the repository cache holds of a repository: all of it but the
+-- folders by day, which 'fromStored' builds again from the folders by
+-- name. A new field of 'Repository' is stored only if it gets a field
+-- here too; 'fromStored' names every field of 'Repository', so that
+-- the compiler asks where a new one comes from.
+data StoredRepository = StoredRepository
+  { srDirs   :: !RepoDirs
+  , srStats  :: !RepoStats
+  , srExif   :: !GroupExif
+  , srStatus :: !RepoStatus
+  , srSerial :: !Int
+  } deriving (Show, Generic, Data)
+
+instance Store StoredRepository
+
+-- | A repository as the cache holds it.
+toStored :: Repository -> StoredRepository
+toStored repo =
+  StoredRepository { srDirs   = repoDirs repo
+                   , srStats  = repoStats repo
+                   , srExif   = repoExif repo
+                   , srStatus = repoStatus repo
+                   , srSerial = repoSerial repo
+                   }
+
+-- | The repository that the cache holds, with its folders by day.
+fromStored :: StoredRepository -> Repository
+fromStored stored =
+  -- Every field is named, so that the compiler asks for a new one.
+  setRepoDirs (srDirs stored)
+    Repository { foldersByName = Map.empty
+               , foldersByDay  = Map.empty
+               , repoStats     = srStats stored
+               , repoExif      = srExif stored
+               , repoStatus    = srStatus stored
+               , repoSerial    = srSerial stored
+               }
 
 -- | Changes an existing repository into starting state.
 rescanningRepository :: Repository -> Repository
@@ -1006,22 +1084,25 @@ repoProblems =
 --
 -- Rename it as well when a value derived while building the folders
 -- and the repository is computed differently from the same files
--- (such as the folders' statistics), so that the values of an
--- older cache aren't loaded: the folders' are computed again when
--- loading it (see 'Repository.Build.restoreSharing'), but the
--- repository's own ('repoStats' and 'repoExif', and the errors the
--- scan recorded, such as 'Repository.Build.guessedDates') are loaded
--- as they are, and wouldn't match them. (A change to how a file's exif is
--- read needs a new 'Exif.BExifRevision' too, as a scan reads the
--- binary exif cache first.)
+-- (such as the folders' statistics), so that the values of an older
+-- cache aren't loaded: the folders' are computed again when loading
+-- it (see 'Repository.Build.restoreSharing'), but the repository's
+-- own ('repoStats' and 'repoExif', and the errors the scan recorded,
+-- such as 'Repository.Build.guessedDates') are loaded as they are,
+-- and wouldn't match them. (A change to how a file's exif is read
+-- needs a new 'Exif.BExifRevision' too, as a scan reads the binary
+-- exif cache first.) The folders by day aren't stored, but built
+-- again on every load, so a change to 'folderDayKey' needs no
+-- renaming.
 data CacheRevision = CacheRevision3
   deriving (Show, Eq, Generic, Data)
 
 instance Store CacheRevision
 
 -- | What the repository cache holds: the revision marker, the
--- configuration the repository was built with, and the repository.
-type CachedRepo = (CacheRevision, Config, Repository)
+-- configuration the repository was built with, and the stored form of
+-- the repository.
+type CachedRepo = (CacheRevision, Config, StoredRepository)
 
 -- | The expected format version of the repository cache, which
 -- "Repository.Encoding" uses. The version written to the cache is a
@@ -1034,4 +1115,4 @@ type CachedRepo = (CacheRevision, Config, Repository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "qpjx8ANj-G658ngmj3DHGYcy_gs="
+repoCacheVersion = hashedVersionConfig "m0F2hAIlvFyNZCbpYVDX5wDdSpg="

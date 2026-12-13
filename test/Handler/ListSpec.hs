@@ -232,6 +232,18 @@ spec = parallel $ withApp $ do
       htmlAllContain "#m2024-03 .tile-info" "20 Mar"
       checkRoute ListFoldersR
       htmlCount "tr[data-month=2024-03] td[data-text=2019-01-01 Scans]" 1
+    it "lists the folders by day, then by name" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      -- Named so that their order by name is not that of their days.
+      injectImages [ dated config "b" "1" 2024 3 1
+                   , dated config "a" "1" 2024 3 2
+                   , dated config "c" "1" 2024 3 1 ]
+      login
+      checkRoute ListFoldersR
+      rows <- htmlQuery "#folderlist tbody tr"
+      let names = ["a", "b", "c"]
+          nameOf row = find (\n -> ("data-name=\"" <> n <> "\"") `isInfixOf` row) names
+      liftIO $ map nameOf rows `shouldBe` map Just ["b", "c", "a"]
     it "shows the kind of the events" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages $

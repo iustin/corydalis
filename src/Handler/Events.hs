@@ -85,13 +85,11 @@ declaredFolders pics =
   ]
 
 -- | Groups folders by year, oldest first, and the folders of a year
--- by date (then name).
+-- by day, then name (see 'folderDayKey').
 byYear :: [(PicDir, a)] -> [(Integer, [(PicDir, a)])]
 byYear rows =
-  Map.toAscList . Map.map (sortOn (folderOrder . fst)) $
+  Map.toAscList . Map.map (sortOn (folderDayKey . fst)) $
   Map.fromListWith (++) [ (pdYear dir, [row]) | row@(dir, _) <- rows ]
-  where
-    folderOrder dir = (pdDate dir, pdName dir)
 
 -- | Why a folder looks like an event, as a short sentence.
 hintReason :: EventHint -> Text

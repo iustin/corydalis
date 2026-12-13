@@ -55,13 +55,14 @@ import           Repository
 -- | Encodes a repository and its configuration for the cache.
 encodeRepository :: (Config, Repository) -> ByteString
 encodeRepository (config, repo) =
-  let contents = (CacheRevision3, config, repo) :: CachedRepo
+  let contents = (CacheRevision3, config, toStored repo) :: CachedRepo
       (len, pokeIt) = $(encodeWithVersionQ repoCacheVersion) contents
   in unsafeEncodeWith pokeIt len
 
 -- | Decodes a repository cache, failing if it has another format
 -- version (or none).
-decodeRepository :: ByteString -> Either PeekException (Config, Repository)
+decodeRepository :: ByteString
+                 -> Either PeekException (Config, StoredRepository)
 decodeRepository encoded = do
   (_, config, repo) <- decodeCached encoded
   return (config, repo)

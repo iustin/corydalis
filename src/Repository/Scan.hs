@@ -642,9 +642,8 @@ scanFilesystem ctx serial = do
   -- repository's statistics and exif are not computed), and neither
   -- the transaction publishing it, nor whichever request reads it
   -- first, should do that work.
-  built <- evaluate $ force Repository
-             { repoDirs   = repo'
-             , repoStats  = stats
+  built <- evaluate . force $ setRepoDirs repo' startupRepository
+             { repoStats  = stats
              , repoExif   = rexif
              , repoStatus = RepoRendering { rsScanResults = wrscan,
                                             rsRenderGoal = wsrender }
@@ -823,7 +822,7 @@ removeDiskCache config =
       "), not using the scan's results: " ++ show (e :: IOException)
   where path = repoCachePath config
 
-readDiskCache :: Config -> IO (Maybe Repository)
+readDiskCache :: Config -> IO (Maybe StoredRepository)
 readDiskCache config = do
   contents <- readCacheFile config repoDiskFile repoDiskPath False []
   -- A cache of another format version (or from before versions) fails
@@ -848,7 +847,7 @@ loadCacheOrScan ctx old@(repoStatus -> RepoEmpty) = do
        logfn LevelInfo "No cache data or data incompatible, scanning filesystem"
        launchScanFileSystem ctx
        return rescanning
-     Just cached_r@(repoStatus -> RepoFinished {}) -> do
+     Just stored@(srStatus -> RepoFinished {}) -> do
        logfn LevelInfo "Cached data available, skipping scan"
        -- Note: this shouldn't fail, since an empty repo happens only
        -- upon initial load, and (initial) empty repos have a serial
@@ -862,17 +861,19 @@ loadCacheOrScan ctx old@(repoStatus -> RepoEmpty) = do
        -- The folders are also keyed by their own names, as after a scan
        -- (see 'addDirToRepo'), and not by the decoded keys, which are
        -- copies of them; as each key equals its folder's name, the list
-       -- is still in ascending order.
+       -- is still in ascending order. 'fromStored' builds the folders by
+       -- day from these folders, so it comes after their sharing is
+       -- restored, and both maps hold the same values.
        let dirs = Map.fromDistinctAscList
                     [ (pdName dir', dir')
-                    | (_, dir) <- Map.toAscList (repoDirs cached_r)
+                    | (_, dir) <- Map.toAscList (srDirs stored)
                     , let dir' = restoreSharing dir ]
-       restored <- evaluate $ force cached_r { repoDirs = dirs }
+       restored <- evaluate $ force (fromStored stored { srDirs = dirs })
        tryUpdateRepo ctx restored
      -- Not written by the current code, as a scan removes the cache
      -- rather than writing an unfinished one; handled defensively.
      Just unfinished -> do
-       logfn LevelWarn . toLogStr $ "Unfinished cache found, state: " ++ show (repoStatus unfinished)
+       logfn LevelWarn . toLogStr $ "Unfinished cache found, state: " ++ show (srStatus unfinished)
        logfn LevelInfo "Restarting scan"
        launchScanFileSystem ctx
        return rescanning
