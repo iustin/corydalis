@@ -176,11 +176,6 @@ folderContents FolderInfo{..} =
     parts = [ countedPictures pictures | pictures > 0 ] ++
             [ counted fiMovies "movie" "movies" | fiMovies > 0 ]
 
--- | The day of a folder as its cover shows it, without the year,
--- which the header of the folder's group has.
-showFolderDay :: Day -> Text
-showFolderDay = pack . formatTime defaultTimeLocale "%-d %b"
-
 -- | The results of a search for folders, as both views of the folders
 -- list need them.
 data FoldersPage = FoldersPage
@@ -309,7 +304,7 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
         (width, height) <- fiCover >>= displaySizeForImage
         Just (fromIntegral width / fromIntegral height :: Double)
       year :: Text
-      year = pack $ formatTime defaultTimeLocale " %Y" fiDay
+      year = pack $ formatTime defaultTimeLocale ", %Y" fiDay
       style :: Text
       style = maybe "" (sformat ("--ar: " % fixed 4)) aspect
       coverAttrs img =
@@ -332,7 +327,7 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
       <div .tile-info>
         $if fiIsEvent info
           <span .kind-icon class="#{folderKindIcon fiKind}" role="img" title="#{folderKindName fiKind}" aria-label="#{folderKindName fiKind}">
-        <span>#{showFolderDay fiDay}
+        <span>#{showDay False fiDay}
         <span .tile-year>#{year}
         $if fiDays > 1
           \ · #{fiDays} days

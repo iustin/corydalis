@@ -68,7 +68,7 @@ test.describe('covers view', () => {
     // A name is shown without its date, which is below it.
     const first = tiles(page).first();
     await expect(first.locator('.tile-name')).toHaveText('Zurich trip 0');
-    await expect(first.locator('.tile-info')).toContainText('1 Jan');
+    await expect(first.locator('.tile-info')).toContainText('January 1');
     // Only the picture and the name lead to the folder; the number of
     // pictures says what it counts when pointed at.
     await expect(first.locator('.tile-info')).not.toHaveCSS(
