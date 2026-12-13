@@ -37,6 +37,7 @@ import           Formatting
 
 import           Data.Time.LocalTime (LocalTime (localDay))
 import           Exif
+import           Handler.FolderGroups (showDayRange)
 import           Handler.Utils
 import           Import
 import           Indexer
@@ -585,7 +586,7 @@ showDateRange :: Text -> Maybe DateRange -> Widget
 showDateRange _ Nothing =
   toWidget [hamlet|No date information.|]
 showDateRange kind (Just (begin, end)) =
-  let formatter = showLocalDateWithFormat "%A, %B %d %Y"
+  let formatter day = showDayRange True day day
       begin' = localDay begin
       end' = localDay end
   in toWidget
