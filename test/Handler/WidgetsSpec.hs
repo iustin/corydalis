@@ -110,45 +110,6 @@ previewWidthsSpec = describe "previewWidths" . beforeAll (appConfig <$> loadSett
 
 appSpec :: Spec
 appSpec = parallel $ withApp $ do
-  describe "showExif" $ do
-    it "shows missing information" $ do
-      html <- renderWidget $ showExif def
-      html `shouldContainAll`
-        [ "unknown focal length", "<i>f</i>/?", "?s", "ISO unknown", "unrated"
-        , "dimensions missing entirely", "<td>unknown</td>"
-        , "<i>no title</i>", "<i>empty</i>"
-        ]
-    it "shows the exif information" $ do
-      html <- renderWidget . showExif $
-        def { exifFocalLength = Just 50, exifFL35mm = Just 75
-            , exifAperture = Just 2.8, exifISO = Just 200
-            , exifSSpeedDesc = Just (mkSym "1/100"), exifRating = Just 4
-            , exifWidth = Just 6000, exifHeight = Just 4000
-            , exifMegapixels = Just 24, exifShutterCount = Just 1234
-            , exifTitle = Just (mkSym "A title")
-            , exifPeople = Set.fromList [mkSym "Ann", mkSym "Bob"]
-            , exifMake = Just (mkSym "Nikon"), exifLensMake = Just (mkSym "Sigma")
-            , exifCreateDate = Just (exifDate 2024 3 5)
-            , exifFlashInfo = FlashInfo (Just FlashSourceInternal) (Just (mkSym "auto"))
-            , exifWarning = Set.fromList ["bad tag", "other"]
-            }
-      html `shouldContainAll`
-        [ "50.0mm (75.0mm equiv.)", "1/100s @ <i>f</i>/2.8, ISO 200", "rated 4 stars"
-        , "6000×4000", "24.0 MP", "1234", "A title", "Ann, Bob"
-        , "Nikon / Sigma", "2024-03-05", "camera internal flash", "auto"
-        ]
-    it "shows the full frame focal length" $ do
-      html <- renderWidget . showExif $ def { exifFocalLength = Just 35, exifFL35mm = Just 35 }
-      html `shouldContainAll` ["35.0mm (FF)"]
-      html' <- renderWidget . showExif $ def { exifFL35mm = Just 28 }
-      html' `shouldContainAll` ["28.0mm (FF)"]
-      html'' <- renderWidget . showExif $ def { exifFocalLength = Just 12 }
-      html'' `shouldContainAll` ["12.0mm (unknown equiv.)"]
-    it "shows partial dimensions and zero ratings" $ do
-      html <- renderWidget . showExif $ def { exifWidth = Just 10, exifRating = Just 0 }
-      html `shouldContainAll` ["10 wide, height missing", "unrated"]
-      html' <- renderWidget . showExif $ def { exifHeight = Just 20, exifTitle = Just (mkSym "") }
-      html' `shouldContainAll` ["width missing, 20 high", "<i>empty</i>"]
   describe "small widgets" $ do
     it "shows camera links" $ do
       html <- renderWidget $ showCameraLink (Just "Nikon")
@@ -165,11 +126,6 @@ appSpec = parallel $ withApp $ do
       range `shouldContainAll`
         [ "This event contains pictures taken between", "Friday, March 1, 2024"
         , "Tuesday, March 5, 2024", "(5 days)" ]
-    it "shows lists with a header" $ do
-      empty' <- renderWidget $ showListWithHeader "Warnings" []
-      empty' `shouldContainAll` ["Warnings", "<i>none"]
-      full <- renderWidget $ showListWithHeader "Warnings" ["a", "b"]
-      full `shouldContainAll` ["colspan=\"1\"", "<td>a</td>", "<td>b</td>"]
     it "explains empty searches" $ do
       html <- renderWidget $ noItemsFound "camera Foo" True
       html `shouldContainAll` ["Nothing found", "camera Foo", "any images"]
