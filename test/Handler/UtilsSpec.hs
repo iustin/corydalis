@@ -34,7 +34,7 @@ import qualified Data.List     as List
 import qualified Data.Map      as Map
 import qualified Data.Text     as Text
 import qualified Data.Text.Short as TS
-import           Data.Time     (CalendarDiffDays (..), LocalTime (..),
+import           Data.Time     (CalendarDiffDays (..), LocalTime (..), TimeZone (..),
                                 TimeOfDay (..), ZonedTime (..), midnight,
                                 utc)
 import           Text.Blaze.Html.Renderer.Text (renderHtml)
@@ -283,6 +283,24 @@ timeSpec = describe "time formatting" $ do
     showLocalTimeSeconds frac `shouldBe` "2024-03-05 03:08:52 UTC"
   it "formats exif times" $
     showExifTime (ExifTime zoned) `shouldBe` "2024-03-05 00:00:00.0000 UTC"
+  let summer = ZonedTime (LocalTime (fromGregorian 2024 7 1) (TimeOfDay 14 0 0.250_123_456))
+                         (TimeZone 120 True "CEST")
+      winter = ZonedTime (LocalTime (fromGregorian 2024 1 15) (TimeOfDay 13 0 0))
+                         (TimeZone 60 False "CET")
+  it "shows a file's time to whole seconds, the full time on hover" $
+    renderHtml (fileTimeHtml summer)
+      `shouldBe` "<time datetime=\"2024-07-01T14:00:00.250+02:00\" \
+                 \title=\"2024-07-01 14:00:00.2501 CEST\">2024-07-01 14:00:00</time>"
+  it "names the zones of times once each, in their order" $ do
+    zoneNames [summer, winter, summer] `shouldBe` "CEST/CET"
+    zoneNames [winter] `shouldBe` "CET"
+  it "shows an exif time to whole seconds, with its zone" $ do
+    let frac = zoned { zonedTimeToLocalTime =
+                         LocalTime (fromGregorian 2024 3 5)
+                                   (TimeOfDay 3 8 52.5) }
+    renderHtml (exifTimeHtml (ExifTime frac))
+      `shouldBe` "<time datetime=\"2024-03-05T03:08:52.500+00:00\" \
+                 \title=\"2024-03-05 03:08:52.5000 UTC\">2024-03-05 03:08:52 UTC</time>"
   it "formats dates" $ do
     showLocalDate (fromGregorian 2024 3 5) `shouldBe` "2024-03-05"
     showLocalDateWithFormat "%Y" (fromGregorian 2024 3 5) `shouldBe` "2024"

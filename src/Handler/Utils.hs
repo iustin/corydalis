@@ -195,6 +195,32 @@ showLocalTimeSeconds =
 showExifTime :: ExifTime -> Text
 showExifTime = showLocalTime . etTime
 
+-- | A time, as the given format shows it, with its full value (see
+-- 'showLocalTime') on hover. The machine-readable value has at most
+-- three decimals, as HTML allows.
+timeHtml :: String -> ZonedTime -> Html
+timeHtml fmt time =
+  H.time ! A.datetime (H.toValue (formatTime defaultTimeLocale "%FT%T%3Q%Ez" time))
+         ! A.title (H.toValue (showLocalTime time))
+         $ H.toHtml (formatTime defaultTimeLocale fmt time)
+
+-- | A file's time, to whole seconds and without its zone, for a table
+-- that names the zones in its header (see 'zoneNames'), with the full
+-- time on hover.
+fileTimeHtml :: ZonedTime -> Html
+fileTimeHtml = timeHtml "%F %T"
+
+-- | The zones of some times, as their abbreviations (e.g. "CEST/CET"
+-- for files of the summer and of the winter), each once, in the order
+-- they first appear.
+zoneNames :: [ZonedTime] -> Text
+zoneNames = Text.intercalate "/" . ordNub . map (Text.pack . timeZoneName . zonedTimeZone)
+
+-- | An exif time, to whole seconds and with its zone, with the full
+-- time on hover.
+exifTimeHtml :: ExifTime -> Html
+exifTimeHtml = timeHtml "%F %T %EZ" . etTime
+
 showLocalDateWithFormat :: (FormatTime t) => String -> t -> Text
 showLocalDateWithFormat fmt =
   Text.pack . formatTime defaultTimeLocale fmt
