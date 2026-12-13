@@ -34,7 +34,8 @@
   with relative paths.
 - The pages show the files' times in the server's time zone, with its
   summer time, instead of always in UTC (see "Time zone" in the
-  installation guide); the settings page shows that zone.
+  installation guide); the settings page shows that zone, and the
+  status page warns about an unknown one.
 
 ### Fixed bugs
 

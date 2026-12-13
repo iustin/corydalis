@@ -94,6 +94,7 @@ spec = do
   rescanSpec
   problemsSpec
   settingsWarningsSpec
+  zoneWarningSpec
 
 remainingTimeSpec :: Spec
 remainingTimeSpec = describe "remainingTime" $ do
@@ -539,6 +540,22 @@ problemsSpec = parallel $ withApp $ describe "the status link's problems" $ do
     liftIO $ do
       lsHtml live `shouldSatisfy` isInfixOf "fa-circle-exclamation"
       lsHtml live `shouldSatisfy` isInfixOf "Status: 1 error in the last rescan"
+
+-- | The time zone's warning, as for a zone the program doesn't know
+-- (see 'Utils.TimeZone.zoneWarning').
+zoneWarningSpec :: Spec
+zoneWarningSpec =
+  withAppChanged (\app -> app { appZoneWarning = Just "The time zone Nowhere is unknown" }) $
+  describe "the time zone's warning" $ do
+    it "is listed on the status page" $ do
+      login
+      checkRoute StatusR
+      htmlCount "#configuration-warnings li" 1
+      htmlAnyContain "#configuration-warnings li" "The time zone Nowhere is unknown"
+    it "shows in the status link" $ do
+      login
+      checkStatusLink ".fa-circle-exclamation.text-warning"
+        (Just "Status: 1 configuration warning")
 
 -- | The configuration's warnings, with secure session cookies on a
 -- plain HTTP site (see 'insecureApprootWarning').

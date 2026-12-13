@@ -468,8 +468,10 @@ dates of its summer time: the one the `TZ` environment variable names
 (e.g. `TZ=Europe/Paris`), else the one of `/etc/localtime`, else UTC,
 as for other programs. The zone's rules come from the system's time
 zone files (the `tzdata` package). Without them, or for a name they
-don't know, there is no warning: the times are shown at UTC's offset,
-labelled with the start of the name (`Europe` for `Europe/Paris`).
+don't know (unless it is a POSIX rule, such as
+`CET-1CEST,M3.5.0,M10.5.0/3`), the times are shown at UTC's offset,
+labelled with the start of the name (`Europe` for `Europe/Paris`), and
+the status page warns about it.
 
 Setting `TZ` is better, even to the local zone: without it, the system
 checks `/etc/localtime` for a change each time a page shows a time. The

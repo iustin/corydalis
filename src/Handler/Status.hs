@@ -456,7 +456,7 @@ statusContents = do
 getStatusR :: Handler Html
 getStatusR = do
   (contents, busy) <- statusContents
-  warnings <- settingsWarnings . appSettings <$> getYesod
+  warnings <- appWarnings <$> getYesod
   let activeText = if busy then "true" else "false"::Text
   defaultLayout $ do
     setHtmlTitle "status"

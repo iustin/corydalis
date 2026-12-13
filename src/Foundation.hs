@@ -30,6 +30,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Foundation
   ( App(..)
+  , appWarnings
   , Handler
   , Widget
   , Route(..)
@@ -113,7 +114,16 @@ data App = App
     , appContext     :: Context Repository SearchCache
     , appDummyLoginUser :: User -- ^ See 'makeDummyLoginUser'.
     , appCacheLock   :: CacheLock -- ^ Held while the application runs.
+    , appZoneWarning :: Maybe Text
+      -- ^ Why the time zone can't be the one meant, if so (see
+      -- 'Utils.TimeZone.zoneWarning').
     }
+
+-- | The warnings about the configuration: about the settings (see
+-- 'settingsWarnings'), and about the server's time zone.
+appWarnings :: App -> [Text]
+appWarnings app =
+  settingsWarnings (appSettings app) ++ maybeToList (appZoneWarning app)
 
 -- This is where we define all of the routes in our application. For a full
 -- explanation of the syntax, please see:
@@ -311,9 +321,11 @@ instance Yesod App where
     defaultLayout widget = do
         is_auth <- isJust <$> maybeAuthId
         repo <- getPics
-        settings <- appSettings <$> getYesod
-        let repoState = repoStatus repo
-            summary = statusSummary settings repo
+        app <- getYesod
+        let settings = appSettings app
+            warnings = appWarnings app
+            repoState = repoStatus repo
+            summary = statusSummary warnings repo
         -- As for the repository status, only logged in users see a
         -- rescan in progress.
         rescan <- if is_auth then rescanProgress repo else return Nothing
@@ -842,17 +854,18 @@ rescanProgress repo = do
 data StatusSummary = StatusSummary
   { ssRepo     :: !RepoStatus
   , ssWarnings :: !Int
-    -- ^ The configuration's warnings (see 'settingsWarnings').
+    -- ^ The configuration's warnings (see 'appWarnings').
   , ssErrors   :: !Int
     -- ^ The errors of the rescan, once it has finished (see
     -- 'finishedErrors').
   }
 
--- | The status summary of a repository, under the given settings.
-statusSummary :: AppSettings -> Repository -> StatusSummary
-statusSummary settings repo =
+-- | The status summary of a repository, with the configuration's
+-- warnings.
+statusSummary :: [Text] -> Repository -> StatusSummary
+statusSummary warnings repo =
   StatusSummary { ssRepo     = st
-                , ssWarnings = length (settingsWarnings settings)
+                , ssWarnings = length warnings
                 , ssErrors   = finishedErrors st
                 }
   where st = repoStatus repo
@@ -883,9 +896,9 @@ rescanStatus status rescan = $(hamletFile "templates/rescan-status.hamlet")
 liveRescanStatus :: Handler (Widget, Bool)
 liveRescanStatus = do
   repo <- getPics
-  settings <- appSettings <$> getYesod
+  warnings <- appWarnings <$> getYesod
   rescan <- rescanProgress repo
-  return ( toWidget $ rescanStatus (Just $ statusSummary settings repo) rescan
+  return ( toWidget $ rescanStatus (Just $ statusSummary warnings repo) rescan
          , isJust rescan)
 
 -- | The status link's icon (its classes), and the title saying why,
