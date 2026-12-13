@@ -26,8 +26,7 @@ import           Data.Default
 import qualified Data.Map         as Map
 import qualified Data.Set         as Set
 import qualified Data.Text.Short  as TS
-import           Data.Time (LocalTime (..), ZonedTime (..), midnight,
-                            zonedTimeToLocalTime)
+import           Data.Time (LocalTime (..), midnight)
 
 import           Exif
 import           Repository
@@ -284,7 +283,7 @@ spec = parallel $ do
     describe "imageDateRange" $ do
       let dated config name date =
             exifImage config "f" name (\e -> e { exifCreateDate = date })
-          day = localDay . zonedTimeToLocalTime . etTime
+          day = localDay . etLocal
           dates = fmap (\((d1, a1), (d2, a2)) -> (day d1, a1, day d2, a2))
       it "finds the earliest and the latest dated images" $ \ctx -> do
         let config = ctxConfig ctx

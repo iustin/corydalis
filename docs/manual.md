@@ -288,6 +288,12 @@ its capture time, camera, lens or place takes them from its first
 component. The image page's "Metadata by file" view shows where each
 field came from.
 
+The capture time is shown as the file gives it: with its time zone
+(its offset from UTC) if the file has one, else as the time on the
+camera's clock, with no zone, as many cameras don't record theirs.
+Pictures are ordered, and their days counted, by the time on the
+camera's clock, whatever its zone.
+
 ## Corydalis concepts
 
 My workflow is that after processing the RAW, I export local JPEG

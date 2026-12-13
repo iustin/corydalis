@@ -28,7 +28,7 @@ import qualified Data.Text.Short               as TS
 import           Data.Time                     (LocalTime (..),
                                                 TimeOfDay (..),
                                                 ZonedTime (..), utc)
-import           Exif                          (Exif (..), ExifTime (..))
+import           Exif                          (Exif (..))
 import           Repository
 import           Repository.Build              (hintMinPics)
 import           Test.QuickCheck               (Gen, Property, arbitrary,
@@ -54,7 +54,7 @@ import           Web.Cookie                    (SetCookie (setCookieValue))
 taken :: Config -> Text -> Text -> Int -> Int -> (Exif -> Exif) -> Image
 taken config folder name day hour change =
   exifImage config folder name $ \e -> change e
-    { exifCreateDate = Just . ExifTime $
+    { exifCreateDate = Just . zonedExifTime $
         ZonedTime (LocalTime (fromGregorian 2024 7 day) (TimeOfDay hour 0 0)) utc }
 
 inCity :: Text -> Exif -> Exif
