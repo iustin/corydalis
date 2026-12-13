@@ -2,7 +2,9 @@
 
 Date: 2026-12-09. Status: accepted. Extended on 2026-12-12 with [a
 value tried in its own folders](#a-value-is-tried-in-its-own-folders-2026-12-12)
-and [stepping by event](#stepping-by-event-2026-12-12).
+and [stepping by event](#stepping-by-event-2026-12-12), and on
+2026-12-13 with [the folder page within a
+search](#the-folder-page-within-a-search-2026-12-13).
 
 ## Context
 
@@ -376,3 +378,167 @@ larger.
   among its terms, also when the page then has no buttons (a year and
   an event). The pass of a year is made only when its buttons are
   shown.
+
+## The folder page within a search (2026-12-13)
+
+The previous and next buttons of a folder's page step through the
+folders in the order of the folders' views, by day and then by name,
+and within the page's search: through the folders that it finds.
+
+### Context
+
+The steps above move a search from one value to the next. Below
+them, the page of a folder has previous and next buttons of its own
+(see [The page of a
+folder](2026-11-29-folders-views.md#the-page-of-a-folder-2026-11-30)),
+which stepped through the library whatever search the page was
+reached from: to the folders before and after it by name, among all
+the folders, and without the search. From a folder found by a search
+for vacations, the next folder was thus any folder, and the search
+was gone. The viewer does stay within its search: it goes from one
+picture that the search finds to the next.
+
+The order by name was also the order of no page that shows folders:
+the folders' views show them by day, then by name. The two orders
+agree only where every folder is named after its date.
+
+Since [A date for every folder](2026-12-12-folder-dates.md) every
+folder has a day, and since [The folders by
+day](2026-12-13-folders-by-day.md) the repository keeps its folders
+in the order of the views, so that this page can find a folder's
+neighbours there.
+
+### Decision
+
+**The buttons have one order, in every case**: that of the folders'
+views, by day and then by name (`folderDayKey`). It doesn't depend
+on a search, or on how the page was opened: the next folder of the
+buttons is the next one of the views.
+
+**Reached from a search, the page steps within it and keeps it.** Its
+buttons lead to the folders that the search finds, before and after
+this one, in the same view (the grid, the list or the details). With
+`kind=vacation`, they lead from one vacation to the next. A request
+without a search has the search for everything, so a page without a
+search steps through all the folders, with the same code.
+
+**The pages that show everything link a folder with a search** too:
+the views of the folders and the viewer write the search for
+everything (`all=0`) on their links to a folder. The folder's page
+steps as one without a search does, and keeps `all=0` on its own
+links.
+
+**The list of the folders can differ within a day.** It sorts its
+rows again in the browser, by date and then by the name shown,
+whatever its case: two folders of one day can be in the other order
+there.
+
+**From a folder that the search doesn't find**, the buttons lead to
+the found ones around its place in the order, rather than to nothing.
+Such a folder is reached from the viewer of a search that finds
+pictures in it without finding the folder, as a negated search can;
+or by a typed address.
+
+**How the folders are found.** `folderNeighbours` splits the folders
+by day (`repoDirsByDay`) at the folder's key, and takes on each side
+the first folder that the search finds, going away from the folder.
+The search is asked only about the folders from this one to the ones
+that the buttons lead to. Nothing is sorted, and the folders are not
+all gone through: the split takes a number of steps that grows with
+the logarithm of the number of folders, and the two sides are read
+only as far as needed.
+
+### Alternatives
+
+| Alternative | For it | Why not |
+| --- | --- | --- |
+| Stepping through the library as before, keeping the search on the way | The neighbours in the library stay one press away | A step to a folder that the search doesn't find leaves the search in all but name, and nothing leads back into it. Leaving a search is a matter of how a search is shown and cleared, which is not decided here. |
+| Two pairs of buttons, one for the library and one for the search | Both ways are there | Two pairs of arrows with different meanings, side by side, are hard to tell apart. |
+| The order by name for a page without a search (the first version of this change) | Such a page steps as it did before | Two orders for one pair of buttons, one of them the order of no page that shows folders. As the pages that show everything link a folder with a search, the order by name was met only from a link without one, which was hard to explain. Its lookup by name saves nothing that matters: the neighbours by day of a page without a search take under 0.002 ms (see the measurements). |
+| Reading the list of the folders that the search finds, as the folders' views get it, up to the folder after this one | The least code: the list of the views, as it is | The search is asked about every folder before this one, on every load of the page: 24–29 ms for a search by person on 20,000 folders, where the split takes under 0.002 ms (see the measurements). |
+| One pass over all the folders, outward from this one by name, asking the search only about a folder that is nearer than the nearest found so far (the first version of this change, from when the repository had its folders only by name) | It needs the folders only by name | It reads the place of every folder on every load, whatever the search: 2.4–3.4 ms on 20,000 folders in the cases where the split takes under 0.02 ms (see the measurements). |
+| Putting all the folders in the order of the views on each load, and then the split | The repository keeps its folders once | The sorting is paid on every load: 28–34 ms on 20,000 folders (see the measurements). The repository pays it once per scan instead (see [The folders by day](2026-12-13-folders-by-day.md)). |
+
+### Measurements
+
+Measured on 2026-12-13 on a shared cloud machine, with the code of
+this change in an optimised build (the one without the dev flag), by
+a program that is not in the repository. It builds libraries in
+memory, of 2,000, 4,000, 10,000 and 20,000 folders of 10 pictures
+each: the pictures of a folder on one to three days of one of 25
+years, with countries, cities, people and titles spread over them,
+and an event declared by one folder in four, one in ten of them of
+the kind searched for. The folders are not named after their dates.
+The 2,000 folders have a day each; the larger libraries have their
+folders on 2,100 days, about ten to a day in the largest. Each time
+is the median of five calls, and the ranges are those of three runs
+of the program.
+
+The program finds the folders before and after one folder in four
+ways:
+
+- "By day" is `folderNeighbours`, the code of this change.
+- "Whole list" reads the list of the folders that the search finds,
+  as the folders' views get it (`foldersFoundByDay`), up to the folder
+  after the page's one.
+- "Sorted" puts all the folders in the order of the views on each
+  call, and then does what `folderNeighbours` does.
+- "One pass" is a copy of the first version of `folderNeighbours`
+  (see the alternatives).
+
+The four gave the same folders in every case.
+
+**A page reached from its search.** The folder is the middle one of
+those that the search finds; each search is by one value, and the
+person is in some picture of every folder. On 20,000 folders, in ms:
+
+| Search (folders found) | Whole list | Sorted | One pass | By day      |
+|------------------------|------------|--------|----------|-------------|
+| Everything (20,000)    | 2.9–3.5    | 29–32  | 2.9–3.3  | under 0.002 |
+| A year (800)           | 11–13      | 29–33  | 2.8–3.4  | under 0.002 |
+| A country (1,333)      | 3.0–3.5    | 28–32  | 2.8–3.1  | 0.005–0.006 |
+| A person (20,000)      | 24–29      | 29–33  | 2.6–3.1  | under 0.002 |
+| A city (134)           | 1.1–1.3    | 28–31  | 2.4–3.3  | 0.014–0.018 |
+| A kind of event (500)  | 0.3–0.4    | 28–34  | 3.0–3.2  | under 0.002 |
+
+On the three smaller libraries, "By day" took under 0.006 ms in each
+of these cases. Times this short are near the limit of what the clock
+tells of one call: the mean of 1,000 calls in a row was under 0.04 ms
+for every case and library.
+
+**A side on which the search finds nothing.** The search is then
+asked about every folder of that side. `folderNeighbours` took, in
+ms:
+
+| Case                                    | 2,000 folders | 4,000       | 10,000  | 20,000    |
+|-----------------------------------------|---------------|-------------|---------|-----------|
+| A year, from the last folder it finds   | 0.8–1.0       | 1.6–2.2     | 5.0–5.9 | 15–18     |
+| A city, from the last folder it finds   | 0.05–0.09     | 0.5         | 1.2–1.3 | 3.7–4.2   |
+| A kind, from the last folder it finds   | 0.004–0.005   | 0.009–0.011 | 0.02    | 0.05–0.08 |
+| A title that no folder has              | 0.2–0.3       | 0.8–1.1     | 3.2–3.5 | 7.2–7.4   |
+
+The title was tried from the middle one of all the folders. On 20,000
+folders, the whole list took 31–35 ms for the year and 7.7–8.1 ms for
+the title, and the one pass 15–19 ms and 7.4–7.8 ms. For the title,
+every way asks the search about every folder. For the year,
+`folderNeighbours` and the one pass ask it about the folders after
+the page's one; the whole list also asks it about all those before,
+and takes twice as long. The time is that of the search: the one by a
+year is the slowest, as it looks at all the days of a folder of
+another year.
+
+### Consequences
+
+- Within a search, a folder's page has no link to its neighbours in
+  the library: the way there is to leave the search.
+- Without a search, the buttons of a folder's page changed their
+  order, from the folders' names to their days. Where every folder is
+  named after its date, the two are the same.
+- A search that finds no folder on one side of this one is asked
+  about every folder of that side: the page then costs what the
+  search does on those folders (see the measurements), which is the
+  most that it costs.
+- The order of the buttons is that of `repoDirsByDay`, which the
+  folders' views read too (`foldersFoundByDay`). A test still compares
+  the buttons with the list of the views on generated folders, and
+  finds the list in another way: by sorting the folders by day.

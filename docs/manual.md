@@ -194,6 +194,12 @@ picture that the search finds opens in the viewer within that search
 folders); any other picture opens without the search, among all the
 pictures.
 
+The links to the previous and the next folder follow the order of the
+views of the folders, by date and then by name, however the folder
+was opened. Reached from a search, they stay within it too: they lead
+to the folders that it finds, before and after this one, and keep the
+search.
+
 ### An image
 
 An image's page (reached from the lists, or with `o` in the viewer)

@@ -22,6 +22,10 @@
 - The pages of a search by one year or by one event have previous and
   next buttons, which lead to the same search in the nearest earlier
   or later year or event in which it finds something.
+- The previous and next buttons of a folder's page follow the order of
+  the folders' views, by date, with or without a search. Reached from
+  a search, they stay within it: they lead to the folders that it
+  finds, and keep it.
 - Every folder has a date: that of its earliest picture, else a date
   in its name, else a guess from the times of its files, which the
   scan reports as an error until the folder gets a dated picture or a
