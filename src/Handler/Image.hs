@@ -36,6 +36,7 @@ module Handler.Image
   , getImageRecordR
   ) where
 
+import qualified Data.Set           as Set
 import qualified Data.Text          as Text
 import qualified Data.Text.Short    as TS
 
@@ -65,11 +66,14 @@ imageViewRoute ImageRecord   = ImageRecordR
 
 -- | What all views of an image's page show.
 data ImagePage = ImagePage
-  { ipDir     :: !PicDir
-  , ipImage   :: !Image
+  { ipImage   :: !Image
   , ipParams  :: !UrlParams
     -- ^ The search the page was reached with, if it finds the image;
     -- kept by the links to the viewer and to the other views.
+  , ipPrev    :: !(Maybe ImageName)
+    -- ^ The previous image of the folder, by time, if any.
+  , ipNext    :: !(Maybe ImageName)
+    -- ^ The next one.
   , ipSources :: !ImageExifSources
     -- ^ Where its exif comes from (see 'imageExifSources').
   , ipAllowed :: !(Symbol -> Bool)
@@ -87,10 +91,13 @@ imagePage folder iname = do
   let viewParams = if null params || searchShowsImage atom dir img
                      then params
                      else []
+      images = pdTimeSort dir
+      tkey = imageTimeKey img
   return ImagePage
-    { ipDir = dir
-    , ipImage = img
+    { ipImage = img
     , ipParams = viewParams
+    , ipPrev = snd <$> Set.lookupLT tkey images
+    , ipNext = snd <$> Set.lookupGT tkey images
     , ipSources = imageExifSources (pdImages dir) img
     , ipAllowed = allowed
     }
@@ -131,6 +138,7 @@ imageHead view page@ImagePage{..} = do
       size = sum (map (Repository.fileSize . snd) files)
       kind = mediaLabel (imgType img) <> ", " <> showImageStatus (imgStatus img)
       softMaster = flagsSoftMaster (imgFlags img)
+      neighbour = imageViewRoute view folder
       tab v = ViewTab (v == view) (imageViewRoute v folder (imgName img), ipParams)
       tabs = [ tab ImageOverview "fa-regular fa-image" "Overview" Nothing
              , tab ImageMetadata "fa-solid fa-code-compare" "Metadata by file" Nothing

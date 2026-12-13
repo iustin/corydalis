@@ -108,9 +108,10 @@ eventLinkText _ _                 = "Change it"
 data FolderPage = FolderPage
   { pgName      :: !ShortText
   , pgDir       :: !PicDir
-  , pgFolders   :: !(Set ShortText)
-    -- ^ The names of all the folders, for the links to the previous
-    -- and to the next one.
+  , pgPrev      :: !(Maybe ShortText)
+    -- ^ The folder before this one, by name.
+  , pgNext      :: !(Maybe ShortText)
+    -- ^ The folder after this one.
   , pgConfig    :: !Config
   , pgParams    :: !UrlParams
     -- ^ The search that the request came with, which the page's tabs
@@ -163,7 +164,8 @@ folderPage name = do
   return FolderPage
     { pgName      = name
     , pgDir       = dir
-    , pgFolders   = Map.keysSet (repoDirs pics)
+    , pgPrev      = fst <$> Map.lookupLT name (repoDirs pics)
+    , pgNext      = fst <$> Map.lookupGT name (repoDirs pics)
     , pgConfig    = config
     , pgParams    = params
     , pgPicParams = if null params

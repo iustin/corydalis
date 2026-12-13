@@ -1,5 +1,5 @@
 <div .page-head>
-  ^{generatePrevNext (imageTimeKey img) (pdTimeSort ipDir) (imageViewRoute view folder . snd)}
+  ^{prevNextLinks [] (neighbour <$> ipPrev) (neighbour <$> ipNext)}
   <h1>#{imgName img}
 
 <div .summary>
