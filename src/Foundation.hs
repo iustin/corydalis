@@ -178,7 +178,9 @@ routeStyle HomeR                  = PageBasic
 routeStyle ImageBytesR{}          = PageBasic
 routeStyle ImageFlagR{}           = PageBasic
 routeStyle ImageInfoR{}           = PageBasic
+routeStyle ImageMetadataR{}       = PageBasic
 routeStyle ImageR{}               = PageBasic
+routeStyle ImageRecordR{}         = PageBasic
 routeStyle LensInfoR{}            = PagePlot
 routeStyle LensStatsR             = PagePlot
 routeStyle ListFoldersR           = PageBasic
@@ -431,6 +433,13 @@ folderBreadcrumb name = do
           Map.lookup name (repoDirs pics)
   return (TS.toText name, Just r)
 
+-- | The breadcrumb of an image's page, whatever its view: the image,
+-- under its folder (in the folder's last view).
+imageBreadcrumb :: ShortText -> ImageName -> Handler (Text, Maybe (Route App))
+imageBreadcrumb folder image = do
+  folderR <- getFolderRoute
+  return (TS.toText $ unImageName image, Just (folderR folder))
+
 -- Define breadcrumbs.
 instance YesodBreadcrumbs App where
   breadcrumb (StaticR _)    = return ("Static route" , Nothing)
@@ -450,9 +459,9 @@ instance YesodBreadcrumbs App where
   breadcrumb (SearchFoldersByYearR year) = return (year, Nothing)
   breadcrumb SearchFoldersNoYearR = return ("?", Nothing)
 
-  breadcrumb (ImageR folder imname) = do
-    folderR <- getFolderRoute
-    return (TS.toText $ unImageName imname, Just (folderR folder))
+  breadcrumb (ImageR folder imname) = imageBreadcrumb folder imname
+  breadcrumb (ImageMetadataR folder imname) = imageBreadcrumb folder imname
+  breadcrumb (ImageRecordR folder imname) = imageBreadcrumb folder imname
   breadcrumb (ViewR folder image) = return ("Viewer",
                                              Just (ImageR folder image))
   breadcrumb (ImageBytesR _ image) = return ("Bytes of " <> TS.toText (unImageName image),

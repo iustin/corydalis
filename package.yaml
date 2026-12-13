@@ -91,7 +91,6 @@ dependencies:
   - persistent-sqlite
   - persistent-template
   - prefix-units
-  - pretty-simple
   - random
   - regex-tdfa
   - safe
@@ -145,6 +144,7 @@ library:
     - Handler.Cookies
     - Handler.Curate
     - Handler.Events
+    - Handler.ExifSources
     - Handler.FlaggedImages
     - Handler.Folder
     - Handler.FolderGroups

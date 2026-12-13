@@ -1,0 +1,309 @@
+{-
+
+Copyright (C) 2013 Iustin Pop
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+-}
+
+{-# LANGUAGE NoImplicitPrelude #-}
+{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE RecordWildCards   #-}
+
+-- | Where an image's exif comes from: its files' exif (and, for a
+-- composite image, its first component's), the merge of them, and
+-- which of them each field was taken from, as the image page shows
+-- them. Computed for one image when its page is asked for; the
+-- repository keeps none of it (see 'Exif.mergeFileExifs').
+module Handler.ExifSources
+  ( SourceRole(..)
+  , roleLabel
+  , ExifSource(..)
+  , ImageExifSources(..)
+  , imageExifSources
+  , sourcesOfFields
+  , FieldRow(..)
+  , fieldRows
+  , RowGroup(..)
+  , rowGroup
+  , fieldLabel
+  , fieldText
+  , fieldHtml
+  , orientationText
+  ) where
+
+import           Control.Monad.Trans.Writer.Strict (runWriter, tell)
+import qualified Data.Text                         as Text
+import qualified Data.Text.Short                   as TS
+
+import           Exif
+import           Handler.Utils                     (formatFlashSource,
+                                                    showExifTime)
+import           Import
+import           Repository
+
+-- | What a source of an image's exif is: one of its files, by its
+-- place in the image, or the first component of a composite image.
+data SourceRole
+  = RoleRaw
+  | RoleSidecar
+  | RoleProcessed
+  | RoleMasterMovie
+  | RoleMovie
+  | RoleComponent
+  deriving (Show, Eq)
+
+-- | How a source's role is shown.
+roleLabel :: SourceRole -> Text
+roleLabel RoleRaw         = "Raw"
+roleLabel RoleSidecar     = "Sidecar"
+roleLabel RoleProcessed   = "Processed"
+roleLabel RoleMasterMovie = "Master movie"
+roleLabel RoleMovie       = "Movie"
+roleLabel RoleComponent   = "First component"
+
+-- | A source of an image's exif.
+data ExifSource = ExifSource
+  { srcRole :: !SourceRole
+  , srcName :: !Text
+    -- ^ The file's path in its folder, or the component's name.
+  , srcFile :: !(Maybe File)
+    -- ^ The file; none for a component.
+  , srcExif :: !Exif
+  } deriving (Show, Eq)
+
+-- | The sources of an image's exif, and what was taken from which.
+data ImageExifSources = ImageExifSources
+  { iesSources :: ![ExifSource]
+    -- ^ The sources, in the order the merge prefers them (see
+    -- 'Exif.filePreferenceOrder'), and the first component last.
+  , iesExif    :: !Exif
+    -- ^ The image's exif, merged from them.
+  , iesNotes   :: ![(ExifField, ExifSource)]
+    -- ^ Each field with the sources it was taken from, as the merge
+    -- noted them (see 'Exif.mergeFileExifs'): one for most fields,
+    -- each one adding to them for the people, keywords and warnings,
+    -- and none for a field no source has, or for the MIME type.
+  }
+
+-- | Merges an image's exif again, as the scan does, noting where each
+-- field comes from: from the image's files, and, for a composite
+-- image, from its first component among the given images (those of
+-- its folder).
+imageExifSources :: Map ImageName Image -> Image -> ImageExifSources
+imageExifSources images img =
+  let fromFile role file =
+        ExifSource role (pack (fileRelPath file)) (Just file) (fileExif file)
+      raw = fromFile RoleRaw <$> imgRawPath img
+      sidecar = fromFile RoleSidecar <$> imgSidecarPath img
+      processed = map (fromFile RoleProcessed) (imgJpegPath img)
+      masterMovie = fromFile RoleMasterMovie <$> imgMasterMov img
+      movies = map (fromFile RoleMovie) (imgMovs img)
+      component = componentSource <$> compositeFirstComponent images img
+      componentSource c =
+        ExifSource RoleComponent (TS.toText (unImageName (imgName c))) Nothing (imgExif c)
+      note field source = tell [(field, source)]
+      (exif, notes) = runWriter $ do
+        merged <- mergeFileExifs note srcExif raw sidecar processed masterMovie movies
+        case component of
+          Just c  -> fillCompositeExifWith note c (srcExif c) merged
+          Nothing -> return merged
+  in ImageExifSources
+       { iesSources = filePreferenceOrder raw sidecar processed masterMovie movies ++
+                      maybeToList component
+       , iesExif = exif
+       , iesNotes = notes
+       }
+
+-- | The sources that the given fields were taken from, in the order of
+-- the sources, each once.
+sourcesOfFields :: ImageExifSources -> [ExifField] -> [ExifSource]
+sourcesOfFields ies fields =
+  let used = [ source | (field, source) <- iesNotes ies, field `elem` fields ]
+  in filter (`elem` used) (iesSources ies)
+
+-- | A field of an image's exif, compared between its sources.
+data FieldRow = FieldRow
+  { frField  :: !ExifField
+  , frResult :: !(Maybe Text)
+    -- ^ The image's value.
+  , frFrom   :: ![ExifSource]
+    -- ^ The sources it was taken from.
+  , frCells  :: ![(ExifSource, Maybe Text)]
+    -- ^ Each source's own value, in the order of the sources. A
+    -- composite image only takes some fields from its component (see
+    -- 'Exif.fillCompositeExif'): the component's other values are
+    -- there, but not taken.
+  }
+
+-- | The rows comparing each field of an image's exif between its
+-- sources, in the order of the fields.
+fieldRows :: ImageExifSources -> [FieldRow]
+fieldRows ImageExifSources{..} =
+  [ FieldRow { frField = field
+             , frResult = fieldText field iesExif
+             , frFrom = [ source | (f, source) <- iesNotes, f == field ]
+             , frCells = [ (source, fieldText field (srcExif source)) | source <- iesSources ]
+             }
+  | field <- [minBound .. maxBound] ]
+
+-- | How a field compares between the sources, from the groups the image
+-- page shows first to the last. 'GroupInNone' stays last: the page only
+-- names its fields, after the groups.
+data RowGroup
+  = GroupDiffer
+    -- ^ The sources have different values.
+  | GroupMissingInSome
+    -- ^ The sources that have a value agree, but some have none.
+  | GroupSameInAll
+    -- ^ All sources have the same value.
+  | GroupNotMerged
+    -- ^ Each file's own (the MIME type), never merged.
+  | GroupInNone
+    -- ^ No source has a value.
+  deriving (Show, Eq, Ord, Enum, Bounded)
+
+-- | How a field compares between the sources. A component's value
+-- counts only if the composite image took it.
+rowGroup :: FieldRow -> RowGroup
+rowGroup FieldRow{..}
+  | frField == FieldMimeType = GroupNotMerged
+  | otherwise =
+      case catMaybes counted of
+        [] -> GroupInNone
+        present@(value:others)
+          | any (/= value) others -> GroupDiffer
+          | length present < length counted -> GroupMissingInSome
+          | otherwise -> GroupSameInAll
+  where
+    counted = [ value | (source, value) <- frCells
+                      , srcRole source /= RoleComponent || source `elem` frFrom ]
+
+-- | How a field is named on the image page.
+fieldLabel :: ExifField -> Text
+fieldLabel field =
+  case field of
+    FieldPeople       -> "People"
+    FieldKeywords     -> "Keywords"
+    FieldCountry      -> "Country"
+    FieldProvince     -> "Province"
+    FieldCity         -> "City"
+    FieldLocation     -> "Location"
+    FieldCamera       -> "Camera"
+    FieldModel        -> "Camera model"
+    FieldSerial       -> "Camera serial"
+    FieldMake         -> "Camera make"
+    FieldLensName     -> "Lens"
+    FieldLensSpec     -> "Lens specification"
+    FieldLensFL       -> "Lens focal length"
+    FieldLensAperture -> "Lens aperture"
+    FieldLensSerial   -> "Lens serial"
+    FieldLensMake     -> "Lens make"
+    FieldCreateDate   -> "Capture time"
+    FieldTitle        -> "Title"
+    FieldCaption      -> "Caption"
+    FieldAperture     -> "Aperture"
+    FieldFocalLength  -> "Focal length"
+    FieldFL35mm       -> "Focal length (35 mm)"
+    FieldISO          -> "ISO"
+    FieldSSpeedDesc   -> "Shutter speed"
+    FieldSSpeedVal    -> "Exposure time"
+    FieldShutterCount -> "Shutter count"
+    FieldOrientation  -> "Orientation"
+    FieldRating       -> "Rating"
+    FieldFlashSource  -> "Flash"
+    FieldFlashMode    -> "Flash mode"
+    FieldWidth        -> "Width"
+    FieldHeight       -> "Height"
+    FieldMegapixels   -> "Megapixels"
+    FieldMimeType     -> "MIME type"
+    FieldWarnings     -> "Warnings"
+
+-- | A field's value in an exif, as text; none if the exif doesn't have
+-- the field (it has the default value). Every exif has an orientation.
+fieldText :: ExifField -> Exif -> Maybe Text
+fieldText field Exif{..} =
+  case field of
+    FieldPeople       -> names exifPeople
+    FieldKeywords     -> names exifKeywords
+    FieldCountry      -> symbol exifCountry
+    FieldProvince     -> symbol exifProvince
+    FieldCity         -> symbol exifCity
+    FieldLocation     -> symbol exifLocation
+    FieldCamera       -> symbol exifCamera
+    FieldModel        -> symbol exifModel
+    FieldSerial       -> symbol exifSerial
+    FieldMake         -> symbol exifMake
+    FieldLensName     -> known (liName exifLens) (liName unknownLens)
+    FieldLensSpec     -> known (liSpec exifLens) (liSpec unknownLens)
+    FieldLensFL       -> lensFocalLength <$> liFL exifLens
+    FieldLensAperture -> lensAperture <$> liAp exifLens
+    FieldLensSerial   -> symbol (liSerial exifLens)
+    FieldLensMake     -> symbol exifLensMake
+    FieldCreateDate   -> showExifTime <$> exifCreateDate
+    FieldTitle        -> symbol exifTitle
+    FieldCaption      -> symbol exifCaption
+    FieldAperture     -> sformat (fixed 1) <$> exifAperture
+    FieldFocalLength  -> sformat (fixed 1 % " mm") <$> exifFocalLength
+    FieldFL35mm       -> sformat (fixed 1 % " mm") <$> exifFL35mm
+    FieldISO          -> sformat int <$> exifISO
+    FieldSSpeedDesc   -> sformat (stext % " s") . deSymbolizeItem <$> exifSSpeedDesc
+    FieldSSpeedVal    -> sformat (shortest % " s") <$> exifSSpeedVal
+    FieldShutterCount -> sformat int <$> exifShutterCount
+    FieldOrientation  -> Just (orientationText exifOrientation)
+    FieldRating       -> rating <$> exifRating
+    FieldFlashSource  -> formatFlashSource . Just <$> fiSource exifFlashInfo
+    FieldFlashMode    -> symbol (fiMode exifFlashInfo)
+    FieldWidth        -> sformat int <$> exifWidth
+    FieldHeight       -> sformat int <$> exifHeight
+    FieldMegapixels   -> sformat (fixed 1 % " MP") <$> exifMegapixels
+    FieldMimeType     -> symbol exifMimeType
+    FieldWarnings     -> joined (map TS.toText (toList exifWarning))
+  where
+    symbol = fmap deSymbolizeItem
+    known value unknownValue
+      | value == unknownValue = Nothing
+      | otherwise = Just (deSymbolizeItem value)
+    names = joined . map deSymbolizeItem . toList
+    joined [] = Nothing
+    joined xs = Just (Text.intercalate ", " xs)
+    lensFocalLength (Prime fl)   = sformat (fixed 0 % " mm") fl
+    lensFocalLength (Zoom lo hi) = sformat (fixed 0 % "-" % fixed 0 % " mm") lo hi
+    lensAperture (FixedAperture f)       = sformat (fixed 1) f
+    lensAperture (VariableAperture lo hi) = sformat (fixed 1 % "-" % fixed 1) lo hi
+    -- A rating of 0 means none, but is still a value a file can give.
+    rating :: Int -> Text
+    rating 0 = "unrated (0)"
+    rating 1 = "1 star"
+    rating n = sformat (int % " stars") n
+
+-- | A field's value as shown: an aperture as an f-number.
+fieldHtml :: ExifField -> Text -> Html
+fieldHtml FieldAperture     = fNumber
+fieldHtml FieldLensAperture = fNumber
+fieldHtml _                 = toHtml
+
+-- | What an orientation does to the picture, in words (as the exif
+-- standard describes its values).
+orientationText :: Orientation -> Text
+orientationText o =
+  case o of
+    OrientationTopLeft  -> "normal"
+    OrientationTopRight -> "mirrored horizontally"
+    OrientationBotRight -> "rotated 180°"
+    OrientationBotLeft  -> "mirrored vertically"
+    OrientationLeftTop  -> "mirrored horizontally, rotated 270° clockwise"
+    OrientationRightTop -> "rotated 90° clockwise"
+    OrientationRightBot -> "mirrored horizontally, rotated 90° clockwise"
+    OrientationLeftBot  -> "rotated 270° clockwise"

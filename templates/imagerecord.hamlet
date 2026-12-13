@@ -1,0 +1,63 @@
+<div .row .mt-3>
+  <div .col-12 .col-md-6 .col-xl-4 .mb-4>
+    <div .card>
+      <div .card-header>Image
+      <table .table .record .m-0>
+        <tr>
+          <th scope="row">Name
+          <td .monolight>#{imgName img}
+        <tr>
+          <th scope="row">Folder
+          <td>#{imgParent img}
+        <tr>
+          <th scope="row">Type
+          <td>#{mediaLabel (imgType img)}
+        <tr>
+          <th scope="row">Status
+          <td>#{showImageStatus (imgStatus img)}
+        <tr>
+          <th scope="row">Role
+          <td>#{role}
+        <tr>
+          <th scope="row">Soft master
+          <td>
+            $if flagsSoftMaster (imgFlags img)
+              yes
+            $else
+              no
+        $forall (label, value) <- fields (iesExif ipSources)
+          <tr>
+            <th scope="row">#{label}
+            <td>
+              $maybe v <- value
+                #{v}
+              $nothing
+                <span .no-value>—
+
+  $forall (fileRole, file) <- files
+    <div .col-12 .col-md-6 .col-xl-4 .mb-4>
+      <div .card>
+        <div .card-header>
+          #{fileRole}: #
+          <span .monolight>#{fileRelPath file}
+        <table .table .record .m-0>
+          <tr>
+            <th scope="row">Path
+            <td .monolight>#{quoteMarkup $ showPath $ fileFullPath file}
+          <tr>
+            <th scope="row">Size
+            <td>#{showBinary (Repository.fileSize file)} (#{toInteger (Repository.fileSize file)} bytes)
+          <tr>
+            <th scope="row">Modified
+            <td>#{showTimestamp (fileMTime file)}
+          <tr>
+            <th scope="row">Changed
+            <td>#{showTimestamp (fileCTime file)}
+          $forall (label, value) <- fields (fileExif file)
+            <tr>
+              <th scope="row">#{label}
+              <td>
+                $maybe v <- value
+                  #{v}
+                $nothing
+                  <span .no-value>—
