@@ -21,7 +21,7 @@
                     <td>
                       ^{imageLinkWrapper img params $ imageBytes thumbsize img}
                     $if showParent
-                      <td>
+                      <td data-sort="#{folderPlace p}">
                         <a href=@?{(folderR p, params)}>
                           <span .fa-regular .fa-folder>
                           #{p}

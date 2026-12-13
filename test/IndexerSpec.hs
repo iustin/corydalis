@@ -1659,7 +1659,7 @@ spec = parallel $ do
       forAll genSearchAtom $ \atom ->
         let repo = testRepo dirs
         in Map.keys (fst (buildImageMap atom repo)) `shouldBe`
-             (Set.toAscList . Set.fromList) [ (imgParent shown, imageTimeKey shown)
+             (Set.toAscList . Set.fromList) [ resultKey dir shown
                   | dir <- dirs, img <- Map.elems (pdImages dir)
                   , imageSearchFunction atom img
                   , shown <- imagesShownForAtom atom dir img ]
@@ -1788,7 +1788,7 @@ spec = parallel $ do
           repo = testRepo [picDirWith "f" [early, late], spainDir]
           (pics, folders) = buildImageMap ConstTrue repo
       Map.size pics `shouldBe` 3
-      Map.lookup "f" folders `shouldBe` Just early
+      find ((== "f") . imgParent) (Map.elems folders) `shouldBe` Just early
       Map.member "spain" (buildFolderMap (Country (OpEqual "Spain")) repo)
         `shouldBe` True
       Map.member "f" (buildFolderMap (Country (OpEqual "Spain")) repo)
@@ -1803,6 +1803,15 @@ spec = parallel $ do
       map pdName (foldersFoundByDay spain repo) `shouldBe` ["b", "c", "a"]
       sort (map pdName (foldersFoundByDay spain repo))
         `shouldBe` Map.keys (buildFolderMap spain repo)
+
+    it "gives the pictures a search finds in the order of their folders by day" $ do
+      -- Named so that their order by name is not that of their days.
+      let dated name day = (picDirWith name [mkImg "x.jpg" name def])
+                             { pdDate = fromGregorian 2020 1 day }
+          repo = testRepo [dated "a" 2, dated "b" 1, dated "c" 1]
+          (pics, folders) = buildImageMap ConstTrue repo
+      map imgParent (Map.elems pics) `shouldBe` ["b", "c", "a"]
+      map imgParent (Map.elems folders) `shouldBe` ["b", "c", "a"]
 
     it "limits the quick search length" $ do
       let atMost = Text.replicate maxQuickSearchLength "x"

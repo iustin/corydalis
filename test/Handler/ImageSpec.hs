@@ -203,8 +203,8 @@ spec = parallel $ withApp $ do
     describe "the previous and next buttons" $ do
       -- Ann is in all the pictures but "a2" and "b0". The pictures of
       -- "a" were taken in the reverse order of their names. Those of
-      -- "b" have no date, so that folder comes after "a" by name, as
-      -- the viewer goes, but before it by day.
+      -- "b" have no date, so that folder comes before "a" by day, as
+      -- the folders' views and the viewer go, but after it by name.
       let addImages = do
             config <- ctxConfig . appContext <$> getTestYesod
             let ann e = e { exifPeople = Set.singleton (mkSym "Ann") }
@@ -230,12 +230,14 @@ spec = parallel $ withApp $ do
         addImages
         login
         let withAnn route = checkRouteIsWithParams route [("person", "Ann")] 200
-        -- On into the next folder, as the viewer goes.
-        withAnn (ImageR "a" "a1")
-        leadTo (Just "/folder/a/images/a3?person=Ann")
-               (Just "/folder/b/images/b1?person=Ann")
+        -- On into the next folder, by day, as the viewer goes.
         withAnn (ImageR "b" "b1")
-        leadTo (Just "/folder/a/images/a1?person=Ann") Nothing
+        leadTo Nothing (Just "/folder/a/images/a3?person=Ann")
+        withAnn (ImageR "a" "a3")
+        leadTo (Just "/folder/b/images/b1?person=Ann")
+               (Just "/folder/a/images/a1?person=Ann")
+        withAnn (ImageR "a" "a1")
+        leadTo (Just "/folder/a/images/a3?person=Ann") Nothing
         -- From a picture that the search doesn't find, to its
         -- neighbours.
         withAnn (ImageR "a" "a2")
@@ -244,23 +246,22 @@ spec = parallel $ withApp $ do
         -- Also from the first picture of its folder, which has none
         -- before it there.
         withAnn (ImageR "b" "b0")
-        leadTo (Just "/folder/a/images/a1?person=Ann")
-               (Just "/folder/b/images/b1?person=Ann")
-        -- The search for everything is a search too: on into the next
-        -- folder.
-        checkRouteIsWithParams (ImageR "a" "a1") [("all", "0")] 200
-        leadTo (Just "/folder/a/images/a2?all=0")
-               (Just "/folder/b/images/b0?all=0")
+        leadTo Nothing (Just "/folder/b/images/b1?person=Ann")
+        -- The search for everything is a search too: on into the
+        -- folder before.
+        checkRouteIsWithParams (ImageR "a" "a3") [("all", "0")] 200
+        leadTo (Just "/folder/b/images/b1?all=0")
+               (Just "/folder/a/images/a2?all=0")
         -- A search that finds no pictures at all, such as one for
         -- folders, steps as the search for everything does, which the
         -- page's links then have, as the viewer's do.
         forM_ [("kind", "vacation"), ("person", "Bob")] $ \search -> do
-          checkRouteIsWithParams (ImageR "a" "a1") [search] 200
-          leadTo (Just "/folder/a/images/a2?all=0")
-                 (Just "/folder/b/images/b0?all=0")
-          htmlCount "a[href$=/view/a/a1?all=0]" 2
+          checkRouteIsWithParams (ImageR "a" "a3") [search] 200
+          leadTo (Just "/folder/b/images/b1?all=0")
+                 (Just "/folder/a/images/a2?all=0")
+          htmlCount "a[href$=/view/a/a3?all=0]" 2
           htmlCount ".summary a[href$=/folder/a?all=0]" 1
-          htmlCount ".toolbar .nav-link[href$=/folder/a/image-metadata/a1?all=0]" 1
+          htmlCount ".toolbar .nav-link[href$=/folder/a/image-metadata/a3?all=0]" 1
       it "step the same way in the other views, which the tabs lead to with the search" $ do
         addImages
         login

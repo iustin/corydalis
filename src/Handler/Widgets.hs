@@ -175,6 +175,13 @@ imageList thumbsize params showParent hideStatus images = do
                       then [[1, 0], [3, 0], [2, 0]]
                       else [[2, 0], [1, 0]]::[[Int]]
       sortColumnsEnc = encodeToLazyText sortColumns
+      -- The folders' places in the order of the images (for a
+      -- search's results, that of the folders' views: see
+      -- 'ResultKey'), as the folder column's sort key, so that the
+      -- table keeps the folders in that order rather than by name.
+      folderPlaces = Map.fromList $ zip (ordNub (map imgParent images)) [0 :: Int ..]
+      folderPlace p = Text.justifyRight 8 '0' . tshow $
+                        Map.findWithDefault 0 p folderPlaces
   folderR <- handlerToWidget getFolderRoute
   $(widgetFile "imagelist")
 

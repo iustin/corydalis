@@ -778,7 +778,7 @@ formatFlashSource f =
     Just FlashSourceExternal -> "external flash"
 
 -- | Pick a random image from a list of images.
-randomPick :: Map (ShortText, ImageTimeKey) Image -> IO (Maybe Image)
+randomPick :: SearchResultsPics -> IO (Maybe Image)
 randomPick images = do
   if Map.null images
     then return Nothing

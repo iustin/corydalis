@@ -1747,7 +1747,7 @@ imagesShownForAtom atom
   | atomIsAboutFiles atom = \_ img -> [img]
   | otherwise             = imagesShownFor
 
--- | Build image map (sorted by folder and time): the images matching
+-- | Build image map (in the order of 'ResultKey'): the images matching
 -- the search, as browsing shows them. A matching hidden component is
 -- replaced by the composite images covering it, unless the search is
 -- about the files (see 'imagesShownForAtom').
@@ -1774,13 +1774,17 @@ buildImageMap atom =
     mayMatch = folderMayMatch atom
     addFolder acc dir
       | mayMatch dir =
-          Map.foldl' (\a img -> if matches img
-                                  then foldl' addImage a (shownFor dir img)
-                                  else a) acc (pdImages dir)
+          -- The folder's place, shared by the keys of all its images
+          -- (see 'resultKey'): the images shown for an image are of
+          -- its own folder.
+          let place = folderDayKey dir
+          in Map.foldl' (\a img -> if matches img
+                                     then foldl' (addImage place) a (shownFor dir img)
+                                     else a) acc (pdImages dir)
       | otherwise = acc
-    addImage (StrictPair mimg mfld) img =
-      StrictPair (Map.insert (imgParent img, imageTimeKey img) img mimg)
-                 (Map.insertWith earliestImage (imgParent img) img mfld)
+    addImage place (StrictPair mimg mfld) img =
+      StrictPair (Map.insert (place, imageTimeKey img) img mimg)
+                 (Map.insertWith earliestImage place img mfld)
 
 -- | Whether a search for pictures finds any in the given folders
 -- (that 'buildImageMap' would have among its results), stopping at

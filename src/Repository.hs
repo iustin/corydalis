@@ -78,6 +78,8 @@ module Repository
   , Stats(..)
   , RepoStats(..)
   , SearchResultsPics
+  , ResultKey
+  , resultKey
   , SearchResults
   , SearchStep(..)
   , SearchSteps(..)
@@ -739,11 +741,22 @@ instance NFData RepoStats where
 instance Default RepoStats where
   def = RepoStats def def def
 
--- | Type alias for image search results, weakly capture-time-sorted.
-type SearchResultsPics = Map (ShortText, ImageTimeKey) Image
+-- | The place of a picture among the results of a search: that of its
+-- folder in the order of the folders' views (see 'folderDayKey'),
+-- then its own in the folder, by time (see 'imageTimeKey').
+type ResultKey = ((Day, ShortText), ImageTimeKey)
 
--- | Overall search results type alias.
-type SearchResults = (SearchResultsPics, Map ShortText Image)
+-- | A picture's place among the results of a search, given its folder.
+resultKey :: PicDir -> Image -> ResultKey
+resultKey dir img = (folderDayKey dir, imageTimeKey img)
+
+-- | The pictures a search finds, in their order (see 'ResultKey').
+type SearchResultsPics = Map ResultKey Image
+
+-- | Overall search results: the pictures, and the first picture of
+-- each of their folders, keyed by the folder's place in the order of
+-- the folders' views (see 'folderDayKey').
+type SearchResults = (SearchResultsPics, Map (Day, ShortText) Image)
 
 -- | A search one step away from another, by the value of one of its
 -- terms.
@@ -910,15 +923,17 @@ data ImageNeighbours = ImageNeighbours
   , nbLast       :: Image         -- ^ The last image in the results.
   } deriving (Show, Eq)
 
--- | Computes the neighbours of an image in the given search results.
+-- | Computes the neighbours of an image in the given search results,
+-- given the image's folder.
 --
 -- Images are ordered by folder, then by their time key (date, then
 -- name, so images without a date come first in their folder), and
--- folders by name. The image need not be part of the results: the
+-- folders as the folders' views order them, by day and then by name
+-- (see 'ResultKey'). The image need not be part of the results: the
 -- previous and next items are found by its position in that order. If
 -- the results are empty, the first and last images are the image itself.
-imageNeighbours :: SearchResults -> Image -> ImageNeighbours
-imageNeighbours (images, folders) img =
+imageNeighbours :: SearchResults -> PicDir -> Image -> ImageNeighbours
+imageNeighbours (images, folders) dir img =
   ImageNeighbours
     { nbFirst      = maybe img snd $ Map.lookupMin images
     , nbPrevFolder = snd <$> Map.lookupLT folder folders
@@ -927,8 +942,7 @@ imageNeighbours (images, folders) img =
     , nbNextFolder = snd <$> Map.lookupGT folder folders
     , nbLast       = maybe img snd $ Map.lookupMax images
     }
-  where folder = imgParent img
-        key = (folder, imageTimeKey img)
+  where key@(folder, _) = resultKey dir img
 
 -- | Compute the number of pictures with an associated raw file.
 numRawPics :: PicDir -> Int

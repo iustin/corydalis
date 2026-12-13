@@ -25,9 +25,9 @@
 - A folder's page, an image's page and the viewer reached from a
   search stay within it: their previous and next buttons lead to the
   folders, or the pictures, that it finds, also from a picture that it
-  doesn't find, and keep the search. The buttons of a folder's page
-  follow the order of the folders' views, by date, with or without a
-  search.
+  doesn't find, and keep the search. These buttons, the image grid
+  and the list of pictures follow the order of the folders' views, by
+  date, with or without a search.
 - Every folder has a date: that of its earliest picture, else a date
   in its name, else a guess from the times of its files, which the
   scan reports as an error until the folder gets a dated picture or a

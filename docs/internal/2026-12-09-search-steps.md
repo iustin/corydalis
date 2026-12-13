@@ -739,3 +739,56 @@ does.
 - An image's page reached with a search that finds no pictures steps
   as the viewer does, on into the next folder, where the part above
   disabled both its buttons.
+
+## The order of a search's pictures (2026-12-13)
+
+The pictures that a search finds are in the order of the folders'
+views: by their folder's day, then its name (`folderDayKey`), and
+within a folder by time, as before. The viewer, an image's page, the
+image grid and the list of pictures all go by it. This replaces "the
+order is the viewer's, not the folder page's" of [The image page
+within a search](#the-image-page-within-a-search-2026-12-13): the
+viewer now has the folder page's order.
+
+### Context
+
+The parts above gave a folder's page one order, that of the folders'
+views. The pictures of a search kept another one: their results were
+keyed by the folder's name, then the picture's time. The viewer and
+an image's page stepped from a folder to the next one by name, while
+the folder's page, reached from the same picture, stepped to the next
+one by day. The two orders agree only where every folder is named
+after its date.
+
+### Decision
+
+The key of a picture among the results (`ResultKey`) is its folder's
+key in the folders by day, then its own time key (`resultKey`); the
+map of each folder's first picture is keyed by the folder's key too.
+`buildImageMap` takes a folder's key once, and its pictures share it.
+`imageNeighbours` is given the picture's folder, to find its key. The
+list of pictures sorts its rows again in the browser, by folder first:
+its folder column sorts by the folder's place in the results, not by
+its name.
+
+### Alternatives
+
+| Alternative | For it | Why not |
+| --- | --- | --- |
+| Keeping the order by name for the pictures | No change to the results | Two orders on pages one click apart, one of them that of no page that shows folders. |
+| Sorting the pictures of the results on the pages that show them | The results stay as they are | Each page sorts on each load, and every page has to do it the same way; the map's key does it once, when the search runs. |
+
+### Measurements
+
+None were taken. The search does the same work; each folder's key is
+taken once and shared by the keys of its pictures.
+
+### Consequences
+
+- The viewer and an image's page step to the next folder in the
+  order of the folder's page. They can still reach other folders than
+  it: they step among the folders with pictures that the search
+  finds, the folder's page among the folders that it finds.
+- A folder whose name doesn't start with its date now has its place
+  by date in the image grid and the list of pictures, as in the
+  folders' views.

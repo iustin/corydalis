@@ -35,6 +35,7 @@ import           Handler.Utils    (skippedMessage, skippedParams)
 import           Handler.View     (getRandomImageInfoR)
 import           Indexer         (Atom (..), StrOp (..), Symbol (TCountry),
                                   maxQuickSearchLength)
+import           Repository       (folderDayKey)
 import           Repository.Scan  (launchScanFileSystem, waitForScan)
 import           Repository.State (SearchEntry (..), getSearchResults)
 import           TestImport
@@ -339,7 +340,8 @@ handlerSpec = parallel $ withApp $ do
       _ <- liftIO $ waitForScan ctx
       -- populate cache
       let image = simpleRawImage (ctxConfig ctx)
-          results = (Map.singleton ("a", (Nothing, "b")) image, Map.singleton "a" image)
+          folder = folderDayKey (createTestPicDir "a")
+          results = (Map.singleton (folder, (Nothing, "b")) image, Map.singleton folder image)
           allparams = ("all", "0")
       liftIO $ (seResults <$> getSearchResults ctx (const results) (const Nothing) [allparams])
         `shouldReturn` results
