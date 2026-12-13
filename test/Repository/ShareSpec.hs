@@ -76,7 +76,7 @@ richExif =
                                            , liAp = Just (FixedAperture 2.8)
                                            , liSerial = Just (mkSym "201234") }
        , exifOrientation  = OrientationTopLeft
-       , exifCreateDate   = Just (ExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 2)
+       , exifCreateDate   = Just (zonedExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 2)
                                                                  (TimeOfDay 10 0 0)) utc))
        , exifTitle        = Just (mkSym "A title")
        , exifCaption      = Just (mkSym "A caption")
@@ -146,24 +146,25 @@ fieldsSharedOf fields expected x y = do
   results `shouldBe` map (\(name, _) -> (name, expected)) fields
 
 -- | A date, from a few that are equal or close: the same local time
--- in different zones, the same instant in different zones, zones that
--- differ only by their name or their summer-only flag, and fractions
--- of a second.
+-- in different zones and without one, the same instant in different
+-- zones, zones that differ only by their name or their summer-only
+-- flag, and fractions of a second.
 genDate :: Gen ExifTime
 genDate = do
   day <- elements [fromGregorian 2024 6 2, fromGregorian 2024 6 3]
   time <- elements [TimeOfDay 10 0 0, TimeOfDay 12 0 0, TimeOfDay 10 0 0.5]
-  zone <- elements [ utc, hoursToTimeZone 0, hoursToTimeZone 2
-                   , TimeZone 120 False "CEST", TimeZone 120 True "CEST"
-                   , TimeZone 60 False "CET", TimeZone (-330) False "" ]
-  return $ ExifTime (ZonedTime (LocalTime day time) zone)
+  zone <- elements [ Nothing, Just utc, Just (hoursToTimeZone 0)
+                   , Just (hoursToTimeZone 2)
+                   , Just (TimeZone 120 False "CEST"), Just (TimeZone 120 True "CEST")
+                   , Just (TimeZone 60 False "CET"), Just (TimeZone (-330) False "") ]
+  return $ ExifTime (LocalTime day time) zone
 
 -- | All of a date, field by field: 'show' leaves out a zone's offset
 -- when it has a name, and its summer-only flag. Matched by position,
 -- so that a new field breaks the build.
-exactDate :: ExifTime -> (LocalTime, Int, Bool, String)
-exactDate (ExifTime (ZonedTime local (TimeZone minutes summerOnly name))) =
-  (local, minutes, summerOnly, name)
+exactDate :: ExifTime -> (LocalTime, Maybe (Int, Bool, String))
+exactDate (ExifTime local zone) =
+  (local, (\(TimeZone minutes summerOnly name) -> (minutes, summerOnly, name)) <$> zone)
 
 -- | An exif whose texts come from a few that are equal or close: the
 -- same word in other cases, "ü" as one code point or as "u" and a
@@ -231,7 +232,7 @@ spec = withConfig $ do
         dates@(date0:_:_) -> forM_ dates (sameObject date0 >=> (`shouldBe` True))
         other -> expectationFailure $ "expected two dates, got " ++ show other
     it "keeps dates of the same instant in different time zones apart" $ \config -> do
-      let at tz = def { exifCreateDate = Just (ExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 2)
+      let at tz = def { exifCreateDate = Just (zonedExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 2)
                                                                      (TimeOfDay (10 + tz) 0 0))
                                                                    (hoursToTimeZone tz))) }
           dir = folderWith config (\i -> if even i then at 2 else at 0)
@@ -270,12 +271,12 @@ spec = withConfig $ do
     it "shares the time zone of different dates" $ \config -> do
       -- A date for each file, all different, each with its own copy
       -- of the same zone.
-      let dateOf i = ExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 2)
+      let dateOf i = zonedExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 2)
                                                     (TimeOfDay (8 + i) 0 0))
                                          (copyOf i (TimeZone 120 False "CEST")))
           dir = folderWith config (\i -> def { exifCreateDate = Just (dateOf i) })
-          zones = [ zonedTimeZone (etTime d)
-                  | e <- Map.elems (filesExif dir), Just d <- [exifCreateDate e] ]
+          zones = [ z | e <- Map.elems (filesExif dir)
+                      , Just d <- [exifCreateDate e], Just z <- [etZone d] ]
       length zones `shouldBe` 4
       case zones of
         z0:rest -> forM_ rest (sameObject z0 >=> (`shouldBe` True))
@@ -286,12 +287,12 @@ spec = withConfig $ do
         let given = Map.fromList (zip [1..] dates)
             exifOf i = def { exifCreateDate = copyOf i <$> Map.lookup i given }
             exifs = filesExif (folderWith config exifOf)
-            zones = [ zonedTimeZone (etTime d)
-                    | e <- Map.elems exifs, Just d <- [exifCreateDate e] ]
+            zones = [ z | e <- Map.elems exifs
+                        , Just d <- [exifCreateDate e], Just z <- [etZone d] ]
             exact (TimeZone minutes summerOnly name) = (minutes, summerOnly, name)
         shared <- forM [ (x, y) | (x:ys) <- tails zones, y <- ys, exact x == exact y ] $
           uncurry sameObject
-        return $ length zones === 4
+        return $ length zones === length (mapMaybe etZone dates)
             .&&. counterexample "equal zones not shared" (and shared)
     it "keeps each text as it is, and shares the equal ones" $ \config ->
       forAll (vectorOf 4 genTextExif) $ \given -> ioProperty $ do

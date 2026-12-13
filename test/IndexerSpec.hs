@@ -97,7 +97,7 @@ properList terms = all isCanonical terms && List.nub terms == terms
 withDate :: Integer -> Int -> Int -> Exif -> Exif
 withDate y m d exif =
   let day = LocalTime (fromGregorian y m d) (TimeOfDay 12 0 0)
-  in exif { exifCreateDate = Just (ExifTime (ZonedTime day utc)) }
+  in exif { exifCreateDate = Just (zonedExifTime (ZonedTime day utc)) }
 
 mkImg :: Text -> ShortText -> Exif -> Image
 mkImg name parent exif =
@@ -285,7 +285,7 @@ genDateExif genDay = do
   day <- genDay
   hour <- elements [0, 12, 23]
   zone <- minutesToTimeZone <$> choose (-720, 840)
-  let time = ExifTime (ZonedTime (LocalTime day (TimeOfDay hour 0 0)) zone)
+  let time = zonedExifTime (ZonedTime (LocalTime day (TimeOfDay hour 0 0)) zone)
   date <- elements [Nothing, Just time]
   return def { exifCreateDate = date }
 
@@ -766,7 +766,7 @@ spec = parallel $ do
                     { localDay = fromGregorian 2020 7 15
                     , localTimeOfDay = TimeOfDay 12 0 0
                     }
-        testExifTime = ExifTime $ ZonedTime testDate utc
+        testExifTime = zonedExifTime $ ZonedTime testDate utc
     let testExif = def { exifCreateDate = Just testExifTime }
     let testImage = Image
                       { imgName = ImageName "test.jpg"
@@ -788,7 +788,7 @@ spec = parallel $ do
       pictureDay testImage `shouldBe` Just (fromGregorian 2020 7 15)
       pictureDay testImage { imgExif = def } `shouldBe` Nothing
       -- Late in the evening west of Greenwich: the next day in UTC.
-      let evening = ExifTime $ ZonedTime
+      let evening = zonedExifTime $ ZonedTime
                       (LocalTime (fromGregorian 2020 7 15) (TimeOfDay 23 30 0))
                       (hoursToTimeZone (-10))
       pictureDay testImage { imgExif = def { exifCreateDate = Just evening } }

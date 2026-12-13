@@ -45,6 +45,9 @@
 
 ### Fixed bugs
 
+- A capture time that the file gives without a time zone (many
+  cameras record none) is shown without one, no longer as a time in
+  UTC.
 - The list of days counted each picture without a date three times as
   unknown; it now counts it once.
 - Searching folders by lens now also finds the folders whose pictures

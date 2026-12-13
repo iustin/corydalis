@@ -643,9 +643,14 @@ exifImage config parent name change =
   in mkImage config (ImageName (TS.fromText name)) (TS.fromText parent)
              (Just raw) Nothing [] Nothing [] [] Nothing MediaImage def
 
+-- | An exif time with its zone, as the file of a camera that writes
+-- one gives it.
+zonedExifTime :: ZonedTime -> ExifTime
+zonedExifTime (ZonedTime local zone) = ExifTime local (Just zone)
+
 -- | The exif time of midnight (UTC) on the given date.
 exifDate :: Integer -> Int -> Int -> ExifTime
-exifDate y m d = ExifTime (ZonedTime (LocalTime (fromGregorian y m d) midnight) utc)
+exifDate y m d = zonedExifTime (ZonedTime (LocalTime (fromGregorian y m d) midnight) utc)
 
 simpleRawImage :: Config -> Image
 simpleRawImage config =
@@ -955,7 +960,7 @@ withUnanchoredNameRegexes config =
 
 datedExif :: Integer -> Int -> Int -> Exif
 datedExif y m d =
-  def { exifCreateDate = Just (ExifTime (ZonedTime (LocalTime (fromGregorian y m d) midnight) utc)) }
+  def { exifCreateDate = Just (zonedExifTime (ZonedTime (LocalTime (fromGregorian y m d) midnight) utc)) }
 
 sourceDir :: Ctx -> FilePath
 sourceDir ctx =

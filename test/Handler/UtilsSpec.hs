@@ -281,8 +281,10 @@ timeSpec = describe "time formatting" $ do
                          LocalTime (fromGregorian 2024 3 5)
                                    (TimeOfDay 3 8 52.520_415_773_751) }
     showLocalTimeSeconds frac `shouldBe` "2024-03-05 03:08:52 UTC"
-  it "formats exif times" $
-    showExifTime (ExifTime zoned) `shouldBe` "2024-03-05 00:00:00.0000 UTC"
+  it "formats exif times, with their zone if they have one" $ do
+    showExifTime (zonedExifTime zoned) `shouldBe` "2024-03-05 00:00:00.0000 UTC"
+    showExifTime (ExifTime (zonedTimeToLocalTime zoned) Nothing)
+      `shouldBe` "2024-03-05 00:00:00.0000"
   let summer = ZonedTime (LocalTime (fromGregorian 2024 7 1) (TimeOfDay 14 0 0.250_123_456))
                          (TimeZone 120 True "CEST")
       winter = ZonedTime (LocalTime (fromGregorian 2024 1 15) (TimeOfDay 13 0 0))
@@ -299,9 +301,16 @@ timeSpec = describe "time formatting" $ do
     let frac = zoned { zonedTimeToLocalTime =
                          LocalTime (fromGregorian 2024 3 5)
                                    (TimeOfDay 3 8 52.5) }
-    renderHtml (exifTimeHtml (ExifTime frac))
+    renderHtml (exifTimeHtml (zonedExifTime frac))
       `shouldBe` "<time datetime=\"2024-03-05T03:08:52.500+00:00\" \
                  \title=\"2024-03-05 03:08:52.5000 UTC\">2024-03-05 03:08:52 UTC</time>"
+  it "shows an exif time without a zone as a local time, saying so on hover" $
+    renderHtml (exifTimeHtml (ExifTime (LocalTime (fromGregorian 2012 3 5)
+                                                  (TimeOfDay 15 13 51.4))
+                                       Nothing))
+      `shouldBe` "<time datetime=\"2012-03-05T15:13:51.400\" \
+                 \title=\"2012-03-05 15:13:51.4000, no time zone in the file\">\
+                 \2012-03-05 15:13:51</time>"
   it "formats dates" $ do
     showLocalDate (fromGregorian 2024 3 5) `shouldBe` "2024-03-05"
     showLocalDateWithFormat "%Y" (fromGregorian 2024 3 5) `shouldBe` "2024"

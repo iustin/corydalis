@@ -40,7 +40,7 @@ import           Text.Blaze.Html.Renderer.Text (renderHtml)
 import           Text.HTML.DOM                 (parseLBS)
 import           Text.XML.Cursor               (attribute, fromDocument)
 
-import           Exif                          (Exif (..), ExifTime (..))
+import           Exif                          (Exif (..))
 import           Handler.Events
 import           Repository
 import           Repository.Build              (hintMinPics)
@@ -62,7 +62,7 @@ datedPics config name firstDay lastDay =
                   , exifImage config (TS.toText name) "last" (dated lastDay evening) ]
   where
     evening = TimeOfDay 18 0 0
-    dated day time e = e { exifCreateDate = Just (ExifTime (ZonedTime
+    dated day time e = e { exifCreateDate = Just (zonedExifTime (ZonedTime
                              (LocalTime (fromGregorian 2020 6 day) time) utc)) }
 
 -- | A folder of the given year, with the given timestamp (day of
