@@ -24,6 +24,8 @@ module Handler.SettingsSpec (spec) where
 
 import           TestImport
 
+import           Data.Time.LocalTime (getZonedTime)
+
 spec :: Spec
 spec = parallel $ withApp $ do
   it "loads the settings page and checks it looks right" $ do
@@ -34,6 +36,13 @@ spec = parallel $ withApp $ do
     login
     checkRoute SettingsR
     bodyContains "looking for matching directories down to depth"
+  it "shows the time zone" $ do
+    login
+    checkRoute SettingsR
+    -- The tests' zone (see Main), and its current name.
+    htmlAnyContain "li" "CET-1CEST,M3.5.0,M10.5.0/3"
+    zone <- liftIO $ formatTime defaultTimeLocale "%Z (%Ez)" <$> getZonedTime
+    htmlAnyContain "li" zone
   it "shows the directories quoted for a shell" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     login

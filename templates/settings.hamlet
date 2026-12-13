@@ -80,3 +80,19 @@
               $forall sz <- cfgOnDemandSizes config
                 <li>
                   <span .monolight>#{sz}
+
+  <div .col-12 .col-md-6 .mt-3>
+     <div .card>
+      <div .card-header>Time zone (from the environment)
+      <div .card-body>
+        <ul>
+          $maybe tz <- tzVariable
+            <li>the <span .monolight>TZ</span> variable:
+              <span .monolight>#{tz}
+          $nothing
+            <li>the <span .monolight>TZ</span> variable is not set: the local zone,
+              from <span .monolight>#{quoteMarkup $ pack localTimeFile}</span>
+              $maybe target <- localTimeLink
+                \ (a link to <span .monolight>#{quoteMarkup $ pack target}</span>)
+          <li>the zone's current name and offset:
+            <span .monolight>#{currentZone}

@@ -472,7 +472,8 @@ don't know, there is no warning: the times are shown at UTC's offset,
 labelled with the start of the name (`Europe` for `Europe/Paris`).
 
 Setting `TZ` is better, even to the local zone: without it, the system
-checks `/etc/localtime` for a change each time a page shows a time.
+checks `/etc/localtime` for a change each time a page shows a time. The
+settings page shows where the zone comes from, and its current name.
 
 ### Running as a systemd service
 
