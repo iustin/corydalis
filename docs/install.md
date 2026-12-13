@@ -465,12 +465,12 @@ really uses.
 
 The pages show the files' times in the server's time zone, with the
 dates of its summer time: the one the `TZ` environment variable names
-(e.g. `TZ=Europe/Paris`), else the one of `/etc/localtime`, else UTC,
+(e.g. `TZ=Europe/Zurich`), else the one of `/etc/localtime`, else UTC,
 as for other programs. The zone's rules come from the system's time
 zone files (the `tzdata` package). Without them, or for a name they
 don't know (unless it is a POSIX rule, such as
 `CET-1CEST,M3.5.0,M10.5.0/3`), the times are shown at UTC's offset,
-labelled with the start of the name (`Europe` for `Europe/Paris`), and
+labelled with the start of the name (`Europe` for `Europe/Zurich`), and
 the status page warns about it.
 
 Setting `TZ` is better, even to the local zone: without it, the system
@@ -688,7 +688,7 @@ Unix socket (see below).
 
 The container's time zone, which decides the day of the "On this
 day" pictures and the times the pages show, is UTC; set the `TZ`
-environment variable to change it (e.g. `TZ=Europe/Paris`, see [Time
+environment variable to change it (e.g. `TZ=Europe/Zurich`, see [Time
 zone](#time-zone)).
 
 The first user is added with `db-util`, in the running container,

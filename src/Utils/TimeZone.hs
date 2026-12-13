@@ -28,7 +28,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- @CET-1CEST,M3.5.0,M10.5.0\/3@), and one that isn't a rule either
 -- (a misspelled name, or a name without the files) silently as UTC,
 -- labelled with the start of the name (@Europe@ for a missing
--- @Europe\/Paris@). 'zoneWarning' says so instead.
+-- @Europe\/Zurich@). 'zoneWarning' says so instead.
 module Utils.TimeZone
   ( ZoneSources(..)
   , systemZoneSources
@@ -88,7 +88,7 @@ zoneWarning ZoneSources{..} =
       "The time zone " <> Text.pack name <> " (the TZ variable) is unknown: \
       \it is not in the system's time zone files (" <> Text.pack zsZoneDir <>
       "), nor a time zone rule, so the times are shown in UTC, labelled \
-      \with the start of its name. Check the name (such as Europe/Paris), \
+      \with the start of its name. Check the name (such as Europe/Zurich), \
       \and that the system's time zone data (e.g. the tzdata package) is \
       \installed."
 

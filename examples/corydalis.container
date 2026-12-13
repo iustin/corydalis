@@ -34,7 +34,7 @@ Image=ghcr.io/iustin/corydalis:latest
 Environment=APPROOT=https://pictures.example.com
 Environment=IP_FROM_HEADER=true
 # The time zone, UTC by default.
-# Environment=TZ=Europe/Paris
+# Environment=TZ=Europe/Zurich
 # Runs the server (user 10001 in the image) as yourself, so that the
 # files it writes in config/, db/ and cache/ belong to you, and it can
 # read your pictures.

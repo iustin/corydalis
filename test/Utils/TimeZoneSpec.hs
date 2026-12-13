@@ -34,7 +34,7 @@ withZoneDir :: (FilePath -> IO a) -> IO a
 withZoneDir action =
   withSystemTempDirectory "corydalis-tz" $ \tmp -> do
     let dir = tmp </> "zoneinfo"
-        path = dir </> "Europe/Paris"
+        path = dir </> "Europe/Zurich"
     createDirectoryIfMissing True (takeDirectory path)
     writeFile path ("TZif" :: ByteString)
     action dir
@@ -47,12 +47,12 @@ spec :: Spec
 spec = parallel $ describe "Utils.TimeZone" $ do
   describe "zoneWarning" $ do
     it "accepts a zone with a file, with or without a colon" $ withZoneDir $ \dir -> do
-      warningFor (Just "Europe/Paris") dir `shouldReturn` Nothing
-      warningFor (Just ":Europe/Paris") dir `shouldReturn` Nothing
+      warningFor (Just "Europe/Zurich") dir `shouldReturn` Nothing
+      warningFor (Just ":Europe/Zurich") dir `shouldReturn` Nothing
     it "warns about a zone without a file, naming it and the directory" $
       withZoneDir $ \dir -> do
-        warning <- warningFor (Just "Europe/Pariss") dir
-        warning `shouldSatisfy` maybe False ("Europe/Pariss" `isInfixOf`)
+        warning <- warningFor (Just "Europe/Zurichs") dir
+        warning `shouldSatisfy` maybe False ("Europe/Zurichs" `isInfixOf`)
         warning `shouldSatisfy` maybe False (pack dir `isInfixOf`)
         -- Not even a directory of zones counts.
         warningFor (Just "Europe") dir >>= (`shouldSatisfy` isJust)
@@ -63,7 +63,7 @@ spec = parallel $ describe "Utils.TimeZone" $ do
       warningFor (Just "") dir `shouldReturn` Nothing
       warningFor (Just ":") dir `shouldReturn` Nothing
     it "checks a file's path" $ withZoneDir $ \dir -> do
-      warningFor (Just (':' : dir </> "Europe/Paris")) dir `shouldReturn` Nothing
+      warningFor (Just (':' : dir </> "Europe/Zurich")) dir `shouldReturn` Nothing
       let missing = dir </> "Europe/Rome"
       warning <- warningFor (Just (':' : missing)) dir
       warning `shouldSatisfy` maybe False (pack missing `isInfixOf`)
@@ -72,5 +72,5 @@ spec = parallel $ describe "Utils.TimeZone" $ do
       forM_ ["CET-1CEST,M3.5.0,M10.5.0/3", "UTC0", "EST5EDT", "<+03>-3", "JST-9", "UTC", "GMT"] $
         \rule -> (rule, isZoneRule rule) `shouldBe` (rule, True)
     it "refuses names and broken rules" $
-      forM_ ["Europe/Paris", "Europe", "CE-1", "CET", "CET-", "<+03", "<+03>", ""] $
+      forM_ ["Europe/Zurich", "Europe", "CE-1", "CET", "CET-", "<+03", "<+03>", ""] $
         \rule -> (rule, isZoneRule rule) `shouldBe` (rule, False)
