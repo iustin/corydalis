@@ -185,6 +185,7 @@ library:
     - Utils.Session
     - Utils.Socket
     - Utils.Storage
+    - Utils.TimeZone
     - Utils.Timestamp
     - Utils.Tools
     - Utils.Yaml
