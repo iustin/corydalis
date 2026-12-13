@@ -49,6 +49,7 @@ import           Indexer            (Symbol (..), searchShowsImage,
                                      symbolName)
 import           Repository
 import           Repository.Names   (rangeName, rangeSize)
+import           Utils.Timestamp    (zonedTimestamp)
 
 -- | The views of an image's page.
 data ImageView
@@ -252,6 +253,8 @@ getImageR folder iname = do
   page@ImagePage{..} <- imagePage folder iname
   config <- getConfig
   renderer <- getUrlRenderParams
+  files <- liftIO . forM (imageFiles page) $ \(role, file) ->
+    (role, file,) <$> zonedTimestamp (fileMTime file)
   let img = ipImage
       exif = iesExif ipSources
       (keyWhatRows, howRows) = keyRows exif
@@ -268,7 +271,6 @@ getImageR folder iname = do
         | imgType img == MediaUnknown = Nothing
         | otherwise = Just $ previewAttrs config renderer img
                                "(min-width: 992px) 33vw, 100vw"
-      files = imageFiles page
       -- A composite image's range (its first and last names, and how
       -- many names it has), and its components.
       compositeRange =
@@ -403,7 +405,10 @@ getImageRecordR folder iname = do
           ComponentOf composites ->
             "component of " <> Text.intercalate ", " (map nameText (toList composites))
       nameText = TS.toText . unImageName
-      files = imageFiles page
+  files <- liftIO . forM (imageFiles page) $ \(fileRole, file) -> do
+    modified <- zonedTimestamp (fileMTime file)
+    changed <- zonedTimestamp (fileCTime file)
+    return (fileRole, file, modified, changed)
   defaultLayout $ do
     imageHead ImageRecord page
     $(widgetFile "imagerecord")

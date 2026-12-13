@@ -53,7 +53,6 @@ import           Repository    (Image (..),
                                 imageTimeKey, repoDirs)
 import           Repository.Build (finishFolder)
 import           Stats         (CameraInfo (..), Occurrence (..))
-import           Utils.Timestamp (Timestamp (..))
 
 -- | A library of a folder "f" of a composite image and its two hidden
 -- components (d_01, d_01-02, d_02 in that order), and a folder "g" of
@@ -284,8 +283,6 @@ timeSpec = describe "time formatting" $ do
     showLocalTimeSeconds frac `shouldBe` "2024-03-05 03:08:52 UTC"
   it "formats exif times" $
     showExifTime (ExifTime zoned) `shouldBe` "2024-03-05 00:00:00.0000 UTC"
-  it "formats timestamps as UTC" $
-    showTimestamp (Timestamp 86_400_000_000_000) `shouldBe` "1970-01-02 00:00:00.0000 UTC"
   it "formats dates" $ do
     showLocalDate (fromGregorian 2024 3 5) `shouldBe` "2024-03-05"
     showLocalDateWithFormat "%Y" (fromGregorian 2024 3 5) `shouldBe` "2024"

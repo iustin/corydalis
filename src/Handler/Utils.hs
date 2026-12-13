@@ -37,7 +37,6 @@ import           Stats                 (Occurrence (..), Trends)
 import           System.Posix.Types    (FileOffset)
 import           Utils.Parsing         (parseDecimal)
 import           Utils.Storage         (relativeStoragePath)
-import           Utils.Timestamp       (Timestamp, timestampToPOSIX)
 
 import           Data.Aeson.Key        (fromText)
 import qualified Data.Map.Strict       as Map
@@ -47,7 +46,6 @@ import qualified Data.Text             as Text
 import qualified Data.Text.Lazy        as TL
 import qualified Data.Text.Short       as TS
 import           Data.Time
-import           Data.Time.Clock.POSIX
 import           System.Random         (getStdRandom, randomR)
 import           Text.Blaze            (Markup, toMarkup, (!))
 import qualified Text.Blaze.Html5      as H
@@ -183,10 +181,6 @@ lensOthers = unknownLens { liName = mkSymbolizedItem ("others"::Text), liSpec = 
 
 formatMaybeSymbolUnknown :: Maybe SymbolizedItem -> Text
 formatMaybeSymbolUnknown = maybe "unknown" deSymbolizeItem
-
-showTimestamp :: Timestamp -> Text
-showTimestamp =
-  showLocalTime . utcToZonedTime utc . posixSecondsToUTCTime . timestampToPOSIX
 
 showLocalTime :: ZonedTime -> Text
 showLocalTime =
