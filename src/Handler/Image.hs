@@ -244,8 +244,9 @@ keyRows exif@Exif{..} =
         _ -> plain FieldMegapixels
 
 -- | The overview of an image's page: a preview, the image's main
--- fields with the files they come from, how it relates to other
--- images, and its files.
+-- fields with the files they come from (and its warnings, for users
+-- who may see problems), how it relates to other images, and its
+-- files.
 getImageR :: ShortText -> ImageName -> Handler Html
 getImageR folder iname = do
   page@ImagePage{..} <- imagePage folder iname
@@ -253,7 +254,12 @@ getImageR folder iname = do
   renderer <- getUrlRenderParams
   let img = ipImage
       exif = iesExif ipSources
-      (whatRows, howRows) = keyRows exif
+      (keyWhatRows, howRows) = keyRows exif
+      -- The exif's warnings, for users who may see problems, if it has
+      -- any.
+      warningRows = [ KeyRow "Warnings" (Just (toWidget (toHtml warnings))) [FieldWarnings]
+                    | ipAllowed TProblem, Just warnings <- [fieldText FieldWarnings exif] ]
+      whatRows = keyWhatRows ++ warningRows
       -- Naming the sources only helps if there are several.
       sourcesOf row
         | length (iesSources ipSources) > 1 = sourcesOfFields ipSources (krFields row)

@@ -67,7 +67,7 @@ spec = parallel $ withApp $ do
   it "shows the exif warnings to logged in users" $ do
     injectProblemImage
     login
-    forM_ [ImageMetadataR "test" "a", ImageRecordR "test" "a"] $ \route -> do
+    forM_ [ImageR "test" "a", ImageMetadataR "test" "a", ImageRecordR "test" "a"] $ \route -> do
       get route
       statusIs 200
       bodyContains problemWarning
