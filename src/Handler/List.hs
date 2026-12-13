@@ -327,8 +327,8 @@ folderTile FoldersPage{..} folded info@FolderInfo{..} = do
       <div .tile-info>
         $if fiIsEvent info
           <span .kind-icon class="#{folderKindIcon fiKind}" role="img" title="#{folderKindName fiKind}" aria-label="#{folderKindName fiKind}">
-        <span>#{showDay False fiDay}
-        <span .tile-year>#{year}
+        $# The year right after the day, with no space between them.
+        <span>#{showDay False fiDay}<span class="tile-year">#{year}</span>
         $if fiDays > 1
           \ · #{fiDays} days
         \ · #
