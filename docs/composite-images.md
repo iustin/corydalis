@@ -170,12 +170,12 @@ its frames:
   status, count in the library and folder statistics, and are listed
   in the folder's image table and on the page of each composite image
   covering them. The image page's previous and next follow the
-  viewer: a page opened from the viewer moves through the pictures
-  that its search shows (the one for everything, when none was made),
-  so past the hidden components. Only a page opened by a link without
-  a search, such as a component's link on the page of its composite
-  image, goes through all the folder's images, hidden components
-  included.
+  viewer: a page opened from the viewer, or from a list reached with
+  a search (the one for everything included), moves through the
+  pictures that the search shows, so past the hidden components. Only
+  a page opened by a link without a search, such as a component's
+  link on the page of its composite image, goes through all the
+  folder's images, hidden components included.
 
 ## Examples
 
