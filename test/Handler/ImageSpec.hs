@@ -44,9 +44,9 @@ spec = parallel $ withApp $ do
     checkNotFound $ ImageRecordR "foo" "bar"
   it "shows the files' times in the system's zone" $ do
     config <- ctxConfig . appContext <$> getTestYesod
-    -- The tests run in Europe/Paris (see Main): noon UTC on 1 July
-    -- 2024, in summer time, changed on 15 January, in winter time; a
-    -- sidecar modified on 20 January.
+    -- The tests run in Central European time (see Main): noon UTC on
+    -- 1 July 2024, in summer time, changed on 15 January, in winter
+    -- time; a sidecar modified on 20 January.
     let img = exifImage config "trip" "h1" $ \e -> e { exifCreateDate = Just (exifDate 2024 6 30) }
         july = Timestamp 1_719_835_200_000_000_000
         january = Timestamp 1_705_320_000_000_000_000
