@@ -171,7 +171,8 @@ appSpec = parallel $ withApp $ do
       config <- ctxConfig . appContext <$> getTestYesod
       -- A folder matched by two people appearing on different pictures:
       -- no single picture matches, so the cover falls back to one of
-      -- them and links to the folder instead of a 404 viewer URL.
+      -- them and links to the folder, as the search finds none of its
+      -- pictures.
       let p1 = exifImage config "2024-02-01 Party" "p1" $ \e ->
                  e { exifPeople = Set.singleton (mkSym "Ann") }
           p2 = exifImage config "2024-02-01 Party" "p2" $ \e ->
@@ -185,7 +186,7 @@ appSpec = parallel $ withApp $ do
       splitMatchFallback `shouldContainNone` ["/view/"]
       -- When the only matching picture isn't viewable and the cover
       -- picks another viewable picture instead, it also links to the
-      -- folder rather than to a 404 viewer URL.
+      -- folder rather than to the viewer.
       let orphan = mkImage config "a" "mix" Nothing (Just (simpleFile "a.xmp")) []
                      Nothing [] [] Nothing MediaImage def
           viewable = exifImage config "mix" "b" id

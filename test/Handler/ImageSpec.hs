@@ -156,7 +156,7 @@ spec = parallel $ withApp $ do
     htmlCount "#component-of a" 10
     htmlAnyContain "#component-of" "and 1 more"
   describe "an image page reached with a search" $ do
-    it "keeps the search on the viewer link only if the search finds the image" $ do
+    it "keeps the search on its links, also for an image that the search doesn't find" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages
         [ exifImage config "trip" "h1" $ \e ->
@@ -174,23 +174,23 @@ spec = parallel $ withApp $ do
       htmlCount "a[href$=/image-record/h1?person=Rudolf]" 2
       checkRouteIsWithParams (ViewR "trip" "h1") [("person", "Rudolf")] 200
       checkRouteIsWithParams (ImageR "trip" "h2") [("person", "Rudolf")] 200
-      -- The links to the viewer have no search. The others keep it:
-      -- the button to the previous picture, which the search finds,
-      -- the link to the folder, and those to the other views.
-      htmlCount "a[href$=/view/trip/h2]" 2
+      -- The links keep the search: those to the viewer, the button to
+      -- the previous picture (which the search finds), the link to the
+      -- folder, and those to the other views.
+      htmlCount "a[href$=/view/trip/h2?person=Rudolf]" 2
       htmlCount "a[href*=/view/trip/h2]" 2
       htmlCount ".page-head .btn-group a[href$=/folder/trip/images/h1?person=Rudolf]" 1
       htmlCount ".summary a[href$=/folder/trip?person=Rudolf]" 1
       htmlCount "a[href$=/image-metadata/h2?person=Rudolf]" 1
       htmlCount "a[href$=/image-record/h2?person=Rudolf]" 2
-      checkRouteIsWithParams (ViewR "trip" "h2") [("person", "Rudolf")] 404
+      -- The viewer shows it too.
+      checkRouteIsWithParams (ViewR "trip" "h2") [("person", "Rudolf")] 200
       -- The link has the search as it was read, not as the address
       -- had it: here, for Rudolf and for Rudolf again.
       checkRouteIsWithParams (ImageR "trip" "h1")
         [("and", ""), ("person", "Rudolf"), ("person", "Rudolf")] 200
       htmlCount "a[href$=/view/trip/h1?person=Rudolf]" 2
-      checkRoute $ ViewR "trip" "h2"
-    it "keeps the search for a hidden component of a composite image it finds" $ do
+    it "keeps the search for a hidden component of a composite image" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       let dir = compositeFolder config
                   [[("d_01.nef", 10), ("d_02.nef", 10)]]
@@ -251,9 +251,16 @@ spec = parallel $ withApp $ do
         checkRouteIsWithParams (ImageR "a" "a1") [("all", "0")] 200
         leadTo (Just "/folder/a/images/a2?all=0")
                (Just "/folder/b/images/b0?all=0")
-        -- A search that finds no pictures at all leads nowhere.
-        checkRouteIsWithParams (ImageR "a" "a2") [("kind", "vacation")] 200
-        leadTo Nothing Nothing
+        -- A search that finds no pictures at all, such as one for
+        -- folders, steps as the search for everything does, which the
+        -- page's links then have, as the viewer's do.
+        forM_ [("kind", "vacation"), ("person", "Bob")] $ \search -> do
+          checkRouteIsWithParams (ImageR "a" "a1") [search] 200
+          leadTo (Just "/folder/a/images/a2?all=0")
+                 (Just "/folder/b/images/b0?all=0")
+          htmlCount "a[href$=/view/a/a1?all=0]" 2
+          htmlCount ".summary a[href$=/folder/a?all=0]" 1
+          htmlCount ".toolbar .nav-link[href$=/folder/a/image-metadata/a1?all=0]" 1
       it "step the same way in the other views, which the tabs lead to with the search" $ do
         addImages
         login

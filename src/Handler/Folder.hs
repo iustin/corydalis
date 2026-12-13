@@ -45,8 +45,7 @@ import           Handler.Utils
 import           Handler.Widgets
 import           Import
 import           Indexer              (Atom, Symbol (..),
-                                       folderSearchFunction,
-                                       searchShowsImage, symbolName)
+                                       folderSearchFunction, symbolName)
 import           Repository
 import           Repository.Build     (folderHint)
 
@@ -116,14 +115,9 @@ data FolderPage = FolderPage
     -- ^ The folder after this one.
   , pgConfig    :: !Config
   , pgParams    :: !UrlParams
-    -- ^ The search that the request came with, which the page's tabs
-    -- and its previous and next buttons keep.
-  , pgPicParams :: !(Image -> UrlParams)
-    -- ^ The parameters of an image's links, to the viewer and to its
-    -- page: the search, if it shows the image (see
-    -- 'searchShowsImage'). The folder's page has all the pictures of
-    -- the folder, whatever the search, and the viewer refuses an
-    -- image that is not part of its search.
+    -- ^ The search that the request came with, which the page's tabs,
+    -- its previous and next buttons, and the links of its pictures (to
+    -- the viewer and to their pages) keep.
   , pgInfo      :: !FolderInfo
   , pgImages    :: ![Image]
     -- ^ All the images of the folder, in the viewer's order.
@@ -163,7 +157,6 @@ folderPage name = do
   (pics, dir) <- getPicsAndFolder name
   (params, atom) <- getAtomParams
   let images = sortOn imageTimeKey . Map.elems $ pdImages dir
-      inSearch = searchShowsImage atom dir
       -- A request without a search has the search for everything.
       (before, after) = folderNeighbours pics atom dir
   return FolderPage
@@ -173,10 +166,6 @@ folderPage name = do
     , pgNext      = after
     , pgConfig    = config
     , pgParams    = params
-    , pgPicParams = if null params
-                      -- Without a search, nothing to check.
-                      then const []
-                      else \img -> if inSearch img then params else []
     , pgInfo      = folderInfo atom dir
     , pgImages    = images
     , pgSubs      = [ SubFolder sub position subImages
@@ -306,7 +295,7 @@ folderTools view page@FolderPage{..} = do
   [whamlet|
     ^{jumpMenu jumps}
     $maybe img <- start
-      <a .btn .btn-sm .btn-outline-secondary .slideshow href="@?{(ViewR pgName (imgName img), pgPicParams img)}"
+      <a .btn .btn-sm .btn-outline-secondary .slideshow href="@?{(ViewR pgName (imgName img), pgParams)}"
          title="View the pictures one by one, from the first" aria-label="Slideshow">
         <span .fa-solid .fa-play aria-hidden="true">
         <span .d-none .d-sm-inline>Slideshow

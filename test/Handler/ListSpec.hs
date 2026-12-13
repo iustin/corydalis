@@ -619,13 +619,17 @@ spec = parallel $ withApp $ do
       htmlCount "table#folderlist tbody tr" 1
       htmlCount "table#folderlist a[href*=/view/]" 0
       htmlCount "table#folderlist a[href*=/folder/2024-02-01%20Party?][href*=person=Ann][href*=person=Bob]" 2
-      checkRouteIsWithParams (ViewR "2024-02-01 Party" "p1") [("person", "Ann"), ("person", "Bob")] 404
       checkRouteIsWithParams (FolderR "2024-02-01 Party") [("person", "Ann"), ("person", "Bob")] 200
+      -- Its pictures keep the search, which the viewer then counts as
+      -- the search for everything, as it finds no picture.
+      htmlCount "a.grid-item[href*=person=Ann][href*=person=Bob]" 2
+      htmlCount "a.slideshow[href*=person=Ann][href*=person=Bob]" 1
+      checkRouteIsWithParams (ViewR "2024-02-01 Party" "p1") [("person", "Ann"), ("person", "Bob")] 200
+      bodyContains "/view/2024-02-01%20Party/p1?all=0"
       checkRouteIsWithParams ListFoldersR [("status", "orphaned")] 200
       htmlCount "table#folderlist tbody tr" 1
       htmlCount "table#folderlist a[href*=/view/]" 0
       htmlCount "table#folderlist a[href$=/folder/2024-03-01%20Mix?status=orphaned]" 2
-      checkRouteIsWithParams (ViewR "2024-03-01 Mix" "b") [("status", "orphaned")] 404
       checkRouteIsWithParams (FolderR "2024-03-01 Mix") [("status", "orphaned")] 200
   describe "the steps of a search by year" $ do
     let injectYears = do

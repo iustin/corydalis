@@ -42,7 +42,6 @@ module Handler.View ( getViewR
                     ) where
 
 import           Data.Aeson.Text               (encodeToLazyText)
-import qualified Data.Map.Strict               as Map
 import qualified Data.Text.Encoding            as Text (encodeUtf8)
 import qualified Data.Text.Short               as TS
 import           System.Log.FastLogger         (toLogStr)
@@ -198,23 +197,9 @@ instance ToJSON ViewInfo where
            , "rescan"       .= viRescan
            ]
 
--- | Ensure that requested image is present in the (filtered) map. A
--- hidden component is never in it, as the results show the composite
--- images covering it instead (see 'imagesShownFor'), but it can still
--- be viewed, e.g. from its folder's page, when one of these is in the
--- results; its previous and next are then the results around it.
-locateCurrentImage :: PicDir -> ImageName -> SearchResultsPics -> Handler Image
-locateCurrentImage dir iname images = do
-  img <- getFolderImage dir iname
-  let inResults i = Map.member (imgParent i, imageTimeKey i) images
-      viaComposite = isHiddenComponent img && any inResults (imagesShownFor dir img)
-  if inResults img || viaComposite
-    then return img
-    else notFound
-
 getViewR :: ShortText -> ImageName -> Handler Html
 getViewR folder iname = do
-  (params, _, images) <- getAtomAndSearch
+  (params, images) <- getAtomAndSearch
   vi <- viewInfoForImage params images folder iname
   let viewInfo = encodeToLazyText (toJSON vi)
       isMovie = isJust (iiMovieUrl $ viCurrent vi)
@@ -331,14 +316,16 @@ getMovieBytesR folder iname = do
 --
 -- This builds the full view information for a given image, including
 -- previous/next images, previous/next folders, etc. so that the view page
--- can quickly navigate between images.
+-- can quickly navigate between images. The image need not be among the
+-- search's results: its neighbours are then the results around it (see
+-- 'imageNeighbours').
 viewInfoForImage :: UrlParams -> SearchResults -> ShortText -> ImageName -> Handler ViewInfo
 viewInfoForImage params (images, folders) folder iname = do
   picdir <- getFolder folder
   render <- getUrlRenderParams
   foldersR <- getFoldersRoute
   folderR <- getFolderRoute
-  img <- locateCurrentImage picdir iname images
+  img <- getFolderImage picdir iname
   let ImageNeighbours {..} = imageNeighbours (images, folders) img
       mk i = mkImageInfo i render params
       y = tshow (pdYear picdir)
@@ -354,7 +341,7 @@ viewInfoForImage params (images, folders) folder iname = do
 -- | Get the image information for a given image.
 getImageInfoR :: ShortText -> ImageName -> Handler Value
 getImageInfoR folder iname = do
-  (params, _, images) <- getAtomAndSearch
+  (params, images) <- getAtomAndSearch
   vi <- viewInfoForImage params images folder iname
   isAuth <- isJust <$> maybeAuthId
   rescan <- if isAuth
@@ -367,7 +354,7 @@ getImageInfoR folder iname = do
 -- | Get the image information for a random image.
 getRandomImageInfoR :: Handler Value
 getRandomImageInfoR = do
-  (_, _, (images, _)) <- getAtomAndSearch
+  (_, (images, _)) <- getAtomAndSearch
   mimage <- liftIO $ randomPick images
   case mimage of
     Nothing  -> notFound

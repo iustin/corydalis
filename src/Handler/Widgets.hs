@@ -66,10 +66,10 @@ folderCoverImage :: Atom -> PicDir -> Maybe Image
 folderCoverImage atom = fmap fst . folderCoverChoice atom
 
 -- | The cover of a folder in a list (see 'imageBytesForList'), linking
--- to the folder, or to the picture if the search is about the files and
--- shows that picture (the viewer refuses one that isn't part of its
--- search, so a cover that didn't come from the search's matching
--- images links to the folder).
+-- to the picture in the viewer if the search finds pictures (see
+-- 'atomFindsFiles') and the cover is one of those, and to the folder
+-- otherwise: a cover that the search doesn't find stands for its
+-- folder, not for a result.
 folderCover :: Int -> UrlParams -> Atom -> PicDir -> Widget
 folderCover size params atom folder =
   case folderCoverChoice atom folder of
@@ -410,23 +410,19 @@ gridItemAttrs config renderer img =
       (width, height) <- displaySizeForImage img
       return (fromIntegral width / fromIntegral height :: Double)
 
--- | The image grid of the browse page: the pictures in rows of equal
--- height, in order, each as wide as its aspect ratio asks for (see
--- the @.grid@ rules in @css\/basic.css@). Each leads to the viewer,
--- with the given parameters (the search it is part of).
+-- | The image grid of the browse page and of a folder's page: the
+-- pictures in rows of equal height, in order, each as wide as its
+-- aspect ratio asks for (see the @.grid@ rules in @css\/basic.css@).
+-- Each leads to the viewer, with the given parameters (the search of
+-- its page).
 imageGrid :: Config -> UrlParams -> [Image] -> Widget
-imageGrid config params = imageGridWith config (const params)
-
--- | An image grid (see 'imageGrid') whose pictures each lead to the
--- viewer with parameters of their own.
-imageGridWith :: Config -> (Image -> UrlParams) -> [Image] -> Widget
-imageGridWith config params images = do
+imageGrid config params images = do
   renderer <- getUrlRenderParams
   let items = [ (img, gridItemAttrs config renderer img) | img <- images ]
   [whamlet|
      <div .grid style="#{gridStyle}">
        $forall (img@Image{imgParent=p}, (itemAttrs, imageAttrs)) <- items
-         <a .grid-item href=@?{(ViewR p (imgName img), params img)} *{itemAttrs}>
+         <a .grid-item href=@?{(ViewR p (imgName img), params)} *{itemAttrs}>
            <img
              .grid-item-image
              *{imageAttrs}
