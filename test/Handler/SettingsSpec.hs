@@ -40,7 +40,7 @@ spec = parallel $ withApp $ do
     login
     checkRoute SettingsR
     -- The tests' zone (see Main), and its current name.
-    htmlAnyContain "li" "Europe/Zurich"
+    htmlAnyContain "li" "CET-1CEST,M3.5.0,M10.5.0/3"
     zone <- liftIO $ formatTime defaultTimeLocale "%Z (%Ez)" <$> getZonedTime
     htmlAnyContain "li" zone
   it "shows the directories quoted for a shell" $ do
