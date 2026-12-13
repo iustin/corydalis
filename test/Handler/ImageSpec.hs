@@ -24,11 +24,13 @@ module Handler.ImageSpec (spec) where
 
 import           TestImport
 
+import           Data.Default    (def)
 import qualified Data.Set        as Set
-import           Exif            (Exif (..))
+import           Exif            (Exif (..), LensInfo (..), unknownLens)
 import           Handler.Image   (getImageMetadataR, getImageR,
                                   getImageRecordR)
-import           Repository      (File (..), Image (..), PicDir (pdImages))
+import           Repository      (File (..), Image (..), PicDir (pdImages),
+                                  mkImage)
 import           System.FilePath (takeDirectory)
 
 spec :: Spec
@@ -309,6 +311,30 @@ spec = parallel $ withApp $ do
       htmlCount ".composite-note" 0
       get $ ImageMetadataR "f" "d_01-02"
       htmlCount ".composite-note" 1
+    it "give a lens's specification if it has no name" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let specOnly = unknownLens { liSpec = mkSym "24-70mm f/2.8" }
+      injectImages [exifImage config "trip" "h1" $ \e -> e { exifLens = specOnly }]
+      login
+      get $ ImageR "trip" "h1"
+      statusIs 200
+      htmlAnyContain ".key-fields td" "24-70mm f/2.8"
+      -- Not a link to the lens "unknown".
+      htmlCount ".key-fields a[href*=/stats/lens/]" 0
+    it "name only the file of the lens's name, not of its specification" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let named = unknownLens { liName = mkSym "Lens A" }
+          raw = exifImage config "trip" "h1" $ \e -> e { exifLens = named }
+          withSpec = def { exifLens = unknownLens { liSpec = mkSym "35mm F1.8" } }
+          jpegs = [ f { fileName = "h1.jpg", fileExif = withSpec } | f <- maybeToList (imgRawPath raw) ]
+      injectImages [ mkImage config (imgName raw) (imgParent raw) (imgRawPath raw) Nothing
+                       jpegs Nothing [] [] Nothing (imgType raw) (imgFlags raw) ]
+      login
+      get $ ImageR "trip" "h1"
+      statusIs 200
+      htmlAnyContain ".key-fields a[href*=/stats/lens/]" "Lens A"
+      htmlAnyContain ".source-tag[title=h1.nef]" "Raw"
+      htmlCount ".source-tag[title=h1.jpg]" 0
     it "show a camera's make without its name" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [exifImage config "trip" "h1" $ \e -> e { exifMake = Just (mkSym "MakeOnly") }]

@@ -182,8 +182,7 @@ keyRows exif@Exif{..} =
     , KeyRow "Rating" (plain FieldRating) [FieldRating]
     ]
   , [ KeyRow "Camera" camera [FieldCamera, FieldMake]
-    , KeyRow "Lens" lens
-        [FieldLensName, FieldLensSpec]
+    , uncurry (KeyRow "Lens") lens
     , KeyRow "Exposure" (joined [ plain FieldSSpeedDesc
                                 , toWidget . fNumber <$> field FieldAperture
                                 , toWidget . ("ISO " <>) <$> field FieldISO ])
@@ -225,11 +224,15 @@ keyRows exif@Exif{..} =
             \ (#{m})
           |]
         Nothing -> toWidget . toHtml <$> make
-    lens
-      | isNothing (field FieldLensName <|> field FieldLensSpec) = Nothing
-      | otherwise = Just [whamlet|
-          <a href=@{lensInfoRoute exifLens}>#{lensDisplayName exifLens}
-          |]
+    -- The lens's name (the merge already took its specification if
+    -- the name is a placeholder), else its specification, and the
+    -- field it shows.
+    lens =
+      case (field FieldLensName, field FieldLensSpec) of
+        (Just name, _) ->
+          (Just [whamlet|<a href=@{lensInfoRoute exifLens}>#{name}|], [FieldLensName])
+        (Nothing, Just spec) -> (Just (toWidget (toHtml spec)), [FieldLensSpec])
+        (Nothing, Nothing) -> (Nothing, [FieldLensName])
     focalLength =
       case (field FieldFocalLength, field FieldFL35mm) of
         (Just fl, Just ff) | fl /= ff -> Just (toWidget (toHtml (fl <> " (" <> ff <> " equiv.)")))
