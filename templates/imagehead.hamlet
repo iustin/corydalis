@@ -1,5 +1,5 @@
 <div .page-head>
-  ^{prevNextLinks [] (neighbour <$> ipPrev) (neighbour <$> ipNext)}
+  ^{prevNextLinks ipParams (neighbour <$> ipPrev) (neighbour <$> ipNext)}
   <h1>#{imgName img}
 
 <div .summary>

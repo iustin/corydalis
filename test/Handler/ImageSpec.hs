@@ -144,10 +144,12 @@ spec = parallel $ withApp $ do
       htmlCount "a[href$=/image-record/h1?person=Rudolf]" 2
       checkRouteIsWithParams (ViewR "trip" "h1") [("person", "Rudolf")] 200
       checkRouteIsWithParams (ImageR "trip" "h2") [("person", "Rudolf")] 200
-      -- The links to the viewer have no search. Those to the other
-      -- views keep it.
+      -- The links to the viewer have no search. The others keep it:
+      -- the button to the previous picture, which the search finds,
+      -- and those to the other views.
       htmlCount "a[href$=/view/trip/h2]" 2
       htmlCount "a[href*=/view/trip/h2]" 2
+      htmlCount ".page-head .btn-group a[href$=/folder/trip/images/h1?person=Rudolf]" 1
       htmlCount "a[href$=/image-metadata/h2?person=Rudolf]" 1
       htmlCount "a[href$=/image-record/h2?person=Rudolf]" 2
       checkRouteIsWithParams (ViewR "trip" "h2") [("person", "Rudolf")] 404
@@ -167,6 +169,91 @@ spec = parallel $ withApp $ do
       checkRouteIsWithParams (ImageR "f" "d_01") [("folder", "f")] 200
       htmlCount "a[href$=/view/f/d_01?folder=f]" 2
       checkRouteIsWithParams (ViewR "f" "d_01") [("folder", "f")] 200
+    describe "the previous and next buttons" $ do
+      -- Ann is in all the pictures but "a2" and "b0". The pictures of
+      -- "a" were taken in the reverse order of their names. Those of
+      -- "b" have no date, so that folder comes after "a" by name, as
+      -- the viewer goes, but before it by day.
+      let addImages = do
+            config <- ctxConfig . appContext <$> getTestYesod
+            let ann e = e { exifPeople = Set.singleton (mkSym "Ann") }
+                onDay day e = e { exifCreateDate = Just (exifDate 2024 7 day) }
+            injectImages
+              [ exifImage config "a" "a1" (ann . onDay 3)
+              , exifImage config "a" "a2" (onDay 2)
+              , exifImage config "a" "a3" (ann . onDay 1)
+              , exifImage config "b" "b0" id
+              , exifImage config "b" "b1" ann ]
+          leadTo = prevNextLeadTo ".page-head .btn-group"
+      it "step through the pictures of the folder by time, without a search" $ do
+        addImages
+        login
+        checkRoute $ ImageR "a" "a2"
+        leadTo (Just "/folder/a/images/a3") (Just "/folder/a/images/a1")
+        checkRoute $ ImageR "a" "a3"
+        leadTo Nothing (Just "/folder/a/images/a2")
+        -- Not on into the next folder.
+        checkRoute $ ImageR "a" "a1"
+        leadTo (Just "/folder/a/images/a2") Nothing
+      it "step through the pictures that the search finds, keeping it" $ do
+        addImages
+        login
+        let withAnn route = checkRouteIsWithParams route [("person", "Ann")] 200
+        -- On into the next folder, as the viewer goes.
+        withAnn (ImageR "a" "a1")
+        leadTo (Just "/folder/a/images/a3?person=Ann")
+               (Just "/folder/b/images/b1?person=Ann")
+        withAnn (ImageR "b" "b1")
+        leadTo (Just "/folder/a/images/a1?person=Ann") Nothing
+        -- From a picture that the search doesn't find, to its
+        -- neighbours.
+        withAnn (ImageR "a" "a2")
+        leadTo (Just "/folder/a/images/a3?person=Ann")
+               (Just "/folder/a/images/a1?person=Ann")
+        -- Also from the first picture of its folder, which has none
+        -- before it there.
+        withAnn (ImageR "b" "b0")
+        leadTo (Just "/folder/a/images/a1?person=Ann")
+               (Just "/folder/b/images/b1?person=Ann")
+        -- The search for everything is a search too: on into the next
+        -- folder.
+        checkRouteIsWithParams (ImageR "a" "a1") [("all", "0")] 200
+        leadTo (Just "/folder/a/images/a2?all=0")
+               (Just "/folder/b/images/b0?all=0")
+        -- A search that finds no pictures at all leads nowhere.
+        checkRouteIsWithParams (ImageR "a" "a2") [("kind", "vacation")] 200
+        leadTo Nothing Nothing
+      it "step the same way in the other views, which the tabs lead to with the search" $ do
+        addImages
+        login
+        -- Also for a picture that the search doesn't find.
+        checkRouteIsWithParams (ImageR "a" "a2") [("person", "Ann")] 200
+        htmlCount ".toolbar .nav-link[href$=/folder/a/image-metadata/a2?person=Ann]" 1
+        htmlCount ".toolbar .nav-link[href$=/folder/a/image-record/a2?person=Ann]" 1
+        checkRouteIsWithParams (ImageMetadataR "a" "a2") [("person", "Ann")] 200
+        htmlCount ".toolbar .nav-link[href$=/folder/a/images/a2?person=Ann]" 1
+        leadTo (Just "/folder/a/image-metadata/a3?person=Ann")
+               (Just "/folder/a/image-metadata/a1?person=Ann")
+        -- Without a search, the other views stay in the folder too.
+        checkRoute $ ImageRecordR "a" "a1"
+        leadTo (Just "/folder/a/image-record/a2") Nothing
+      it "step past the hidden components of a composite image within a search, and through them without one" $ do
+        config <- ctxConfig . appContext <$> getTestYesod
+        let dir = compositeFolder config
+                    [[("d_01.nef", 10), ("d_02.nef", 10)]]
+                    [[("d_01-02.jpg", 50)]]
+        injectImages (toList (pdImages dir))
+        login
+        checkRoute $ ImageR "f" "d_01-02"
+        leadTo (Just "/folder/f/images/d_01") (Just "/folder/f/images/d_02")
+        -- The search for everything shows only the composite image.
+        checkRouteIsWithParams (ImageR "f" "d_01-02") [("all", "0")] 200
+        leadTo Nothing Nothing
+        -- From a hidden component, to the shown pictures around it.
+        checkRouteIsWithParams (ImageR "f" "d_01") [("all", "0")] 200
+        leadTo Nothing (Just "/folder/f/images/d_01-02?all=0")
+        checkRouteIsWithParams (ImageR "f" "d_02") [("all", "0")] 200
+        leadTo (Just "/folder/f/images/d_01-02?all=0") Nothing
     it "refuses a search that is not valid, and problems for anonymous users" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [exifImage config "trip" "h1" id]
