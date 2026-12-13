@@ -43,6 +43,7 @@ module Repository.Build
   , folderHint
   , folderHighlighted
   , coverCandidates
+  , maxCoverCandidates
   , isRejectedPicture
   , folderCoverOrder
   , eventHint
@@ -398,19 +399,29 @@ coverSignals img =
 isRejectedPicture :: Image -> Bool
 isRejectedPicture = maybe False (< 0) . exifRating . imgExif
 
--- | The images of a folder that stand out as its cover: those with any
--- of the 'coverSignals', best first, equal ones in the order of their
--- names. A rejected picture is never one, whatever else it has, as
--- its rating compares first. Neither is a hidden component (see
--- 'isHiddenComponent'), which is never a cover: its composite images
--- stand out by their own values. So the folder's images must be
--- linked already (as 'finishFolder' does).
+-- | The images of a folder that stand out most as its cover, at most
+-- 'maxCoverCandidates' of them: those with any of the 'coverSignals',
+-- best first, equal ones in the order of their names. A rejected
+-- picture is never one, whatever else it has, as its rating compares
+-- first. Neither is a hidden component (see 'isHiddenComponent'),
+-- which is never a cover: its composite images stand out by their own
+-- values. So the folder's images must be linked already (as
+-- 'finishFolder' does).
 coverCandidates :: Map ImageName Image -> [ImageName]
 coverCandidates =
-  map imgName . sortOn (Down . coverSignals) .
+  take maxCoverCandidates . map imgName . sortOn (Down . coverSignals) .
     filter (\img -> coverSignals img > noSignals && not (isHiddenComponent img)) .
     Map.elems
   where noSignals = (0, 0, 0, False)
+
+-- | How many cover candidates a folder keeps at most, so that they
+-- take little memory however many of its pictures stand out. A search
+-- that finds all of a folder's pictures (the common case) only needs
+-- the first that can be shown; a few more make up for those that
+-- can't (such as a rated sidecar whose raw file is gone). A search
+-- that finds none of them falls back to the order of the names.
+maxCoverCandidates :: Int
+maxCoverCandidates = 10
 
 -- | A folder's images, in the order in which they are tried as its
 -- cover: its cover candidates ('pdCoverCandidates'), then all its
