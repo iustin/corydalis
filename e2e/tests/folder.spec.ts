@@ -235,7 +235,7 @@ test.describe('list view', () => {
     await gotoTable(page, `${SUBS_URL}/list`, I);
     const row = page.locator(`${I} tbody tr`, { hasText: 'IMG_0063' });
     await expect(row.locator('td:visible')).toHaveCount(3);
-    await expect(row.locator('.sub:visible')).toContainText('17 Mar 2023');
+    await expect(row.locator('.sub:visible')).toContainText('March 17, 2023');
     await expect(row.locator('td:visible').nth(2)).toHaveText('11:15:00', {
       useInnerText: true,
     });

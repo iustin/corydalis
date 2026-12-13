@@ -334,6 +334,9 @@ spec = parallel $ do
       showDayRange False (day 2024 6 28) (day 2024 7 3) `shouldBe` "June 28 – July 3"
       showDayRange False (day 2024 12 30) (day 2025 1 2) `shouldBe`
         "December 30, 2024 – January 2, 2025"
+    it "writes a day without its weekday, with the year or not" $ do
+      showDay True (day 2024 7 1) `shouldBe` "July 1, 2024"
+      showDay False (day 2024 7 1) `shouldBe` "July 1"
     prop "has two days only for two days, and both years only for two years" $
       forAll genDays $ \(begin, end) ->
         let year d = let (y, _, _) = toGregorian d in tshow y

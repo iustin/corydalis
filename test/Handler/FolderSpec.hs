@@ -567,7 +567,7 @@ pageSpec = do
       htmlAllContain "td[data-text=50]" "50 mm"
       htmlAnyContain "td a" "A camera"
       -- On a narrow screen, under the name.
-      htmlAnyContain "td .sub" "11 Jul 2024"
+      htmlAnyContain "td .sub" "July 11, 2024"
       htmlAnyContain "td .sub" "A camera"
       htmlAnyContain "td .sub" "1/250s"
       -- A picture without a date sorts last, whatever the direction,

@@ -344,7 +344,7 @@ imageTaken :: Image -> Maybe (Text, Text, Text)
 imageTaken img = do
   time <- imageLocalDate img
   let fmt f = pack $ formatTime defaultTimeLocale f time
-  return (fmt "%Y-%m-%d", fmt "%H:%M:%S", fmt "%-d %b %Y")
+  return (fmt "%Y-%m-%d", fmt "%H:%M:%S", showDay True (localDay time))
 
 -- | What a row of the list says under the name where there is no
 -- room for its columns: the day, the camera and the exposure, as far

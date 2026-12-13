@@ -178,7 +178,7 @@ spec = parallel $ withApp $ do
       htmlCount "#m2024-03 .folder-tile[data-name=2024-03-02 Hike] .tile-link[title=2024-03-02 Hike]" 1
       -- The date, and the number of pictures (said in full to the
       -- ones who can't see where it is); no days for a single one.
-      htmlAnyContain "#m2024-03 .tile-info" "2 Mar"
+      htmlAnyContain "#m2024-03 .tile-info" "March 2"
       htmlAnyContain "#m2024-03 .tile-info .visually-hidden" "2 pictures"
       htmlAnyContain "#m2024-03 .tile-info .visually-hidden" "1 picture"
       htmlNoneContain ".tile-info" "days"
@@ -220,7 +220,9 @@ spec = parallel $ withApp $ do
       checkRoute BrowseFoldersR
       htmlAllContain "#m2024-03 .tile-name" "Scans"
       htmlNoneContain "#m2024-03 .tile-name" "2024-03-20"
-      htmlAllContain "#m2024-03 .tile-info" "20 Mar"
+      htmlAllContain "#m2024-03 .tile-info" "March 20"
+      -- The year, which only a flat view of several years shows.
+      htmlAllContain "#m2024-03 .tile-year" ", 2024"
       checkRoute ListFoldersR
       htmlCount "tr[data-month=2024-03] td[data-text=Scans]" 1
     it "keeps in a name the date that isn't of the folder's pictures" $ do
@@ -229,7 +231,7 @@ spec = parallel $ withApp $ do
       login
       checkRoute BrowseFoldersR
       htmlAllContain "#m2024-03 .tile-name" "2019-01-01 Scans"
-      htmlAllContain "#m2024-03 .tile-info" "20 Mar"
+      htmlAllContain "#m2024-03 .tile-info" "March 20"
       checkRoute ListFoldersR
       htmlCount "tr[data-month=2024-03] td[data-text=2019-01-01 Scans]" 1
     it "lists the folders by day, then by name" $ do

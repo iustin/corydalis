@@ -50,6 +50,7 @@ module Handler.FolderGroups
   , imageSubFolder
   , imageBaseName
   , groupBySubFolder
+  , showDay
   , showDayRange
   ) where
 
@@ -261,13 +262,21 @@ showDayRange :: Bool  -- ^ Whether to show the year.
              -> Day
              -> Text
 showDayRange withYear begin end
-  | begin == end         = fmt ("%A, %B %-d" <> year) begin
-  | (by, bm) == (ey, em) = fmt "%B %-d" begin <> "–" <> fmt ("%-d" <> year) end
-  | by == ey             = fmt "%B %-d" begin <> " – " <> fmt ("%B %-d" <> year) end
-  | otherwise            = fmt "%B %-d, %Y" begin <> " – " <> fmt "%B %-d, %Y" end
+  | begin == end         = fmt "%A, " begin <> showDay withYear begin
+  | (by, bm) == (ey, em) = showDay False begin <> "–" <> fmt ("%-d" <> year) end
+  | by == ey             = showDay False begin <> " – " <> showDay withYear end
+  | otherwise            = showDay True begin <> " – " <> showDay True end
   where
     (by, bm, _) = toGregorian begin
     (ey, em, _) = toGregorian end
     fmt :: String -> Day -> Text
     fmt f = pack . formatTime defaultTimeLocale f
     year = if withYear then ", %Y" else ""
+
+-- | A day in American English, without its weekday: @July 11, 2024@,
+-- or @July 11@ without the year, for where the year is known.
+showDay :: Bool  -- ^ Whether to show the year.
+        -> Day
+        -> Text
+showDay withYear =
+  pack . formatTime defaultTimeLocale ("%B %-d" <> if withYear then ", %Y" else "")
