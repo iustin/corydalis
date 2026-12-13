@@ -16,6 +16,10 @@
   ratings are much faster: each folder now keeps these values of its
   pictures, a search for pictures skips the folders that can't have
   any, and the home page picks its random picture without a search.
+- A folder's picture in the folders' views is now the one that stands
+  out, rather than the first by name: the best rated, else the one
+  naming the most people or with the most keywords, else one with a
+  title or caption.
 - A folder's event page (under Curate) also gives a shell command that
   writes the folder's `corydalis.yaml`, ready to paste in a shell on
   the server.

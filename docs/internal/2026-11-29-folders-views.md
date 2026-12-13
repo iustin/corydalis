@@ -549,7 +549,10 @@ composite images, a viewable picture preferred), but from the
 pictures in the order of `folderCoverOrder`: the candidates, then all
 the pictures by name, the rejected ones last. As the views stop at the
 first picture that fits, a folder whose best picture the search finds
-costs no more than before.
+costs no more than before. Among the pictures the search finds, the
+rejected ones are also moved last after a hidden component is replaced
+by its composite images, as a component that isn't rejected can stand
+for a composite image that is.
 
 The candidates are kept as names rather than as images: the
 repository cache stores the folder as it is, so a list of images
