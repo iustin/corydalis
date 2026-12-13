@@ -5,7 +5,7 @@
 <div .summary>
   <span>
     <span .fa-regular .fa-folder aria-hidden="true">
-    <a href=@{folderR folder}>#{folder}
+    <a href=@?{(folderR folder, ipParams)}>#{folder}
   $maybe time <- captured
     <span>
       <span .fa-regular .fa-calendar aria-hidden="true">
