@@ -57,7 +57,8 @@ import qualified Data.Text            as Text
 import qualified Data.Text.Short      as TS
 
 import           Exif                 (GroupExif (gExifPeople))
-import           Handler.FolderGroups (FolderKind (..), folderKindName)
+import           Handler.FolderGroups (FolderKind (..), folderKindName,
+                                       showDayRange)
 import           Handler.Utils
 import           Import
 import           Repository
@@ -97,13 +98,10 @@ hintReason SeveralDays  = "Its pictures span more than two days."
 hintReason AWeekOrMore  = "Its pictures span a week or more."
 hintReason ManyPictures = "It has at least " <> tshow hintMinPics <> " pictures."
 
--- | The days a folder spans (see 'folderDaySpan'), as text.
+-- | The days a folder spans (see 'folderDaySpan'), as its own page
+-- writes them.
 folderDates :: PicDir -> Text
-folderDates dir
-  | start == end = day start
-  | otherwise = day start <> " to " <> day end
-  where (start, end) = folderDaySpan dir
-        day = pack . formatTime defaultTimeLocale "%Y-%m-%d"
+folderDates = uncurry (showDayRange True) . folderDaySpan
 
 -- | The label of what a folder's file declares.
 declaredLabel :: EventCuration -> Text
