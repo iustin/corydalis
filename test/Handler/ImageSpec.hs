@@ -237,6 +237,10 @@ spec = parallel $ withApp $ do
       -- aside (here, one the component doesn't have).
       htmlAnyContain "td.aside" "—"
       htmlNoneContain "td.aside" "Cam"
+      -- It has one file: its component's column doesn't make the
+      -- file's values "the same in all files".
+      htmlAnyContain ".compare-group" "In the file"
+      htmlNoneContain ".compare-group" "Same in all files"
     it "count each file's tags on the fields it gave" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages (toList (pdImages (mixedExifFolder config)))

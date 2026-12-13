@@ -340,7 +340,7 @@ compareRow several FieldRow{..} =
       | otherwise = CellNotTaken
 
 -- | How a group of the comparison is titled, given whether there are
--- several sources (with one, all its values are "the same").
+-- several files (with one, all its values are "the same").
 groupTitle :: Bool -> RowGroup -> Text
 groupTitle _ GroupDiffer            = "Differ between files"
 groupTitle _ GroupMissingInSome     = "Missing in some files"
@@ -358,8 +358,11 @@ getImageMetadataR folder iname = do
   page@ImagePage{..} <- imagePage folder iname
   let sources = iesSources ipSources
       several = length sources > 1
+      -- The groups count only the files (a component only for the
+      -- values taken from it, see 'rowGroup').
+      severalFiles = length (filter ((/= RoleComponent) . srcRole) sources) > 1
       rows = filter ((`elem` shownFields page) . frField) (fieldRows ipSources)
-      grouped = [ (groupTitle several rowsGroup, map (compareRow several) inGroup)
+      grouped = [ (groupTitle severalFiles rowsGroup, map (compareRow several) inGroup)
                 | rowsGroup <- [minBound .. pred GroupInNone]
                 , let inGroup = filter ((== rowsGroup) . rowGroup) rows
                 , not (null inGroup) ]
