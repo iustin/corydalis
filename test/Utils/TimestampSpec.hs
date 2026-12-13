@@ -94,7 +94,7 @@ spec = do
       year (Timestamp maxBound) `shouldBe` "2262"
   describe "zonedTimestamp" $
     it "gives a time in the system's zone, with its offset at that time" $ do
-      -- The tests run in Central European time (see Main): noon UTC on
+      -- The tests run in Europe/Zurich (see Main): noon UTC on
       -- 1 July and on 15 January 2024, in summer and in winter time.
       let shown = fmap (formatTime defaultTimeLocale "%F %T %Z") . zonedTimestamp
       shown (Timestamp 1_719_835_200_000_000_000) `shouldReturn` "2024-07-01 14:00:00 CEST"
