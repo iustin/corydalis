@@ -160,11 +160,11 @@ appSpec = parallel $ withApp $ do
       none <- renderWidget $ showDateRange "folder" Nothing
       none `shouldContainAll` ["No date information."]
       one <- renderWidget $ showDateRange "folder" (Just (day 5, day 5))
-      one `shouldContainAll` ["This folder contains pictures taken on", "Tuesday, March 05 2024"]
+      one `shouldContainAll` ["This folder contains pictures taken on", "Tuesday, March 5, 2024"]
       range <- renderWidget $ showDateRange "event" (Just (day 1, day 5))
       range `shouldContainAll`
-        [ "This event contains pictures taken between", "Friday, March 01 2024"
-        , "Tuesday, March 05 2024", "(5 days)" ]
+        [ "This event contains pictures taken between", "Friday, March 1, 2024"
+        , "Tuesday, March 5, 2024", "(5 days)" ]
     it "shows lists with a header" $ do
       empty' <- renderWidget $ showListWithHeader "Warnings" []
       empty' `shouldContainAll` ["Warnings", "<i>none"]
