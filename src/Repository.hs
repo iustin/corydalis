@@ -471,8 +471,9 @@ mkImage config name parent raw sidecar jpegs mmov movs untrk range mtype =
   in Image name parent raw sidecar jpegs mmov movs untrk role exif mtype status
 
 -- | A picture folder. The values derived from its images (the time
--- index, year, first date, group exif and stats) are computed once all
--- its directories are merged, by 'Repository.Build.finishFolder';
+-- index, year, end year, date, group exif and stats) are computed
+-- once all its directories are merged, by
+-- 'Repository.Build.finishFolder';
 -- until then they are empty. The images' roles, and the statuses and
 -- exif that depend on them, are also only final then.
 data PicDir = PicDir
@@ -483,6 +484,13 @@ data PicDir = PicDir
   , pdTimeSort  :: !(Set ImageTimeKey)
   , pdUntracked :: ![File]           -- ^ Files of unknown type, not treated as images.
   , pdYear      :: !Integer          -- ^ The year of 'pdDate'.
+  , pdEndYear   :: !Integer          -- ^ The year of the folder's latest
+                                     -- dated picture, else 'pdYear'
+                                     -- (the year of the end of
+                                     -- 'folderDaySpan'). With
+                                     -- 'pdYear', it bounds the years
+                                     -- of its pictures, for the
+                                     -- searches by year.
   , pdDate      :: !Day              -- ^ The folder's date: the day of
                                      -- its earliest picture, else of its
                                      -- name, else a guess (see
@@ -504,6 +512,7 @@ instance NFData PicDir where
                    rnf pdTimeSort  `seq`
                    rnf pdUntracked `seq`
                    rnf pdYear      `seq`
+                   rnf pdEndYear   `seq`
                    rnf pdDate      `seq`
                    rnf pdExif      `seq`
                    rnf pdStats     `seq`
@@ -1115,4 +1124,4 @@ type CachedRepo = (CacheRevision, Config, StoredRepository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "m0F2hAIlvFyNZCbpYVDX5wDdSpg="
+repoCacheVersion = hashedVersionConfig "x550pfP0BGJ4WNVPWapTdUaNOTI="

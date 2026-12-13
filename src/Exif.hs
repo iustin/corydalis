@@ -755,7 +755,9 @@ data GroupExif = GroupExif
   , gExifDays       :: !(NameStats Day)
     -- ^ The days on which the pictures were taken, in their local
     -- time (see 'exifLocalCreateDate'), through which folders are
-    -- searched and pictures counted by year, season, month and day.
+    -- searched (by year only for some tests: see
+    -- 'Indexer.folderYearMatches') and pictures counted by year,
+    -- season, month and day.
   , gExifApertures  :: !(NameStats Double)
   , gExifShutterSpeeds :: !(NameStats Double)
   , gExifIsos       :: !(NameStats Integer)

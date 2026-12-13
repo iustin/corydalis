@@ -493,6 +493,7 @@ buildFolderFromInodes config name path isSource contents lcache curation =
             , pdTimeSort = Set.empty
             , pdUntracked = untracked
             , pdYear = dayYear epochDate
+            , pdEndYear = dayYear epochDate
             , pdDate = epochDate
             , pdExif = def
             , pdStats = zeroStats
@@ -618,10 +619,11 @@ finishFolder unshared =
                                     }) linked
       stats = addUntrackedFiles (pdUntracked dir) (computeImagesStats images)
       (date, _) = finishedDate dir { pdImages = images, pdStats = stats }
-  in dir { pdImages = images
-         , pdTimeSort = buildTimeSort images
-         , pdYear = dayYear date
-         , pdDate = date
-         , pdExif = buildGroupExif images
-         , pdStats = stats
-         }
+      finished = dir { pdImages = images
+                     , pdTimeSort = buildTimeSort images
+                     , pdYear = dayYear date
+                     , pdDate = date
+                     , pdExif = buildGroupExif images
+                     , pdStats = stats
+                     }
+  in finished { pdEndYear = dayYear (snd (folderDaySpan finished)) }

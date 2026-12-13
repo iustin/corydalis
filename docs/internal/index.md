@@ -76,6 +76,7 @@ each with these sections.
   pages, and the viewer, within a search)
 - 2026-12-12: [The canonical form of a search](2026-12-12-canonical-search-form.md)
 - 2026-12-12: [A date for every folder](2026-12-12-folder-dates.md)
+  (extended on 2026-12-13 with the year of the last picture)
 - 2026-12-12: [Where an image's exif comes from](2026-12-12-exif-merge-sources.md)
 - 2026-12-13: [The folders by day](2026-12-13-folders-by-day.md)
 

@@ -492,6 +492,16 @@ spec = parallel $ do
         pdYear folder `shouldBe` 2023
         -- The hint spans both directories' dates.
         folderHint folder `shouldBe` Just AWeekOrMore
+      it "ends a folder's years with its last dated image, over all its directories" $ \config -> do
+        let src = buildFolderFromInodes config "folder" "/src/folder" True
+                    [mkInode "a.nef", mkInode "c.nef", mkInode "d.nef"]
+                    (Map.fromList [ ("a.nef", Right (datedExif 2024 1 2))
+                                  , ("c.nef", Right (datedExif 2023 7 1)) ]) Unreviewed
+            out = buildFolderFromInodes config "folder" "/out/folder" False [mkInode "b.jpg"]
+                    (Map.fromList [("b.jpg", Right (datedExif 2022 12 30))]) Unreviewed
+            folder = finishFolder $ foldl' (flip (addDirToRepo config)) Map.empty [src, out] Map.! "folder"
+        pdYear folder `shouldBe` 2022
+        pdEndYear folder `shouldBe` 2024
       it "dates a folder by the day where its picture was taken, not in UTC" $ \config -> do
         let takenAt y m d hour zone =
               def { exifCreateDate = Just . ExifTime $
@@ -503,6 +513,8 @@ spec = parallel $ do
         pdDate (folder (takenAt 2024 6 2 2 9)) `shouldBe` fromGregorian 2024 6 2
         -- In UTC, 2024-06-02 07:00: a day later.
         pdDate (folder (takenAt 2024 6 1 23 (-8))) `shouldBe` fromGregorian 2024 6 1
+        -- And its last year: in UTC, 2024-01-01 07:00.
+        pdEndYear (folder (takenAt 2023 12 31 23 (-8))) `shouldBe` 2023
       it "keeps an explicit yaml event over the dates of a finished folder" $ \config -> do
         let ev = Event { eventKind = BirthdayEvent, eventName = "Birthday", eventPeople = [] }
             cache = Map.fromList [("a.nef", Right (datedExif 2024 6 1)), ("b.nef", Right (datedExif 2024 6 20))]
@@ -523,6 +535,7 @@ spec = parallel $ do
                        [mkInode "a.nef"] Map.empty Unreviewed
         pdDate folder `shouldBe` fromGregorian 2019 5 4
         pdYear folder `shouldBe` 2019
+        pdEndYear folder `shouldBe` 2019
       it "dates a folder by the times of its images' files, without a date" $ \config -> do
         let later = fileTimeOn 2021 1 2
             folder = finishFolder $ buildFolderFromInodes config "scans" "/p" True
@@ -532,6 +545,7 @@ spec = parallel $ do
                        ] Map.empty Unreviewed
         pdDate folder `shouldBe` fromGregorian 2020 3 4
         pdYear folder `shouldBe` 2020
+        pdEndYear folder `shouldBe` 2020
       it "dates a folder by the times of its untracked files, without a date" $ \config -> do
         let later = fileTimeOn 2021 1 2
             folder = finishFolder $ buildFolderFromInodes config "scans" "/p" True

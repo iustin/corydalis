@@ -531,7 +531,9 @@ and takes twice as long.
 On such a side nearly all the time goes to the search saying no to
 each folder in turn. A no from the search by year costs the most: it
 checks the year of every day on which a folder of another year has
-pictures.
+pictures. (Since [the year of the last
+picture](2026-12-12-folder-dates.md#the-year-of-the-last-picture-2026-12-13),
+it reads two years of most folders instead.)
 
 ### Consequences
 

@@ -106,6 +106,7 @@ plainFolder name day kind =
   (createTestPicDir name)
     { pdDate = day
     , pdYear = dayYear day
+    , pdEndYear = dayYear day
     , pdEvent = maybe Unreviewed declaredEvent kind }
 
 -- | Folders of few names, days and kinds of event: folders share a

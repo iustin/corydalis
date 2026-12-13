@@ -985,9 +985,10 @@ folderSearchFunction (Caption c) =
 
 -- Note: year is special because year is both property of an image and
 -- (potentially different) property of a folder. So either the folder
--- year matches, or it contains images that match.
+-- year matches, or it contains images that match (see
+-- 'folderYearMatches').
 folderSearchFunction (Year y) =
-  \p -> evalNum y (Just (pdYear p)) || folderDaysMatch (yearMatches y) p
+  folderYearMatches y
 
 folderSearchFunction (Season s) =
   folderDaysMatch (seasonMatches s)
@@ -1486,6 +1487,28 @@ dayMatches md@(MonthDay _)  = (== Just md) . fmap dayOfMonth
 dayMatches Weekday          = (== Just Weekday) . fmap weekdayToEnd . (>>= dayWeekday)
 dayMatches Weekend          = (== Just Weekend) . fmap weekdayToEnd . (>>= dayWeekday)
 dayMatches d                = (== Just d) . (>>= dayWeekday)
+
+-- | Whether a folder's year ('pdYear') passes a test by year, or the
+-- year of one of its pictures does. The years of its dated pictures
+-- lie between its year and its end year ('pdEndYear'), and some
+-- picture has each of the two (without dated pictures, both are the
+-- folder's own year), so these two years answer every test but two,
+-- which look at the folder's days (see 'folderDaysMatch'): @year=N@
+-- for an N strictly between them, in a folder that spans three years
+-- or more, and the test for pictures without a date.
+folderYearMatches :: NumOp Integer -> PicDir -> Bool
+folderYearMatches op dir = case op of
+  OpEq n -> start == n || end == n || (start < n && n < end && days)
+  OpNe n -> start /= n || end /= n
+  OpLt n -> start < n
+  OpLe n -> start <= n
+  OpGt n -> end > n
+  OpGe n -> end >= n
+  OpNa   -> days
+  where
+    start = pdYear dir
+    end = pdEndYear dir
+    days = folderDaysMatch (yearMatches op) dir
 
 -- | Whether one of the days of a folder's pictures (see 'gExifDays')
 -- passes a test, a picture without a date counting as 'Nothing'.

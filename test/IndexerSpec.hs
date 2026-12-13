@@ -1408,10 +1408,12 @@ spec = parallel $ do
                  Year y -> evalNum y (Just (pdYear dir))
                  _      -> False)
               || any (imageSearchFunction atom) (pdImages dir)
+          -- A folder whose name holds a day of a year, which is its
+          -- own year when none of its pictures has a date.
           withYear genYear = do
-            dir <- genStatsFolder (genDateExif pooledDay)
             year <- genYear
-            return dir { pdYear = year }
+            genNamedFolder (TS.fromText (tshow (year :: Integer) <> "-01-01 f"))
+                           (genDateExif pooledDay)
       it ("finds a picture by the " <> name <> " of its exif date") $
         withMaxSuccess 500 $
         forAll (genDateExif pooledDay) $ \exif ->
@@ -1425,9 +1427,27 @@ spec = parallel $ do
       it ("finds a folder by the " <> name <> " of its days as its pictures, for any days") $
         forAll (genStatsFolder (genDateExif anyDay)) $ \dir ->
         forAll (atomOf (choose (1400, 2300))) (findsAsPictures dir)
+    prop "finds a folder by year as its own year and its pictures' years do" $
+      -- Every test by year, of the years around those of the pictures.
+      forAll genYearsFolder $ \dir ->
+        let ops = OpNa : [ op y | y <- [2018 .. 2022]
+                                , op <- [OpEq, OpNe, OpLt, OpLe, OpGe, OpGt] ]
+            byPictures op = evalNum op (Just (pdYear dir)) ||
+                            any (imageSearchFunction (Year op)) (pdImages dir)
+        in [ (op, folderSearchFunction (Year op) dir) | op <- ops ]
+             `shouldBe` [ (op, byPictures op) | op <- ops ]
+    it "finds the pictures of a year between a folder's first and last" $ do
+      let full = yearsDir "full" 2000 [ withDate y 6 1 def | y <- [2019, 2020, 2021] ]
+          gap = yearsDir "gap" 2000 [ withDate y 6 1 def | y <- [2019, 2021] ]
+          found = Map.elems . fst $ buildImageMap (Year (OpEq 2020)) (testRepo [full, gap])
+          year = fmap (dayYear . localDay) . exifLocalCreateDate . imgExif
+      map (\img -> (imgParent img, year img)) found `shouldBe` [(pdName full, Just 2020)]
     it "doesn't find a folder by a day its statistics count zero times" $ do
+      -- Its years span 2019 to 2021, so that the year 2020 is
+      -- looked for among its days.
       let dir = (createTestPicDir "z")
                   { pdYear = 2019
+                  , pdEndYear = 2021
                   , pdExif = def { gExifDays = Map.fromList
                                      [ (Just (fromGregorian 2020 7 18), 0)
                                      , (Nothing, 0) ] } }
@@ -1436,6 +1456,32 @@ spec = parallel $ do
       folderSearchFunction (Season Summer) dir `shouldBe` False
       folderSearchFunction (Month MonthUnknown) dir `shouldBe` False
       folderSearchFunction (Day Saturday) dir `shouldBe` False
+    it "finds a folder by its first and last years, and by its days for a year between them" $ do
+      let dir years = yearsDir "span" 2000 [ withDate y 6 1 def | y <- years ]
+          gap = dir [2019, 2021]
+          finds op = folderSearchFunction (Year op)
+      -- Its first and last years.
+      finds (OpEq 2019) gap `shouldBe` True
+      finds (OpEq 2021) gap `shouldBe` True
+      -- A year between them, which its days have or not.
+      finds (OpEq 2020) gap `shouldBe` False
+      finds (OpEq 2020) (dir [2021, 2020, 2019]) `shouldBe` True
+      -- Years outside them.
+      finds (OpEq 2018) gap `shouldBe` False
+      finds (OpEq 2022) gap `shouldBe` False
+      -- The other tests, by the first or the last year.
+      finds (OpLt 2020) gap `shouldBe` True
+      finds (OpLt 2019) gap `shouldBe` False
+      finds (OpLe 2019) gap `shouldBe` True
+      finds (OpGt 2020) gap `shouldBe` True
+      finds (OpGt 2021) gap `shouldBe` False
+      finds (OpGe 2021) gap `shouldBe` True
+      finds (OpNe 2019) gap `shouldBe` True
+      finds (OpNe 2021) gap `shouldBe` True
+      finds (OpNe 2019) (dir [2019, 2019]) `shouldBe` False
+      -- Pictures without a date, by its days.
+      finds OpNa gap `shouldBe` False
+      finds OpNa (yearsDir "undated" 2000 [def, withDate 2019 6 1 def]) `shouldBe` True
     it "doesn't find a folder by a value its statistics count zero times" $ do
       let dir = (createTestPicDir "z")
                   { pdExif = def { gExifPeople = Map.singleton (Just (mkSym "Ann")) 0
@@ -2181,6 +2227,7 @@ eventDir name (y, m, d) kind event =
   (createTestPicDir name)
     { pdEvent = Tagged "c.yaml" (Types.Event kind event [])
     , pdYear = y
+    , pdEndYear = y
     , pdDate = fromGregorian y m d }
 
 -- | What the folders of a library say about their events (see
@@ -2201,16 +2248,36 @@ genEventRest = resize 3 . listOf $ oneof
   , Not . Event . OpEqual <$> elements eventWords
   , Any <$> listOf (Event . OpEqual <$> elements eventWords) ]
 
--- | A folder of the given pictures, by their exif data, and with the
--- given year of its own.
+-- | A folder of zero to six pictures of the years 2019 to 2021, one in
+-- four without a date, with a year of its own between 2018 and 2022
+-- (see 'yearsDir'): folders often span the three years, with or
+-- without a picture of the middle one.
+genYearsFolder :: Gen PicDir
+genYearsFolder = do
+  own <- choose (2018, 2022)
+  pictures <- choose (0, 6)
+  exifs <- vectorOf pictures $ frequency
+    [ (1, pure def)
+    , (3, (\y -> withDate y 6 1 def) <$> choose (2019, 2021)) ]
+  return (yearsDir "f" own exifs)
+
+-- | A folder of the given pictures, by their exif data, finished as
+-- the scan finishes it, and with the given year of its own: its name
+-- is the given one after the first day of that year, which is the
+-- folder's year when none of its pictures has a date (else the year
+-- of the earliest).
 yearsDir :: ShortText -> Integer -> [Exif] -> PicDir
 yearsDir name dirYear exifs =
-  (picDirWith name [ mkImg (tshow i <> ".jpg") name exif
-                   | (i, exif) <- zip [1 :: Int ..] exifs ])
-    { pdYear = dirYear }
+  finishFolder (createTestPicDir dated)
+    { pdImages = Map.fromList [ (imgName img, img) | img <- imgs ] }
+  where
+    dated = TS.fromText (tshow dirYear <> "-01-01 ") <> name
+    imgs = [ mkImg (tshow i <> ".jpg") dated exif
+           | (i, exif) <- zip [1 :: Int ..] exifs ]
 
--- | Folders, each with a year of its own, and pictures of the given
--- years and countries.
+-- | Folders named after a day of the given year, which is their year
+-- only when they have no pictures, with pictures of the given years
+-- and countries (see 'yearsDir').
 yearsRepo :: [(Integer, [(Integer, Text)])] -> Repository
 yearsRepo dirs =
   picturesRepo [ (dirYear, [ (Just y, Just c) | (y, c) <- pics ])
@@ -2225,9 +2292,10 @@ picturesRepo dirs = testRepo
       | (y, c) <- pics ]
   | (i, (dirYear, pics)) <- zip [1 :: Int ..] dirs ]
 
--- | What 'picturesRepo' builds from, in general: folders with a year
--- of their own, and pictures of any year in a wide range or none, in
--- a country or none.
+-- | What 'picturesRepo' builds from, in general: folders named after
+-- a day of a year, which is their year when none of their pictures has
+-- a date, and pictures of any year in a wide range or none, in a
+-- country or none.
 genPicturesDirs :: Gen [(Integer, [(Maybe Integer, Maybe Text)])]
 genPicturesDirs = listOf $ do
   let maybeOf g = oneof [pure Nothing, Just <$> g]

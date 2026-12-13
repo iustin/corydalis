@@ -1,6 +1,7 @@
 # A date for every folder
 
-Date: 2026-12-12. Status: accepted.
+Date: 2026-12-12. Status: accepted. Extended on 2026-12-13 with [the
+year of the last picture](#the-year-of-the-last-picture-2026-12-13).
 
 ## Context
 
@@ -135,3 +136,113 @@ their names everywhere, as in the folders by day that come next.
   a folder still say that its pictures have no date.
 - The scan errors of a cache from before this change lack the guessed
   dates, so the cache revision changed (`CacheRevision3`).
+
+## The year of the last picture (2026-12-13)
+
+Each folder also keeps the year of its latest dated picture, so that a
+search by year reads at most two years of a folder rather than all its
+days.
+
+### Context
+
+A search by year finds a folder by its own year (`pdYear`), or by the
+year of one of its pictures. The second test went through the days
+of the folder's pictures (`gExifDays`), for every folder that the
+first didn't find: a search for one year read all the days of nearly
+every folder of the library. Searches for folders are not cached, so
+the folders' views and the previous and next buttons of a folder's
+page (see [the folder page within a
+search](2026-12-09-search-steps.md#the-folder-page-within-a-search-2026-12-13))
+ask the search about the folders on every load; searches for pictures
+that are not in the search cache ask it too, to skip the folders that
+can't have any (`folderMayMatch`).
+
+### Decision
+
+**A folder keeps the year of its latest dated picture** (`pdEndYear`),
+beside its year, which is that of its earliest one. Without dated
+pictures it is the folder's year (`pdYear`). `finishFolder` sets it
+with the other values derived from the pictures, from the end of
+`folderDaySpan`, which reads the folder's statistics: there is no
+second pass over the pictures.
+
+The statistics' date range and the days come from the same dates of
+the same pictures, so the years of all the folder's dated pictures lie
+between its two years, and some picture has each of them. The two
+years then answer a search by year (`folderYearMatches`):
+
+| Search              | Finds the folder when                                  |
+|---------------------|--------------------------------------------------------|
+| `year=N`            | N is its first or its last year, or, for an N between them, one of its days is of N |
+| `year!=N`           | its first or its last year is not N                    |
+| `year<N`, `year<=N` | its first year is before N (or is N)                   |
+| `year>N`, `year>=N` | its last year is after N (or is N)                     |
+| `no-year`           | one of its pictures has no date                        |
+
+Only `year=N` for an N strictly between the two years, in a folder
+that spans three years or more, and the search for pictures without a
+date, still go through the days.
+
+### Alternatives
+
+- **The last year read from the statistics on each test**, without a
+  stored value (`folderDaySpan`). It needs no new field, but it saved
+  only about half of the time for `year=N`, and lost some for
+  `year>N` (see below).
+- **A lookup of the year among the days**, rather than a walk through
+  them, for a year between the two. The days are a map, but the case
+  is rare: it needs a folder of three years or more.
+- **The years kept outside the folders**, in a map built when the
+  library is loaded, as the folders by day are. The years are values
+  of a folder, computed with its other values; a field keeps them
+  together.
+
+### Measurements
+
+Measured on 2026-12-13 on a shared cloud machine, with the code of
+this change in an optimised build (the one without the dev flag), by
+a program that is not in the repository. It builds libraries in
+memory, of 2,000 and 20,000 folders of 10 pictures each, on 25 years;
+the pictures of a folder are on one to three days, except in one
+folder in 50, which has a picture in each of three years. The folders
+are not named after their dates. Each time is that of asking the
+search about every folder once, the median of five passes; the ranges
+are those of six runs of the program.
+
+The program tests the folders in three ways: as before this change
+("Before"), with the last year read from the statistics on each test
+("Derived", the first alternative), and with the code of this change
+("Stored"). The three found the same folders in every case. On 20,000
+folders, in ms:
+
+| Search (folders found) | Before  | Derived | Stored  |
+|------------------------|---------|---------|---------|
+| `year=2012` (800)      | 38–63   | 18–25   | 5.5–6.2 |
+| `year=2030` (none)     | 42–57   | 31–40   | 6.4–9.6 |
+| `year!=2012` (19,200)  | 5.7–8.3 | 4.2–8.1 | 2.1–6.6 |
+| `year<2012` (9,600)    | 25–41   | 4.0–6.6 | 2.1–5.1 |
+| `year>2012` (9,600)    | 26–37   | 34–47   | 4.3–6.9 |
+| `no-year` (none)       | 15–24   | 12–16   | 11–20   |
+
+On 2,000 folders, `year=2012` took 2.7–3.3 ms before, 0.71–1.0 ms
+derived and 0.055–0.058 ms stored; `year>2012` took 1.0–1.5, 1.5–2.4
+and 0.036–0.061 ms. The search for pictures without a date goes
+through the days in all three ways. A first version of the program,
+which kept the last years in a list beside the folders rather than in
+them, took 0.25–0.28 ms for `year>2012` on 20,000 folders: most of
+the time left is in reaching each folder.
+
+### Consequences
+
+- A search by year reads at most two years of each folder, and goes
+  through the days of a folder only for `year=N` with N strictly
+  inside its span, or for pictures without a date.
+- The cache's format changed (a field of the folders), so a cache
+  from before this change is not loaded, and the library is scanned
+  again.
+- The folders of the tests of the search by year and by date, which
+  had a year of their own unrelated to their pictures, are now
+  finished as the scan finishes them, with that year in their names:
+  a folder with dated pictures has the year of the earliest. A year
+  after its pictures' would break the bounds that the search relies
+  on. The tests that set a folder's year by hand set its end year too.
