@@ -71,6 +71,7 @@ yearDir :: ShortText -> Integer -> Int -> PicDir
 yearDir name year day =
   (createTestPicDir name)
     { pdYear = year
+    , pdEndYear = year
     , pdDate = fromGregorian year 1 day
     }
 

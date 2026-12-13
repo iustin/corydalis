@@ -48,7 +48,8 @@ import           Repository                     (File (..), Image (..),
                                                  buildGroupExif, buildTimeSort,
                                                  computeImagesStats,
                                                  computeRepoStats, dayYear,
-                                                 epochDate, mkImage,
+                                                 epochDate, folderDaySpan,
+                                                 mkImage,
                                                  repoDirs, repoGlobalExif,
                                                  setRepoDirs,
                                                  startupRepository)
@@ -771,6 +772,7 @@ createTestPicDir name =
          , pdTimeSort = Set.empty
          , pdUntracked = []
          , pdYear = dayYear epochDate
+         , pdEndYear = dayYear epochDate
          , pdDate = epochDate
          , pdExif = def
          , pdStats = def
@@ -923,15 +925,23 @@ shouldBeLeftWithMessage actual expected  = case actual of
 
 -- * Helpers for the repository and preview tests
 
+-- | A folder of the given images, with the values derived from them,
+-- but the date and the year of 'createTestPicDir' (a test sets its
+-- own); its end year is that of its latest dated picture, as
+-- 'finishFolder' sets it, else the year of 'createTestPicDir'. The
+-- searches by year expect the folder's year to be no later than its
+-- pictures', and its end year to be its year when no picture has a
+-- date: a test that sets the year keeps to both.
 picDirWith :: ShortText -> [Image] -> PicDir
 picDirWith name images =
   let imgMap = Map.fromList [(imgName i, i) | i <- images]
-  in (createTestPicDir name)
-       { pdImages = imgMap
-       , pdTimeSort = buildTimeSort imgMap
-       , pdStats = computeImagesStats imgMap
-       , pdExif = buildGroupExif imgMap
-       }
+      dir = (createTestPicDir name)
+              { pdImages = imgMap
+              , pdTimeSort = buildTimeSort imgMap
+              , pdStats = computeImagesStats imgMap
+              , pdExif = buildGroupExif imgMap
+              }
+  in dir { pdEndYear = dayYear (snd (folderDaySpan dir)) }
 
 fileSized :: Text -> FileOffset -> File
 fileSized name sz = (simpleFile name) { fileSize = sz }

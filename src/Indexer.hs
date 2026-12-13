@@ -985,9 +985,10 @@ folderSearchFunction (Caption c) =
 
 -- Note: year is special because year is both property of an image and
 -- (potentially different) property of a folder. So either the folder
--- year matches, or it contains images that match.
+-- year matches, or it contains images that match (see
+-- 'folderYearMatches').
 folderSearchFunction (Year y) =
-  \p -> evalNum y (Just (pdYear p)) || folderDaysMatch (yearMatches y) p
+  folderYearMatches y
 
 folderSearchFunction (Season s) =
   folderDaysMatch (seasonMatches s)
@@ -1486,6 +1487,27 @@ dayMatches md@(MonthDay _)  = (== Just md) . fmap dayOfMonth
 dayMatches Weekday          = (== Just Weekday) . fmap weekdayToEnd . (>>= dayWeekday)
 dayMatches Weekend          = (== Just Weekend) . fmap weekdayToEnd . (>>= dayWeekday)
 dayMatches d                = (== Just d) . (>>= dayWeekday)
+
+-- | Whether a folder's year ('pdYear') passes a test by year, or the
+-- year of one of its pictures does. The years of its dated pictures
+-- lie between its year and its end year ('pdEndYear'), and some
+-- picture has each of the two (without dated pictures, both are the
+-- folder's own year), so these two years answer every test but two,
+-- which look at the folder's days (see 'folderDaysMatch'): @year=N@
+-- for an N strictly between them, in a folder that spans three years
+-- or more, and the test for pictures without a date.
+folderYearMatches :: NumOp Integer -> PicDir -> Bool
+folderYearMatches op@(OpEq n) = \dir ->
+  let start = pdYear dir
+      end = pdEndYear dir
+  in start == n || end == n || (start < n && n < end && inDays dir)
+  where inDays = folderDaysMatch (yearMatches op)
+folderYearMatches (OpNe n) = \dir -> pdYear dir /= n || pdEndYear dir /= n
+folderYearMatches (OpLt n) = (< n) . pdYear
+folderYearMatches (OpLe n) = (<= n) . pdYear
+folderYearMatches (OpGt n) = (> n) . pdEndYear
+folderYearMatches (OpGe n) = (>= n) . pdEndYear
+folderYearMatches OpNa     = folderDaysMatch (yearMatches OpNa)
 
 -- | Whether one of the days of a folder's pictures (see 'gExifDays')
 -- passes a test, a picture without a date counting as 'Nothing'.
