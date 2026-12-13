@@ -212,9 +212,11 @@ fileTimeHtml = timeHtml "%F %T"
 
 -- | The zones of some times, as their abbreviations (e.g. "CEST/CET"
 -- for files of the summer and of the winter), each once, in the order
--- they first appear.
-zoneNames :: [ZonedTime] -> Text
-zoneNames = Text.intercalate "/" . ordNub . map (Text.pack . timeZoneName . zonedTimeZone)
+-- they first appear; none without times.
+zoneNames :: [ZonedTime] -> Maybe Text
+zoneNames [] = Nothing
+zoneNames times =
+  Just . Text.intercalate "/" . ordNub $ map (Text.pack . timeZoneName . zonedTimeZone) times
 
 -- | An exif time, to whole seconds and with its zone, with the full
 -- time on hover.

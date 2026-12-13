@@ -292,8 +292,9 @@ timeSpec = describe "time formatting" $ do
       `shouldBe` "<time datetime=\"2024-07-01T14:00:00.250+02:00\" \
                  \title=\"2024-07-01 14:00:00.2501 CEST\">2024-07-01 14:00:00</time>"
   it "names the zones of times once each, in their order" $ do
-    zoneNames [summer, winter, summer] `shouldBe` "CEST/CET"
-    zoneNames [winter] `shouldBe` "CET"
+    zoneNames [summer, winter, summer] `shouldBe` Just "CEST/CET"
+    zoneNames [winter] `shouldBe` Just "CET"
+    zoneNames [] `shouldBe` Nothing
   it "shows an exif time to whole seconds, with its zone" $ do
     let frac = zoned { zonedTimeToLocalTime =
                          LocalTime (fromGregorian 2024 3 5)

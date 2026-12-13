@@ -63,7 +63,10 @@
             <th>Type
             <th>Dimensions
             <th .text-end>Size
-            <th>Modified (#{zoneNames modifiedTimes})
+            $maybe zones <- zoneNames modifiedTimes
+              <th>Modified (#{zones})
+            $nothing
+              <th>Modified
         <tbody>
           $forall (role, file, modified) <- files
             $with fexif <- fileExif file
