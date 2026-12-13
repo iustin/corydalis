@@ -41,21 +41,27 @@ import           Import
 import           Indexer
 import           Pics
 import           Repository
+import           Repository.Build    (folderCoverOrder, isRejectedPicture)
 import           Stats               (DateRange)
 
 -- | The image standing for a folder in the results of a search, and
 -- whether the search itself shows that image (rather than falling back
--- to another picture of the folder). The first of the images browsing
--- shows for the search (a matching hidden component gives its composite
--- images instead, unless the search is about the files) is tried first,
--- then the images that aren't hidden components, so that only such a
--- search can make one the cover; among these, a viewable image is
--- preferred. None for a folder without images.
+-- to another picture of the folder). The images are tried in the order
+-- of 'folderCoverOrder' (the ones that stand out first): first those
+-- browsing shows for the search (a matching hidden component gives its
+-- composite images instead, unless the search is about the files), the
+-- rejected ones last, then the images that aren't hidden components,
+-- so that only such a search can make one the cover; among these, a
+-- viewable image is preferred. None for a folder without images.
 folderCoverChoice :: Atom -> PicDir -> Maybe (Image, Bool)
 folderCoverChoice atom folder =
-  let all_images = Map.elems (pdImages folder)
-      matching = map (, True) . concatMap (imagesShownForAtom atom folder) $
+  let all_images = folderCoverOrder folder
+      matching = map (, True) . rejectedLast . concatMap (imagesShownForAtom atom folder) $
                    imageSearchFunction atom `filter` all_images
+      -- A hidden component that isn't rejected can stand for a
+      -- composite image that is.
+      rejectedLast imgs = let (rejected, others) = partition isRejectedPicture imgs
+                          in others ++ rejected
       fallback = map (, False) $ filter (not . isHiddenComponent) all_images
       images = matching ++ fallback
   in listToMaybe $ filter (not . null . allViewableImageFiles . fst) images ++ images

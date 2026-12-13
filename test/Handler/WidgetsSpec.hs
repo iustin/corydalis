@@ -167,6 +167,40 @@ appSpec = parallel $ withApp $ do
       named <- renderWidget $ folderCover 100 [] (FileName (OpEqual "d_02")) dir'
       named `shouldContainAll` ["/f/d_02?"]
       named `shouldContainNone` ["/f/a?", "/f/d_01-03"]
+    it "covers a folder with the picture that stands out, among those the search finds" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let pic = exifImage config "f"
+          iso200 e = e { exifISO = Just 200 }
+          dir = picDirWith "f" [ pic "a" iso200, pic "b" (\e -> e { exifRating = Just 4 })
+                               , pic "c" (\e -> iso200 e { exifPeople = Set.singleton (mkSym "Ann") })
+                               , pic "d" id ]
+      -- The best rated, although it comes after "a" by name.
+      best <- renderWidget $ folderCover 100 [] (All []) dir
+      best `shouldContainAll` ["/f/b?"]
+      best `shouldContainNone` ["/f/a?", "/f/c?", "/f/d?"]
+      -- The search doesn't find "b": of those it finds, "c" names a
+      -- person.
+      found <- renderWidget $ folderCover 100 [] (Iso (OpEq 200)) dir
+      found `shouldContainAll` ["/f/c?"]
+      found `shouldContainNone` ["/f/a?", "/f/b?", "/f/d?"]
+    it "covers a folder with a rejected picture only when nothing else fits" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let rejected = exifImage config "f" "a" $ \e -> e { exifRating = Just (-1) }
+          dir = picDirWith "f" [rejected, exifImage config "f" "b" id]
+      other <- renderWidget $ folderCover 100 [] (All []) dir
+      other `shouldContainAll` ["/f/b?"]
+      other `shouldContainNone` ["/f/a?"]
+      onlyOne <- renderWidget $ folderCover 100 [] (All []) (picDirWith "f" [rejected])
+      onlyOne `shouldContainAll` ["/f/a?"]
+    it "covers a folder with a rejected composite image only after the others" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      -- d_01, first by name, is a component of the rejected d_01-03.
+      let rejected = Map.fromList [("d_01-03.jpg", Right def { exifRating = Just (-1) })]
+          dir = compositeFolderWith rejected config [[("d_01.nef", 10), ("d_02.nef", 10)]]
+                  [[("d_01-03.jpg", 50), ("z.jpg", 5)]]
+      cover <- renderWidget $ folderCover 100 [] (All []) dir
+      cover `shouldContainAll` ["/f/z?"]
+      cover `shouldContainNone` ["/f/d_01-03"]
     it "links a matching cover to the viewer with the search, and a fallback cover to the folder" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       -- A folder matched by two people appearing on different pictures:
