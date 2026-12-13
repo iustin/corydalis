@@ -46,8 +46,8 @@ import           Handler.List       (counted)
 import           Handler.Utils
 import           Handler.Widgets
 import           Import
-import           Indexer            (Symbol (..), searchShowsImage,
-                                     symbolName)
+import           Indexer            (Symbol (..), searchImages,
+                                     searchShowsImage, symbolName)
 import           Repository
 import           Repository.Names   (rangeName, rangeSize)
 
@@ -69,15 +69,17 @@ data ImagePage = ImagePage
   { ipImage        :: !Image
   , ipParams       :: !UrlParams
     -- ^ The search the page was reached with, whether or not it finds
-    -- the image; kept by the links to its other views.
+    -- the image; kept by the links to its neighbours and to its other
+    -- views.
   , ipViewerParams :: !UrlParams
     -- ^ That search if it shows the image (see 'searchShowsImage'),
     -- and none otherwise: what the links to the viewer have, as the
     -- viewer refuses an image that is not part of its search.
-  , ipPrev         :: !(Maybe ImageName)
-    -- ^ The previous image of the folder, by time, if any.
-  , ipNext         :: !(Maybe ImageName)
-    -- ^ The next one.
+  , ipPrev         :: !(Maybe (ShortText, ImageName))
+    -- ^ The folder and the name of the previous image, if any (see
+    -- 'imagePage').
+  , ipNext         :: !(Maybe (ShortText, ImageName))
+    -- ^ Those of the next image.
   , ipSources      :: !ImageExifSources
     -- ^ Where its exif comes from (see 'imageExifSources').
   , ipAllowed      :: !(Symbol -> Bool)
@@ -95,14 +97,28 @@ imagePage folder iname = do
   let viewerParams = if null params || searchShowsImage atom dir img
                        then params
                        else []
-      images = pdTimeSort dir
-      tkey = imageTimeKey img
+  -- The previous and next images: within a search, the pictures that
+  -- it finds, in the viewer's order (see 'imageNeighbours'); without
+  -- one, the images of the folder, by time.
+  (prev, next) <-
+    if null params
+      then do
+        let images = pdTimeSort dir
+            tkey = imageTimeKey img
+            inFolder = (folder,) . snd
+        return ( inFolder <$> Set.lookupLT tkey images
+               , inFolder <$> Set.lookupGT tkey images )
+      else do
+        ctx <- getContext
+        neighbours <- (`imageNeighbours` img) <$> liftIO (searchImages ctx atom)
+        let place i = (imgParent i, imgName i)
+        return (place <$> nbPrev neighbours, place <$> nbNext neighbours)
   return ImagePage
     { ipImage = img
     , ipParams = params
     , ipViewerParams = viewerParams
-    , ipPrev = snd <$> Set.lookupLT tkey images
-    , ipNext = snd <$> Set.lookupGT tkey images
+    , ipPrev = prev
+    , ipNext = next
     , ipSources = imageExifSources (pdImages dir) img
     , ipAllowed = allowed
     }
@@ -143,7 +159,7 @@ imageHead view page@ImagePage{..} = do
       size = sum (map (Repository.fileSize . snd) files)
       kind = mediaLabel (imgType img) <> ", " <> showImageStatus (imgStatus img)
       softMaster = flagsSoftMaster (imgFlags img)
-      neighbour = imageViewRoute view folder
+      neighbour = uncurry (imageViewRoute view)
       tab v = ViewTab (v == view) (imageViewRoute v folder (imgName img), ipParams)
       tabs = [ tab ImageOverview "fa-regular fa-image" "Overview" Nothing
              , tab ImageMetadata "fa-solid fa-code-compare" "Metadata by file" Nothing
