@@ -194,7 +194,9 @@ A folder reached from a search still shows all its pictures. A
 picture that the search finds opens in the viewer within that search
 (so the viewer moves among the pictures found, in this and in other
 folders); any other picture opens without the search, among all the
-pictures.
+pictures. In the list, the name of a picture leads to its page the
+same way: with the search for a picture that it finds, and without
+it for any other, whose page then stays within the folder.
 
 The links to the previous and the next folder follow the order of the
 views of the folders, by date and then by name, however the folder
