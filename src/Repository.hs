@@ -473,11 +473,11 @@ mkImage config name parent raw sidecar jpegs mmov movs untrk range mtype =
   in Image name parent raw sidecar jpegs mmov movs untrk role exif mtype status
 
 -- | A picture folder. The values derived from its images (the time
--- index, year, end year, date, group exif and stats) are computed
--- once all its directories are merged, by
--- 'Repository.Build.finishFolder';
--- until then they are empty. The images' roles, and the statuses and
--- exif that depend on them, are also only final then.
+-- index, year, end year, date, group exif, stats and cover
+-- candidates) are computed once all its directories are merged, by
+-- 'Repository.Build.finishFolder'; until then they are empty. The
+-- images' roles, and the statuses and exif that depend on them, are
+-- also only final then.
 data PicDir = PicDir
   { pdName      :: !ShortText
   , pdMainPath  :: !ShortText
@@ -499,6 +499,10 @@ data PicDir = PicDir
                                      -- 'Repository.Build.chooseFolderDate').
   , pdExif      :: !GroupExif
   , pdStats     :: !Stats
+  , pdCoverCandidates :: ![ImageName]
+    -- ^ The images that stand out as the folder's cover, best first
+    -- (see 'Repository.Build.coverCandidates'). Names, not images, so
+    -- that the cache doesn't hold a second copy of each.
   , pdEvent     :: !EventCuration
   , pdEventErrors :: ![EventFileError]
     -- ^ What is wrong with the folder's @corydalis.yaml@ files.
@@ -518,6 +522,7 @@ instance NFData PicDir where
                    rnf pdDate      `seq`
                    rnf pdExif      `seq`
                    rnf pdStats     `seq`
+                   rnf pdCoverCandidates `seq`
                    rnf pdEvent     `seq`
                    rnf pdEventErrors
 
@@ -1138,4 +1143,4 @@ type CachedRepo = (CacheRevision, Config, StoredRepository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "8eaQId0RyV9envpLGy4L9VLFF_0="
+repoCacheVersion = hashedVersionConfig "aQmfQJn8ndUBCtU-WooD6G3HchA="

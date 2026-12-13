@@ -506,3 +506,86 @@ the pictures of the folder by date.
   Naming them in order is the way to change it.
 - The slideshow, which starts at the first picture by date, may start
   in a sub-folder other than the first one shown.
+
+## The cover picture (2026-12-13)
+
+Which picture stands for a folder in its views, in [PR
+#207](https://github.com/iustin/corydalis/pull/207).
+
+### Context
+
+A folder's picture in the folders' views (its cover, its place in a
+folded month's item, and its row in the list) was the first of its
+pictures by name that the search finds, else the first of all, a
+viewable one preferred. Names follow a camera's counter or the time
+of the picture, so this is the first picture taken: often a test
+shot, or the start of the way to the place, rarely the one that shows
+what the folder is about.
+
+### Decision
+
+The pictures that someone came back to, to rate or tag them, make
+better covers. The scan already reads the signs of that, so no new
+setting or metadata field is needed. They are compared in this order,
+each only breaking the ties of the ones before (`coverSignals`):
+
+1. the rating, the most direct verdict on a picture;
+2. the number of people named in it;
+3. the number of its keywords;
+4. whether it has a title or a caption.
+
+Pictures equal in all of these keep the order of their names, so a
+folder without any of these signs keeps its cover. A rejected picture
+(rated below 0, as several programs write a rejection) is tried last,
+after the pictures without any sign. A hidden component is never a
+candidate, as it is never shown as a cover: its composite images
+stand out by their own values (which don't include the components'
+ratings), whether the search finds the component or not.
+
+`finishFolder` keeps the names of the pictures with any of the signs,
+best first (`pdCoverCandidates`). The cover is chosen as before (the
+pictures the search finds first, hidden components replaced by their
+composite images, a viewable picture preferred), but from the
+pictures in the order of `folderCoverOrder`: the candidates, then all
+the pictures by name, the rejected ones last. As the views stop at the
+first picture that fits, a folder whose best picture the search finds
+costs no more than before.
+
+The candidates are kept as names rather than as images: the
+repository cache stores the folder as it is, so a list of images
+would be read back as a second copy of each. The candidates are
+computed again when the cache is loaded, as all the values that
+`finishFolder` derives from the pictures.
+
+### Alternatives
+
+- **Computing the order on each request**: it has to look at all the
+  pictures of every folder shown, where the views now stop at the
+  first one that fits.
+- **A sum of weighted signals**: no weights are right for every
+  library, and a sum is harder to predict than an order where a
+  rating always wins.
+- **Colour labels and picks** (such as `xmp:Label`): each program
+  writes its own values with its own meaning, so they can't be read
+  the same way for all.
+- **Faces detected by the camera**: only some cameras record them, in
+  their maker notes, and phones don't.
+- **A raw picture that was processed**: a folder is often processed
+  at once, so most of its pictures would have this sign, and the
+  candidates of a big folder would be a list of nearly all its
+  pictures.
+- **A cover named in the folder's `corydalis.yaml`**: an explicit
+  choice, set aside for now. That file declares the folder's event, and
+  one without a `kind` declares an occasion, so a file naming only a
+  cover would make the folder an event; the folder's own settings
+  would rather have a file of their own. If it comes, the cover it
+  names goes first in the same order.
+
+### Consequences
+
+- A folder's cover can change when its pictures' metadata changes, at
+  the next scan.
+- People and keywords count by number: a picture tagged with more of
+  them wins over one with fewer, whatever they are.
+- Each folder keeps one list cell per candidate, holding the name its
+  image already has.

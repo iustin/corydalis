@@ -81,6 +81,18 @@ linksAreConsistent dir =
           other -> expectationFailure $ show c ++ " is not a composite: " ++ show other
       PlainImage -> return ()
 
+-- | Changes to an exif, for the pictures of the cover tests.
+rated :: Int -> Exif -> Exif
+rated n e = e { exifRating = Just n }
+
+people, keywords :: [Text] -> Exif -> Exif
+people names e = e { exifPeople = Set.fromList (map mkSym names) }
+keywords words' e = e { exifKeywords = Set.fromList (map mkSym words') }
+
+titled, captioned :: Exif -> Exif
+titled e = e { exifTitle = Just (mkSym "A title") }
+captioned e = e { exifCaption = Just (mkSym "A caption") }
+
 -- | Any day whose year has four digits, as dates are written in names.
 genFourDigitDay :: Gen Day
 genFourDigitDay =
@@ -323,6 +335,66 @@ spec = parallel $ do
       it "doesn't highlight an undeclared folder that doesn't look like one" $ \_ -> do
         folderHint fewPics `shouldBe` Nothing
         folderHighlighted fewPics `shouldBe` False
+
+    describe "coverCandidates" $ do
+      let pic config = exifImage config "f"
+          candidatesOf = coverCandidates . pdImages . picDirWith "f"
+      it "leaves out the pictures without any signal" $ \config -> do
+        candidatesOf [pic config "a" id, pic config "b" id] `shouldBe` []
+        candidatesOf [pic config "a" id, pic config "b" (rated 1), pic config "c" id]
+          `shouldBe` ["b"]
+      it "ranks the rating, the people, the keywords, then a title or caption" $ \config ->
+        -- In the order of their names, they would come the other way round.
+        candidatesOf [ pic config "b" titled, pic config "c" (keywords ["k"])
+                     , pic config "d" (people ["P"]), pic config "e" (rated 1) ]
+          `shouldBe` ["e", "d", "c", "b"]
+      it "counts a caption as a title" $ \config -> do
+        candidatesOf [pic config "a" id, pic config "b" captioned] `shouldBe` ["b"]
+        candidatesOf [ pic config "b" titled, pic config "a" captioned
+                     , pic config "c" (keywords ["k"]) ]
+          `shouldBe` ["c", "a", "b"]
+      it "lets each signal outweigh any amount of the later ones" $ \config -> do
+        let allButRating = people ["P", "Q", "R"] . keywords ["k", "l"] . titled
+        candidatesOf [pic config "a" allButRating, pic config "b" (rated 1)]
+          `shouldBe` ["b", "a"]
+        candidatesOf [ pic config "a" (people ["P"] . keywords ["k", "l", "m"] . titled)
+                     , pic config "b" (people ["P", "Q"]) ]
+          `shouldBe` ["b", "a"]
+        candidatesOf [ pic config "a" (keywords ["k"] . titled)
+                     , pic config "b" (keywords ["k", "l"]) ]
+          `shouldBe` ["b", "a"]
+        candidatesOf [ pic config "a" (rated 4), pic config "b" (rated 5) ]
+          `shouldBe` ["b", "a"]
+      it "keeps equal pictures in the order of their names" $ \config ->
+        candidatesOf [pic config "b" (rated 3), pic config "c" (rated 5), pic config "a" (rated 3)]
+          `shouldBe` ["c", "a", "b"]
+      it "never takes a rejected picture, whatever else it has" $ \config ->
+        candidatesOf [ pic config "a" (rated (-1) . people ["P"] . keywords ["k"] . titled)
+                     , pic config "b" id ]
+          `shouldBe` []
+      it "is computed when finishing a folder" $ \config -> do
+        let images = [pic config "a" id, pic config "b" (rated 2)]
+            unfinished = (createTestPicDir "f")
+                           { pdImages = Map.fromList [(imgName i, i) | i <- images] }
+        pdCoverCandidates unfinished `shouldBe` []
+        pdCoverCandidates (finishFolder unfinished) `shouldBe` ["b"]
+      it "never takes a hidden component, whatever it has" $ \config -> do
+        -- d_01 and d_02 are the components of d_01-03, which has no
+        -- signal of its own.
+        let cache = Map.fromList [("d_01.nef", Right (rated 3 . people ["P"] $ def))]
+            dir = compositeFolderWith cache config [[("d_01.nef", 10), ("d_02.nef", 10)]]
+                    [[("d_01-03.jpg", 50)]]
+            component = Map.lookup "d_01" (pdImages dir)
+        fmap isHiddenComponent component `shouldBe` Just True
+        fmap (exifRating . imgExif) component `shouldBe` Just (Just 3)
+        pdCoverCandidates dir `shouldBe` []
+
+    describe "folderCoverOrder" $ do
+      it "tries the candidates, then the images by name, the rejected ones last" $ \config -> do
+        let pic = exifImage config "f"
+            dir = picDirWith "f" [ pic "a" (rated (-1)), pic "b" id, pic "c" (rated 2)
+                                 , pic "d" (rated 4), pic "e" id ]
+        map imgName (folderCoverOrder dir) `shouldBe` ["d", "c", "b", "c", "d", "e", "a"]
 
     describe "splitPathExt and isKnownMediaInode" $ do
       it "recognises configured media extensions" $ \config -> do

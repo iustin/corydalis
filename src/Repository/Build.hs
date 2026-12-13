@@ -42,6 +42,9 @@ module Repository.Build
   , isUnderSourceDir
   , folderHint
   , folderHighlighted
+  , coverCandidates
+  , isRejectedPicture
+  , folderCoverOrder
   , eventHint
   , hintFromDateRange
   , hintFromPicCount
@@ -375,6 +378,53 @@ folderHighlighted dir =
     DayToDay {} -> False
     Unreviewed  -> isJust (folderHint dir)
 
+-- | What makes a picture stand out as its folder's cover, compared
+-- from the first value on, each only breaking the ties of the ones
+-- before it, bigger being better: its rating (an unrated picture
+-- counts as rated 0, a rejected one is rated below 0, see
+-- 'isRejectedPicture'), how many people are named in it, how many
+-- keywords it has, and whether it has a title or a caption.
+coverSignals :: Image -> (Int, Int, Int, Bool)
+coverSignals img =
+  let exif = imgExif img
+  in ( fromMaybe 0 (exifRating exif)
+     , Set.size (exifPeople exif)
+     , Set.size (exifKeywords exif)
+     , isJust (exifTitle exif) || isJust (exifCaption exif)
+     )
+
+-- | Whether a picture was rejected: rated below 0, as several
+-- programs write a rejection.
+isRejectedPicture :: Image -> Bool
+isRejectedPicture = maybe False (< 0) . exifRating . imgExif
+
+-- | The images of a folder that stand out as its cover: those with any
+-- of the 'coverSignals', best first, equal ones in the order of their
+-- names. A rejected picture is never one, whatever else it has, as
+-- its rating compares first. Neither is a hidden component (see
+-- 'isHiddenComponent'), which is never a cover: its composite images
+-- stand out by their own values. So the folder's images must be
+-- linked already (as 'finishFolder' does).
+coverCandidates :: Map ImageName Image -> [ImageName]
+coverCandidates =
+  map imgName . sortOn (Down . coverSignals) .
+    filter (\img -> coverSignals img > noSignals && not (isHiddenComponent img)) .
+    Map.elems
+  where noSignals = (0, 0, 0, False)
+
+-- | A folder's images, in the order in which they are tried as its
+-- cover: its cover candidates ('pdCoverCandidates'), then all its
+-- images in the order of their names, the rejected ones last. So a
+-- candidate comes twice, which changes nothing for the first image
+-- that fits. It needs a finished folder (see 'finishFolder'): until
+-- then, it has no candidates.
+folderCoverOrder :: PicDir -> [Image]
+folderCoverOrder dir =
+  let images = pdImages dir
+      candidates = mapMaybe (`Map.lookup` images) (pdCoverCandidates dir)
+      (rejected, others) = partition isRejectedPicture (Map.elems images)
+  in candidates ++ others ++ rejected
+
 -- | Whether a folder looks like an event, from the dates its pictures
 -- span and from how many they are. The dates come first, as they say
 -- more about the kind of event; so the count only matters for
@@ -497,6 +547,7 @@ buildFolderFromInodes config name path isSource contents lcache curation =
             , pdDate = epochDate
             , pdExif = def
             , pdStats = zeroStats
+            , pdCoverCandidates = []
             , pdEvent = curation
             , pdEventErrors = [] }
 
@@ -625,5 +676,6 @@ finishFolder unshared =
                      , pdDate = date
                      , pdExif = buildGroupExif images
                      , pdStats = stats
+                     , pdCoverCandidates = coverCandidates images
                      }
   in finished { pdEndYear = dayYear (snd (folderDaySpan finished)) }
