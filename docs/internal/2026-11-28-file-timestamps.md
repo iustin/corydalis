@@ -1,9 +1,11 @@
 # Smaller time fields
 
-Date: 2026-11-28, with the exif dates on 2026-11-29. Status: accepted,
-in [PR #118](https://github.com/iustin/corydalis/pull/118) (file
-times) and [PR #119](https://github.com/iustin/corydalis/pull/119)
-(exif dates).
+Date: 2026-11-28, with the exif dates on 2026-11-29 and a follow-up
+on 2026-12-13. Status: accepted, in [PR
+#118](https://github.com/iustin/corydalis/pull/118) (file times), [PR
+#119](https://github.com/iustin/corydalis/pull/119) (exif dates) and
+[PR #203](https://github.com/iustin/corydalis/pull/203) (dates without
+a zone).
 
 The repository keeps two kinds of times: each file's change and
 modification times, and each picture's date from its exif. Both used
@@ -230,3 +232,25 @@ sharing saves 48 bytes per date instead of 32.
 - The zones are shared after a scan and after loading the cache
   alike, as both finish each folder with the sharing pass.
 - The dates stay `ZonedTime`s, with their library equality and order.
+
+### Follow-up: dates without a zone (2026-12-13)
+
+Many cameras write the capture time without its offset from UTC. The
+parser read such a time as UTC, so the pages showed it with "+00:00"
+or "UTC", which was wrong for any picture not taken at UTC's offset.
+
+`ExifTime` is now the time on the camera's clock (a `LocalTime`) and
+the zone, if the file gives one (a `Maybe TimeZone`), so the pages
+show a time without a zone as it is. Treating offset 0 as "unknown"
+was rejected: it is wrong for the places at UTC's offset. A date's
+zone, when it has one, is still shared. Equality and order still
+compare instants, reading a time without a zone as UTC; only the
+earliest and latest picture of a camera or a lens use that order, as
+the pictures are ordered and dated by the local time. The shapes
+change, so both binary caches are built again after upgrading (the
+exif one from exiftool's saved output, without running it).
+
+A movie's QuickTime date is UTC by its specification (though some
+cameras write a local time), but exiftool gives it without a zone
+unless asked to convert it to the zone of the scan; it is now shown
+without a zone too.

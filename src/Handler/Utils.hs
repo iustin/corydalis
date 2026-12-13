@@ -192,17 +192,29 @@ showLocalTimeSeconds :: ZonedTime -> Text
 showLocalTimeSeconds =
   Text.pack . formatTime defaultTimeLocale "%F %T %EZ"
 
+-- | An exif time in full, with its zone if it has one (see
+-- 'showLocalTime').
 showExifTime :: ExifTime -> Text
-showExifTime = showLocalTime . etTime
+showExifTime (ExifTime local zone) =
+  maybe (Text.pack (formatTime defaultTimeLocale "%F %T%4Q" local))
+        (showLocalTime . ZonedTime local) zone
 
 -- | A time, as the given format shows it, with its full value (see
 -- 'showLocalTime') on hover. The machine-readable value has at most
 -- three decimals, as HTML allows.
 timeHtml :: String -> ZonedTime -> Html
 timeHtml fmt time =
-  H.time ! A.datetime (H.toValue (formatTime defaultTimeLocale "%FT%T%3Q%Ez" time))
-         ! A.title (H.toValue (showLocalTime time))
-         $ H.toHtml (formatTime defaultTimeLocale fmt time)
+  timeElement (formatTime defaultTimeLocale "%FT%T%3Q%Ez" time)
+              (showLocalTime time)
+              (formatTime defaultTimeLocale fmt time)
+
+-- | A @time@ element: its machine-readable value, its full value (on
+-- hover), and what it shows.
+timeElement :: String -> Text -> String -> Html
+timeElement machine full visible =
+  H.time ! A.datetime (H.toValue machine)
+         ! A.title (H.toValue full)
+         $ H.toHtml visible
 
 -- | A file's time, to whole seconds and without its zone, for a table
 -- that names the zones in its header (see 'zoneNames'), with the full
@@ -219,9 +231,16 @@ zoneNames times =
   Just . Text.intercalate "/" . ordNub $ map (Text.pack . timeZoneName . zonedTimeZone) times
 
 -- | An exif time, to whole seconds and with its zone, with the full
--- time on hover.
+-- time on hover. A time without a zone shows none, and its machine
+-- value is a local time; its hover says that the file gives no zone.
 exifTimeHtml :: ExifTime -> Html
-exifTimeHtml = timeHtml "%F %T %EZ" . etTime
+exifTimeHtml et@(ExifTime local zone) =
+  case zone of
+    Just z -> timeHtml "%F %T %EZ" (ZonedTime local z)
+    Nothing ->
+      timeElement (formatTime defaultTimeLocale "%FT%T%3Q" local)
+                  (showExifTime et <> ", no time zone in the file")
+                  (formatTime defaultTimeLocale "%F %T" local)
 
 showLocalDateWithFormat :: (FormatTime t) => String -> t -> Text
 showLocalDateWithFormat fmt =

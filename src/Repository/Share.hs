@@ -68,8 +68,9 @@ data Tables = Tables
     -- ^ The people and the keywords.
   , tLenses :: !(Map LensKey LensInfo)
   , tFlashes :: !(Map (Maybe FlashSource, Maybe SymbolizedItem) FlashInfo)
-  , tDates :: !(Map (LocalTime, TimeZone) (Maybe ExifTime))
-    -- ^ Keyed by the local time and the time zone, not by the instant.
+  , tDates :: !(Map (LocalTime, Maybe TimeZone) (Maybe ExifTime))
+    -- ^ Keyed by the local time and the time zone (if any), not by the
+    -- instant.
   , tZones :: !(Map TimeZone TimeZone)
     -- ^ The dates' time zones, keyed by all their fields (offset,
     -- summer-only flag and name).
@@ -144,17 +145,17 @@ shareLens l = keep tLenses (\t ts -> ts { tLenses = t }) (lensKey l) l
 shareFlash :: FlashInfo -> Share FlashInfo
 shareFlash f@(FlashInfo src mode) = keep tFlashes (\t ts -> ts { tFlashes = t }) (src, mode) f
 
--- | Keyed by both fields of the 'ZonedTime', matched by position, so
+-- | Keyed by both fields of the 'ExifTime', matched by position, so
 -- that a new field breaks the build instead of being left out of the
 -- key. A new date takes the zone kept for an earlier equal zone, if
 -- any: the dates of a folder rarely repeat (each picture has its own),
 -- but their zones do.
 shareDate :: Maybe ExifTime -> Share (Maybe ExifTime)
 shareDate Nothing = return Nothing
-shareDate (Just (ExifTime (ZonedTime local zone0))) = do
-  zone <- keep tZones (\z ts -> ts { tZones = z }) zone0 zone0
+shareDate (Just (ExifTime local zone0)) = do
+  zone <- traverse (\z -> keep tZones (\zs ts -> ts { tZones = zs }) z z) zone0
   keep tDates (\t ts -> ts { tDates = t }) (local, zone)
-    (Just (ExifTime (ZonedTime local zone)))
+    (Just (ExifTime local zone))
 
 shareExif :: Exif -> Share Exif
 shareExif Exif{..} = do

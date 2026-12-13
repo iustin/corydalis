@@ -494,7 +494,7 @@ spec = parallel $ do
         folderHint folder `shouldBe` Just AWeekOrMore
       it "dates a folder by the day where its picture was taken, not in UTC" $ \config -> do
         let takenAt y m d hour zone =
-              def { exifCreateDate = Just . ExifTime $
+              def { exifCreateDate = Just . zonedExifTime $
                       ZonedTime (LocalTime (fromGregorian y m d) (TimeOfDay hour 0 0))
                                 (hoursToTimeZone zone) }
             folder exif = finishFolder $ buildFolderFromInodes config "folder" "/p" True

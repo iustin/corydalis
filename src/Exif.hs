@@ -373,16 +373,27 @@ parseStrOrNum (Number n) =
     showfn = pure . sformat shown
 parseStrOrNum v          = typeMismatch "string or number" v
 
--- | Time type used in (our) exif structures.
---
--- It's just an alias to ZonedTime, but with Eq (and thus Ord)
--- instances.
-newtype ExifTime = ExifTime { etTime :: ZonedTime }
-  deriving (Show, Generic, Data)
+-- | When a picture was taken, as its file gives it: the time on the
+-- camera's clock, and the time zone (its offset from UTC) if the file
+-- gives one. Many cameras write none, and then the time is usually
+-- the camera's clock time, in a zone that isn't known (a movie's
+-- QuickTime date is meant to be UTC, but exiftool gives it without a
+-- zone too).
+data ExifTime = ExifTime
+  { etLocal :: !LocalTime
+  , etZone  :: !(Maybe TimeZone)
+  } deriving (Show, Generic, Data)
+
+-- | The instant of the time, reading a time without a zone as UTC: an
+-- approximation, which orders the times of a camera that writes no
+-- zone by its clock.
+exifInstant :: ExifTime -> UTCTime
+exifInstant (ExifTime local zone) = localTimeToUTC (fromMaybe utc zone) local
 
 formatExifTime :: ExifTime -> String
-formatExifTime =
-  formatTime defaultTimeLocale "%Y-%m-%d %H:%M:%S%Q%z" . etTime
+formatExifTime (ExifTime local zone) =
+  formatTime defaultTimeLocale "%Y-%m-%d %H:%M:%S%Q" local ++
+  maybe "" (formatTime defaultTimeLocale "%z") zone
 
 instance Store ExifTime
 
@@ -393,24 +404,19 @@ instance ToMarkup ExifTime where
   toMarkup = toMarkup . Text.pack . formatExifTime
 
 instance NFData ExifTime where
-  rnf = rnf . etTime
+  rnf (ExifTime local zone) = rnf local `seq` rnf zone
 
--- | Custom Eq instance that checks UTC time equality.
---
--- It could be that this fails in some cases - one versio of an image
--- has correct TZ information, another not, but at least will be
--- self-consistent.
+-- | Equality of the instants (see 'exifInstant'), as 'Ord' compares
+-- them: the same instant in two zones is equal, and so are a time
+-- without a zone and the same clock time in UTC. Compare the fields to
+-- tell them apart.
 instance Eq ExifTime where
-  ExifTime a == ExifTime b =
-    -- TODO: check on time + zone instead?
-    zonedTimeToUTC a == zonedTimeToUTC b
+  a == b = exifInstant a == exifInstant b
 
--- | Custom Ord instance that orders on UTC time.
---
--- See comment on Eq instance.
+-- | Custom Ord instance that orders on the instants (see
+-- 'exifInstant').
 instance Ord ExifTime where
-  ExifTime a `compare` ExifTime b =
-    zonedTimeToUTC a `compare` zonedTimeToUTC b
+  compare = comparing exifInstant
 
 data FlashSource
   = FlashSourceNone
@@ -720,7 +726,7 @@ type CachedExif = (BExifRevision, EExif)
 -- defined here, not in "Exif.Load", because a value used at compile
 -- time can't come from the module that uses it.
 bExifCacheVersion :: VersionConfig CachedExif
-bExifCacheVersion = hashedVersionConfig "6DIMxrWdqTB_sNgivDN2dYpmJsA="
+bExifCacheVersion = hashedVersionConfig "ZEpKwt6SffVLXqsDtDnmI9OqE_4="
 
 -- | Data type for raw exif parse failures.
 data FailRExif = FailRExif
@@ -802,7 +808,7 @@ instance Default GroupExif where
         Map.empty
 
 exifLocalCreateDate :: Exif -> Maybe LocalTime
-exifLocalCreateDate = (zonedTimeToLocalTime . etTime <$>) . exifCreateDate
+exifLocalCreateDate = fmap etLocal . exifCreateDate
 
 -- | Expands a group exif with a single exif
 addExifToGroup :: GroupExif -> Exif -> GroupExif
@@ -958,15 +964,18 @@ parseCreateDate o = do
                              ]
   -- Note: Aeson does have parsing of time itself, but only support
   -- %Y-%m-%d, whereas exiftool (or exif spec itself?) outputs in
-  -- %Y:%m:%d format, so we have to parse the time manually.
-  let dto' = do -- in Maybe monad
-        dateinfo <- dto
-        msum $ map (\fmt -> parseTimeM True defaultTimeLocale fmt dateinfo)
-               [ "%Y:%m:%d %T%Q%Z"
-               , "%Y:%m:%d %T%Q"
-               , "%Y:%m:%d %T"
-               ]
-  return $ ExifTime <$> dto'
+  -- %Y:%m:%d format, so we have to parse the time manually. A time
+  -- without a zone keeps none (see 'ExifTime').
+  return $ dto >>= parseExifTime
+
+-- | Parses a time as exiftool gives it, with or without its zone.
+parseExifTime :: String -> Maybe ExifTime
+parseExifTime dateinfo =
+  (zoned <$> parse "%Y:%m:%d %T%Q%Z") <|>
+  (flip ExifTime Nothing <$> parse "%Y:%m:%d %T%Q")
+  where parse :: ParseTime t => String -> Maybe t
+        parse fmt = parseTimeM True defaultTimeLocale fmt dateinfo
+        zoned (ZonedTime local zone) = ExifTime local (Just zone)
 
 
 exifFromRaw :: Config -> RawExif -> Exif

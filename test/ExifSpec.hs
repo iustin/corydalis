@@ -32,8 +32,7 @@ import           Data.Aeson.Types    (Parser, parseMaybe)
 import           Data.Either         (isLeft)
 import           Data.Text.Arbitrary ()
 import           Data.Time           (LocalTime (..), TimeOfDay (..),
-                                      ZonedTime (..), TimeZone (..),
-                                      zonedTimeToLocalTime)
+                                      ZonedTime (..), TimeZone (..), utc)
 import           Control.Monad.Trans.Writer.Strict (runWriter, tell)
 import           Data.Data           (constrFields, toConstr)
 import           Test.QuickCheck
@@ -55,7 +54,7 @@ genExif = do
       symOf = maybeOf . map mkSym
       setOf xs = setFromList <$> sublistOf xs
       names = map mkSym ["Alice", "Bob", "sea"]
-      time d = ExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 d) (TimeOfDay 10 0 0))
+      time d = zonedExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 d) (TimeOfDay 10 0 0))
                                    (TimeZone 0 False ""))
   lens <- LensInfo <$> elements [liName unknownLens, mkSym "Unknown (35)", mkSym "Lens A", mkSym "Lens B"]
                    <*> elements [liSpec unknownLens, mkSym "35mm F1.8"]
@@ -175,7 +174,7 @@ spec = parallel $ do
           Right [Left fre] -> Left (freMessage fre)
           Right other -> Left ("unexpected results: " <> tshow (length other))
         sym = mkSym
-        localDate = fmap (zonedTimeToLocalTime . etTime) . exifCreateDate
+        localDate = fmap etLocal . exifCreateDate
     it "parses the exif information" $ \config -> do
       let json = "[{\"SourceFile\": \"a.nef\",\
                  \ \"Model\": {\"val\": \"D850\"},\
@@ -218,6 +217,8 @@ spec = parallel $ do
           exifLocation e `shouldBe` Just (sym "Louvre")
           localDate e `shouldBe`
             Just (LocalTime (fromGregorian 2024 3 5) (TimeOfDay 10 11 12))
+          -- The file gives no zone: the time has none (it is not UTC).
+          fmap etZone (exifCreateDate e) `shouldBe` Just Nothing
           exifISO e `shouldBe` Just 200
           exifSSpeedDesc e `shouldBe` Just (sym "1/100")
           exifSSpeedVal e `shouldBe` Just 0.01
@@ -249,11 +250,29 @@ spec = parallel $ do
           liFL (exifLens e) `shouldBe` Just (Prime 50)
           liAp (exifLens e) `shouldBe` Just (VariableAperture 1.8 2)
           liSerial (exifLens e) `shouldBe` Just (sym "98765")
-          fmap (zonedTimeToLocalTime . etTime) (exifCreateDate e) `shouldBe`
+          fmap etLocal (exifCreateDate e) `shouldBe`
             Just (LocalTime (fromGregorian 2024 3 5) (TimeOfDay 10 11 12.5))
-          fmap (timeZoneMinutes . zonedTimeZone . etTime) (exifCreateDate e)
-            `shouldBe` Just 120
+          fmap (fmap timeZoneMinutes . etZone) (exifCreateDate e)
+            `shouldBe` Just (Just 120)
           exifISO e `shouldBe` Just 100
+    it "keeps the zone of a time, or that it has none" $ \config -> do
+      -- By its fields: equal times compare their instants, which
+      -- don't tell a time without a zone from one in UTC.
+      let dated value = "[{\"SourceFile\": \"a.jpg\",\
+                        \ \"SubSecDateTimeOriginal\": {\"val\": \"" <> value <> "\"}}]"
+          exact t = (etLocal t, timeZoneMinutes <$> etZone t)
+          parsed value = map (fmap exact . exifCreateDate . exifFromRaw config) . rights
+                         <$> parseExifs (dated value)
+          at = LocalTime (fromGregorian 2012 3 5)
+      parsed "2012:03:05 15:13:51.40+09:00" `shouldBe`
+        Right [Just (at (TimeOfDay 15 13 51.4), Just 540)]
+      parsed "2012:03:05 15:13:51Z" `shouldBe`
+        Right [Just (at (TimeOfDay 15 13 51), Just 0)]
+      parsed "2012:03:05 15:13:51.40" `shouldBe`
+        Right [Just (at (TimeOfDay 15 13 51.4), Nothing)]
+      parsed "2012:03:05 15:13:51" `shouldBe`
+        Right [Just (at (TimeOfDay 15 13 51), Nothing)]
+      parsed "0000:00:00 00:00:00" `shouldBe` Right [Nothing]
     it "reports the errors from exiftool" $ \config ->
       parse config "[{\"SourceFile\": \"b.jpg\", \"Error\": {\"val\": \"File not found\"}}]"
         `shouldBe` Left "File not found"
@@ -267,6 +286,19 @@ spec = parallel $ do
         `shouldBe` Left "unexpected results: 0"
     it "reports invalid JSON" $ \config ->
       parse config "not json" `shouldSatisfy` isLeft
+
+  describe "capture times" $ do
+    let at h = LocalTime (fromGregorian 2012 3 5) (TimeOfDay h 13 51.4)
+    it "encodes a time with its zone, if it has one" $ do
+      toJSON (ExifTime (at 15) (Just (TimeZone 540 False "")))
+        `shouldBe` String "2012-03-05 15:13:51.4+0900"
+      toJSON (ExifTime (at 15) Nothing) `shouldBe` String "2012-03-05 15:13:51.4"
+    it "orders a time without a zone as if it were in UTC" $ do
+      let noZone = ExifTime (at 10) Nothing
+      -- 11:13+02:00 is 09:13 UTC.
+      compare noZone (ExifTime (at 11) (Just (TimeZone 120 False ""))) `shouldBe` GT
+      compare noZone (ExifTime (at 10) (Just utc)) `shouldBe` EQ
+      compare noZone (ExifTime (at 11) Nothing) `shouldBe` LT
 
   describe "JSON encoding" $ do
     it "encodes focal lengths" $ do
@@ -485,7 +517,7 @@ spec = parallel $ do
                                             (Just (Prime 35)) (Just (FixedAperture 1.8))
                                             (sym "lens 1")
                       , exifOrientation = OrientationRightTop
-                      , exifCreateDate = Just (ExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 1)
+                      , exifCreateDate = Just (zonedExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 1)
                                                                               (TimeOfDay 10 0 0))
                                                                    (TimeZone 0 False "")))
                       , exifTitle = sym "Title", exifCaption = sym "Caption"
@@ -553,7 +585,7 @@ spec = parallel $ do
       filesOf FieldMimeType (snd (mergeNoted exifs)) === []
 
   describe "fillCompositeExif" $ do
-    let date d = Just (ExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 d) (TimeOfDay 10 0 0)) (TimeZone 0 False "")))
+    let date d = Just (zonedExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 d) (TimeOfDay 10 0 0)) (TimeZone 0 False "")))
         lens = LensInfo (mkSym "Lens A") (mkSym "Lens A") (Just (Prime 50)) Nothing Nothing
         component = def { exifCreateDate = date 1
                         , exifCamera = Just (mkSym "Cam A")
