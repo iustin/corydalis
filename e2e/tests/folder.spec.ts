@@ -60,7 +60,7 @@ test.describe('grid view', () => {
     await expect(page.locator('.page-head h1')).toHaveText(SUBS);
     await expect(tab(page, 'Grid')).toHaveClass(/active/);
     const summary = page.locator('.summary');
-    await expect(summary).toContainText('Fri 17 Mar 2023');
+    await expect(summary).toContainText('Friday, March 17, 2023');
     await expect(summary).toContainText('6 pictures');
     await expect(summary).toContainText('2 sub-folders');
     await expect(summary.locator('a', { hasText: 'Zurich' })).toHaveAttribute(
@@ -82,7 +82,7 @@ test.describe('grid view', () => {
       await expect(sections.nth(n).locator('.grid-item')).toHaveCount(2);
     }
     await expect(sections.nth(1).locator('.group-meta')).toHaveText(
-      'Fri 17 Mar · Zurich · 2 pictures',
+      'Friday, March 17 · Zurich · 2 pictures',
     );
 
     // The pictures of a sub-folder are in a row, below its header, and

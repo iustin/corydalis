@@ -249,26 +249,25 @@ naturalKey name
                 in NameText (Text.toCaseFold letters) : naturalKey rest'
            else NameNumber (fromMaybe 0 (readMay part)) : naturalKey rest
 
--- | The days from a first to a last one, with their weekdays, saying
--- once what they share: @Thu 11 Jul 2024@, @Thu 11 – Sun 14 Jul
--- 2024@, @Fri 28 Jun – Wed 3 Jul 2024@, @Mon 30 Dec 2024 – Thu 2 Jan
--- 2025@. Without the year if so asked, for where the year is known,
--- unless the days are of two years.
+-- | The days from a first to a last one, in American English, saying
+-- once what they share: a single day with its weekday, @Thursday,
+-- July 11, 2024@, and several without: @July 11–14, 2024@, @June 28 –
+-- July 3, 2024@, @December 30, 2024 – January 2, 2025@. The dash has
+-- spaces around it only between two dates that both name their month.
+-- Without the year if so asked, for where the year is known, unless
+-- the days are of two years.
 showDayRange :: Bool  -- ^ Whether to show the year.
              -> Day
              -> Day
              -> Text
 showDayRange withYear begin end
-  | begin == end           = fmt (day <> month <> year) begin
-  | (by, bm) == (ey, em)   = fmt day begin <> to <> fmt (day <> month <> year) end
-  | by == ey               = fmt (day <> month) begin <> to <> fmt (day <> month <> year) end
-  | otherwise              = fmt (day <> month <> " %Y") begin <> to <> fmt (day <> month <> " %Y") end
+  | begin == end         = fmt ("%A, %B %-d" <> year) begin
+  | (by, bm) == (ey, em) = fmt "%B %-d" begin <> "–" <> fmt ("%-d" <> year) end
+  | by == ey             = fmt "%B %-d" begin <> " – " <> fmt ("%B %-d" <> year) end
+  | otherwise            = fmt "%B %-d, %Y" begin <> " – " <> fmt "%B %-d, %Y" end
   where
     (by, bm, _) = toGregorian begin
     (ey, em, _) = toGregorian end
     fmt :: String -> Day -> Text
     fmt f = pack . formatTime defaultTimeLocale f
-    day = "%a %-d"
-    month = " %b"
-    year = if withYear then " %Y" else ""
-    to = " – "
+    year = if withYear then ", %Y" else ""
