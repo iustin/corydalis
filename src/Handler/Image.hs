@@ -69,8 +69,8 @@ data ImagePage = ImagePage
   { ipImage        :: !Image
   , ipParams       :: !UrlParams
     -- ^ The search the page was reached with, whether or not it finds
-    -- the image; kept by the links to its neighbours and to its other
-    -- views.
+    -- the image; kept by the links to its neighbours, to its other
+    -- views and to its folder.
   , ipViewerParams :: !UrlParams
     -- ^ That search if it shows the image (see 'searchShowsImage'),
     -- and none otherwise: what the links to the viewer have, as the

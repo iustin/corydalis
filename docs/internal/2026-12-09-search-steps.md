@@ -424,10 +424,10 @@ without a search has the search for everything, so a page without a
 search steps through all the folders, with the same code.
 
 **The pages that show everything link a folder with a search** too:
-the views of the folders and the viewer write the search for
-everything (`all=0`) on their links to a folder. The folder's page
-steps as one without a search does, and keeps `all=0` on its own
-links.
+the views of the folders, the viewer and the list of all the pictures
+write the search for everything (`all=0`) on their links to a folder.
+The folder's page steps as one without a search does, and keeps
+`all=0` on its own links.
 
 **The list of the folders can differ within a day.** It sorts its
 rows again in the browser, by date and then by the name shown,
@@ -436,7 +436,8 @@ there.
 
 **From a folder that the search doesn't find**, the buttons lead to
 the found ones around its place in the order, rather than to nothing.
-Such a folder is reached from the viewer of a search that finds
+Such a folder is reached from a page of a search's pictures (the
+viewer, the list, or the page of an image) when the search finds
 pictures in it without finding the folder, as a negated search can;
 or by a typed address.
 
@@ -635,3 +636,6 @@ page of a search that is not in the cache pays for the search once.
   where the viewer goes on into the next one.
 - The page of an image and the page of its folder can lead into
   different folders (see the decision).
+- The path at the top of an image's page leads to the folder without
+  the search, as the paths of all the pages are plain addresses; the
+  link to the folder under the image's name keeps it.

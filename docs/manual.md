@@ -211,13 +211,13 @@ has three views, as tabs below the image's name and a line summing it
 up (its folder, date, place, camera and lens, files, and
 [status](#image-status)). The buttons to the previous and the next
 image lead to the same view of that image. On a page reached from a
-search, they lead to the pictures that the search finds, and they and
-the tabs keep the search. The viewer always has a search (the one for
-everything, when none was made), and so do the pages opened from it:
-such an image's page moves through the pictures as the viewer does,
-on into the next folder. Only a page opened by a link without a
-search, such as those between a composite image and its components,
-stays within its folder. The views are:
+search, they lead to the pictures that the search finds, and they,
+the tabs and the link to the folder keep the search. The viewer
+always has a search (the one for everything, when none was made), and
+so do the pages opened from it: such an image's page moves through
+the pictures as the viewer does, on into the next folder. Only a page
+opened by a link without a search, such as those between a composite
+image and its components, stays within its folder. The views are:
 
 - **Overview**: a preview (leading to the viewer), the buttons to view,
   open, download and flag the image, its main fields, how it relates to

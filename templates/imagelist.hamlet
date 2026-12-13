@@ -22,7 +22,7 @@
                       ^{imageLinkWrapper img params $ imageBytes thumbsize img}
                     $if showParent
                       <td>
-                        <a href=@{folderR p}>
+                        <a href=@?{(folderR p, params)}>
                           <span .fa-regular .fa-folder>
                           #{p}
                     <td>

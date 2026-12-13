@@ -146,10 +146,11 @@ spec = parallel $ withApp $ do
       checkRouteIsWithParams (ImageR "trip" "h2") [("person", "Rudolf")] 200
       -- The links to the viewer have no search. The others keep it:
       -- the button to the previous picture, which the search finds,
-      -- and those to the other views.
+      -- the link to the folder, and those to the other views.
       htmlCount "a[href$=/view/trip/h2]" 2
       htmlCount "a[href*=/view/trip/h2]" 2
       htmlCount ".page-head .btn-group a[href$=/folder/trip/images/h1?person=Rudolf]" 1
+      htmlCount ".summary a[href$=/folder/trip?person=Rudolf]" 1
       htmlCount "a[href$=/image-metadata/h2?person=Rudolf]" 1
       htmlCount "a[href$=/image-record/h2?person=Rudolf]" 2
       checkRouteIsWithParams (ViewR "trip" "h2") [("person", "Rudolf")] 404
