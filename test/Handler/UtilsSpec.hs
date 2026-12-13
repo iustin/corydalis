@@ -48,7 +48,7 @@ import           System.Exit (ExitCode (..))
 import           System.Process.Typed (byteStringInput, proc, readProcess,
                                        setStdin, setWorkingDir)
 import           Indexer       (Atom (ConstTrue), Symbol (..), buildImageMap)
-import           Repository    (File (..), Image (..),
+import           Repository    (Image (..),
                                 PicDir (..), RepoDirs, Repository (..),
                                 imageTimeKey, repoDirs)
 import           Repository.Build (finishFolder)
@@ -292,16 +292,6 @@ timeSpec = describe "time formatting" $ do
   it "formats durations in days" $ do
     showDaysDuration (CalendarDiffDays 0 5) `shouldBe` "5 days"
     showDaysDuration (CalendarDiffDays 2 5) `shouldBe` "2 months and 5 days"
-  it "formats missing file timestamps as empty" $ do
-    showFileTimestamp Nothing `shouldBe` ""
-    showFileLatestTS Nothing `shouldBe` ""
-  it "formats file timestamps" $ do
-    let f = (simpleFile "a.jpg") { fileMTime = Timestamp 86_400_000_000_000 }
-    showFileTimestamp (Just f) `shouldBe` "1970-01-02 00:00:00.0000 UTC"
-  it "formats the latest of a file's times" $ do
-    let f = (simpleFile "a.jpg") { fileMTime = Timestamp 86_400_000_000_000
-                                 , fileCTime = Timestamp 172_800_000_000_000 }
-    showFileLatestTS (Just f) `shouldBe` "1970-01-03 00:00:00.0000 UTC"
   it "formats rates and percentages" $ do
     formatPicRate 10 5 7 `shouldBe` "3.50"
     formatPercent 12.5 `shouldBe` Just "12.50"

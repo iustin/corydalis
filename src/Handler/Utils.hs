@@ -220,12 +220,6 @@ showExifDate :: Image -> Text
 showExifDate =
   maybe "?" showExifTime . exifCreateDate . imgExif
 
-showFileTimestamp :: Maybe File -> Text
-showFileTimestamp = maybe "" (showTimestamp . fileMTime)
-
-showFileLatestTS :: Maybe File -> Text
-showFileLatestTS = maybe "" (showTimestamp . fileLastTouch)
-
 imgRowClass :: Image -> Text
 imgRowClass img =
   case imgStatus img of
