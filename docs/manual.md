@@ -35,11 +35,12 @@ controls:
 
 - left/right (keyboard keys, or swipe for touchscreens): move backward
   (previous) and forward (next) in the list of pictures; this switches
-  automatically to next folders, based on the current search, also
-  from a picture that the search doesn't find (opened from its folder,
-  for example), to the pictures that it finds around it. A search that
-  finds no pictures, such as one for folders by kind of event, counts
-  as the search for everything;
+  automatically to next folders, in the order of the folders' views
+  (by date), based on the current search, also from a picture that the
+  search doesn't find (opened from its folder, for example), to the
+  pictures that it finds around it. A search that finds no pictures,
+  such as one for folders by kind of event, counts as the search for
+  everything;
 - space key: move forward (next picture), or play movie (if the current
   picture is a movie); in case of playing a movie, if the end was
   already reached, it will also advance to the next item;

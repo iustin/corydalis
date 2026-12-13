@@ -337,12 +337,20 @@ spec = parallel $ do
           in map pdName (Map.elems byDay) `shouldBe` map pdName expected
 
     describe "imageNeighbours" $ do
-      let results config =
+      -- The folders of the images, all of one day unless given one.
+      let dirOf f = picDirWith f []
+          dated day f = (dirOf f) { pdDate = fromGregorian 2020 1 day }
+          -- Results from the images and their folders.
+          resultsIn dirs imgs =
+            ( Map.fromList [ (resultKey (dirs (imgParent i)) i, i) | i <- imgs ]
+            , Map.fromListWith earliest
+                [ (folderDayKey (dirs (imgParent i)), i) | i <- imgs ] )
+          earliest a b = if imageTimeKey a < imageTimeKey b then a else b
+          results config =
             let mk (f, n) = simpleUntrackedImage config f n
-                imgs = map mk [("a", "1"), ("b", "1"), ("b", "2"), ("b", "3"), ("c", "1")]
-                fldrs = map mk [("a", "1"), ("b", "1"), ("c", "1")]
-            in ( Map.fromList [((imgParent i, imageTimeKey i), i) | i <- imgs]
-               , Map.fromList [(imgParent i, i) | i <- fldrs])
+            in resultsIn dirOf $
+                 map mk [("a", "1"), ("b", "1"), ("b", "2"), ("b", "3"), ("c", "1")]
+          neighbours res img = imageNeighbours res (dirOf (imgParent img)) img
           names = fmap (\i -> (imgParent i, imgName i))
           namesOf n = ( names (Just (nbFirst n)), names (nbPrevFolder n)
                       , names (nbPrev n), names (nbNext n)
@@ -350,51 +358,60 @@ spec = parallel $ do
       it "finds all neighbours of an image in the middle" $ \ctx -> do
         let config = ctxConfig ctx
             img = simpleUntrackedImage config "b" "2"
-        namesOf (imageNeighbours (results config) img) `shouldBe`
+        namesOf (neighbours (results config) img) `shouldBe`
           ( Just ("a", "1"), Just ("a", "1"), Just ("b", "1"), Just ("b", "3")
           , Just ("c", "1"), Just ("c", "1"))
       it "crosses folder boundaries for the previous and next images" $ \ctx -> do
         let config = ctxConfig ctx
-            n = imageNeighbours (results config) (simpleUntrackedImage config "b" "1")
-            n' = imageNeighbours (results config) (simpleUntrackedImage config "b" "3")
+            n = neighbours (results config) (simpleUntrackedImage config "b" "1")
+            n' = neighbours (results config) (simpleUntrackedImage config "b" "3")
         names (nbPrev n) `shouldBe` Just ("a", "1")
         names (nbNext n') `shouldBe` Just ("c", "1")
       it "has no previous items for the first image" $ \ctx -> do
         let config = ctxConfig ctx
             img = simpleUntrackedImage config "a" "1"
-        namesOf (imageNeighbours (results config) img) `shouldBe`
+        namesOf (neighbours (results config) img) `shouldBe`
           ( Just ("a", "1"), Nothing, Nothing, Just ("b", "1")
           , Just ("b", "1"), Just ("c", "1"))
       it "has no next items for the last image" $ \ctx -> do
         let config = ctxConfig ctx
             img = simpleUntrackedImage config "c" "1"
-        namesOf (imageNeighbours (results config) img) `shouldBe`
+        namesOf (neighbours (results config) img) `shouldBe`
           ( Just ("a", "1"), Just ("b", "1"), Just ("b", "3"), Nothing
           , Nothing, Just ("c", "1"))
       it "orders the images of a folder by date, then by name" $ \ctx -> do
         let config = ctxConfig ctx
-            dated name y = exifImage config "d" name (\e -> e { exifCreateDate = fmap (\y' -> exifDate y' 1 1) y })
+            datedImg name y = exifImage config "d" name (\e -> e { exifCreateDate = fmap (\y' -> exifDate y' 1 1) y })
             -- Names in the opposite order of the dates; undated first.
-            imgs = [dated "1" (Just 2021), dated "2" (Just 2020), dated "3" Nothing]
-            res = (Map.fromList [((imgParent i, imageTimeKey i), i) | i <- imgs], Map.empty)
-            n = imageNeighbours res (dated "2" (Just 2020))
+            imgs = [datedImg "1" (Just 2021), datedImg "2" (Just 2020), datedImg "3" Nothing]
+            res = resultsIn dirOf imgs
+            n = neighbours res (datedImg "2" (Just 2020))
         names (nbPrev n) `shouldBe` Just ("d", "3")
         names (nbNext n) `shouldBe` Just ("d", "1")
         names (Just (nbFirst n)) `shouldBe` Just ("d", "3")
         names (Just (nbLast n)) `shouldBe` Just ("d", "1")
       it "finds the neighbours of an image missing from the results" $ \ctx -> do
         let config = ctxConfig ctx
-            n = imageNeighbours (results config) (simpleUntrackedImage config "b" "15")
+            n = neighbours (results config) (simpleUntrackedImage config "b" "15")
         namesOf n `shouldBe`
           ( Just ("a", "1"), Just ("a", "1"), Just ("b", "1"), Just ("b", "2")
           , Just ("c", "1"), Just ("c", "1"))
       it "uses the image itself as first and last for a single result" $ \ctx -> do
         let img = simpleUntrackedImage (ctxConfig ctx) "a" "1"
-            single = ( Map.singleton (imgParent img, imageTimeKey img) img
-                     , Map.singleton (imgParent img) img)
-        imageNeighbours single img `shouldBe`
+            single = resultsIn dirOf [img]
+        neighbours single img `shouldBe`
           ImageNeighbours img Nothing Nothing Nothing Nothing img
       it "uses the image itself as first and last for empty results" $ \ctx -> do
         let img = simpleUntrackedImage (ctxConfig ctx) "a" "1"
-        imageNeighbours (Map.empty, Map.empty) img `shouldBe`
+        neighbours (Map.empty, Map.empty) img `shouldBe`
           ImageNeighbours img Nothing Nothing Nothing Nothing img
+      it "orders the folders by day, then by name" $ \ctx -> do
+        let config = ctxConfig ctx
+            -- Named so that their order by name is not that of their
+            -- days: "b" and "c" on the 1st, "a" on the 2nd.
+            dirs f = dated (if f == "a" then 2 else 1) f
+            imgs = [ simpleUntrackedImage config f "1" | f <- ["a", "b", "c"] ]
+            n = imageNeighbours (resultsIn dirs imgs) (dirs "c") (simpleUntrackedImage config "c" "1")
+        namesOf n `shouldBe`
+          ( Just ("b", "1"), Just ("b", "1"), Just ("b", "1"), Just ("a", "1")
+          , Just ("a", "1"), Just ("a", "1"))

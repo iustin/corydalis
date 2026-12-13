@@ -104,7 +104,7 @@ imagePage folder iname = do
                     , inFolder <$> Set.lookupGT tkey images ))
       else do
         (params, results) <- viewerSearch atom
-        let neighbours = imageNeighbours results img
+        let neighbours = imageNeighbours results dir img
             place i = (imgParent i, imgName i)
         return ( params
                , (place <$> nbPrev neighbours, place <$> nbNext neighbours) )

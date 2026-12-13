@@ -726,6 +726,15 @@ spec = parallel $ withApp $ do
     checkRouteIsWithParams ListImagesR [("folder", "list-a")] 200
     htmlCount "#imagelist a[href$=/folder/list-a/images/img1?folder=list-a]" 1
     htmlCount "#imagelist a[href$=/folder/list-a?folder=list-a]" 1
+  it "keeps the folders of the pictures in the order of the folders' views" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    -- Named so that their order by name is not that of their days.
+    injectImages [dated config "b" "1" 2024 1 2, dated config "a" "1" 2024 1 3]
+    login
+    checkRouteIsWithParams ListImagesR [("all", "0")] 200
+    -- The table sorts its rows by the folders' places, not by name.
+    htmlCount "#imagelist td[data-sort=00000000] a[href$=/folder/b?all=0]" 1
+    htmlCount "#imagelist td[data-sort=00000001] a[href$=/folder/a?all=0]" 1
   it "lists images" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages [exifImage config "list-a" "img1" id]

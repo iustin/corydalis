@@ -50,7 +50,7 @@ import           System.Process.Typed (byteStringInput, proc, readProcess,
 import           Indexer       (Atom (ConstTrue), Symbol (..), buildImageMap)
 import           Repository    (Image (..),
                                 PicDir (..), RepoDirs, Repository (..),
-                                imageTimeKey, repoDirs)
+                                repoDirs, resultKey)
 import           Repository.Build (finishFolder)
 import           Stats         (CameraInfo (..), Occurrence (..))
 
@@ -369,7 +369,7 @@ imageSpec = withConfig $ describe "images" $ do
     const $ randomPick Map.empty `shouldReturn` Nothing
   it "picks the only image at random" $ \config -> do
     let img = simpleUntrackedImage config "f" "a"
-    picked <- randomPick (Map.singleton ("f", imageTimeKey img) img)
+    picked <- randomPick (Map.singleton (resultKey (createTestPicDir "f") img) img)
     imgName <$> picked `shouldBe` Just "a"
   it "builds the aperture and focal length chart" $ \config -> do
     let shot n fl aper = exifImage config "f" n $ \e ->

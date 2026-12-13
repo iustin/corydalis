@@ -95,15 +95,15 @@ spec = parallel $ do
     describe "search cache" $ do
       it "caches a search result" $ \ctx -> do
         let image = simpleRawImage (ctxConfig ctx)
-            m1 = (Map.singleton ("a", (Nothing, "b")) image,
-                  Map.singleton "a" image)
+            m1 = (Map.singleton (keyA, (Nothing, "b")) image,
+                  Map.singleton keyA image)
         cached ctx (const m1) [] `shouldReturn` m1
         cached ctx (error "Failed to cache") [] `shouldReturn` m1
       it "works out the steps only when needed, then keeps them" $ \ctx -> do
         runs <- newIORef (0 :: Int)
         let image = simpleRawImage (ctxConfig ctx)
-            m1 = (Map.singleton ("a", (Nothing, "b")) image,
-                  Map.singleton "a" image)
+            m1 = (Map.singleton (keyA, (Nothing, "b")) image,
+                  Map.singleton keyA image)
             steps = Just (SearchSteps "years" Nothing
                                       (Just (SearchStep "2021" [("year", "2021")])))
             -- Counts the times the steps are worked out (from the
@@ -122,24 +122,24 @@ spec = parallel $ do
         readIORef runs `shouldReturn` 1
       it "doesn't evaluate the steps with the results" $ \ctx -> do
         let image = simpleRawImage (ctxConfig ctx)
-            m1 = (Map.singleton ("a", (Nothing, "b")) image,
-                  Map.singleton "a" image)
+            m1 = (Map.singleton (keyA, (Nothing, "b")) image,
+                  Map.singleton keyA image)
         entry <- getSearchResults ctx (const m1) (error "steps") []
         seResults entry `shouldBe` m1
         evaluate (seSteps entry) `shouldThrow` anyErrorCall
       it "evaluates the results before caching them" $ \ctx -> do
         let image = simpleRawImage (ctxConfig ctx)
-            m1 = (Map.singleton ("a", (Nothing, "b")) image,
-                  Map.singleton "a" image)
-            unevaluated = (Map.singleton ("a", (Nothing, "b")) (error "deep"),
+            m1 = (Map.singleton (keyA, (Nothing, "b")) image,
+                  Map.singleton keyA image)
+            unevaluated = (Map.singleton (keyA, (Nothing, "b")) (error "deep"),
                            Map.empty)
         cached ctx (const unevaluated) [] `shouldThrow` anyErrorCall
         -- Nothing was cached.
         cached ctx (const m1) [] `shouldReturn` m1
       it "keeps the search cache when only a scan's status changes" $ \ctx -> do
         let image = simpleRawImage (ctxConfig ctx)
-            m1 = (Map.singleton ("a", (Nothing, "b")) image,
-                  Map.singleton "a" image)
+            m1 = (Map.singleton (keyA, (Nothing, "b")) image,
+                  Map.singleton keyA image)
         serial <- atomically $ newRepo (ctxRepo ctx)
         cached ctx (const m1) [] `shouldReturn` m1
         -- A failing scan only changes the status, not the data.
@@ -154,7 +154,7 @@ spec = parallel $ do
       let racingSearch ctx publishes = do
             runs <- newIORef (0 :: Int)
             let image = simpleRawImage (ctxConfig ctx)
-                listed repo = (Map.empty, image <$ repoDirs repo)
+                listed repo = (Map.empty, folderKeyed image repo)
                 search repo = unsafePerformIO $ do
                   n <- atomicModifyIORef' runs (\k -> (k + 1, k + 1))
                   when (n <= publishes) $ do
@@ -163,7 +163,7 @@ spec = parallel $ do
                     updateRepo ctx (setRepoDirs dirs repo) >>= (`shouldBe` True)
                   return $ listed repo
             return (search, readIORef runs)
-          folderNames = Map.keys . snd
+          folderNames = map snd . Map.keys . snd
       it "doesn't cache results computed from data replaced meanwhile" $ \ctx -> do
         (search, runs) <- racingSearch ctx 1
         -- Searched again, on the new data.
@@ -185,7 +185,7 @@ spec = parallel $ do
       it "uses the results another search cached on the new data" $ \ctx -> do
         runs <- newIORef (0 :: Int)
         let image = simpleRawImage (ctxConfig ctx)
-            fresh = (Map.empty, Map.singleton "fresh" image)
+            fresh = (Map.empty, Map.singleton (folderDayKey (createTestPicDir "fresh")) image)
             -- As in racingSearch, publishing new data while it runs;
             -- then another search caches its results on that data.
             search repo = unsafePerformIO $ do
@@ -193,14 +193,14 @@ spec = parallel $ do
               let dirs = Map.insert "new1" (createTestPicDir "new1") (repoDirs repo)
               updateRepo ctx (setRepoDirs dirs repo) >>= (`shouldBe` True)
               _ <- cached ctx (const fresh) []
-              return (Map.empty, image <$ repoDirs repo)
+              return (Map.empty, folderKeyed image repo)
         results <- cached ctx search []
         folderNames results `shouldBe` ["fresh"]
         readIORef runs `shouldReturn` 1
       it "flushes the search cache on rescan" $ \ctx -> do
         let image = simpleRawImage (ctxConfig ctx)
-            m1 = (Map.singleton ("a", (Nothing, "b")) image,
-                  Map.singleton "a" image)
+            m1 = (Map.singleton (keyA, (Nothing, "b")) image,
+                  Map.singleton keyA image)
             m2 = (Map.empty, Map.empty)
         launchScanFileSystem ctx
         _ <- waitForScan ctx
@@ -209,3 +209,13 @@ spec = parallel $ do
         launchScanFileSystem ctx
         _ <- waitForScan ctx
         cached ctx (const m2) [] `shouldReturn` m2
+
+-- | The given image as the first of each folder of a repository, as
+-- search results key them (see 'SearchResults').
+folderKeyed :: Image -> Repository -> Map (Day, ShortText) Image
+folderKeyed image repo =
+  Map.fromList [ (folderDayKey dir, image) | dir <- Map.elems (repoDirs repo) ]
+
+-- | The place of a folder "a" among search results.
+keyA :: (Day, ShortText)
+keyA = folderDayKey (createTestPicDir "a")
