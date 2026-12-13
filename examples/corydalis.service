@@ -23,6 +23,9 @@ Group=corydalis
 Restart=always
 StandardInput=null
 SyslogIdentifier=corydalis
+# The time zone the pages show the files' times in (see the
+# installation documentation); without it, the local one.
+#Environment=TZ=Europe/Paris
 # The files Corydalis creates (database, cache) are only for its own
 # user: it serves them itself. The
 # Unix socket gets these permissions too (0700), unless unix-socket-mode
