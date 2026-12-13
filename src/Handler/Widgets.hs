@@ -20,10 +20,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE QuasiQuotes       #-}
-{-# LANGUAGE RecordWildCards   #-}
 {-# LANGUAGE TemplateHaskell   #-}
 {-# LANGUAGE TupleSections     #-}
-{-# LANGUAGE ViewPatterns      #-}
 
 module Handler.Widgets where
 
@@ -44,11 +42,6 @@ import           Indexer
 import           Pics
 import           Repository
 import           Stats               (DateRange)
-
-showFile :: Repository.File -> Widget
-showFile f = do
-  showPath <- handlerToWidget getStoragePathRenderer
-  $(widgetFile "showfile")
 
 -- | The image standing for a folder in the results of a search, and
 -- whether the search itself shows that image (rather than falling back
@@ -441,70 +434,6 @@ imageGridWith config params images = do
              alt="#{imgName img}"
              >
       |]
-
-showExif :: Exif -> Widget
-showExif Exif {..} = do
-  let create_date = showExifTime <$> exifCreateDate
-      f1 = fixed 1
-      focal_length =
-        case (exifFocalLength, exifFL35mm) of
-          (Nothing, Nothing) -> "unknown focal length"
-          (Just fn, Nothing) -> sformat (f1 % "mm (unknown equiv.)") fn
-          (Nothing, Just ff) -> sformat (f1 % "mm (FF)") ff
-          (Just fn, Just ff) ->
-            if fn == ff
-              then sformat (f1 % "mm (FF)") fn
-              else sformat (f1 % "mm (" % f1 % "mm equiv.)") fn ff
-      aperture = fNumber $ maybe "?" (sformat f1) exifAperture
-      sspeed = fromMaybe "?" (maybeDesymbolizeItem exifSSpeedDesc) <> "s"
-      shutterCount = sformat int <$> exifShutterCount
-      iso = "ISO " ++ maybe "unknown" show exifISO
-      rating = maybe "unrated" (\v -> if v == 0
-                                 then "unrated"
-                                 else sformat ("rated " % int % " stars") v
-                               ) exifRating
-      flash_source = formatFlashSource (fiSource exifFlashInfo)
-      flash_mode   = maybe ("unknown"::Text) deSymbolizeItem (fiMode exifFlashInfo)
-      dimensions = case (exifWidth, exifHeight) of
-        (Nothing, Nothing) -> "dimensions missing entirely"
-        (Just w, Nothing)  -> sformat (int % " wide, height missing") w
-        (Nothing, Just h)  -> sformat ("width missing, " % int % " high") h
-        (Just w, Just h)   -> sformat (int % "×" % int) w h
-      megapixels = maybe "unknown" (sformat (f1 % " MP")) exifMegapixels
-  -- The warnings are the image's problems.
-  allowed <- handlerToWidget getSymbolAccess
-  $(widgetFile "exif")
-
-showMaybeField :: Text -> Maybe Text -> Widget
-showMaybeField r Nothing   = toWidget [hamlet|<i>#{r}|]
-showMaybeField _ (Just "") = toWidget [hamlet|<i>empty|]
-showMaybeField _ (Just v)  = toWidget [hamlet|#{v}|]
-
-showMaybeSymItem :: Text -> Maybe SymbolizedItem -> Widget
-showMaybeSymItem r = showMaybeField r . fmap deSymbolizeItem
-
-showSetField :: Set SymbolizedItem -> Widget
-showSetField (Set.null -> True) =
-  toWidget [hamlet|<i>empty|]
-showSetField v =
-  toWidget [hamlet|#{Text.intercalate ", " (map deSymbolizeItem $ Set.toList v)}|]
-
-showListWithHeader :: Text -> [ShortText] -> Widget
-showListWithHeader txt [] =
-  toWidget [hamlet|
-                  <tr>
-                    <td>#{txt}
-                    <td><i>none
-           |]
-showListWithHeader txt (x:xs) =
-  toWidget [hamlet|
-                  <tr>
-                    <td colspan=#{length xs}>#{txt}
-                    <td>#{x}
-                  $forall w <- xs
-                    <tr>
-                      <td>#{w}
-            |]
 
 noImageSearchPossible :: Text -> Widget
 noImageSearchPossible search_string =

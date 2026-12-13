@@ -326,10 +326,17 @@ openTempApp = openTempAppWith id
 
 -- | Builds and returns a valid app, with changed settings.
 openTempAppWith :: (AppSettings -> AppSettings) -> IO (FilePath, TestApp App)
-openTempAppWith change = do
+openTempAppWith change = openTempAppChanged change id
+
+-- | Builds and returns a valid app, with changed settings, and changed
+-- once built (e.g. its time zone's warning, which comes from the
+-- environment).
+openTempAppChanged :: (AppSettings -> AppSettings) -> (App -> App)
+                   -> IO (FilePath, TestApp App)
+openTempAppChanged change changeApp = do
   tempDir <- setTempDir
   settings <- change <$> (loadSettings >>= updateSettings tempDir)
-  foundation <- makeFoundation settings
+  foundation <- changeApp <$> makeFoundation settings
   let ctx = appContext foundation
   _ <- scanAll ctx
   repo <- waitForScan ctx
@@ -359,6 +366,12 @@ withAppSettings :: (AppSettings -> AppSettings) -> SpecWith (TestApp App)
                 -> Spec
 withAppSettings change =
   around $ bracket (openTempAppWith change) closeTempApp . (. snd)
+
+-- | Spec definition for with app, changed once built (see
+-- 'openTempAppChanged').
+withAppChanged :: (App -> App) -> SpecWith (TestApp App) -> Spec
+withAppChanged changeApp =
+  around $ bracket (openTempAppChanged id changeApp) closeTempApp . (. snd)
 
 -- | Spec definition for with app, whose scans build no previews.
 --

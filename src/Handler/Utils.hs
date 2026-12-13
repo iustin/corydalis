@@ -37,7 +37,6 @@ import           Stats                 (Occurrence (..), Trends)
 import           System.Posix.Types    (FileOffset)
 import           Utils.Parsing         (parseDecimal)
 import           Utils.Storage         (relativeStoragePath)
-import           Utils.Timestamp       (Timestamp, timestampToPOSIX)
 
 import           Data.Aeson.Key        (fromText)
 import qualified Data.Map.Strict       as Map
@@ -47,7 +46,6 @@ import qualified Data.Text             as Text
 import qualified Data.Text.Lazy        as TL
 import qualified Data.Text.Short       as TS
 import           Data.Time
-import           Data.Time.Clock.POSIX
 import           System.Random         (getStdRandom, randomR)
 import           Text.Blaze            (Markup, toMarkup, (!))
 import qualified Text.Blaze.Html5      as H
@@ -184,10 +182,6 @@ lensOthers = unknownLens { liName = mkSymbolizedItem ("others"::Text), liSpec = 
 formatMaybeSymbolUnknown :: Maybe SymbolizedItem -> Text
 formatMaybeSymbolUnknown = maybe "unknown" deSymbolizeItem
 
-showTimestamp :: Timestamp -> Text
-showTimestamp =
-  showLocalTime . utcToZonedTime utc . posixSecondsToUTCTime . timestampToPOSIX
-
 showLocalTime :: ZonedTime -> Text
 showLocalTime =
   Text.pack . formatTime defaultTimeLocale "%F %T%4Q %EZ"
@@ -200,6 +194,34 @@ showLocalTimeSeconds =
 
 showExifTime :: ExifTime -> Text
 showExifTime = showLocalTime . etTime
+
+-- | A time, as the given format shows it, with its full value (see
+-- 'showLocalTime') on hover. The machine-readable value has at most
+-- three decimals, as HTML allows.
+timeHtml :: String -> ZonedTime -> Html
+timeHtml fmt time =
+  H.time ! A.datetime (H.toValue (formatTime defaultTimeLocale "%FT%T%3Q%Ez" time))
+         ! A.title (H.toValue (showLocalTime time))
+         $ H.toHtml (formatTime defaultTimeLocale fmt time)
+
+-- | A file's time, to whole seconds and without its zone, for a table
+-- that names the zones in its header (see 'zoneNames'), with the full
+-- time on hover.
+fileTimeHtml :: ZonedTime -> Html
+fileTimeHtml = timeHtml "%F %T"
+
+-- | The zones of some times, as their abbreviations (e.g. "CEST/CET"
+-- for files of the summer and of the winter), each once, in the order
+-- they first appear; none without times.
+zoneNames :: [ZonedTime] -> Maybe Text
+zoneNames [] = Nothing
+zoneNames times =
+  Just . Text.intercalate "/" . ordNub $ map (Text.pack . timeZoneName . zonedTimeZone) times
+
+-- | An exif time, to whole seconds and with its zone, with the full
+-- time on hover.
+exifTimeHtml :: ExifTime -> Html
+exifTimeHtml = timeHtml "%F %T %EZ" . etTime
 
 showLocalDateWithFormat :: (FormatTime t) => String -> t -> Text
 showLocalDateWithFormat fmt =
@@ -219,12 +241,6 @@ showDaysDuration dd@(CalendarDiffDays m _) =
 showExifDate :: Image -> Text
 showExifDate =
   maybe "?" showExifTime . exifCreateDate . imgExif
-
-showFileTimestamp :: Maybe File -> Text
-showFileTimestamp = maybe "" (showTimestamp . fileMTime)
-
-showFileLatestTS :: Maybe File -> Text
-showFileLatestTS = maybe "" (showTimestamp . fileLastTouch)
 
 imgRowClass :: Image -> Text
 imgRowClass img =

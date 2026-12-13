@@ -34,7 +34,7 @@ import qualified Data.List     as List
 import qualified Data.Map      as Map
 import qualified Data.Text     as Text
 import qualified Data.Text.Short as TS
-import           Data.Time     (CalendarDiffDays (..), LocalTime (..),
+import           Data.Time     (CalendarDiffDays (..), LocalTime (..), TimeZone (..),
                                 TimeOfDay (..), ZonedTime (..), midnight,
                                 utc)
 import           Text.Blaze.Html.Renderer.Text (renderHtml)
@@ -48,12 +48,11 @@ import           System.Exit (ExitCode (..))
 import           System.Process.Typed (byteStringInput, proc, readProcess,
                                        setStdin, setWorkingDir)
 import           Indexer       (Atom (ConstTrue), Symbol (..), buildImageMap)
-import           Repository    (File (..), Image (..),
+import           Repository    (Image (..),
                                 PicDir (..), RepoDirs, Repository (..),
                                 imageTimeKey, repoDirs)
 import           Repository.Build (finishFolder)
 import           Stats         (CameraInfo (..), Occurrence (..))
-import           Utils.Timestamp (Timestamp (..))
 
 -- | A library of a folder "f" of a composite image and its two hidden
 -- components (d_01, d_01-02, d_02 in that order), and a folder "g" of
@@ -284,24 +283,31 @@ timeSpec = describe "time formatting" $ do
     showLocalTimeSeconds frac `shouldBe` "2024-03-05 03:08:52 UTC"
   it "formats exif times" $
     showExifTime (ExifTime zoned) `shouldBe` "2024-03-05 00:00:00.0000 UTC"
-  it "formats timestamps as UTC" $
-    showTimestamp (Timestamp 86_400_000_000_000) `shouldBe` "1970-01-02 00:00:00.0000 UTC"
+  let summer = ZonedTime (LocalTime (fromGregorian 2024 7 1) (TimeOfDay 14 0 0.250_123_456))
+                         (TimeZone 120 True "CEST")
+      winter = ZonedTime (LocalTime (fromGregorian 2024 1 15) (TimeOfDay 13 0 0))
+                         (TimeZone 60 False "CET")
+  it "shows a file's time to whole seconds, the full time on hover" $
+    renderHtml (fileTimeHtml summer)
+      `shouldBe` "<time datetime=\"2024-07-01T14:00:00.250+02:00\" \
+                 \title=\"2024-07-01 14:00:00.2501 CEST\">2024-07-01 14:00:00</time>"
+  it "names the zones of times once each, in their order" $ do
+    zoneNames [summer, winter, summer] `shouldBe` Just "CEST/CET"
+    zoneNames [winter] `shouldBe` Just "CET"
+    zoneNames [] `shouldBe` Nothing
+  it "shows an exif time to whole seconds, with its zone" $ do
+    let frac = zoned { zonedTimeToLocalTime =
+                         LocalTime (fromGregorian 2024 3 5)
+                                   (TimeOfDay 3 8 52.5) }
+    renderHtml (exifTimeHtml (ExifTime frac))
+      `shouldBe` "<time datetime=\"2024-03-05T03:08:52.500+00:00\" \
+                 \title=\"2024-03-05 03:08:52.5000 UTC\">2024-03-05 03:08:52 UTC</time>"
   it "formats dates" $ do
     showLocalDate (fromGregorian 2024 3 5) `shouldBe` "2024-03-05"
     showLocalDateWithFormat "%Y" (fromGregorian 2024 3 5) `shouldBe` "2024"
   it "formats durations in days" $ do
     showDaysDuration (CalendarDiffDays 0 5) `shouldBe` "5 days"
     showDaysDuration (CalendarDiffDays 2 5) `shouldBe` "2 months and 5 days"
-  it "formats missing file timestamps as empty" $ do
-    showFileTimestamp Nothing `shouldBe` ""
-    showFileLatestTS Nothing `shouldBe` ""
-  it "formats file timestamps" $ do
-    let f = (simpleFile "a.jpg") { fileMTime = Timestamp 86_400_000_000_000 }
-    showFileTimestamp (Just f) `shouldBe` "1970-01-02 00:00:00.0000 UTC"
-  it "formats the latest of a file's times" $ do
-    let f = (simpleFile "a.jpg") { fileMTime = Timestamp 86_400_000_000_000
-                                 , fileCTime = Timestamp 172_800_000_000_000 }
-    showFileLatestTS (Just f) `shouldBe` "1970-01-03 00:00:00.0000 UTC"
   it "formats rates and percentages" $ do
     formatPicRate 10 5 7 `shouldBe` "3.50"
     formatPercent 12.5 `shouldBe` Just "12.50"

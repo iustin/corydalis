@@ -33,11 +33,27 @@ module Handler.Settings
 import           Handler.Utils
 import           Import
 
-import qualified Data.Set      as Set
+import qualified Data.Set            as Set
+import           Data.Time.LocalTime (getZonedTime)
+import           System.Directory    (getSymbolicLinkTarget)
+import           Utils.TimeZone      (ZoneSources (zsTZ))
+
+-- | The local time zone's file, used when the @TZ@ variable is not
+-- set.
+localTimeFile :: FilePath
+localTimeFile = "/etc/localtime"
 
 getSettingsR :: Handler Html
 getSettingsR = do
   config <- getConfig
+  -- The time zone the pages show times in: the TZ variable, else the
+  -- local zone's file (and the zone file it links to, which names
+  -- it), and the zone's current name and offset.
+  tzVariable <- zsTZ . appZoneSources <$> getYesod
+  localTimeLink <- liftIO $ either (const Nothing) Just <$>
+                     tryIO (getSymbolicLinkTarget localTimeFile)
+  now <- liftIO getZonedTime
+  let currentZone = formatTime defaultTimeLocale "%Z (%Ez)" now
   defaultLayout $ do
     setTitle "Corydalis: Settings"
     $(widgetFile "settings")

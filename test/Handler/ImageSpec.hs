@@ -17,8 +17,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 -}
 
-{-# LANGUAGE NoImplicitPrelude #-}
-{-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE NoImplicitPrelude  #-}
+{-# LANGUAGE NumericUnderscores #-}
+{-# LANGUAGE OverloadedStrings  #-}
 
 module Handler.ImageSpec (spec) where
 
@@ -32,6 +33,7 @@ import           Handler.Image   (getImageMetadataR, getImageR,
 import           Repository      (File (..), Image (..), PicDir (pdImages),
                                   mkImage)
 import           System.FilePath (takeDirectory)
+import           Utils.Timestamp (Timestamp (..))
 
 spec :: Spec
 spec = parallel $ withApp $ do
@@ -40,6 +42,34 @@ spec = parallel $ withApp $ do
     checkNotFound $ ImageR "foo" "bar"
     checkNotFound $ ImageMetadataR "foo" "bar"
     checkNotFound $ ImageRecordR "foo" "bar"
+  it "shows the files' times in the system's zone" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    -- The tests run in Central European time (see Main): noon UTC on
+    -- 1 July 2024, in summer time, changed on 15 January, in winter
+    -- time; a sidecar modified on 20 January.
+    let img = exifImage config "trip" "h1" $ \e -> e { exifCreateDate = Just (exifDate 2024 6 30) }
+        july = Timestamp 1_719_835_200_000_000_000
+        january = Timestamp 1_705_320_000_000_000_000
+        laterJanuary = Timestamp 1_705_752_000_000_000_000
+        raw = (\f -> f { fileMTime = july, fileCTime = january }) <$> imgRawPath img
+        sidecar = (\f -> f { fileName = "h1.xmp", fileMTime = laterJanuary }) <$> imgRawPath img
+    injectImages [img { imgRawPath = raw, imgSidecarPath = sidecar }]
+    login
+    get $ ImageRecordR "trip" "h1"
+    statusIs 200
+    htmlAnyContain ".record td" "2024-07-01 14:00:00.0000 CEST"
+    htmlAnyContain ".record td" "2024-01-15 13:00:00.0000 CET"
+    -- The overview names the zones once, and shows whole seconds.
+    get $ ImageR "trip" "h1"
+    statusIs 200
+    htmlAnyContain ".image-files th" "Modified (CEST/CET)"
+    bodyContains "title=\"2024-07-01 14:00:00.0000 CEST\">2024-07-01 14:00:00</time>"
+    bodyContains "title=\"2024-01-20 13:00:00.0000 CET\">2024-01-20 13:00:00</time>"
+    -- The capture time keeps its own zone, in the summary line and in
+    -- the main fields.
+    htmlCount ".summary time" 1
+    htmlCount ".key-fields time" 1
+    bodyContains "title=\"2024-06-30 00:00:00.0000 UTC\">2024-06-30 00:00:00 UTC</time>"
   it "shows the files' names, and their full paths in the record to logged in users" $ do
     dir <- addScannedFolder "2020-01-01-trip" ["a.jpg"]
     login

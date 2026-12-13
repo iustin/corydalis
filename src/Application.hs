@@ -127,6 +127,8 @@ import           Utils.Permissions                         (databaseDirectory,
                                                             protectPrivateDir)
 import           Utils.Socket                              (listenUnixSocket)
 import           Utils.Storage                             (checkPrivateDirsOutsideStorage)
+import           Utils.TimeZone                            (systemZoneSources,
+                                                            zoneWarning)
 
 -- This line actually creates our YesodDispatch instance. It is the second half
 -- of the call to mkYesodData which occurs in Foundation.hs. Please see the
@@ -160,6 +162,12 @@ makeFoundation appSettings = do
     -- Settings that can't work as meant (e.g. secure session cookies
     -- on a plain HTTP site).
     mapM_ (logfn LevelWarn . toLogStr) $ settingsWarnings appSettings
+
+    -- A time zone that can't be the one meant (the pages show times in
+    -- it).
+    appZoneSources <- systemZoneSources
+    appZoneWarning <- zoneWarning appZoneSources
+    mapM_ (logfn LevelWarn . toLogStr) appZoneWarning
 
     -- Restrict the directories holding private files, before anything
     -- creates them: the session key (created by the session backend) and

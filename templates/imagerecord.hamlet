@@ -34,7 +34,7 @@
               $nothing
                 <span .no-value>—
 
-  $forall (fileRole, file) <- files
+  $forall (fileRole, file, modified, changed) <- files
     <div .col-12 .col-md-6 .col-xl-4 .mb-4>
       <div .card>
         <div .card-header>
@@ -49,10 +49,10 @@
             <td>#{showBinary (Repository.fileSize file)} (#{toInteger (Repository.fileSize file)} bytes)
           <tr>
             <th scope="row">Modified
-            <td>#{showTimestamp (fileMTime file)}
+            <td>#{showLocalTime modified}
           <tr>
             <th scope="row">Changed
-            <td>#{showTimestamp (fileCTime file)}
+            <td>#{showLocalTime changed}
           $forall (label, value) <- fields (fileExif file)
             <tr>
               <th scope="row">#{label}

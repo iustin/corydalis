@@ -33,11 +33,13 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 --
 -- Times are read from a file's status with 'statusMTime', 'statusCTime'
 -- and 'statusLastTouch', compared as 'Timestamp's, and converted to
--- 'POSIXTime' only for display.
+-- 'POSIXTime' (or, with 'zonedTimestamp', to a 'ZonedTime') only for
+-- display.
 module Utils.Timestamp
   ( Timestamp(..)
   , timestampFromPOSIX
   , timestampToPOSIX
+  , zonedTimestamp
   , statusMTime
   , statusCTime
   , statusLastTouch
@@ -50,7 +52,8 @@ import           Data.Int              (Int64)
 import           Data.Store            (Store)
 import           Data.Time.Clock       (nominalDiffTimeToSeconds,
                                         secondsToNominalDiffTime)
-import           Data.Time.Clock.POSIX (POSIXTime)
+import           Data.Time.Clock.POSIX (POSIXTime, posixSecondsToUTCTime)
+import           Data.Time.LocalTime   (ZonedTime, getTimeZone, utcToZonedTime)
 import           GHC.Generics          (Generic)
 import           System.Posix.Files    (FileStatus, modificationTimeHiRes,
                                         statusChangeTimeHiRes)
@@ -79,6 +82,17 @@ timestampFromPOSIX t =
 timestampToPOSIX :: Timestamp -> POSIXTime
 timestampToPOSIX (Timestamp ns) =
   secondsToNominalDiffTime . MkFixed $ toInteger ns * 1_000
+
+-- | A time in the system's time zone (the one the @TZ@ variable names,
+-- else the local one), with the zone's offset at that time: summer
+-- time for a time in summer, whatever the current date. The C library
+-- reads the zone once; without @TZ@, it checks the local zone's file
+-- for a change at each call.
+zonedTimestamp :: Timestamp -> IO ZonedTime
+zonedTimestamp ts = do
+  let time = posixSecondsToUTCTime (timestampToPOSIX ts)
+  zone <- getTimeZone time
+  return (utcToZonedTime zone time)
 
 -- | A file's modification time, from its status.
 statusMTime :: FileStatus -> Timestamp

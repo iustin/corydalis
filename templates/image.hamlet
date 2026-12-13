@@ -63,9 +63,12 @@
             <th>Type
             <th>Dimensions
             <th .text-end>Size
-            <th>Modified
+            $maybe zones <- zoneNames modifiedTimes
+              <th>Modified (#{zones})
+            $nothing
+              <th>Modified
         <tbody>
-          $forall (role, file) <- files
+          $forall (role, file, modified) <- files
             $with fexif <- fileExif file
               <tr>
                 <td>#{role}
@@ -82,7 +85,7 @@
                     $of _
                       <span .no-value>—
                 <td .text-end>#{showBinary (Repository.fileSize file)}
-                <td>#{showTimestamp (fileMTime file)}
+                <td>#{fileTimeHtml modified}
     <p .form-text>
       The files' paths are in the
       \<a href=@?{(ImageRecordR (imgParent img) (imgName img), ipParams)}>record</a>.

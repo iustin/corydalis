@@ -50,6 +50,7 @@ import           Indexer            (Symbol (..), searchImages,
                                      searchShowsImage, symbolName)
 import           Repository
 import           Repository.Names   (rangeName, rangeSize)
+import           Utils.Timestamp    (zonedTimestamp)
 
 -- | The views of an image's page.
 data ImageView
@@ -149,7 +150,7 @@ imageHead view page@ImagePage{..} = do
   let img = ipImage
       folder = imgParent img
       exif = iesExif ipSources
-      captured = showExifTime <$> exifCreateDate exif
+      captured = exifTimeHtml <$> exifCreateDate exif
       city = maybeDesymbolizeItem' (exifCity exif)
       country = maybeDesymbolizeItem' (exifCountry exif)
       equipment = Text.intercalate " + " $ catMaybes
@@ -202,7 +203,7 @@ data KeyRow = KeyRow
 -- orientation).
 keyRows :: Exif -> ([KeyRow], [KeyRow])
 keyRows exif@Exif{..} =
-  ( [ KeyRow "Captured" (plain FieldCreateDate) [FieldCreateDate]
+  ( [ KeyRow "Captured" (toWidget . exifTimeHtml <$> exifCreateDate) [FieldCreateDate]
     , KeyRow "Location" place [FieldCountry, FieldProvince, FieldCity, FieldLocation]
     , KeyRow "People" people [FieldPeople]
     , KeyRow "Keywords" (plain FieldKeywords) [FieldKeywords]
@@ -281,7 +282,10 @@ getImageR folder iname = do
   page@ImagePage{..} <- imagePage folder iname
   config <- getConfig
   renderer <- getUrlRenderParams
+  files <- liftIO . forM (imageFiles page) $ \(role, file) ->
+    (role, file,) <$> zonedTimestamp (fileMTime file)
   let img = ipImage
+      modifiedTimes = [ modified | (_, _, modified) <- files ]
       exif = iesExif ipSources
       (keyWhatRows, howRows) = keyRows exif
       -- The exif's warnings, for users who may see problems, if it has
@@ -297,7 +301,6 @@ getImageR folder iname = do
         | imgType img == MediaUnknown = Nothing
         | otherwise = Just $ previewAttrs config renderer img
                                "(min-width: 992px) 33vw, 100vw"
-      files = imageFiles page
       -- A composite image's range (its first and last names, and how
       -- many names it has), and its components.
       compositeRange =
@@ -432,7 +435,10 @@ getImageRecordR folder iname = do
           ComponentOf composites ->
             "component of " <> Text.intercalate ", " (map nameText (toList composites))
       nameText = TS.toText . unImageName
-      files = imageFiles page
+  files <- liftIO . forM (imageFiles page) $ \(fileRole, file) -> do
+    modified <- zonedTimestamp (fileMTime file)
+    changed <- zonedTimestamp (fileCTime file)
+    return (fileRole, file, modified, changed)
   defaultLayout $ do
     imageHead ImageRecord page
     $(widgetFile "imagerecord")
