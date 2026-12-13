@@ -1497,18 +1497,17 @@ dayMatches d                = (== Just d) . (>>= dayWeekday)
 -- for an N strictly between them, in a folder that spans three years
 -- or more, and the test for pictures without a date.
 folderYearMatches :: NumOp Integer -> PicDir -> Bool
-folderYearMatches op dir = case op of
-  OpEq n -> start == n || end == n || (start < n && n < end && days)
-  OpNe n -> start /= n || end /= n
-  OpLt n -> start < n
-  OpLe n -> start <= n
-  OpGt n -> end > n
-  OpGe n -> end >= n
-  OpNa   -> days
-  where
-    start = pdYear dir
-    end = pdEndYear dir
-    days = folderDaysMatch (yearMatches op) dir
+folderYearMatches op@(OpEq n) = \dir ->
+  let start = pdYear dir
+      end = pdEndYear dir
+  in start == n || end == n || (start < n && n < end && inDays dir)
+  where inDays = folderDaysMatch (yearMatches op)
+folderYearMatches (OpNe n) = \dir -> pdYear dir /= n || pdEndYear dir /= n
+folderYearMatches (OpLt n) = (< n) . pdYear
+folderYearMatches (OpLe n) = (<= n) . pdYear
+folderYearMatches (OpGt n) = (> n) . pdEndYear
+folderYearMatches (OpGe n) = (>= n) . pdEndYear
+folderYearMatches OpNa     = folderDaysMatch (yearMatches OpNa)
 
 -- | Whether one of the days of a folder's pictures (see 'gExifDays')
 -- passes a test, a picture without a date counting as 'Nothing'.
