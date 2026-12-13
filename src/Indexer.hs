@@ -99,8 +99,7 @@ import           Data.List                   (inits, nub, partition, tails,
                                               unsnoc)
 import qualified Data.Map.Strict             as Map
 import           Data.Maybe                  (catMaybes, fromMaybe, isNothing,
-                                              listToMaybe, mapMaybe,
-                                              maybeToList)
+                                              listToMaybe, mapMaybe)
 import           Data.Set                    (Set)
 import qualified Data.Set                    as Set
 import           Data.Text                   (Text)
@@ -988,7 +987,7 @@ folderSearchFunction (Caption c) =
 -- (potentially different) property of a folder. So either the folder
 -- year matches, or it contains images that match.
 folderSearchFunction (Year y) =
-  \p -> evalNum y (pdYear p) || folderDaysMatch (yearMatches y) p
+  \p -> evalNum y (Just (pdYear p)) || folderDaysMatch (yearMatches y) p
 
 folderSearchFunction (Season s) =
   folderDaysMatch (seasonMatches s)
@@ -1449,10 +1448,6 @@ flashStats = statsBy values . gExifFlashSrc . repoExif
 pictureDay :: Image -> Maybe Day
 pictureDay = fmap localDay . exifLocalCreateDate . imgExif
 
--- | The year of a day.
-dayYear :: Day -> Integer
-dayYear d = let (y, _, _) = toGregorian d in y
-
 -- | The month of a day.
 dayMonth :: Day -> Maybe MonthOp
 dayMonth d = let (_, m, _) = toGregorian d in intToMonth m
@@ -1795,8 +1790,9 @@ searchFindsImages atom = any finds
 -- none does, and the search for pictures skips the folder without
 -- testing them. Terms that a folder tests through its statistics (or
 -- its name or event) give the folder search, which finds a folder
--- when one of its pictures matches (and sometimes more, such as an
--- empty folder for an unknown year); terms that a folder would test
+-- when one of its pictures matches (and sometimes more, such as a
+-- folder for its own year, which none of its pictures may have);
+-- terms that a folder would test
 -- through each picture, and negations, give no answer ('True').
 folderMayMatch :: Atom -> PicDir -> Bool
 -- The tests of the sub-terms are built once, not for each folder.
@@ -1886,7 +1882,7 @@ neighbours repo (Year (OpEq year)) =
       [ (y, [dir]) | dir <- Map.elems (repoDirs repo), y <- folderYears dir ]
     -- Each of a folder's years once: its days can share a year.
     folderYears dir = Set.toList . Set.fromList $
-      maybeToList (pdYear dir) ++
+      pdYear dir :
       map dayYear (catMaybes (Map.keys (gExifDays (pdExif dir))))
 -- The events that the folders declare (one per name), in the order in
 -- which they start, then by name. A name that no folder declares has
@@ -1897,12 +1893,10 @@ neighbours repo (Event (OpEqual name)) = do
                        (start, name) inOrder)
   where
     -- Each event's start and folders. It starts when the earliest of
-    -- its folders does (see 'pdTimestamp'), and after all the dated
-    -- ones if none of its folders has a date.
+    -- its folders does (see 'pdDate').
     events = Map.fromListWith (\(s1, d1) (s2, d2) -> (min s1 s2, d1 ++ d2))
-      [ (eventName ev, ((isNothing date, date), [dir]))
+      [ (eventName ev, (pdDate dir, [dir]))
       | dir <- Map.elems (repoDirs repo)
-      , let date = pdTimestamp dir
       , Just ev <- [taggedEvent (pdEvent dir)] ]
     inOrder = Map.fromList
       [ ((s, n), dirs) | (n, (s, dirs)) <- Map.toList events ]

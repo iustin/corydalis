@@ -249,6 +249,13 @@ pageSpec = do
         -- No warning without untracked files.
         htmlCount ".summary .badge" 0
         htmlCount ".toolbar .badge" 0
+    it "shows the day of a folder dated by its name alone" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ exifImage config "2024-07-11 Scans" "1" id ]
+      login
+      checkRoute $ FolderR "2024-07-11 Scans"
+      htmlAnyContain ".summary" "Thu 11 Jul 2024"
+      htmlNoneContain ".summary" "days"
     it "marks the tab of the view shown" $ do
       addTrip
       login
@@ -332,13 +339,14 @@ pageSpec = do
       checkRoute $ FolderR "trip"
       htmlAnyContain ".summary" "Birthday"
       htmlNoneContain ".summary" "Birthday:"
-    it "has no dates, places or people for a folder that knows none" $ do
+    it "has no places or people for a folder that knows none, but has its day" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [ exifImage config "bare" "a" id ]
       login
       checkRoute $ FolderR "bare"
       htmlAnyContain ".summary" "1 picture"
-      htmlCount ".summary .fa-calendar" 0
+      -- A guess from its file's time, which is zero here.
+      htmlAnyContain ".summary" "Thu 1 Jan 1970"
       htmlCount ".summary .fa-location-dot" 0
       htmlCount ".summary .fa-user-group" 0
     it "warns about untracked files, but not about the file saying what the folder is" $ do

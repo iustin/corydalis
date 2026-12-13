@@ -67,11 +67,11 @@ datedPics config name firstDay lastDay =
 
 -- | A folder of the given year, with the given timestamp (day of
 -- January).
-yearDir :: ShortText -> Maybe Integer -> Maybe Int -> PicDir
+yearDir :: ShortText -> Integer -> Int -> PicDir
 yearDir name year day =
   (createTestPicDir name)
     { pdYear = year
-    , pdTimestamp = (\d -> LocalTime (fromGregorian (fromMaybe 2000 year) 1 d) midnight) <$> day
+    , pdDate = fromGregorian year 1 day
     }
 
 -- | Reads a @corydalis.yaml@ as the scan does.
@@ -200,14 +200,12 @@ spec = parallel $ do
         yamlTrouble (dir used [unused])
           `shouldBe` YamlTrouble [] ["/src2/f/corydalis.yaml"] True
 
-    describe "folderDays" $
-      it "counts the days of the pictures, the first and last included" $ \config -> do
-        folderDays (createTestPicDir "none") `shouldBe` Nothing
-        folderDays (datedPics config "one" 3 3) `shouldBe` Just 1
-        folderDays (datedPics config "four" 1 4) `shouldBe` Just 4
     describe "folderDates" $
       it "gives the first and the last day of the pictures" $ \config -> do
-        folderDates (createTestPicDir "none") `shouldBe` "unknown"
+        -- Without dated pictures, the folder's own day.
+        folderDates (createTestPicDir "none")
+          { pdDate = fromGregorian 2020 7 7 }
+          `shouldBe` "2020-07-07"
         folderDates (datedPics config "one" 3 3) `shouldBe` "2020-06-03"
         folderDates (datedPics config "two" 3 4) `shouldBe` "2020-06-03 to 2020-06-04"
         folderDates (datedPics config "four" 1 4) `shouldBe` "2020-06-01 to 2020-06-04"
@@ -218,21 +216,19 @@ spec = parallel $ do
           `shouldBe` [(1, "Cid", True), (2, "Ann", True), (3, "Bob", False)]
 
   describe "byYear" $ do
-    it "groups by year, oldest first, unknown last, by date within a year" $ \_ -> do
-      let dirs = [ yearDir "late-2020" (Just 2020) (Just 20)
-                 , yearDir "nodate" Nothing Nothing
-                 , yearDir "2021" (Just 2021) (Just 1)
-                 , yearDir "early-2020" (Just 2020) (Just 2)
-                 , yearDir "undated-2020" (Just 2020) Nothing ]
+    it "groups by year, oldest first, by date within a year" $ \_ -> do
+      let dirs = [ yearDir "late-2020" 2020 20
+                 , yearDir "2021" 2021 1
+                 , yearDir "early-2020" 2020 2
+                 , yearDir "mid-2020" 2020 10 ]
           grouped = byYear [ (d, ()) | d <- dirs ]
       map (second (map (pdName . fst))) grouped `shouldBe`
-        [ (Just 2020, ["early-2020", "late-2020", "undated-2020"])
-        , (Just 2021, ["2021"])
-        , (Nothing, ["nodate"]) ]
+        [ (2020, ["early-2020", "mid-2020", "late-2020"])
+        , (2021, ["2021"]) ]
     it "orders folders of the same date by name" $ \_ -> do
-      let dirs = [ yearDir "b" (Just 2020) (Just 1), yearDir "a" (Just 2020) (Just 1) ]
+      let dirs = [ yearDir "b" 2020 1, yearDir "a" 2020 1 ]
       map (second (map (pdName . fst))) (byYear [ (d, ()) | d <- dirs ])
-        `shouldBe` [(Just 2020, ["a", "b"])]
+        `shouldBe` [(2020, ["a", "b"])]
     it "gives nothing for no folders" $ \_ ->
       null (byYear ([] :: [(PicDir, ())])) `shouldBe` True
 
@@ -291,11 +287,6 @@ spec = parallel $ do
       nameFromFolder "2020-05-17" `shouldBe` "2020-05-17"
       nameFromFolder "2020-05-17--" `shouldBe` "2020-05-17--"
 
-  describe "yearLabel" $
-    it "names the year, or says it is unknown" $ \_ -> do
-      yearLabel (Just 2020) `shouldBe` "2020"
-      yearLabel Nothing `shouldBe` "Unknown year"
-
   describe "hintReason" $
     it "says why for each hint" $ \_ -> do
       hintReason SeveralDays `shouldBe` "Its pictures span more than two days."
@@ -325,9 +316,11 @@ spec = parallel $ do
                    \<td>2020-06-01 to 2020-06-05</td>\n<td class=\"number\">5</td>\n\
                    \<td class=\"number\">2</td>\n<td>Getaway</td>\n\
                    \<td>Its pictures span more than two days.</td>"
-      bodyContains "<h2 class=\"h4\">Unknown year</h2>"
+      -- Its pictures have no date, but its name has one, of the same
+      -- year: a single year for both.
+      htmlCount "#suggested h2" 1
       bodyContains "/curate/events/2020-07-07-picnic\">2020-07-07-picnic</a>\n</td>\n\
-                   \<td>unknown</td>\n<td class=\"number\"></td>\n\
+                   \<td>2020-07-07</td>\n<td class=\"number\">1</td>\n\
                    \<td class=\"number\">52</td>\n<td>Occasion</td>\n\
                    \<td>It has at least 52 pictures.</td>"
       htmlNoneContain "#declared a" "2020-07-07-picnic"

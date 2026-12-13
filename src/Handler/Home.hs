@@ -73,8 +73,7 @@ debugViews = [TFolder, TFileName, TFlashMode]
 getHomeR :: Handler Html
 getHomeR = do
   pics <- getPics
-  let all_years = Map.foldl' (\s ->
-                                maybe s (`Set.insert` s) . pdYear
+  let all_years = Map.foldl' (\s -> (`Set.insert` s) . pdYear
                              ) Set.empty (repoDirs pics)
       topN' n f = bimap (map deSymbolizeItem') (map deSymbolizeItem') . topN n . f $ gexif
       years = map (sformat int) $ Set.toAscList all_years

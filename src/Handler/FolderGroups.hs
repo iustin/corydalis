@@ -20,7 +20,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE NoCPP             #-}
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
-{-# LANGUAGE TupleSections     #-}
 
 {-|
 
@@ -55,12 +54,14 @@ module Handler.FolderGroups
   ) where
 
 import           Data.Char           (isDigit)
+import           Data.List.NonEmpty  (NonEmpty (..))
+import qualified Data.List.NonEmpty  as NonEmpty
 import qualified Data.Map.Strict     as Map
 import qualified Data.Text           as Text
 import qualified Data.Text.Short     as TS
-import           Data.Time.Calendar  (fromGregorianValid)
 
 import           Import.NoFoundation
+import           Repository.Build    (leadingDate)
 
 -- | What the pages show a folder as: an event of some kind, or a
 -- folder without one (a "day-to-day" folder). It is not what the
@@ -111,39 +112,29 @@ folderKindData DayToDayFolder     = dayToDayKeyword
 -- @2024-07-11_2024-07-19 Norway@).
 --
 -- The dates are dropped only if the first of them is a day of the
--- folder's pictures (from the first to the last, as given): only then
--- does the date shown next to the name say the same thing. A folder
--- named after another date than its pictures', or one without dated
--- pictures, keeps its name, and so does a name that is nothing but
+-- folder (see 'folderDaySpan'): only then does the date shown next to
+-- the name say the same thing. A folder named after another date than
+-- its pictures' keeps its name, and so does a name that is nothing but
 -- dates, or doesn't start with one.
-folderDisplayName :: Maybe (Day, Day)  -- ^ The days of the first and
-                                       -- of the last picture.
+folderDisplayName :: (Day, Day)  -- ^ The first and the last day of the
+                                 -- folder (see 'folderDaySpan').
                   -> Text
                   -> Text
-folderDisplayName range name =
-  case stripDate name of
+folderDisplayName (begin, end) name =
+  case leadingDate name of
     Just (day, rest)
-      | maybe False (\(begin, end) -> begin <= day && day <= end) range
+      | begin <= day && day <= end
       , let title = go rest
       , not (Text.null title) -> title
     _ -> name
   where
     go t = let t' = Text.dropWhile isSeparator t
-           in maybe t' (go . snd) $ stripDate t'
-    stripDate t = do
-      let (date, rest) = Text.splitAt 10 t
-      [year, month, day] <- Just $ Text.splitOn "-" date
-      guard $ map Text.length [year, month, day] == [4, 2, 2]
-      guard $ Text.all isDigit (year <> month <> day)
-      valid <- fromGregorianValid <$> readMay year <*> readMay month <*> readMay day
-      (, rest) <$> valid
+           in maybe t' (go . snd) $ leadingDate t'
     isSeparator c = c `elem` (" -_.,"::String)
 
--- | The folders of a year, month by month. The year is missing for
--- the folders without a date, which are in a single group, at the
--- end.
+-- | The folders of a year, month by month.
 data YearGroup a = YearGroup
-  { ygYear   :: !(Maybe Integer)
+  { ygYear   :: !Integer
   , ygMonths :: ![MonthGroup a]
   } deriving (Show, Eq)
 
@@ -152,7 +143,7 @@ data YearGroup a = YearGroup
 -- a single item (the day-to-day folders of a month, in a year with
 -- many folders), and not on its own.
 data MonthGroup a = MonthGroup
-  { mgMonth   :: !(Maybe Int)  -- ^ From 1 to 12; missing with the year.
+  { mgMonth   :: !Int  -- ^ From 1 to 12.
   , mgFolders :: ![(a, Bool)]
   } deriving (Show, Eq)
 
@@ -186,36 +177,32 @@ foldMinDayToDay :: Int
 foldMinDayToDay = 2
 
 -- | Groups folders by year and month, in the order of their dates
--- (the oldest first), the folders without a date last. Folders of the
--- same date keep their order.
+-- (the oldest first). Folders of the same date keep their order.
 --
 -- In a year with at least 'foldMinFolders' folders, the folders that
 -- aren't events are folded in every month that has at least
--- 'foldMinDayToDay' of them. The folders without a date count as a
--- year of a single month.
-groupFolders :: (a -> Maybe Day)  -- ^ The date of a folder.
-             -> (a -> Bool)       -- ^ Whether a folder is an event.
+-- 'foldMinDayToDay' of them.
+groupFolders :: (a -> Day)   -- ^ The date of a folder.
+             -> (a -> Bool)  -- ^ Whether a folder is an event.
              -> [a]
              -> [YearGroup a]
 groupFolders date isEvent =
-  map yearGroup . groupOn (fmap fst . fst) .
-  map (\f -> (yearMonth <$> date f, f)) .
-  sortOn (\f -> (isNothing (date f), date f))
+  map yearGroup . groupOn (fst . fst) .
+  map (\f -> (yearMonth (date f), f)) .
+  sortOn date
   where
     yearMonth day = let (y, m, _) = toGregorian day in (y, m)
-    groupOn key = groupBy ((==) `on` key)
-    yearGroup [] = YearGroup Nothing []
-    yearGroup fs@((ym, _):_) =
-      let folding = length fs >= foldMinFolders
-      in YearGroup { ygYear = fst <$> ym
-                   , ygMonths = map (monthGroup folding . map snd) $
-                                groupOn fst fs
-                   }
-    monthGroup folding fs =
-      let month = listToMaybe fs >>= date >>= Just . snd . yearMonth
-          others = length $ filter (not . isEvent) fs
+    groupOn key = NonEmpty.groupBy ((==) `on` key)
+    yearGroup fs@(((year, _), _) :| _) =
+      YearGroup { ygYear = year
+                , ygMonths = map (monthGroup (length fs >= foldMinFolders)) $
+                             groupOn fst fs
+                }
+    monthGroup folding fs@(((_, month), _) :| _) =
+      let folders = map snd (toList fs)
+          others = length $ filter (not . isEvent) folders
           folded f = folding && others >= foldMinDayToDay && not (isEvent f)
-      in MonthGroup month [ (f, folded f) | f <- fs ]
+      in MonthGroup month [ (f, folded f) | f <- folders ]
 
 -- | The sub-folder that an image is in, below its folder: an image is
 -- named by the path of its files from the folder, so this is that

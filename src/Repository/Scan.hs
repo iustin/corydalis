@@ -620,14 +620,15 @@ scanFilesystem ctx serial = do
   traceMarkerIO "scanFilesystem scanned dirs"
   let dirs = concat asyncDirs
       repo = foldl' (flip (addDirToRepo config)) Map.empty dirs
-      conflicts = eventFileConflicts (Map.elems repo)
+      repo' = Map.map finishFolder repo
+      conflicts = eventFileConflicts (Map.elems repo) ++
+                  guessedDates (Map.elems repo')
   forM_ conflicts $ \(ProgressError item reason) ->
     logfn LevelWarn $ "Folder " <> toLogStr item <> ": " <> toLogStr reason
   atomically $ modifyTVar' scanProgress (incProgress conflicts 0 0)
   scanned <- readTVarIO scanProgress
   end <- getZonedTime
-  let repo' = Map.map finishFolder repo
-      stats = computeRepoStats repo'
+  let stats = computeRepoStats repo'
       rexif = repoGlobalExif repo'
       wrscan = WorkResults { wrStart = start
                            , wrEnd = end
@@ -636,9 +637,11 @@ scanFilesystem ctx serial = do
       wsrender= WorkStart { wsStart = end
                           }
   -- The new repository is built here, in full: it is lazy up to now
-  -- (the folders are evaluated, and merged to find the conflicting
-  -- event files, but not finished, nor the statistics), and neither the transaction publishing it, nor
-  -- whichever request reads it first, should do that work.
+  -- (the folders are merged, and finished as far as finding the
+  -- conflicting event files and the guessed dates needs, but the
+  -- repository's statistics and exif are not computed), and neither
+  -- the transaction publishing it, nor whichever request reads it
+  -- first, should do that work.
   built <- evaluate $ force Repository
              { repoDirs   = repo'
              , repoStats  = stats

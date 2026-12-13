@@ -125,8 +125,8 @@ read, so that every page shows the same numbers.
 - A component's metadata comes from its own files only: it doesn't
   get the people or keywords of the composite image, as the frames of
   a panorama don't each show what the panorama shows.
-- A folder's year and first date are the earliest date among its
-  images.
+- A folder's year and date are the earliest date among its images,
+  when any has one (see Folders in the manual).
 
 ## Viewing
 

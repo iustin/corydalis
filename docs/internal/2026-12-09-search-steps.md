@@ -309,7 +309,10 @@ when the earliest of the folders that declare it does (a folder
 starts with its first picture, at that picture's date and time), and
 those that start together by name. An event none of whose folders has
 a date comes after all the dated ones, as folders without a date do
-in the lists of folders.
+in the lists of folders. (Since 2026-12-12, every folder has a date,
+a day without a time, so every event starts on a day, and the events
+of a day are in the order of their names: see [A date for every
+folder](2026-12-12-folder-dates.md).)
 
 **The values.** The names of all the declared events, each with the
 folders that declare it, found in one pass over the folders, which

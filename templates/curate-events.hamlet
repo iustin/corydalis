@@ -27,7 +27,7 @@
       <p>No folder looks like an event without declaring what it is.
     $else
       $forall (year, rows) <- byYear suggested
-        <h2 .h4>#{yearLabel year}
+        <h2 .h4>#{year}
         <div .card .mb-4>
           <table .table .table-sm .vmiddle .mb-0>
             <thead>
@@ -44,7 +44,7 @@
                   <td>
                     <a href=@{CurateFolderEventR (pdName dir)}>#{pdName dir}
                   <td>#{folderDates dir}
-                  <td .number>#{maybe "" tshow (folderDays dir)}
+                  <td .number>#{folderDayCount dir}
                   <td .number>#{Map.size (pdImages dir)}
                   <td>#{folderKindName (EventFolder (hintKind hint))}
                   <td>#{hintReason hint}
@@ -56,7 +56,7 @@
         \ yet.
     $else
       $forall (year, rows) <- byYear declared
-        <h2 .h4>#{yearLabel year}
+        <h2 .h4>#{year}
         <div .card .mb-4>
           <table .table .table-sm .vmiddle .mb-0>
             <thead>
@@ -74,7 +74,7 @@
                   <td>
                     <a href=@{CurateFolderEventR (pdName dir)}>#{pdName dir}
                   <td>#{folderDates dir}
-                  <td .number>#{maybe "" tshow (folderDays dir)}
+                  <td .number>#{folderDayCount dir}
                   <td .number>#{Map.size (pdImages dir)}
                   <td>#{declaredLabel (pdEvent dir)}
                   <td>#{fromMaybe "" (declaredName (pdEvent dir))}

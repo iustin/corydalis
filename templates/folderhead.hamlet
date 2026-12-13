@@ -9,12 +9,11 @@
       #{folderKindName (fiKind pgInfo)}
       $maybe title <- eventTitle
         : #{title}
-  $maybe days <- dates
-    <span>
-      <span .fa-regular .fa-calendar aria-hidden="true">
-      #{days}
-      $if fiDays pgInfo > 1
-        \ (#{fiDays pgInfo} days)
+  <span>
+    <span .fa-regular .fa-calendar aria-hidden="true">
+    #{dates}
+    $if fiDays pgInfo > 1
+      \ (#{fiDays pgInfo} days)
   $if not (null cities && null countries)
     <span>
       <span .fa-solid .fa-location-dot aria-hidden="true">
