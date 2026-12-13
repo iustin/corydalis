@@ -319,7 +319,9 @@ folders' views (`viewsToolbar`, `jumpMenu` and the style of
 
 - the name between the links to the neighbouring folders, which keep
   the view shown (and drop the search, as the neighbours are those of
-  the whole library);
+  the whole library; since 2026-12-13 they keep it, and lead to the
+  folders that it finds: see [the folder page within a
+  search](2026-12-09-search-steps.md#the-folder-page-within-a-search-2026-12-13));
 - the summary line: the kind, as the views of the folders show it
   (so also for a folder that looks like an event), followed by the
   name of a declared event when it differs from the folder's (added

@@ -31,6 +31,7 @@ module Handler.Folder
   ( getFolderR
   , getFolderListR
   , getFolderDetailsR
+  , folderNeighbours
   ) where
 
 import           Control.Monad        (mfilter)
@@ -43,8 +44,9 @@ import           Handler.List         (FolderInfo (..), counted,
 import           Handler.Utils
 import           Handler.Widgets
 import           Import
-import           Indexer              (Symbol (..), searchShowsImage,
-                                       symbolName)
+import           Indexer              (Atom, Symbol (..),
+                                       folderSearchFunction,
+                                       searchShowsImage, symbolName)
 import           Repository
 import           Repository.Build     (folderHint)
 
@@ -109,13 +111,13 @@ data FolderPage = FolderPage
   { pgName      :: !ShortText
   , pgDir       :: !PicDir
   , pgPrev      :: !(Maybe ShortText)
-    -- ^ The folder before this one, by name.
+    -- ^ The folder before this one (see 'folderNeighbours').
   , pgNext      :: !(Maybe ShortText)
     -- ^ The folder after this one.
   , pgConfig    :: !Config
   , pgParams    :: !UrlParams
     -- ^ The search that the request came with, which the page's tabs
-    -- keep.
+    -- and its previous and next buttons keep.
   , pgPicParams :: !(Image -> UrlParams)
     -- ^ The parameters of an image's link to the viewer: the search,
     -- if it shows the image (see 'searchShowsImage'). The page has
@@ -161,11 +163,13 @@ folderPage name = do
   (params, atom) <- getAtomParams
   let images = sortOn imageTimeKey . Map.elems $ pdImages dir
       inSearch = searchShowsImage atom dir
+      -- A request without a search has the search for everything.
+      (before, after) = folderNeighbours pics atom dir
   return FolderPage
     { pgName      = name
     , pgDir       = dir
-    , pgPrev      = fst <$> Map.lookupLT name (repoDirs pics)
-    , pgNext      = fst <$> Map.lookupGT name (repoDirs pics)
+    , pgPrev      = before
+    , pgNext      = after
     , pgConfig    = config
     , pgParams    = params
     , pgPicParams = if null params
@@ -178,6 +182,21 @@ folderPage name = do
                     | (position, (sub, subImages)) <-
                         zip [1 ..] (groupBySubFolder imgName images) ]
     }
+
+-- | The folders before and after a folder: the nearest ones that the
+-- search finds, whether or not it finds the folder itself, in the
+-- order of the folders' views, by day and then by name (see
+-- 'repoDirsByDay').
+--
+-- The search is asked only about the folders from this one to the
+-- first that it finds, on each side.
+folderNeighbours :: Repository -> Atom -> PicDir
+                 -> (Maybe ShortText, Maybe ShortText)
+folderNeighbours pics atom dir =
+  (nearest (map snd (Map.toDescList before)), nearest (Map.elems after))
+  where
+    (before, after) = Map.split (folderDayKey dir) (repoDirsByDay pics)
+    nearest = fmap pdName . find (folderSearchFunction atom)
 
 -- | The images that browsing shows (see 'isHiddenComponent').
 shownImages :: [Image] -> [Image]
