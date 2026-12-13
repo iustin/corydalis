@@ -19,8 +19,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Main where
 
-import           Foundation        (clientSessionKeyFile)
+import           Foundation         (clientSessionKeyFile)
 import qualified Spec
+import           System.Environment (setEnv)
 import           Test.Hspec.Runner
 import           Web.ClientSession
 
@@ -32,5 +33,9 @@ main = do
   -- uncaught exception: IOException of type ResourceBusy
   -- config/client_session_key.aes: openBinaryFile: resource busy (file is locked)
   _ <- getKey clientSessionKeyFile
+  -- One time zone for all the tests, a zone with summer time, whatever
+  -- the machine's: it can only be set before the tests start, as the
+  -- environment is the process's (and the parallel tests share it).
+  setEnv "TZ" "Europe/Paris"
   -- and now run the specs
   hspec Spec.spec
