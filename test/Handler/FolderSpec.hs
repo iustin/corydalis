@@ -237,7 +237,7 @@ pageSpec = do
         login
         checkRoute $ route "trip"
         htmlAllContain ".page-head h1" "trip"
-        htmlAnyContain ".summary" "Thu 11 – Sun 14 Jul 2024"
+        htmlAnyContain ".summary" "July 11–14, 2024"
         htmlAnyContain ".summary" "(4 days)"
         htmlAnyContain ".summary" "6 pictures"
         htmlAnyContain ".summary" "2 sub-folders"
@@ -254,7 +254,7 @@ pageSpec = do
       injectImages [ exifImage config "2024-07-11 Scans" "1" id ]
       login
       checkRoute $ FolderR "2024-07-11 Scans"
-      htmlAnyContain ".summary" "Thu 11 Jul 2024"
+      htmlAnyContain ".summary" "Thursday, July 11, 2024"
       htmlNoneContain ".summary" "days"
     it "marks the tab of the view shown" $ do
       addTrip
@@ -346,7 +346,7 @@ pageSpec = do
       checkRoute $ FolderR "bare"
       htmlAnyContain ".summary" "1 picture"
       -- A guess from its file's time, which is zero here.
-      htmlAnyContain ".summary" "Thu 1 Jan 1970"
+      htmlAnyContain ".summary" "Thursday, January 1, 1970"
       htmlCount ".summary .fa-location-dot" 0
       htmlCount ".summary .fa-user-group" 0
     it "warns about untracked files, but not about the file saying what the folder is" $ do
@@ -395,9 +395,9 @@ pageSpec = do
       forM_ ["#sub-1", "#sub-2", "#sub-3"] $ \sub ->
         htmlCount (sub <> " a.grid-item") 2
       -- What a header says: the days, the places and the number.
-      htmlAllContain "#sub-1 .group-meta" "Thu 11 – Sun 14 Jul · Zenda · 2 pictures"
-      htmlAllContain "#sub-2 .group-meta" "Fri 12 – Sat 13 Jul · Strelsau, Zenda · 2 pictures"
-      htmlAllContain "#sub-3 .group-meta" "Thu 11 – Fri 12 Jul · Strelsau · 2 pictures"
+      htmlAllContain "#sub-1 .group-meta" "July 11–14 · Zenda · 2 pictures"
+      htmlAllContain "#sub-2 .group-meta" "July 12–13 · Strelsau, Zenda · 2 pictures"
+      htmlAllContain "#sub-3 .group-meta" "July 11–12 · Strelsau · 2 pictures"
       -- The pictures lead to the viewer.
       htmlCount "#sub-3 a.grid-item[href$=/view/trip/hills/h1]" 1
       htmlCount "#sub-3 a.grid-item[href$=/view/trip/hills/h2]" 1

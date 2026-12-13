@@ -315,25 +315,25 @@ spec = parallel $ do
   describe "showDayRange" $ do
     let day = fromGregorian
     it "shows a single day once" $
-      showDayRange True (day 2024 7 11) (day 2024 7 11) `shouldBe` "Thu 11 Jul 2024"
+      showDayRange True (day 2024 7 11) (day 2024 7 11) `shouldBe` "Thursday, July 11, 2024"
     it "says the month and the year once for days of one month" $
       showDayRange True (day 2024 7 11) (day 2024 7 14) `shouldBe`
-        "Thu 11 – Sun 14 Jul 2024"
+        "July 11–14, 2024"
     it "says the year once for days of one year" $
       showDayRange True (day 2024 6 28) (day 2024 7 3) `shouldBe`
-        "Fri 28 Jun – Wed 3 Jul 2024"
+        "June 28 – July 3, 2024"
     it "says everything twice across years" $ do
       showDayRange True (day 2024 12 30) (day 2025 1 2) `shouldBe`
-        "Mon 30 Dec 2024 – Thu 2 Jan 2025"
+        "December 30, 2024 – January 2, 2025"
       -- Also for the same month of two years.
       showDayRange True (day 2024 7 11) (day 2025 7 11) `shouldBe`
-        "Thu 11 Jul 2024 – Fri 11 Jul 2025"
+        "July 11, 2024 – July 11, 2025"
     it "leaves the year out if asked to, unless the days are of two years" $ do
-      showDayRange False (day 2024 7 11) (day 2024 7 11) `shouldBe` "Thu 11 Jul"
-      showDayRange False (day 2024 7 11) (day 2024 7 14) `shouldBe` "Thu 11 – Sun 14 Jul"
-      showDayRange False (day 2024 6 28) (day 2024 7 3) `shouldBe` "Fri 28 Jun – Wed 3 Jul"
+      showDayRange False (day 2024 7 11) (day 2024 7 11) `shouldBe` "Thursday, July 11"
+      showDayRange False (day 2024 7 11) (day 2024 7 14) `shouldBe` "July 11–14"
+      showDayRange False (day 2024 6 28) (day 2024 7 3) `shouldBe` "June 28 – July 3"
       showDayRange False (day 2024 12 30) (day 2025 1 2) `shouldBe`
-        "Mon 30 Dec 2024 – Thu 2 Jan 2025"
+        "December 30, 2024 – January 2, 2025"
     prop "has two days only for two days, and both years only for two years" $
       forAll genDays $ \(begin, end) ->
         let year d = let (y, _, _) = toGregorian d in tshow y
@@ -341,11 +341,11 @@ spec = parallel $ do
             short = showDayRange False begin end
             twoYears = year begin /= year end
         in conjoin
-             [ counterexample "two days" $ (" – " `Text.isInfixOf` full) === (begin /= end)
+             [ counterexample "two days" $ ("–" `Text.isInfixOf` full) === (begin /= end)
              , counterexample "each year once" $
                  (Text.count (year begin) full, Text.count (year end) full) === (1, 1)
              , counterexample "without the year" $
                  if twoYears
                    then short === full
-                   else short === Text.replace (" " <> year begin) "" full
+                   else short === Text.replace (", " <> year begin) "" full
              ]
