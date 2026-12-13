@@ -543,11 +543,16 @@ stand out by their own values (which don't include the components'
 ratings), whether the search finds the component or not.
 
 `finishFolder` keeps the names of the pictures with any of the signs,
-best first (`pdCoverCandidates`). The cover is chosen as before (the
+best first, at most ten of them (`pdCoverCandidates`,
+`maxCoverCandidates`). A search that finds all of a folder's pictures,
+the common case, only needs the first one that can be shown; a few
+more make up for those that can't. A search that finds none of the ten
+gets the first picture it finds by name, as before: such searches
+aren't worth keeping more for. The cover is chosen as before (the
 pictures the search finds first, hidden components replaced by their
-composite images, a viewable picture preferred), but from the
-pictures in the order of `folderCoverOrder`: the candidates, then all
-the pictures by name, the rejected ones last. As the views stop at the
+composite images, a viewable picture preferred), but from the pictures
+in the order of `folderCoverOrder`: the candidates, then all the
+pictures by name, the rejected ones last. As the views stop at the
 first picture that fits, a folder whose best picture the search finds
 costs no more than before. Among the pictures the search finds, the
 rejected ones are also moved last after a hidden component is replaced
@@ -562,6 +567,11 @@ computed again when the cache is loaded, as all the values that
 
 ### Alternatives
 
+- **Keeping all the pictures with a sign**: every search would get the
+  best picture it finds, but the list could hold nearly all of a
+  folder's pictures, at about 40 bytes each (measured on a generated
+  library of 101,000 pictures, all rated: 3.8 MB more live heap, 2.6%,
+  and 1.6 MB more in the cache).
 - **Computing the order on each request**: it has to look at all the
   pictures of every folder shown, where the views now stop at the
   first one that fits.
@@ -590,5 +600,9 @@ computed again when the cache is loaded, as all the values that
   the next scan.
 - People and keywords count by number: a picture tagged with more of
   them wins over one with fewer, whatever they are.
-- Each folder keeps one list cell per candidate, holding the name its
-  image already has.
+- Each folder keeps at most ten candidates, each a list cell and a
+  box around the bytes of its image's name (`Image` holds its name
+  unboxed, so the box can't be shared): about 400 bytes per folder at
+  most.
+- A search that finds some of a folder's pictures but none of its
+  candidates shows the first of them by name.

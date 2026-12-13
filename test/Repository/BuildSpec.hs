@@ -372,6 +372,14 @@ spec = parallel $ do
         candidatesOf [ pic config "a" (rated (-1) . people ["P"] . keywords ["k"] . titled)
                      , pic config "b" id ]
           `shouldBe` []
+      it "keeps at most ten, the best ones" $ \config -> do
+        maxCoverCandidates `shouldBe` 10
+        -- Better ones come later by name, so that the cap keeps
+        -- neither the first ten by name nor the first ten read.
+        let name :: Int -> Text
+            name i = pack ("p" <> show (100 + i))
+            pics = [ pic config (name i) (rated i) | i <- [1 .. 12] ]
+        candidatesOf pics `shouldBe` map (ImageName . TS.fromText . name) [12, 11 .. 3]
       it "is computed when finishing a folder" $ \config -> do
         let images = [pic config "a" id, pic config "b" (rated 2)]
             unfinished = (createTestPicDir "f")

@@ -140,13 +140,14 @@ folders are of more than one kind), with the number of its folders;
 pressing some of them shows only the folders of those kinds, as one
 set of covers.
 
-A folder's picture, in both views, is the one that stands out among
-its pictures that the search finds (or among all its pictures, if the
-search finds none of them): the best rated, then the one naming the
-most people, then the one with the most keywords, then one with a
-title or a caption; of pictures equal in all of these, the first by
-name. A rejected picture (rated below 0) comes after all the others
-that the search finds.
+A folder's picture, in both views, is the one of its pictures that
+stands out most: the best rated, then the one naming the most people,
+then the one with the most keywords, then one with a title or a
+caption; of pictures equal in all of these, the first by name. Only
+the ten that stand out most are ranked: for a search that finds none
+of them, the picture is the first that it finds by name (or the first
+of all, if it finds none of the folder's pictures). A rejected picture
+(rated below 0) comes after all the others that the search finds.
 
 ### A folder
 
