@@ -100,6 +100,7 @@ import           Utils.Notices        (Notice (..), NoticeKind (..),
                                        noticesJson, pageNotices)
 import           Utils.Session        (requestNewCsrfToken,
                                        rotatingCsrfSessions)
+import           Utils.TimeZone       (ZoneSources)
 
 -- | The foundation datatype for your application. This can be a good place to
 -- keep settings and values requiring initialization before your application
@@ -114,6 +115,9 @@ data App = App
     , appContext     :: Context Repository SearchCache
     , appDummyLoginUser :: User -- ^ See 'makeDummyLoginUser'.
     , appCacheLock   :: CacheLock -- ^ Held while the application runs.
+    , appZoneSources :: ZoneSources
+      -- ^ Where the time zone comes from (the environment, as at
+      -- start-up).
     , appZoneWarning :: Maybe Text
       -- ^ Why the time zone can't be the one meant, if so (see
       -- 'Utils.TimeZone.zoneWarning').

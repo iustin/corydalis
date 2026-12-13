@@ -36,7 +36,7 @@ import           Import
 import qualified Data.Set            as Set
 import           Data.Time.LocalTime (getZonedTime)
 import           System.Directory    (getSymbolicLinkTarget)
-import           System.Environment  (lookupEnv)
+import           Utils.TimeZone      (ZoneSources (zsTZ))
 
 -- | The local time zone's file, used when the @TZ@ variable is not
 -- set.
@@ -49,7 +49,7 @@ getSettingsR = do
   -- The time zone the pages show times in: the TZ variable, else the
   -- local zone's file (and the zone file it links to, which names
   -- it), and the zone's current name and offset.
-  tzVariable <- liftIO $ lookupEnv "TZ"
+  tzVariable <- zsTZ . appZoneSources <$> getYesod
   localTimeLink <- liftIO $ either (const Nothing) Just <$>
                      tryIO (getSymbolicLinkTarget localTimeFile)
   now <- liftIO getZonedTime

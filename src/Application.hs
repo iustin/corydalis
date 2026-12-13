@@ -165,7 +165,8 @@ makeFoundation appSettings = do
 
     -- A time zone that can't be the one meant (the pages show times in
     -- it).
-    appZoneWarning <- systemZoneSources >>= zoneWarning
+    appZoneSources <- systemZoneSources
+    appZoneWarning <- zoneWarning appZoneSources
     mapM_ (logfn LevelWarn . toLogStr) appZoneWarning
 
     -- Restrict the directories holding private files, before anything
