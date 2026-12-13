@@ -525,9 +525,12 @@ the title, and the one pass 15–19 ms and 7.4–7.8 ms. For the title,
 every way asks the search about every folder. For the year,
 `folderNeighbours` and the one pass ask it about the folders after
 the page's one; the whole list also asks it about all those before,
-and takes twice as long. The time is that of the search: the one by a
-year is the slowest, as it looks at all the days of a folder of
-another year.
+and takes twice as long.
+
+On such a side nearly all the time goes to the search saying no to
+each folder in turn. A no from the search by year costs the most: it
+checks the year of every day on which a folder of another year has
+pictures.
 
 ### Consequences
 
