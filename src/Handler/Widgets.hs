@@ -45,11 +45,6 @@ import           Pics
 import           Repository
 import           Stats               (DateRange)
 
-showFile :: Repository.File -> Widget
-showFile f = do
-  showPath <- handlerToWidget getStoragePathRenderer
-  $(widgetFile "showfile")
-
 -- | The image standing for a folder in the results of a search, and
 -- whether the search itself shows that image (rather than falling back
 -- to another picture of the folder). The first of the images browsing
