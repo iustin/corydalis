@@ -68,7 +68,9 @@ change how the next search shows pictures.
 
 The folders are grouped by year and month, the oldest first, the
 ones without a date last (`groupFolders` in `Handler.FolderGroups`,
-which is pure and has its own tests).
+which is pure and has its own tests). (Since 2026-12-12, every folder
+has a date, and the group without a date is gone: see [A date for
+every folder](2026-12-12-folder-dates.md).)
 
 The covers view shows a year as a header and a row per month: the
 month's name and counts at the side, the covers next to it, in rows

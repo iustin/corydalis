@@ -270,7 +270,6 @@ ${
   <li><a href="#m2024-01">January</a></li>
   <li><a href="#m2024-02">February</a></li>
   <li><a href="#m2024-03">March</a></li>
-  <li><a href="#undated">No date</a></li>
 </ul>
 <div id="folder-filter-status" hidden>
   <span class="filter-count"></span>
@@ -292,7 +291,6 @@ ${
     ${row('2024-02-03 Gala 40', 'birthday', 1200, '2024-02-03')}
     ${row('2024-02-10 Zurich lake', 'day-to-day', 4, '2024-02-10')}
     ${row('2024-03-11', 'day-to-day', 5, '2024-03-11')}
-    ${row('No date', 'day-to-day', 2, '')}
     ${more}
   </tbody>
 </table>`;
@@ -376,7 +374,6 @@ const ALL_ROWS = [
   '2024-02-03 Gala 40',
   '2024-02-10 Zurich lake',
   '2024-03-11',
-  'No date',
 ];
 
 describe('enhanceFolderList', () => {
@@ -422,7 +419,7 @@ describe('enhanceFolderList', () => {
       '2024-01-05 Zürich',
       '2024-02-10 Zurich lake',
     ]);
-    assert.equal(p.status(), '2 of 6 folders · 64 pictures');
+    assert.equal(p.status(), '2 of 5 folders · 64 pictures');
     assert.equal(p.more(), null);
     p.type('');
     assert.deepEqual(p.shown(), ALL_ROWS);
@@ -443,7 +440,7 @@ describe('enhanceFolderList', () => {
       '2024-02-10 Zurich lake',
     ]);
     assert.deepEqual(p.switchedTo(), ['all']);
-    assert.equal(p.status(), '2 of 6 folders · 64 pictures');
+    assert.equal(p.status(), '2 of 5 folders · 64 pictures');
     assert.equal(p.more(), null);
   });
 
@@ -566,7 +563,7 @@ describe('enhanceFolderList', () => {
     assert.deepEqual(off(), []);
     // Found in January and, among the folders not listed, February.
     p.type('zurich');
-    assert.deepEqual(off(), ['#m2024-03', '#undated']);
+    assert.deepEqual(off(), ['#m2024-03']);
     p.type('');
     assert.deepEqual(off(), []);
     assert.equal(p.doc.querySelector('.jump-menu [aria-disabled]'), null);
@@ -577,7 +574,7 @@ describe('enhanceFolderList', () => {
     const p = listPage(LIST('all'));
     p.setup();
     p.type('2024');
-    assert.equal(p.status(), '5 of 6 folders · 1,272 pictures');
+    assert.equal(p.status(), '5 of 5 folders · 1,272 pictures');
     const pictures = p.doc.querySelector<HTMLInputElement>(
       'tr.filter-row td:nth-child(3) input',
     );
@@ -590,7 +587,7 @@ describe('enhanceFolderList', () => {
       '2024-02-10 Zurich lake',
       '2024-03-11',
     ]);
-    assert.equal(p.status(), '3 of 6 folders · 12 pictures');
+    assert.equal(p.status(), '3 of 5 folders · 12 pictures');
   });
 
   it('jumps to the first row of a group when the rows have no headers', () => {
@@ -632,26 +629,8 @@ describe('enhanceFolderList', () => {
     assert.deepEqual(p.scrolled, ['Jan 2024 (1)']);
   });
 
-  it('shows all the folders for a group without events', () => {
-    const p = listPage(LIST(), 'http://localhost/list#undated');
-    p.setup();
-    assert.deepEqual(p.switchedTo(), ['all']);
-    assert.equal(p.scrolled.length, 1);
-    assert.match(p.scrolled[0], /\(1\)$/);
-  });
-
-  it('shows all the folders without a date named by the address', () => {
-    const p = listPage(
-      LIST('events', row('Old scans', 'occasion', 80, '')),
-      'http://localhost/list#undated',
-    );
-    p.setup();
-    assert.deepEqual(p.switchedTo(), ['all']);
-    assert.deepEqual(p.shown(), [...ALL_ROWS, 'Old scans']);
-  });
-
   it('ignores an address naming no group of the page', () => {
-    for (const fragment of ['#m2030-01', '#y2030', '#else']) {
+    for (const fragment of ['#m2030-01', '#y2030', '#undated', '#else']) {
       const p = listPage(LIST(), `http://localhost/list${fragment}`);
       p.setup();
       assert.deepEqual(p.switchedTo(), ['events'], fragment);
@@ -688,6 +667,6 @@ describe('setupFolderFilters', () => {
     const p = listPage();
     setupFolderFilters(p.doc);
     // The table itself is set up by its own script.
-    assert.equal(p.doc.querySelectorAll('tr[data-excluded]').length, 4);
+    assert.equal(p.doc.querySelectorAll('tr[data-excluded]').length, 3);
   });
 });

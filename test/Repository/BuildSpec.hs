@@ -22,12 +22,18 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Repository.BuildSpec (spec) where
 
+import           Data.Char        (isDigit)
 import           Data.Default
 import           Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Map         as Map
 import qualified Data.Set         as Set
+import qualified Data.Text        as Text
 import qualified Data.Text.Short  as TS
-import           Data.Time (LocalTime (..), midnight)
+import           Data.Time (LocalTime (..), TimeOfDay (..), ZonedTime (..),
+                            hoursToTimeZone, midnight, showGregorian)
+import           Data.Time.Clock.POSIX (utcTimeToPOSIXSeconds)
+import           Test.QuickCheck   (Gen, arbitrary, choose, elements,
+                                    forAll, listOf, oneof, (===))
 
 import           Exif
 import           Pics              (imageViewSource)
@@ -35,7 +41,7 @@ import           Repository
 import           Repository.Build
 import           System.Posix.Types (FileOffset)
 import           TestImport
-import           Utils.Timestamp    (Timestamp (..))
+import           Utils.Timestamp    (Timestamp (..), timestampFromPOSIX)
 
 parentSym :: SymbolizedItem
 parentSym = mkSym "/pics/folder"
@@ -74,6 +80,36 @@ linksAreConsistent dir =
           Just (CompositeOf _ components) -> components `shouldContain` [name]
           other -> expectationFailure $ show c ++ " is not a composite: " ++ show other
       PlainImage -> return ()
+
+-- | Any day whose year has four digits, as dates are written in names.
+genFourDigitDay :: Gen Day
+genFourDigitDay =
+  ModifiedJulianDay <$> choose (toModifiedJulianDay (fromGregorian 0 1 1),
+                                toModifiedJulianDay (fromGregorian 9999 12 31))
+
+-- | Text that may hold dates (real ones or not) anywhere, among
+-- digits, dashes and words, as folders' names do.
+genDatedText :: Gen Text
+genDatedText = Text.concat <$> listOf (oneof
+  [ pack . showGregorian <$> genFourDigitDay
+  , elements ["2024-02-30", "2024-13-01", "1", "12", "-", " ", "_", "trip"]
+  ])
+
+-- | A file's time, as a scan reads it, at 12:30 UTC of a day.
+fileTimeOn :: Integer -> Int -> Int -> Timestamp
+fileTimeOn y m d =
+  timestampFromPOSIX . utcTimeToPOSIXSeconds $
+    UTCTime (fromGregorian y m d) (12 * 3600 + 30 * 60)
+
+-- | A file with the given modification and change times.
+fileWithTimes :: Text -> Timestamp -> Timestamp -> File
+fileWithTimes name mtime ctime =
+  (simpleFile name) { fileMTime = mtime, fileCTime = ctime }
+
+-- | A file's inode with the given modification and change times.
+inodeWithTimes :: FilePath -> Timestamp -> Timestamp -> InodeInfo
+inodeWithTimes name mtime ctime =
+  (mkInode name) { inodeMTime = mtime, inodeCTime = ctime }
 
 -- | A folder's stored counts: unprocessed, standalone, processed and
 -- movies.
@@ -163,6 +199,111 @@ spec = parallel $ do
     it "keeps the hint of the dates for few pictures" $ \_ -> do
       eventHint (range 1 4) tooFew `shouldBe` Just SeveralDays
       eventHint (range 1 8) 0 `shouldBe` Just AWeekOrMore
+
+  describe "leadingDate" $ do
+    it "reads a date, and gives the rest of the text" $ \_ -> do
+      leadingDate "2024-07-11 Norway" `shouldBe` Just (fromGregorian 2024 7 11, " Norway")
+      leadingDate "2024-07-11" `shouldBe` Just (fromGregorian 2024 7 11, "")
+    it "gives nothing for a text that doesn't start with a date" $ \_ -> do
+      leadingDate "Norway 2024-07-11" `shouldBe` Nothing
+      leadingDate "2024-7-11 Norway" `shouldBe` Nothing
+      leadingDate "2024_07_11 Norway" `shouldBe` Nothing
+      -- Numbers that read well, but aren't written as a date.
+      leadingDate "024-007-11 Norway" `shouldBe` Nothing
+      leadingDate " 024-07-11 Norway" `shouldBe` Nothing
+    it "gives nothing for a date shape that is no real day" $ \_ -> do
+      leadingDate "2024-02-30 trip" `shouldBe` Nothing
+      leadingDate "2024-13-01 trip" `shouldBe` Nothing
+    it "gives nothing for ten characters followed by a digit" $ \_ -> do
+      leadingDate "2024-05-045 trip" `shouldBe` Nothing
+      leadingDate "2024-05-0456" `shouldBe` Nothing
+    it "gives nothing for a text shorter than a date" $ \_ -> do
+      leadingDate "2024-07-1" `shouldBe` Nothing
+      leadingDate "" `shouldBe` Nothing
+    it "reads any day with a four-digit year, before any text not starting with a digit" $
+      forAll genFourDigitDay $ \day text ->
+        let rest = Text.dropWhile isDigit text
+        in leadingDate (pack (showGregorian day) <> rest) === Just (day, rest)
+    let readsOnlyTheStart text = case leadingDate text of
+          Nothing -> True
+          Just (day, rest) ->
+            text == pack (showGregorian day) <> rest &&
+            not (maybe False (isDigit . fst) (Text.uncons rest))
+    it "gives only the date at the start, for texts starting with a date" $
+      forAll ((\day rest -> pack (showGregorian day) <> rest) <$> genFourDigitDay <*> arbitrary)
+        readsOnlyTheStart
+    it "gives only the date at the start, for any text" $
+      forAll arbitrary readsOnlyTheStart
+
+  describe "nameDate" $ do
+    let day = fromGregorian
+    it "reads a date at the start of a name" $ \_ ->
+      nameDate "2019-05-04 trip" `shouldBe` Just (day 2019 5 4)
+    it "reads a date in the middle or at the end of a name" $ \_ -> do
+      nameDate "trip 2019-05-04" `shouldBe` Just (day 2019 5 4)
+      nameDate "trip 2019-05-04, day 2" `shouldBe` Just (day 2019 5 4)
+    it "reads the first real date, after an impossible one" $ \_ ->
+      nameDate "2024-02-30 trip 2024-03-02" `shouldBe` Just (day 2024 3 2)
+    it "reads the first of two dates" $ \_ ->
+      nameDate "2024-03-02 to 2024-03-05" `shouldBe` Just (day 2024 3 2)
+    it "reads a date followed by a dash and more digits" $ \_ ->
+      nameDate "2024-05-04-06 trip" `shouldBe` Just (day 2024 5 4)
+    it "gives nothing for a name without a date" $ \_ -> do
+      nameDate "scans" `shouldBe` Nothing
+      nameDate "" `shouldBe` Nothing
+      nameDate "1987 scans" `shouldBe` Nothing
+      nameDate "2024-05 trip" `shouldBe` Nothing
+    it "gives nothing for ten characters inside a longer number" $ \_ -> do
+      nameDate "12024-05-04" `shouldBe` Nothing
+      nameDate "2024-05-045" `shouldBe` Nothing
+      nameDate "trip 12024-05-04 x" `shouldBe` Nothing
+    it "reads a date between texts that hold no date" $
+      forAll genFourDigitDay $ \date prefix rest ->
+        let noDigits = Text.filter (not . isDigit)
+            name = noDigits prefix <> pack (showGregorian date) <>
+                   Text.dropWhile isDigit rest
+        in nameDate name === Just date
+    it "skips a date inside a longer number, for a later one" $ \_ ->
+      nameDate "12024-05-04 2024-06-01" `shouldBe` Just (day 2024 6 1)
+    -- The date given is written in the name, with no digit right
+    -- before or after it, and the name holds no such date before it.
+    let readsTheFirstFreeDate text = case nameDate text of
+          Nothing -> True
+          Just date ->
+            let isFree (lead, found) =
+                  not (maybe False (isDigit . snd) (Text.unsnoc lead)) &&
+                  not (maybe False (isDigit . fst) (Text.uncons (Text.drop 10 found)))
+            in case filter isFree (Text.breakOnAll (pack (showGregorian date)) text) of
+                 (lead, _) : _ -> isNothing (nameDate lead)
+                 [] -> False
+    it "gives the first date written in the name, for names with dates" $
+      forAll genDatedText readsTheFirstFreeDate
+    it "gives the first date written in the name, for any text" $
+      forAll arbitrary readsTheFirstFreeDate
+
+  describe "chooseFolderDate" $ do
+    let picturesDate = fromGregorian 2019 5 6
+        earlier = fileTimeOn 2018 1 2
+        later = fileTimeOn 2021 1 2
+        files = [fileWithTimes "a.nef" earlier earlier]
+    it "dates a folder by its pictures first" $ \_ ->
+      chooseFolderDate "2019-05-04 trip" (Just picturesDate) files `shouldBe`
+        (picturesDate, DateFromPictures)
+    it "dates a folder by its name when no picture has a date" $ \_ ->
+      chooseFolderDate "2019-05-04 trip" Nothing files `shouldBe`
+        (fromGregorian 2019 5 4, DateFromName)
+    it "guesses a date from the earliest modification time of the files" $ \_ ->
+      chooseFolderDate "scans" Nothing
+        [ fileWithTimes "a.nef" later later
+        , fileWithTimes "b.jpg" (fileTimeOn 2020 3 4) later ]
+        `shouldBe` (fromGregorian 2020 3 4, DateGuessed)
+    it "guesses a date from the earliest change time of the files" $ \_ ->
+      chooseFolderDate "scans" Nothing
+        [ fileWithTimes "a.nef" later (fileTimeOn 2020 3 4)
+        , fileWithTimes "b.jpg" later later ]
+        `shouldBe` (fromGregorian 2020 3 4, DateGuessed)
+    it "dates a folder without files at the start of file times" $ \_ ->
+      chooseFolderDate "scans" Nothing [] `shouldBe` (epochDate, DateUnknown)
 
   withConfig $ do
     describe "folderHighlighted" $ do
@@ -339,18 +480,29 @@ spec = parallel $ do
             folder = finishFolder $ buildFolderFromInodes config "folder" "/p" True
                        (map mkInode names) cache Unreviewed
         Map.size (pdImages folder) `shouldBe` length names
-        pdTimestamp folder `shouldBe` Just (LocalTime (fromGregorian 2024 6 1) midnight)
-        pdYear folder `shouldBe` Just 2024
+        pdDate folder `shouldBe` fromGregorian 2024 6 1
+        pdYear folder `shouldBe` 2024
       it "dates a folder over all its directories, once merged" $ \config -> do
         let src = buildFolderFromInodes config "folder" "/src/folder" True [mkInode "a.nef"]
                     (Map.fromList [("a.nef", Right (datedExif 2023 6 20))]) Unreviewed
             out = buildFolderFromInodes config "folder" "/out/folder" False [mkInode "b.jpg"]
                     (Map.fromList [("b.jpg", Right (datedExif 2023 6 1))]) Unreviewed
             folder = finishFolder $ foldl' (flip (addDirToRepo config)) Map.empty [src, out] Map.! "folder"
-        pdTimestamp folder `shouldBe` Just (LocalTime (fromGregorian 2023 6 1) midnight)
-        pdYear folder `shouldBe` Just 2023
+        pdDate folder `shouldBe` fromGregorian 2023 6 1
+        pdYear folder `shouldBe` 2023
         -- The hint spans both directories' dates.
         folderHint folder `shouldBe` Just AWeekOrMore
+      it "dates a folder by the day where its picture was taken, not in UTC" $ \config -> do
+        let takenAt y m d hour zone =
+              def { exifCreateDate = Just . ExifTime $
+                      ZonedTime (LocalTime (fromGregorian y m d) (TimeOfDay hour 0 0))
+                                (hoursToTimeZone zone) }
+            folder exif = finishFolder $ buildFolderFromInodes config "folder" "/p" True
+                            [mkInode "a.nef"] (Map.singleton "a.nef" (Right exif)) Unreviewed
+        -- In UTC, 2024-06-01 17:00: a day earlier.
+        pdDate (folder (takenAt 2024 6 2 2 9)) `shouldBe` fromGregorian 2024 6 2
+        -- In UTC, 2024-06-02 07:00: a day later.
+        pdDate (folder (takenAt 2024 6 1 23 (-8))) `shouldBe` fromGregorian 2024 6 1
       it "keeps an explicit yaml event over the dates of a finished folder" $ \config -> do
         let ev = Event { eventKind = BirthdayEvent, eventName = "Birthday", eventPeople = [] }
             cache = Map.fromList [("a.nef", Right (datedExif 2024 6 1)), ("b.nef", Right (datedExif 2024 6 20))]
@@ -366,9 +518,29 @@ spec = parallel $ do
             again = finishFolder folder { pdImages = Map.insert "c" dated (pdImages folder) }
         folderHint folder `shouldBe` Just SeveralDays
         folderHint again `shouldBe` Just AWeekOrMore
-        let undated = finishFolder $ buildFolderFromInodes config "folder" "/p" True
-                        [mkInode "a.nef"] Map.empty Unreviewed
-        pdTimestamp undated `shouldBe` Nothing
+      it "dates a folder by its name when no picture has a date" $ \config -> do
+        let folder = finishFolder $ buildFolderFromInodes config "2019-05-04 scans" "/p" True
+                       [mkInode "a.nef"] Map.empty Unreviewed
+        pdDate folder `shouldBe` fromGregorian 2019 5 4
+        pdYear folder `shouldBe` 2019
+      it "dates a folder by the times of its images' files, without a date" $ \config -> do
+        let later = fileTimeOn 2021 1 2
+            folder = finishFolder $ buildFolderFromInodes config "scans" "/p" True
+                       [ inodeWithTimes "a.nef" later later
+                       , inodeWithTimes "a.jpg" later (fileTimeOn 2020 3 4)
+                       , inodeWithTimes "notes.other" later later
+                       ] Map.empty Unreviewed
+        pdDate folder `shouldBe` fromGregorian 2020 3 4
+        pdYear folder `shouldBe` 2020
+      it "dates a folder by the times of its untracked files, without a date" $ \config -> do
+        let later = fileTimeOn 2021 1 2
+            folder = finishFolder $ buildFolderFromInodes config "scans" "/p" True
+                       [ inodeWithTimes "a.nef" later later
+                       , inodeWithTimes "corydalis.yaml" (fileTimeOn 2020 3 4) later
+                       ] Map.empty Unreviewed
+        map fileName (pdUntracked folder) `shouldBe` ["corydalis.yaml"]
+        pdDate folder `shouldBe` fromGregorian 2020 3 4
+        pdYear folder `shouldBe` 2020
       it "keeps unknown and extensionless files out of the image map" $ \config -> do
         let eImg = datedExif 2024 6 1
             eOther = datedExif 1999 1 1
@@ -388,7 +560,7 @@ spec = parallel $ do
         map fileName (pdUntracked folder) `shouldMatchList`
           ["notes.other", "SHA1SUMS", "corydalis.yaml"]
         let captured = LocalTime (fromGregorian 2024 6 1) midnight
-        pdTimestamp folder `shouldBe` Just captured
+        pdDate folder `shouldBe` localDay captured
         sDateRange (pdStats folder) `shouldBe` Just (captured, captured)
         sUntracked (pdStats folder) `shouldBe` 3
         Map.notMember "notes" (pdImages folder) `shouldBe` True
@@ -399,6 +571,25 @@ spec = parallel $ do
                        [mkInode "a.nef", mkInode "a.txt"] Map.empty Unreviewed
         imgUntracked (pdImages folder Map.! "a") `shouldBe` []
         map fileName (pdUntracked folder) `shouldBe` ["a.txt"]
+
+    describe "guessedDates" $ do
+      it "reports the folders dated by a guess, with their dates" $ \config -> do
+        let finished name inode cache = finishFolder $
+              buildFolderFromInodes config name ("/p/" <> name) True
+                [inode] cache Unreviewed
+            byPicture = finished "pictures" (mkInode "a.nef")
+                          (Map.singleton "a.nef" (Right (datedExif 2024 6 1)))
+            byName = finished "2019-05-04 scans" (mkInode "a.nef") Map.empty
+            guessed = finished "scans"
+                        (inodeWithTimes "a.nef" (fileTimeOn 2020 3 4) (fileTimeOn 2020 3 4))
+                        Map.empty
+            noFiles = finishFolder $
+              buildFolderFromInodes config "empty" "/p/empty" True [] Map.empty Unreviewed
+            errs = guessedDates [byPicture, byName, guessed, noFiles]
+        map peItem errs `shouldBe` ["scans", "empty"]
+        forM_ (zip errs [["2020-03-04", "times"], ["1970-01-01", "no files"]]) $
+          \(err, needles) ->
+            peError err `shouldSatisfy` (\e -> all (`Text.isInfixOf` e) needles)
 
     describe "isBetterMaster" $ do
       it "prefers earlier extensions" $ \_ -> do

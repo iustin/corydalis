@@ -23,6 +23,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE NoImplicitPrelude   #-}
 {-# LANGUAGE OverloadedStrings   #-}
 {-# LANGUAGE ScopedTypeVariables #-}
+{-# LANGUAGE TupleSections       #-}
 
 -- | Building images and folders from scanned files, and merging the
 -- directories of a folder.
@@ -33,6 +34,11 @@ module Repository.Build
   , finishFolder
   , restoreSharing
   , eventFileConflicts
+  , leadingDate
+  , FolderDateSource(..)
+  , nameDate
+  , chooseFolderDate
+  , guessedDates
   , isUnderSourceDir
   , folderHint
   , folderHighlighted
@@ -56,12 +62,14 @@ module Repository.Build
 
 import           Control.Applicative
 import           Control.DeepSeq
+import           Data.Char               (isDigit)
 import           Data.List.NonEmpty      (NonEmpty (..))
 import qualified Data.Map.Strict         as Map
 import qualified Data.Set                as Set
 import qualified Data.Text               as Text
 import qualified Data.Text.Short         as TS
 import           Data.Time.Calendar
+import           Data.Time.Clock.POSIX   (posixSecondsToUTCTime)
 import           Data.Time.LocalTime
 import           System.FilePath
 
@@ -73,6 +81,7 @@ import           Stats                   (DateRange)
 import           Repository
 import           Repository.Names
 import           Repository.Share
+import           Utils.Timestamp         (timestampToPOSIX)
 
 -- | Selects the best master file between two masters.
 --
@@ -230,6 +239,82 @@ eventFileConflicts dirs =
   , let unused = [ f | EventFileUnused f <- pdEventErrors d ]
   , not (null unused)
   , let files = maybeToList (curationFile (pdEvent d)) ++ unused ]
+
+-- | A date (@YYYY-MM-DD@, a day that exists) at the start of a text,
+-- and the rest of the text. Ten characters followed by a digit are
+-- part of a longer number, and no date.
+leadingDate :: Text -> Maybe (Day, Text)
+leadingDate t = do
+  let (date, rest) = Text.splitAt 10 t
+  [year, month, day] <- Just $ Text.splitOn "-" date
+  guard $ map Text.length [year, month, day] == [4, 2, 2]
+  guard $ Text.all isDigit (year <> month <> day)
+  guard $ not (maybe False (isDigit . fst) (Text.uncons rest))
+  valid <- fromGregorianValid <$> readMay year <*> readMay month <*> readMay day
+  (, rest) <$> valid
+
+-- | The first date in a folder's name, wherever it stands (see
+-- 'leadingDate'). Ten characters with a digit right before or after
+-- them are part of a longer number, and no date.
+nameDate :: Text -> Maybe Day
+nameDate name = listToMaybe
+  [ day
+  | (before, rest) <- zip (Text.inits name) (Text.tails name)
+  , not (endsWithDigit before)
+  , Just (day, _) <- [leadingDate rest] ]
+  where
+    endsWithDigit = maybe False (isDigit . snd) . Text.unsnoc
+
+-- | Where a folder's date comes from.
+data FolderDateSource
+  = DateFromPictures  -- ^ The earliest exif date of its pictures.
+  | DateFromName      -- ^ A date in its name (see 'nameDate').
+  | DateGuessed       -- ^ The times of its files: a guess, which the
+                      -- scan reports (see 'guessedDates').
+  | DateUnknown       -- ^ None of these, for a folder without files:
+                      -- 'epochDate', which the scan reports too.
+  deriving (Show, Eq)
+
+-- | A folder's date and where it comes from, given the folder's name,
+-- the earliest day among its pictures, if any has a date, and all its
+-- files. The first of these that gives a date wins: the pictures, the
+-- name, then the day of the earliest time (modification or change) of
+-- the files, in UTC; a folder without files is dated 'epochDate'.
+chooseFolderDate :: ShortText -> Maybe Day -> [File]
+                 -> (Day, FolderDateSource)
+chooseFolderDate name pictures files
+  | Just day <- pictures = (day, DateFromPictures)
+  | Just day <- nameDate (TS.toText name) = (day, DateFromName)
+  | Just time <- minimumMay times = (fileDay time, DateGuessed)
+  | otherwise = (epochDate, DateUnknown)
+  where
+    times = concatMap (\f -> [fileMTime f, fileCTime f]) files
+    fileDay = utctDay . posixSecondsToUTCTime . timestampToPOSIX
+
+-- | The date of a folder whose images and statistics are finished (see
+-- 'finishFolder'), and where it comes from. The statistics hold the
+-- earliest date among the pictures.
+finishedDate :: PicDir -> (Day, FolderDateSource)
+finishedDate dir =
+  chooseFolderDate (pdName dir) (localDay . fst <$> sDateRange (pdStats dir))
+                   (concatMap allImageFiles (Map.elems (pdImages dir)) ++
+                    pdUntracked dir)
+
+-- | The folders (finished, see 'finishFolder') whose date is a guess
+-- or unknown, as scan errors.
+guessedDates :: [PicDir] -> [ProgressError]
+guessedDates dirs =
+  [ ProgressError (TS.toText (pdName d)) (prefix <> reason)
+  | d <- dirs
+  , (date, source) <- [finishedDate d]
+  , let day = pack (showGregorian date)
+  , reason <- case source of
+      DateGuessed -> [": dated " <> day <> " by the times of its files"]
+      DateUnknown -> [", and it has no files: dated " <> day]
+      DateFromPictures -> []
+      DateFromName -> [] ]
+  where
+    prefix = "no picture has a date and the name holds none"
 
 addDirToRepo :: Config -> PicDir -> RepoDirs -> RepoDirs
 addDirToRepo config dir =
@@ -398,16 +483,17 @@ buildFolderFromInodes config name path isSource contents lcache curation =
                          addImg config images' (loadImage config tname parent isSource lcache f)
                       ) Map.empty known
       untracked = map (\ii -> mkFileFromInode parent ii def) otherFiles
-  -- The derived values are left empty: 'finishFolder' computes them,
-  -- once the folder's directories are merged.
+  -- The derived values are left empty, and the date is 'epochDate':
+  -- 'finishFolder' computes them, once the folder's directories are
+  -- merged.
   in PicDir { pdName = tname
             , pdMainPath = dirpath
             , pdSecPaths = []
             , pdImages = images
             , pdTimeSort = Set.empty
             , pdUntracked = untracked
-            , pdYear = Nothing
-            , pdTimestamp = Nothing
+            , pdYear = dayYear epochDate
+            , pdDate = epochDate
             , pdExif = def
             , pdStats = zeroStats
             , pdEvent = curation
@@ -471,17 +557,6 @@ linkedStatus images img =
     (_, status) -> status
   where hasMaster name = maybe False (isJust . imgRawPath) (Map.lookup name images)
 
--- | The earliest date among images, if any has one.
-earliestDate :: Map ImageName Image -> Maybe LocalTime
-earliestDate =
-  -- Evaluated at each step (not only down to its Just).
-  Map.foldl' (\a img ->
-                case (a, imageLocalDate img) of
-                  (Just x, Just y) -> Just $! min x y
-                  (Nothing, d)     -> d
-                  (_, Nothing)     -> a
-             ) Nothing
-
 -- | Fills in a composite image's exif from its first component's (see
 -- 'fillCompositeExif'). Other images are left as they are.
 linkedExif :: Map ImageName Image -> Image -> Exif
@@ -542,11 +617,11 @@ finishFolder unshared =
                                     , imgExif = linkedExif linked img
                                     }) linked
       stats = addUntrackedFiles (pdUntracked dir) (computeImagesStats images)
-      timestamp = earliestDate images
+      (date, _) = finishedDate dir { pdImages = images, pdStats = stats }
   in dir { pdImages = images
          , pdTimeSort = buildTimeSort images
-         , pdYear = localDateToYear <$> timestamp
-         , pdTimestamp = timestamp
+         , pdYear = dayYear date
+         , pdDate = date
          , pdExif = buildGroupExif images
          , pdStats = stats
          }

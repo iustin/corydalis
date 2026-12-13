@@ -37,26 +37,26 @@ import           TestImport
 
 -- | A folder for the grouping tests: its name, its date, and whether
 -- it is an event.
-type TestFolder = (Text, Maybe Day, Bool)
+type TestFolder = (Text, Day, Bool)
 
-folderDate :: TestFolder -> Maybe Day
-folderDate (_, d, _) = d
+testFolderDay :: TestFolder -> Day
+testFolderDay (_, d, _) = d
 
 folderIsEvent :: TestFolder -> Bool
 folderIsEvent (_, _, e) = e
 
 grouped :: [TestFolder] -> [YearGroup TestFolder]
-grouped = groupFolders folderDate folderIsEvent
+grouped = groupFolders testFolderDay folderIsEvent
 
 -- | A month of folders that are all shown.
-shownMonth :: Maybe Int -> [TestFolder] -> MonthGroup TestFolder
+shownMonth :: Int -> [TestFolder] -> MonthGroup TestFolder
 shownMonth month = MonthGroup month . map (, False)
 
 -- | The name shown for a folder with pictures from the 11th to the
 -- 19th of July 2024.
 shownName :: Text -> Text
 shownName =
-  folderDisplayName $ Just (fromGregorian 2024 7 11, fromGregorian 2024 7 19)
+  folderDisplayName (fromGregorian 2024 7 11, fromGregorian 2024 7 19)
 
 -- | Names of images in a few sub-folders, so that sub-folders come
 -- back after others, and one is below another.
@@ -90,7 +90,7 @@ names = map (\(n, _, _) -> n)
 -- | A folder on the given day of 2024.
 on2024 :: Text -> Int -> Int -> Bool -> TestFolder
 on2024 name month day event =
-  (name, Just (fromGregorian 2024 month day), event)
+  (name, fromGregorian 2024 month day, event)
 
 -- | A year (2024) with the given number of day-to-day folders in each
 -- of its first months, and one event in January.
@@ -165,9 +165,13 @@ spec = parallel $ do
       shownName "2024-07-10 Norway" `shouldBe` "2024-07-10 Norway"
       shownName "2024-07-20 Norway" `shouldBe` "2024-07-20 Norway"
       shownName "2019-03-01 Scans" `shouldBe` "2019-03-01 Scans"
-    it "keeps the name of a folder without dated pictures" $
-      folderDisplayName Nothing "2024-07-11 Norway" `shouldBe`
-        "2024-07-11 Norway"
+    it "drops the date of a folder dated by its name alone" $ do
+      -- Its own day, as 'folderDaySpan' gives it without dated
+      -- pictures.
+      let day = fromGregorian 2024 7 11
+      folderDisplayName (day, day) "2024-07-11 Norway" `shouldBe` "Norway"
+      folderDisplayName (day, day) "2024-07-12 Norway" `shouldBe`
+        "2024-07-12 Norway"
     it "keeps a name that is only dates" $ do
       shownName "2024-07-11" `shouldBe` "2024-07-11"
       shownName "2024-07-11 " `shouldBe` "2024-07-11 "
@@ -182,6 +186,7 @@ spec = parallel $ do
       shownName "20240711 Norway" `shouldBe` "20240711 Norway"
       shownName "2024-13-11 Norway" `shouldBe` "2024-13-11 Norway"
       shownName "2024-07-32 Norway" `shouldBe` "2024-07-32 Norway"
+      shownName "2024-07-115 Norway" `shouldBe` "2024-07-115 Norway"
     it "keeps the dates that come later in the name" $
       shownName "2024-07-11 Norway 2024-07-19" `shouldBe` "Norway 2024-07-19"
     it "keeps what follows a date that isn't one" $
@@ -191,27 +196,19 @@ spec = parallel $ do
     it "gives no groups for no folders" $
       grouped [] `shouldBe` []
     it "groups by year and month, the oldest first" $ do
-      let a = ("a", Just (fromGregorian 2023 12 31), False)
+      let a = ("a", fromGregorian 2023 12 31, False)
           b = on2024 "b" 1 1 True
           c = on2024 "c" 1 20 False
           d = on2024 "d" 3 5 False
       grouped [d, c, a, b] `shouldBe`
-        [ YearGroup (Just 2023) [shownMonth (Just 12) [a]]
-        , YearGroup (Just 2024) [ shownMonth (Just 1) [b, c]
-                                , shownMonth (Just 3) [d]
-                                ]
+        [ YearGroup 2023 [shownMonth 12 [a]]
+        , YearGroup 2024 [ shownMonth 1 [b, c]
+                         , shownMonth 3 [d]
+                         ]
         ]
     it "keeps the order of the folders of a day" $ do
       let fs = [on2024 name 5 1 False | name <- ["c", "a", "b"]]
       map (names . yearFolders) (grouped fs) `shouldBe` [["c", "a", "b"]]
-    it "puts the folders without a date in a last group" $ do
-      let a = ("a", Nothing, False)
-          b = on2024 "b" 2 2 False
-          c = ("c", Nothing, True)
-      grouped [a, b, c] `shouldBe`
-        [ YearGroup (Just 2024) [shownMonth (Just 2) [b]]
-        , YearGroup Nothing [shownMonth Nothing [a, c]]
-        ]
     it "doesn't fold a year below the limit" $ do
       -- With the event, one folder below the limit.
       let fs = yearWith [foldMinFolders - 2]
@@ -220,8 +217,8 @@ spec = parallel $ do
     it "folds the day-to-day folders of a year at the limit" $ do
       let fs = yearWith [foldMinFolders - 1]
       case grouped fs of
-        [YearGroup (Just 2024) [jan]] -> do
-          mgMonth jan `shouldBe` Just 1
+        [YearGroup 2024 [jan]] -> do
+          mgMonth jan `shouldBe` 1
           names (mgShown jan) `shouldBe` ["event"]
           length (mgFolded jan) `shouldBe` foldMinFolders - 1
           mgFolded jan `shouldSatisfy` (not . any folderIsEvent)
@@ -234,27 +231,15 @@ spec = parallel $ do
           -- Enough folders in another month for the year to fold.
           rest = [ on2024 ("d" <> tshow i) 2 1 False | i <- [1..foldMinFolders] ]
       case grouped (party : late : trip : early : rest) of
-        [YearGroup (Just 2024) [jan, _]] -> do
+        [YearGroup 2024 [jan, _]] -> do
           mgFolders jan `shouldBe`
             [(early, True), (trip, False), (late, True), (party, False)]
           monthFolders jan `shouldBe` [early, trip, late, party]
         other -> expectationFailure $ "Unexpected groups: " ++ show other
-    it "folds the folders without a date like a year of a single month" $ do
-      let undated i event = ("u" <> tshow i, Nothing, event)
-          few = undated (0 :: Int) True :
-                [ undated i False | i <- [1..foldMinFolders - 2] ]
-          enough = few ++ [undated foldMinFolders False]
-      concatMap (concatMap mgFolded . ygMonths) (grouped few) `shouldBe` []
-      case grouped enough of
-        [YearGroup Nothing [mg]] -> do
-          mgMonth mg `shouldBe` Nothing
-          names (mgShown mg) `shouldBe` ["u0"]
-          length (mgFolded mg) `shouldBe` foldMinFolders - 1
-        other -> expectationFailure $ "Unexpected groups: " ++ show other
     it "folds month by month, and only several folders" $ do
       let fs = yearWith [foldMinFolders, 1, foldMinDayToDay]
       case grouped fs of
-        [YearGroup (Just 2024) [jan, feb, mar]] -> do
+        [YearGroup 2024 [jan, feb, mar]] -> do
           names (mgShown jan) `shouldBe` ["event"]
           length (mgFolded jan) `shouldBe` foldMinFolders
           -- A single day-to-day folder is shown as it is.
@@ -264,8 +249,8 @@ spec = parallel $ do
           length (mgFolded mar) `shouldBe` foldMinDayToDay
         other -> expectationFailure $ "Unexpected groups: " ++ show other
     it "decides the folding for each year on its own" $ do
-      let small = ("old", Just (fromGregorian 2023 6 1), False)
-          also = ("old too", Just (fromGregorian 2023 6 2), False)
+      let small = ("old", fromGregorian 2023 6 1, False)
+          also = ("old too", fromGregorian 2023 6 2, False)
           fs = small : also : yearWith [foldMinFolders]
       case grouped fs of
         [y2023, y2024] -> do
@@ -274,7 +259,7 @@ spec = parallel $ do
           length (concatMap mgFolded (ygMonths y2024)) `shouldBe` foldMinFolders
         other -> expectationFailure $ "Unexpected groups: " ++ show other
     it "keeps every folder, once" $ do
-      let fs = ("x", Nothing, True) : yearWith [50, 40, 3, 1, 60]
+      let fs = ("x", fromGregorian 2023 1 1, True) : yearWith [50, 40, 3, 1, 60]
           allFolders = concatMap yearFolders (grouped fs)
       sort (names allFolders) `shouldBe` sort (names fs)
   describe "imageSubFolder" $ do

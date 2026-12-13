@@ -47,7 +47,8 @@ import           Repository                     (File (..), Image (..),
                                                  Repository (..),
                                                  buildGroupExif, buildTimeSort,
                                                  computeImagesStats,
-                                                 computeRepoStats, mkImage,
+                                                 computeRepoStats, dayYear,
+                                                 epochDate, mkImage,
                                                  repoGlobalExif,
                                                  startupRepository)
 import           Repository.Build               (addDirToRepo,
@@ -735,8 +736,8 @@ createTestPicDir name =
          , pdImages = Map.empty
          , pdTimeSort = Set.empty
          , pdUntracked = []
-         , pdYear = Nothing
-         , pdTimestamp = Nothing
+         , pdYear = dayYear epochDate
+         , pdDate = epochDate
          , pdExif = def
          , pdStats = def
          , pdEvent = Unreviewed
@@ -964,6 +965,16 @@ convertTestImage args = do
 -- | Writes a real JPEG image, using ImageMagick.
 writeRealJpeg :: FilePath -> IO ()
 writeRealJpeg path = convertTestImage ["-size", "8x8", "xc:white", "jpeg:" ++ path]
+
+-- | Writes a real JPEG image, whose exif says when it was taken
+-- (@YYYY:MM:DD HH:MM:SS@), using ImageMagick and exiftool.
+writeDatedJpeg :: FilePath -> String -> IO ()
+writeDatedJpeg path time = do
+  writeRealJpeg path
+  (code, _, err) <- readProcess $
+    proc "exiftool" ["-q", "-overwrite_original", "-DateTimeOriginal=" ++ time, path]
+  unless (code == ExitSuccess) $
+    expectationFailure ("Failed to date test image: " ++ show err)
 
 -- | Writes a non-empty file, creating its directory if needed.
 writeNonEmpty :: FilePath -> IO ()

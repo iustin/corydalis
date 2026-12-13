@@ -43,7 +43,6 @@ module Handler.View ( getViewR
 
 import           Data.Aeson.Text               (encodeToLazyText)
 import qualified Data.Map.Strict               as Map
-import qualified Data.Text                     as Text
 import qualified Data.Text.Encoding            as Text (encodeUtf8)
 import qualified Data.Text.Short               as TS
 import           System.Log.FastLogger         (toLogStr)
@@ -342,8 +341,8 @@ viewInfoForImage params (images, folders) folder iname = do
   img <- locateCurrentImage picdir iname images
   let ImageNeighbours {..} = imageNeighbours (images, folders) img
       mk i = mkImageInfo i render params
-      y = maybe "?" (Text.pack . show) $ pdYear picdir
-      yurl = maybe SearchFoldersNoYearR (SearchFoldersByYearR . sformat int) $ pdYear picdir
+      y = tshow (pdYear picdir)
+      yurl = SearchFoldersByYearR (sformat int (pdYear picdir))
   return $
     ViewInfo y (render yurl [])
       folder (render (folderR folder) params)

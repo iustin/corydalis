@@ -45,9 +45,7 @@ module Handler.Events
   , declaredFolders
   , byYear
   , hintReason
-  , folderDays
   , folderDates
-  , yearLabel
   , personChoices
   , YamlTrouble (..)
   , yamlTrouble
@@ -57,7 +55,6 @@ import           Data.Char            (isDigit)
 import qualified Data.Map.Strict      as Map
 import qualified Data.Text            as Text
 import qualified Data.Text.Short      as TS
-import           Data.Time            (LocalTime (..), diffDays)
 
 import           Exif                 (GroupExif (gExifPeople))
 import           Handler.FolderGroups (FolderKind (..), folderKindName)
@@ -88,17 +85,13 @@ declaredFolders pics =
   ]
 
 -- | Groups folders by year, oldest first, and the folders of a year
--- by date (then name); folders without a year come last, as do the
--- folders without a date in their year.
-byYear :: [(PicDir, a)] -> [(Maybe Integer, [(PicDir, a)])]
+-- by date (then name).
+byYear :: [(PicDir, a)] -> [(Integer, [(PicDir, a)])]
 byYear rows =
-  map (\(_, (year, folders)) -> (year, sortOn (folderOrder . fst) folders)) .
-  Map.toAscList $
-  Map.fromListWith (\new old -> (fst old, snd old ++ snd new))
-    [ (yearOrder (pdYear dir), (pdYear dir, [row])) | row@(dir, _) <- rows ]
+  Map.toAscList . Map.map (sortOn (folderOrder . fst)) $
+  Map.fromListWith (++) [ (pdYear dir, [row]) | row@(dir, _) <- rows ]
   where
-    yearOrder y = (isNothing y, y)
-    folderOrder dir = (isNothing (pdTimestamp dir), pdTimestamp dir, pdName dir)
+    folderOrder dir = (pdDate dir, pdName dir)
 
 -- | Why a folder looks like an event, as a short sentence.
 hintReason :: EventHint -> Text
@@ -106,26 +99,13 @@ hintReason SeveralDays  = "Its pictures span more than two days."
 hintReason AWeekOrMore  = "Its pictures span a week or more."
 hintReason ManyPictures = "It has at least " <> tshow hintMinPics <> " pictures."
 
--- | The number of days a folder's pictures span, counting the first
--- and the last one.
-folderDays :: PicDir -> Maybe Integer
-folderDays dir = do
-  (start, end) <- sDateRange (pdStats dir)
-  pure $ diffDays (localDay end) (localDay start) + 1
-
--- | The dates of a folder's pictures, as text.
+-- | The days a folder spans (see 'folderDaySpan'), as text.
 folderDates :: PicDir -> Text
-folderDates dir =
-  case sDateRange (pdStats dir) of
-    Nothing -> "unknown"
-    Just (start, end)
-      | localDay start == localDay end -> day start
-      | otherwise -> day start <> " to " <> day end
-  where day = pack . formatTime defaultTimeLocale "%Y-%m-%d"
-
--- | The heading of a year's folders.
-yearLabel :: Maybe Integer -> Text
-yearLabel = maybe "Unknown year" tshow
+folderDates dir
+  | start == end = day start
+  | otherwise = day start <> " to " <> day end
+  where (start, end) = folderDaySpan dir
+        day = pack . formatTime defaultTimeLocale "%Y-%m-%d"
 
 -- | The label of what a folder's file declares.
 declaredLabel :: EventCuration -> Text
