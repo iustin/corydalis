@@ -55,6 +55,7 @@ import           Repository                     (File (..), Image (..),
                                                  startupRepository)
 import           Repository.Build               (addDirToRepo,
                                                  buildFolderFromInodes,
+                                                 coverCandidates,
                                                  finishFolder, folderHint,
                                                  hintMinPics)
 import           Repository.Scan                (launchScanFileSystem, scanAll,
@@ -776,6 +777,7 @@ createTestPicDir name =
          , pdDate = epochDate
          , pdExif = def
          , pdStats = def
+         , pdCoverCandidates = []
          , pdEvent = Unreviewed
          , pdEventErrors = []
          }
@@ -925,13 +927,14 @@ shouldBeLeftWithMessage actual expected  = case actual of
 
 -- * Helpers for the repository and preview tests
 
--- | A folder of the given images, with the values derived from them,
--- but the date and the year of 'createTestPicDir' (a test sets its
--- own); its end year is that of its latest dated picture, as
--- 'finishFolder' sets it, else the year of 'createTestPicDir'. The
--- searches by year expect the folder's year to be no later than its
--- pictures', and its end year to be its year when no picture has a
--- date: a test that sets the year keeps to both.
+-- | A folder of the given images, with the values derived from them
+-- (the cover candidates included), but the date and the year of
+-- 'createTestPicDir' (a test sets its own); its end year is that of
+-- its latest dated picture, as 'finishFolder' sets it, else the year
+-- of 'createTestPicDir'. The searches by year expect the folder's
+-- year to be no later than its pictures', and its end year to be its
+-- year when no picture has a date: a test that sets the year keeps to
+-- both.
 picDirWith :: ShortText -> [Image] -> PicDir
 picDirWith name images =
   let imgMap = Map.fromList [(imgName i, i) | i <- images]
@@ -940,6 +943,7 @@ picDirWith name images =
               , pdTimeSort = buildTimeSort imgMap
               , pdStats = computeImagesStats imgMap
               , pdExif = buildGroupExif imgMap
+              , pdCoverCandidates = coverCandidates imgMap
               }
   in dir { pdEndYear = dayYear (snd (folderDaySpan dir)) }
 
