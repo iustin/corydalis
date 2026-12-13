@@ -45,19 +45,20 @@ own keys and structure.
   name, the statistics, the exif, the status and the serial, with the
   `Store` instance that the compiler derives. `Repository` has no
   `Store` instance. `toStored` gives the stored form of a repository,
-  and `fromStored` builds a repository from it, with its folders by
-  day. `fromStored` names every field of `Repository`, so a new field
-  doesn't compile until it says where its value comes from. Loading the cache first shares the folders' values again (see
-  [Restoring sharing after loading the repository
+  and `fromStored` builds a repository from it, with its folders by day.
+  `fromStored` names every field of `Repository`, so a new field doesn't
+  compile until it says where its value comes from. Loading the cache
+  first shares the folders' values again (see [Restoring sharing after
+  loading the repository
   cache](2026-11-27-restore-sharing-on-cache-load.md)), and only then
   calls `fromStored`, so the map is built once, from the folders the
   repository keeps.
 
 The repository is encoded as before: the same five values, in the same
 order. Only the format's hash at the start of the cache changed, once,
-when the cache's type started to name `StoredRepository`. The folders by day are not part of
-the cached shape, so a change to `folderDayKey` needs no new
-`CacheRevision`.
+when the cache's type started to name `StoredRepository`. The folders by
+day are not part of the cached shape, so a change to `folderDayKey`
+needs no new `CacheRevision`.
 
 ## Measurements
 
@@ -115,10 +116,12 @@ to a half at 5,000 to 50,000.
 - Setting the folders costs the building of the second map: once per
   scan, and once per start from the cache.
 - A page can list the folders a search finds in their order by
-  filtering the folders by day. The folders' views and the events
-  page still sort what they show, as they group it, so that they stay
-  right for any input; on folders already in order, that sort is one
-  pass.
+  filtering the folders by day. The folders' views still sort what
+  they show, as they group it, so that they stay right for any input;
+  on folders already in order, that sort is one pass. The events page
+  takes its folders by name and sorts those of each year by
+  `folderDayKey`: the order is the same, but there the sort does real
+  work, on the folders of each year.
 - A folder's neighbours among all the folders are a lookup away; among
   those that a search finds, the map is walked outwards from the
   folder until one is found on each side.
