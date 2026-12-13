@@ -25,9 +25,15 @@ module Handler.SettingsSpec (spec) where
 import           TestImport
 
 import           Data.Time.LocalTime (getZonedTime)
+import           Utils.TimeZone      (ZoneSources (..))
 
 spec :: Spec
-spec = parallel $ withApp $ do
+spec = parallel $ do
+  zoneSourcesSpec
+  pageSpec
+
+pageSpec :: Spec
+pageSpec = withApp $ do
   it "loads the settings page and checks it looks right" $ do
     login
     checkRoute SettingsR
@@ -50,3 +56,18 @@ spec = parallel $ withApp $ do
     bodyContains $ quotedPathHtml (cfgCacheDir config)
     forM_ (cfgSourceDirs config ++ cfgOutputDirs config) $
       bodyContains . quotedPathHtml
+
+-- | The time zone's sources, other than the tests' own.
+zoneSourcesSpec :: Spec
+zoneSourcesSpec = do
+  let withTZ tz = withAppChanged (\app -> app { appZoneSources = (appZoneSources app) { zsTZ = tz } })
+  withTZ (Just "") $
+    it "says an empty TZ is UTC" $ do
+      login
+      checkRoute SettingsR
+      htmlAnyContain "li" "is set but empty: UTC"
+  withTZ Nothing $
+    it "says the local zone's file is used without TZ" $ do
+      login
+      checkRoute SettingsR
+      htmlAnyContain "li" "variable is not set: the local zone"

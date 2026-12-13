@@ -87,8 +87,11 @@
       <div .card-body>
         <ul>
           $maybe tz <- tzVariable
-            <li>the <span .monolight>TZ</span> variable:
-              <span .monolight>#{tz}
+            $if null tz
+              <li>the <span .monolight>TZ</span> variable is set but empty: UTC
+            $else
+              <li>the <span .monolight>TZ</span> variable:
+                <span .monolight>#{tz}
           $nothing
             <li>the <span .monolight>TZ</span> variable is not set: the local zone,
               from <span .monolight>#{quoteMarkup $ pack localTimeFile}</span>
