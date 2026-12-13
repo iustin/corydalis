@@ -144,8 +144,12 @@ spec = parallel $ withApp $ do
       htmlCount "a[href$=/image-record/h1?person=Rudolf]" 2
       checkRouteIsWithParams (ViewR "trip" "h1") [("person", "Rudolf")] 200
       checkRouteIsWithParams (ImageR "trip" "h2") [("person", "Rudolf")] 200
+      -- The links to the viewer have no search. Those to the other
+      -- views keep it.
       htmlCount "a[href$=/view/trip/h2]" 2
-      htmlCount "a[href*=person=Rudolf]" 0
+      htmlCount "a[href*=/view/trip/h2]" 2
+      htmlCount "a[href$=/image-metadata/h2?person=Rudolf]" 1
+      htmlCount "a[href$=/image-record/h2?person=Rudolf]" 2
       checkRouteIsWithParams (ViewR "trip" "h2") [("person", "Rudolf")] 404
       -- The link has the search as it was read, not as the address
       -- had it: here, for Rudolf and for Rudolf again.

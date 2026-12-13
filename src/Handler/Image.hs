@@ -66,17 +66,21 @@ imageViewRoute ImageRecord   = ImageRecordR
 
 -- | What all views of an image's page show.
 data ImagePage = ImagePage
-  { ipImage   :: !Image
-  , ipParams  :: !UrlParams
-    -- ^ The search the page was reached with, if it finds the image;
-    -- kept by the links to the viewer and to the other views.
-  , ipPrev    :: !(Maybe ImageName)
+  { ipImage        :: !Image
+  , ipParams       :: !UrlParams
+    -- ^ The search the page was reached with, whether or not it finds
+    -- the image; kept by the links to its other views.
+  , ipViewerParams :: !UrlParams
+    -- ^ That search if it shows the image (see 'searchShowsImage'),
+    -- and none otherwise: what the links to the viewer have, as the
+    -- viewer refuses an image that is not part of its search.
+  , ipPrev         :: !(Maybe ImageName)
     -- ^ The previous image of the folder, by time, if any.
-  , ipNext    :: !(Maybe ImageName)
+  , ipNext         :: !(Maybe ImageName)
     -- ^ The next one.
-  , ipSources :: !ImageExifSources
+  , ipSources      :: !ImageExifSources
     -- ^ Where its exif comes from (see 'imageExifSources').
-  , ipAllowed :: !(Symbol -> Bool)
+  , ipAllowed      :: !(Symbol -> Bool)
     -- ^ Which symbols the user may see (see 'getSymbolAccess').
   }
 
@@ -88,14 +92,15 @@ imagePage folder iname = do
   (params, atom) <- getAtomParams
   allowed <- getSymbolAccess
   -- The viewer refuses an image that is not part of its search.
-  let viewParams = if null params || searchShowsImage atom dir img
-                     then params
-                     else []
+  let viewerParams = if null params || searchShowsImage atom dir img
+                       then params
+                       else []
       images = pdTimeSort dir
       tkey = imageTimeKey img
   return ImagePage
     { ipImage = img
-    , ipParams = viewParams
+    , ipParams = params
+    , ipViewerParams = viewerParams
     , ipPrev = snd <$> Set.lookupLT tkey images
     , ipNext = snd <$> Set.lookupGT tkey images
     , ipSources = imageExifSources (pdImages dir) img
