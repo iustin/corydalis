@@ -51,6 +51,7 @@ module Indexer ( Symbol(..)
                , imagesShownForAtom
                , searchShowsImage
                , buildFolderMap
+               , foldersFoundByDay
                , searchImages
                , searchImagesAndSteps
                , folderSearchSteps
@@ -1847,6 +1848,12 @@ folderMayMatch a@(EventKind _) = folderSearchFunction a
 buildFolderMap :: Atom -> Repository -> RepoDirs
 buildFolderMap atom =
   filterFoldersBy (folderSearchFunction atom)
+
+-- | The folders that a search finds (those of 'buildFolderMap'), by
+-- day, then by name (see 'folderDayKey').
+foldersFoundByDay :: Atom -> Repository -> [PicDir]
+foldersFoundByDay atom =
+  filter (folderSearchFunction atom) . Map.elems . repoDirsByDay
 
 -- | Whether a search for folders finds any of the given ones (that
 -- 'buildFolderMap' would have among its results), stopping at the
