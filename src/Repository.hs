@@ -63,7 +63,9 @@ module Repository
   , RepoDirs
   , RepoStatus(..)
   , repoStatusBusy
-  , Repository(..)
+  , Repository(repoStats, repoExif, repoStatus, repoSerial)
+  , repoDirs
+  , setRepoDirs
   , startupRepository
   , StoredRepository(..)
   , toStored
@@ -562,18 +564,27 @@ repoStatusBusy RepoFinished {}  = False
 repoStatusBusy RepoError {}     = False
 
 data Repository = Repository
-  { repoDirs   :: !RepoDirs
-  , repoStats  :: !RepoStats
-  , repoExif   :: !GroupExif
-  , repoStatus :: !RepoStatus
-  , repoSerial :: !Int
+  { foldersByName :: !RepoDirs
+  , repoStats     :: !RepoStats
+  , repoExif      :: !GroupExif
+  , repoStatus    :: !RepoStatus
+  , repoSerial    :: !Int
   } deriving (Show)
 
+-- | The folders by name.
+repoDirs :: Repository -> RepoDirs
+repoDirs = foldersByName
+
+-- | Sets the folders of a repository. This is the only way to set
+-- them.
+setRepoDirs :: RepoDirs -> Repository -> Repository
+setRepoDirs dirs repo = repo { foldersByName = dirs }
+
 instance NFData Repository where
-  rnf Repository{..} = rnf repoDirs   `seq`
-                       rnf repoStats  `seq`
-                       rnf repoExif   `seq`
-                       rnf repoStatus `seq`
+  rnf Repository{..} = rnf foldersByName `seq`
+                       rnf repoStats     `seq`
+                       rnf repoExif      `seq`
+                       rnf repoStatus    `seq`
                        rnf repoSerial
 
 -- | Value to be set at application startup time.
@@ -581,11 +592,11 @@ instance NFData Repository where
 -- This will allow differentiation from "in progess of rescanning".
 startupRepository :: Repository
 startupRepository =
-   Repository { repoDirs   = Map.empty
-              , repoStats  = def
-              , repoExif   = def
-              , repoStatus = def
-              , repoSerial = 0
+   Repository { foldersByName = Map.empty
+              , repoStats     = def
+              , repoExif      = def
+              , repoStatus    = def
+              , repoSerial    = 0
               }
 
 -- | What the repository cache holds of a repository.
@@ -601,23 +612,25 @@ instance Store StoredRepository
 
 -- | A repository as the cache holds it.
 toStored :: Repository -> StoredRepository
-toStored Repository{..} =
-  StoredRepository { srDirs   = repoDirs
-                   , srStats  = repoStats
-                   , srExif   = repoExif
-                   , srStatus = repoStatus
-                   , srSerial = repoSerial
+toStored repo =
+  StoredRepository { srDirs   = repoDirs repo
+                   , srStats  = repoStats repo
+                   , srExif   = repoExif repo
+                   , srStatus = repoStatus repo
+                   , srSerial = repoSerial repo
                    }
 
 -- | The repository that the cache holds.
 fromStored :: StoredRepository -> Repository
-fromStored StoredRepository{..} =
-  Repository { repoDirs   = srDirs
-             , repoStats  = srStats
-             , repoExif   = srExif
-             , repoStatus = srStatus
-             , repoSerial = srSerial
-             }
+fromStored stored =
+  -- Every field is named, so that the compiler asks for a new one.
+  setRepoDirs (srDirs stored)
+    Repository { foldersByName = Map.empty
+               , repoStats     = srStats stored
+               , repoExif      = srExif stored
+               , repoStatus    = srStatus stored
+               , repoSerial    = srSerial stored
+               }
 
 -- | Changes an existing repository into starting state.
 rescanningRepository :: Repository -> Repository

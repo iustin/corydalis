@@ -57,7 +57,7 @@ sampleRepository config =
                       { pdEvent = DayToDay "/src/day/corydalis.yaml"
                       , pdEventErrors = [ EventFileUnused "/out/day/corydalis.yaml"
                                         , EventFileIgnored "/out2/day/corydalis.yaml" "bad" ] })
-  in (config, startupRepository { repoDirs = declared, repoSerial = 5 })
+  in (config, setRepoDirs declared startupRepository { repoSerial = 5 })
 
 -- | Decodes a repository cache, keeping only whether it worked, and
 -- what was decoded, shown (as 'Repository' has no 'Eq' instance).

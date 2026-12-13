@@ -642,9 +642,8 @@ scanFilesystem ctx serial = do
   -- repository's statistics and exif are not computed), and neither
   -- the transaction publishing it, nor whichever request reads it
   -- first, should do that work.
-  built <- evaluate $ force Repository
-             { repoDirs   = repo'
-             , repoStats  = stats
+  built <- evaluate . force $ setRepoDirs repo' startupRepository
+             { repoStats  = stats
              , repoExif   = rexif
              , repoStatus = RepoRendering { rsScanResults = wrscan,
                                             rsRenderGoal = wsrender }

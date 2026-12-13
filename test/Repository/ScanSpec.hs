@@ -572,7 +572,7 @@ spec = parallel $ do
               return ""
           folders = Map.keys . repoDirs
           setFolders ctx names = atomically . modifyTVar' (ctxRepo ctx) $ \r ->
-            r { repoDirs = Map.fromList [(n, createTestPicDir n) | n <- names] }
+            setRepoDirs (Map.fromList [(n, createTestPicDir n) | n <- names]) r
       it "records synchronous scan failures as RepoError" $ \ctx -> do
         serial <- atomically $ newRepo (ctxRepo ctx)
         result <- runScanAction ctx serial (throwString "scan exploded")
@@ -684,7 +684,7 @@ spec = parallel $ do
             untracked = mkImage config "sums" "folder" Nothing Nothing [] Nothing []
                           [simpleFile "SHA1SUMS"] Nothing MediaUnknown def
             dirs = addImageToRepo (repoDirs repo) untracked
-            repo' = repo { repoDirs = dirs }
+            repo' = setRepoDirs dirs repo
         null (renderableImages repo') `shouldBe` True
         pg <- forceBuildThumbCaches ctx repo'
         pgGoal pg `shouldBe` 0
@@ -718,7 +718,7 @@ spec = parallel $ do
               repo <- getRepo ctx
               let pictures = map (picture parent) names
               forM_ pictures $ mapM_ (writeNonEmpty . fileFullPath) . imgJpegPath
-              return repo { repoDirs = foldl' addImageToRepo Map.empty pictures }
+              return $ setRepoDirs (foldl' addImageToRepo Map.empty pictures) repo
             -- Which picture and size each error is about, from its
             -- item: the picture's name is in it, and the size ends it.
             about e = ( filter (\n -> ("/" <> n <> " ") `isInfixOf` peItem e) names
@@ -759,7 +759,7 @@ spec = parallel $ do
                              [(jpegFile ctx) { fileName = unImageName name <> ".jpg" }]
                              Nothing [] [] Nothing MediaImage def
             dirs = foldl' addImageToRepo (repoDirs repo) (map picture ["x", "y", "z"])
-        _ <- forceBuildThumbCaches ctx repo { repoDirs = dirs }
+        _ <- forceBuildThumbCaches ctx (setRepoDirs dirs repo)
         readChecked `shouldReturn` (3, 3)
       it "records a fully cached image as noops with an empty work goal" $ \ctx -> do
         let config = ctxConfig ctx

@@ -50,7 +50,7 @@ import           System.Process.Typed (byteStringInput, proc, readProcess,
 import           Indexer       (Atom (ConstTrue), Symbol (..), buildImageMap)
 import           Repository    (File (..), Image (..),
                                 PicDir (..), RepoDirs, Repository (..),
-                                imageTimeKey)
+                                imageTimeKey, repoDirs)
 import           Repository.Build (finishFolder)
 import           Stats         (CameraInfo (..), Occurrence (..))
 import           Utils.Timestamp (Timestamp (..))

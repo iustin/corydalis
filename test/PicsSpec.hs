@@ -1508,7 +1508,7 @@ spec = parallel $ do
             path = fileFullPath raw
             sizes = autoSizeList ctx
             dirs = addImageToRepo (repoDirs repo) (rawImage ctx raw)
-            repo' = repo { repoDirs = dirs }
+            repo' = setRepoDirs dirs repo
         writeFile path ("raw" :: ByteString)
         writeNonEmpty (embeddedImagePath config path)
         mapM_ (writeNonEmpty . scaledImagePath config path) sizes
@@ -1612,7 +1612,7 @@ spec = parallel $ do
         repo <- getRepo ctx
         let movie = movieFile ctx
             dirs = addImageToRepo (repoDirs repo) (movieImage ctx movie)
-            repo' = repo { repoDirs = dirs }
+            repo' = setRepoDirs dirs repo
         writeFile (fileFullPath movie) ("not a movie" :: ByteString)
         pg <- forceBuildThumbCaches ctx repo'
         pgGoal pg `shouldBe` length (autoSizeList ctx)
