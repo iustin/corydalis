@@ -93,11 +93,13 @@ test.describe('anonymous visitor', () => {
     expect(r.status).toBe(200);
     expect(r.body).not.toContain(lib());
     expect(r.body, 'relative paths').toContain('source: 2024/' + FOLDER);
-    r = await get(ctx, FURL + '/images/IMG_BAD');
-    expect(r.status).toBe(200);
-    expect(r.body).not.toContain(PROBLEM);
-    expect(r.body).not.toContain(lib());
-    expect(r.body, 'has the exif table').toContain('MIME type');
+    for (const view of ['images', 'image-metadata', 'image-record']) {
+      r = await get(ctx, `${FURL}/${view}/IMG_BAD`);
+      expect(r.status, view).toBe(200);
+      expect(r.body, view).not.toContain(PROBLEM);
+      expect(r.body, view).not.toContain(lib());
+      expect(r.body, `${view} shows the exif`).toContain('Orientation');
+    }
   });
 
   test("a failed preview shows a generic error, not the tool's output", async () => {
@@ -215,7 +217,9 @@ test.describe('logged in user', () => {
     r = await get(ctx, '/list/problems');
     expect(r.status).toBe(200);
     expect(r.body).toContain(PROBLEM);
-    r = await get(ctx, FURL + '/images/IMG_BAD');
+    r = await get(ctx, FURL + '/image-metadata/IMG_BAD');
+    expect(r.body, 'the exif warning').toContain(PROBLEM);
+    r = await get(ctx, FURL + '/image-record/IMG_BAD');
     expect(r.body, 'the exif warning').toContain(PROBLEM);
     expect(r.body, 'full paths').toContain(lib());
   });

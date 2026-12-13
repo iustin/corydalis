@@ -815,12 +815,14 @@ addEventFolderWith name files yaml = do
 problemWarning :: (IsString a) => a
 problemWarning = "Bad format in /srv/pictures/a.nef"
 
--- | An image with a problem (see 'problemWarning'): the
--- 'simpleRawImage', folder @test@ and name @a@.
+-- | An image with a problem (see 'problemWarning') in its file, and so
+-- in its own exif: the 'simpleRawImage', folder @test@ and name @a@.
 problemImage :: Config -> Image
 problemImage config =
   let img = simpleRawImage config
-  in img { imgExif = (imgExif img) { exifWarning = Set.singleton problemWarning } }
+      warn exif = exif { exifWarning = Set.singleton problemWarning }
+  in img { imgExif = warn (imgExif img)
+         , imgRawPath = (\f -> f { fileExif = warn (fileExif f) }) <$> imgRawPath img }
 
 -- | Injects the 'problemImage', once the initial scan (which would
 -- replace it) is done.

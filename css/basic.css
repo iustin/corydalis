@@ -1102,3 +1102,190 @@ a.folder-tile:hover .tile-name {
 .shell-quoted {
     white-space: pre-wrap;
 }
+
+/* The image page (see src/Handler/Image.hs). */
+.image-preview {
+    display: block;
+    max-width: 100%;
+    max-height: 60vh;
+    height: auto;
+    border-radius: var(--bs-border-radius);
+}
+
+.image-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 0.75rem;
+    margin-top: 0.5rem;
+}
+
+/* A field's label, beside its value. */
+.key-fields th,
+.record th {
+    width: 9rem;
+    font-weight: normal;
+    color: var(--bs-secondary-color);
+}
+
+/* No value, as opposed to a value of "none". */
+.no-value {
+    color: var(--bs-secondary-color);
+    font-style: italic;
+}
+
+/* Which file a value comes from: a quiet note, as values come from
+ * different files all the time. */
+.source-tag {
+    margin-left: 0.4rem;
+    padding: 0 0.3rem;
+    border: 1px solid var(--bs-border-color);
+    border-radius: var(--bs-border-radius-sm);
+    font-size: 0.75rem;
+    color: var(--bs-secondary-color);
+    white-space: nowrap;
+}
+
+.image-files td {
+    white-space: nowrap;
+}
+
+/* The metadata compared between the files: one column per file. The
+ * field and the image's value stay in view while the files' columns
+ * scroll (there can be many processed files). */
+.exif-compare {
+    --field-width: 10rem;
+    --result-width: 13rem;
+    /* Each cell has its own borders, so that the sticky ones keep
+     * theirs. */
+    border-collapse: separate;
+    border-spacing: 0;
+}
+
+.exif-compare .field,
+.exif-compare .result {
+    position: sticky;
+    z-index: 1;
+}
+
+.exif-compare .field {
+    left: 0;
+    min-width: var(--field-width);
+    max-width: var(--field-width);
+    font-weight: normal;
+    color: var(--bs-secondary-color);
+}
+
+.exif-compare .result {
+    left: var(--field-width);
+    min-width: var(--result-width);
+    max-width: var(--result-width);
+    border-right: 1px solid var(--bs-border-color);
+    font-weight: 500;
+}
+
+.exif-compare thead th {
+    vertical-align: bottom;
+    white-space: nowrap;
+}
+
+.exif-compare .source-name {
+    font-weight: normal;
+    color: var(--bs-secondary-color);
+}
+
+.exif-compare td.source-value {
+    min-width: 9rem;
+}
+
+/* The value the image took: shaded, quietly, as values come from
+ * different files all the time. */
+.exif-compare td.taken {
+    --bs-table-bg-state: var(--bs-secondary-bg);
+}
+
+/* A component's value that the composite image didn't take. */
+.exif-compare td.aside {
+    color: var(--bs-secondary-color);
+}
+
+.exif-compare td.same {
+    color: var(--bs-secondary-color);
+}
+
+.exif-compare .compare-group th {
+    background-color: var(--bs-tertiary-bg);
+    font-weight: 500;
+}
+
+/* The title of a group, and the note that the files agree, stay in view
+ * as the row scrolls sideways. */
+.exif-compare .compare-group span,
+.exif-compare td.same span {
+    position: sticky;
+    left: calc(var(--field-width) + var(--result-width) + 0.5rem);
+}
+
+.exif-compare .compare-group span {
+    left: 0.5rem;
+}
+
+/* On a phone, each field is a block: its label and the image's value,
+ * then each file's value under the file's name. */
+@media (max-width: 575.98px) {
+    .exif-compare thead {
+        display: none;
+    }
+
+    .exif-compare,
+    .exif-compare tbody,
+    .exif-compare tr,
+    .exif-compare th,
+    .exif-compare td {
+        display: block;
+    }
+
+    .exif-compare tr {
+        border-bottom: 1px solid var(--bs-border-color);
+        padding-block: 0.25rem;
+    }
+
+    .exif-compare th,
+    .exif-compare td {
+        border-bottom: none;
+        padding-block: 0.15rem;
+    }
+
+    .exif-compare .field,
+    .exif-compare .result {
+        position: static;
+        min-width: 0;
+        max-width: none;
+        border-right: none;
+    }
+
+    .exif-compare .field {
+        color: var(--bs-emphasis-color);
+        font-weight: 500;
+    }
+
+    .exif-compare .result::before {
+        content: "Image";
+    }
+
+    .exif-compare td.source-value::before {
+        content: attr(data-label);
+    }
+
+    .exif-compare .result::before,
+    .exif-compare td.source-value::before {
+        display: block;
+        font-size: 0.75rem;
+        font-weight: normal;
+        color: var(--bs-secondary-color);
+    }
+
+    .exif-compare td.same span {
+        position: static;
+    }
+}

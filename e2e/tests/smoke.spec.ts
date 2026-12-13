@@ -41,6 +41,8 @@ const PAGES = [
   `${FOLDER_URL}/list`,
   `${FOLDER_URL}/details`,
   `${FOLDER_URL}/images/IMG_0001`,
+  `${FOLDER_URL}/image-metadata/IMG_0001`,
+  `${FOLDER_URL}/image-record/IMG_0001`,
   `/view/${FOLDER}/IMG_0001`,
   '/settings',
   '/status',

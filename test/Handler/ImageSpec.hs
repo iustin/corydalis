@@ -24,10 +24,13 @@ module Handler.ImageSpec (spec) where
 
 import           TestImport
 
+import           Data.Default    (def)
 import qualified Data.Set        as Set
-import           Exif            (Exif (..))
-import           Handler.Image   (getImageR)
-import           Repository      (PicDir (pdImages))
+import           Exif            (Exif (..), LensInfo (..), unknownLens)
+import           Handler.Image   (getImageMetadataR, getImageR,
+                                  getImageRecordR)
+import           Repository      (File (..), Image (..), PicDir (pdImages),
+                                  mkImage)
 import           System.FilePath (takeDirectory)
 
 spec :: Spec
@@ -35,19 +38,25 @@ spec = parallel $ withApp $ do
   it "loads an image page and checks it looks right" $ do
     login
     checkNotFound $ ImageR "foo" "bar"
-  it "shows the full paths and the record to logged in users" $ do
+    checkNotFound $ ImageMetadataR "foo" "bar"
+    checkNotFound $ ImageRecordR "foo" "bar"
+  it "shows the files' names, and their full paths in the record to logged in users" $ do
     dir <- addScannedFolder "2020-01-01-trip" ["a.jpg"]
     login
     get $ ImageR "2020-01-01-trip" "a"
     statusIs 200
+    htmlAnyContain ".image-files td" "a.jpg"
+    bodyNotContains $ quotedPathHtml (dir </> "a.jpg")
+    get $ ImageRecordR "2020-01-01-trip" "a"
+    statusIs 200
     bodyContains $ quotedPathHtml (dir </> "a.jpg")
     -- The file's name in its folder.
-    bodyContains $ quotedPathHtml "a.jpg"
-    bodyContains "imgName"
+    htmlAnyContain ".card-header" "a.jpg"
+    htmlAnyContain ".record th" "Soft master"
   it "shows paths quoted for a shell, with their spaces as they are" $ do
     dir <- addScannedFolder "2020-01-02 it's  odd" ["a.jpg"]
     login
-    get $ ImageR "2020-01-02 it's  odd" "a"
+    get $ ImageRecordR "2020-01-02 it's  odd" "a"
     statusIs 200
     -- The parent of the folder's directory has no quote in it.
     bodyContains $ "<span class=\"shell-quoted\">&#39;" <> takeDirectory dir
@@ -58,15 +67,19 @@ spec = parallel $ withApp $ do
   it "shows the exif warnings to logged in users" $ do
     injectProblemImage
     login
-    get $ ImageR "test" "a"
-    statusIs 200
-    bodyContains problemWarning
+    forM_ [ImageR "test" "a", ImageMetadataR "test" "a", ImageRecordR "test" "a"] $ \route -> do
+      get route
+      statusIs 200
+      bodyContains problemWarning
   it "doesn't show the exif warnings to anonymous users" $ do
     injectProblemImage
-    page <- anonymousPage [] (getImageR "test" "a")
-    liftIO $ do
-      page `shouldNotSatisfy` (problemWarning `isInfixOf`)
-      page `shouldSatisfy` ("MIME type" `isInfixOf`)
+    forM_ [ getImageR "test" "a", getImageMetadataR "test" "a"
+          , getImageRecordR "test" "a" ] $ \handler -> do
+      page <- anonymousPage [] handler
+      liftIO $ do
+        page `shouldNotSatisfy` (problemWarning `isInfixOf`)
+        page `shouldNotSatisfy` ("Warnings" `isInfixOf`)
+        page `shouldSatisfy` ("Orientation" `isInfixOf`)
   it "links a composite image and its components both ways" $ do
     _ <- addScannedFolder "2020-01-02-pano" ["d_01.jpg", "d_02.jpg", "d_01-03.jpg"]
     login
@@ -122,17 +135,23 @@ spec = parallel $ withApp $ do
         ]
       login
       checkRouteIsWithParams (ImageR "trip" "h1") [("person", "Rudolf")] 200
-      htmlCount "a[href$=/view/trip/h1?person=Rudolf]" 1
+      -- The preview and the button.
+      htmlCount "a[href$=/view/trip/h1?person=Rudolf]" 2
+      htmlCount "a[href*=/view/trip/h1]" 2
+      -- So do the other views.
+      htmlCount "a[href$=/image-metadata/h1?person=Rudolf]" 1
+      -- The tab, and the note under the files.
+      htmlCount "a[href$=/image-record/h1?person=Rudolf]" 2
       checkRouteIsWithParams (ViewR "trip" "h1") [("person", "Rudolf")] 200
       checkRouteIsWithParams (ImageR "trip" "h2") [("person", "Rudolf")] 200
-      htmlCount "a[href$=/view/trip/h2]" 1
+      htmlCount "a[href$=/view/trip/h2]" 2
       htmlCount "a[href*=person=Rudolf]" 0
       checkRouteIsWithParams (ViewR "trip" "h2") [("person", "Rudolf")] 404
       -- The link has the search as it was read, not as the address
       -- had it: here, for Rudolf and for Rudolf again.
       checkRouteIsWithParams (ImageR "trip" "h1")
         [("and", ""), ("person", "Rudolf"), ("person", "Rudolf")] 200
-      htmlCount "a[href$=/view/trip/h1?person=Rudolf]" 1
+      htmlCount "a[href$=/view/trip/h1?person=Rudolf]" 2
       checkRoute $ ViewR "trip" "h2"
     it "keeps the search for a hidden component of a composite image it finds" $ do
       config <- ctxConfig . appContext <$> getTestYesod
@@ -142,7 +161,7 @@ spec = parallel $ withApp $ do
       injectImages (toList (pdImages dir))
       login
       checkRouteIsWithParams (ImageR "f" "d_01") [("folder", "f")] 200
-      htmlCount "a[href$=/view/f/d_01?folder=f]" 1
+      htmlCount "a[href$=/view/f/d_01?folder=f]" 2
       checkRouteIsWithParams (ViewR "f" "d_01") [("folder", "f")] 200
     it "refuses a search that is not valid, and problems for anonymous users" $ do
       config <- ctxConfig . appContext <$> getTestYesod
@@ -151,3 +170,179 @@ spec = parallel $ withApp $ do
       checkRouteIsWithParams (ImageR "trip" "h1") [("no-such-filter", "x")] 400
       r <- runAnonymousHandler [("problem", "bad")] (getImageR "trip" "h1")
       liftIO $ void r `shouldSatisfy` isPermissionDenied "problem"
+  describe "the views of an image" $ do
+    it "mark their own tab" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [exifImage config "trip" "h1" id]
+      login
+      forM_ [ (ImageR "trip" "h1", "Overview")
+            , (ImageMetadataR "trip" "h1", "Metadata by file")
+            , (ImageRecordR "trip" "h1", "Record") ] $ \(route, tab) -> do
+        get route
+        statusIs 200
+        htmlCount ".toolbar .nav-link.active" 1
+        htmlAnyContain ".toolbar .nav-link.active" tab
+    it "name the files the overview's fields come from, if there are several" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages (toList (pdImages (mixedExifFolder config)))
+      injectImages [exifImage config "trip" "h1" $ \e -> e { exifCity = Just (mkSym "C") }]
+      login
+      get $ ImageR "f" "a"
+      statusIs 200
+      htmlAnyContain ".source-tag" "Sidecar"
+      htmlAnyContain ".source-tag[title=a.nef]" "Raw"
+      get $ ImageR "trip" "h1"
+      statusIs 200
+      htmlCount ".source-tag" 0
+    it "compare the metadata between the files, marking the values taken" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages (toList (pdImages (mixedExifFolder config)))
+      login
+      get $ ImageMetadataR "f" "a"
+      statusIs 200
+      -- A column per file, after the field and the image's value.
+      htmlCount ".exif-compare thead th" 6
+      htmlAnyContain ".compare-group" "Differ between files"
+      htmlAnyContain "td.taken" "C1"
+      htmlNoneContain "td.taken" "C2"
+      htmlAnyContain "td.source-value" "C2"
+      -- Both processed files' keywords are taken.
+      htmlAnyContain "td.taken" "K1"
+      htmlAnyContain "td.taken" "K2"
+      htmlAnyContain ".in-no-file" "In no file: "
+      htmlAnyContain ".in-no-file" "caption"
+      -- The files all have the default orientation.
+      htmlAnyContain "td.same" "same in all files"
+      -- Only a component's values are left aside.
+      htmlCount "td.aside" 0
+    it "show a single file's values, not that they are the same" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [exifImage config "trip" "h1" id]
+      login
+      get $ ImageMetadataR "trip" "h1"
+      statusIs 200
+      htmlCount "td.same" 0
+      htmlAnyContain "td.taken" "normal"
+      htmlAnyContain ".compare-group" "In the file"
+      htmlNoneContain ".compare-group" "Same in all files"
+    it "compare a composite image with its first component" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages (toList (pdImages (mixedExifFolder config)))
+      login
+      get $ ImageMetadataR "f" "d_01-02"
+      statusIs 200
+      htmlAnyContain ".exif-compare thead th" "First component"
+      htmlAnyContain "td.taken" "Cam"
+      -- The component's values the composite doesn't take are set
+      -- aside (here, one the component doesn't have).
+      htmlAnyContain "td.aside" "—"
+      htmlNoneContain "td.aside" "Cam"
+      -- It has one file: its component's column doesn't make the
+      -- file's values "the same in all files".
+      htmlAnyContain ".compare-group" "In the file"
+      htmlNoneContain ".compare-group" "Same in all files"
+    it "count each file's tags on the fields it gave" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages (toList (pdImages (mixedExifFolder config)))
+      login
+      get $ ImageR "f" "a"
+      statusIs 200
+      -- People.
+      htmlCount ".source-tag[title=a.xmp]" 1
+      -- Keywords.
+      htmlCount ".source-tag[title=a.jpg]" 1
+      htmlCount ".source-tag[title=a.jpeg]" 1
+      -- Capture time, location, camera and orientation.
+      htmlCount ".source-tag[title=a.nef]" 4
+      get $ ImageR "f" "d_01-02"
+      statusIs 200
+      htmlAnyContain ".source-tag[title=d_01]" "First component"
+    it "list all the image's files, the untracked ones too" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let img = exifImage config "trip" "h1" id
+          -- A copy of its raw file, by another name.
+          untracked = [ f { fileName = "h1.txt" } | f <- maybeToList (imgRawPath img) ]
+      injectImages [img { imgUntracked = untracked }]
+      injectImages (toList (pdImages (mixedExifFolder config)))
+      login
+      get $ ImageR "trip" "h1"
+      statusIs 200
+      htmlAnyContain ".image-files td" "h1.txt"
+      htmlAnyContain ".image-files td" "Untracked"
+      get $ ImageRecordR "trip" "h1"
+      statusIs 200
+      htmlAnyContain ".card-header" "h1.txt"
+      get $ ImageR "f" "a"
+      htmlCount ".image-files tbody tr" 4
+      get $ ImageRecordR "f" "a"
+      -- The image's, then each file's.
+      htmlCount ".card-header" 5
+    it "lead to the neighbouring images in the same view" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages (toList (pdImages (mixedExifFolder config)))
+      login
+      forM_ [ (ImageMetadataR "f" "a", "/image-metadata/")
+            , (ImageRecordR "f" "a", "/image-record/")
+            , (ImageR "f" "a", "/images/") ] $ \(route, path) -> do
+        get route
+        statusIs 200
+        htmlCount (".page-head a[href*=" <> path <> "]") 2
+        htmlCount ".page-head a" 2
+    it "give a composite image's range and a component's composites in the record" $ do
+      _ <- addScannedFolder "2020-01-06-pano" ["d_01.jpg", "d_02.jpg", "d_01-03.jpg"]
+      login
+      get $ ImageRecordR "2020-01-06-pano" "d_01-03"
+      statusIs 200
+      -- Only the range names d_03.
+      htmlAnyContain ".record td" "d_03"
+      get $ ImageRecordR "2020-01-06-pano" "d_02"
+      statusIs 200
+      htmlAnyContain ".record td" "d_01-03"
+    it "show anonymous users the files' paths relative to the library" $ do
+      dir <- addScannedFolder "2020-01-07-trip" ["a.jpg"]
+      page <- anonymousPage [] (getImageRecordR "2020-01-07-trip" "a")
+      liftIO $ do
+        page `shouldNotSatisfy` (pack dir `isInfixOf`)
+        page `shouldSatisfy` ("shell-quoted" `isInfixOf`)
+    it "group only the fields some file has" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages (toList (pdImages (mixedExifFolder config)))
+      login
+      get $ ImageMetadataR "f" "a"
+      statusIs 200
+      htmlCount ".compare-group" 4
+      htmlNoneContain ".in-no-file" "city"
+      htmlCount ".composite-note" 0
+      get $ ImageMetadataR "f" "d_01-02"
+      htmlCount ".composite-note" 1
+    it "give a lens's specification if it has no name" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let specOnly = unknownLens { liSpec = mkSym "24-70mm f/2.8" }
+      injectImages [exifImage config "trip" "h1" $ \e -> e { exifLens = specOnly }]
+      login
+      get $ ImageR "trip" "h1"
+      statusIs 200
+      htmlAnyContain ".key-fields td" "24-70mm f/2.8"
+      -- Not a link to the lens "unknown".
+      htmlCount ".key-fields a[href*=/stats/lens/]" 0
+    it "name only the file of the lens's name, not of its specification" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let named = unknownLens { liName = mkSym "Lens A" }
+          raw = exifImage config "trip" "h1" $ \e -> e { exifLens = named }
+          withSpec = def { exifLens = unknownLens { liSpec = mkSym "35mm F1.8" } }
+          jpegs = [ f { fileName = "h1.jpg", fileExif = withSpec } | f <- maybeToList (imgRawPath raw) ]
+      injectImages [ mkImage config (imgName raw) (imgParent raw) (imgRawPath raw) Nothing
+                       jpegs Nothing [] [] Nothing (imgType raw) (imgFlags raw) ]
+      login
+      get $ ImageR "trip" "h1"
+      statusIs 200
+      htmlAnyContain ".key-fields a[href*=/stats/lens/]" "Lens A"
+      htmlAnyContain ".source-tag[title=h1.nef]" "Raw"
+      htmlCount ".source-tag[title=h1.jpg]" 0
+    it "show a camera's make without its name" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [exifImage config "trip" "h1" $ \e -> e { exifMake = Just (mkSym "MakeOnly") }]
+      login
+      get $ ImageR "trip" "h1"
+      statusIs 200
+      htmlAnyContain ".key-fields td" "MakeOnly"

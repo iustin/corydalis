@@ -1,0 +1,34 @@
+<div .page-head>
+  ^{generatePrevNext (imageTimeKey img) (pdTimeSort ipDir) (imageViewRoute view folder . snd)}
+  <h1>#{imgName img}
+
+<div .summary>
+  <span>
+    <span .fa-regular .fa-folder aria-hidden="true">
+    <a href=@{folderR folder}>#{folder}
+  $maybe time <- captured
+    <span>
+      <span .fa-regular .fa-calendar aria-hidden="true">
+      #{time}
+  $if isJust city || isJust country
+    <span>
+      <span .fa-solid .fa-location-dot aria-hidden="true">
+      $maybe c <- city
+        <a href="@?{(SearchR, [(symbolName TCity, TS.toText c)])}">#{c}
+      $if isJust city && isJust country
+        \ · #
+      $maybe c <- country
+        <a href="@?{(SearchR, [(symbolName TCountry, TS.toText c)])}">#{c}
+  $if not (Text.null equipment)
+    <span>
+      <span .fa-solid .fa-camera aria-hidden="true">
+      #{equipment}
+  <span>
+    <span .fa-regular .fa-file aria-hidden="true">
+    #{counted (length files) "file" "files"}, #{showBinary size}
+  <span>
+    #{kind}
+    $if softMaster
+      , soft master
+
+^{viewsToolbar tabs mempty}
