@@ -205,10 +205,10 @@ spec = parallel $ do
         -- Without dated pictures, the folder's own day.
         folderDates (createTestPicDir "none")
           { pdDate = fromGregorian 2020 7 7 }
-          `shouldBe` "2020-07-07"
-        folderDates (datedPics config "one" 3 3) `shouldBe` "2020-06-03"
-        folderDates (datedPics config "two" 3 4) `shouldBe` "2020-06-03 to 2020-06-04"
-        folderDates (datedPics config "four" 1 4) `shouldBe` "2020-06-01 to 2020-06-04"
+          `shouldBe` "Tuesday, July 7, 2020"
+        folderDates (datedPics config "one" 3 3) `shouldBe` "Wednesday, June 3, 2020"
+        folderDates (datedPics config "two" 3 4) `shouldBe` "June 3–4, 2020"
+        folderDates (datedPics config "four" 1 4) `shouldBe` "June 1–4, 2020"
     describe "personChoices" $
       it "lists the draft's people, checked, then the pictures' others" $ \config ->
         personChoices (EventDraft Nothing "" ["Cid", "Ann"])
@@ -313,14 +313,14 @@ spec = parallel $ do
       htmlAllContain "#declared-tab .badge" "0"
       bodyContains "<h2 class=\"h4\">2020</h2>"
       bodyContains "/curate/events/2020-06-01-trip\">2020-06-01-trip</a>\n</td>\n\
-                   \<td>2020-06-01 to 2020-06-05</td>\n<td class=\"number\">5</td>\n\
+                   \<td>June 1–5, 2020</td>\n<td class=\"number\">5</td>\n\
                    \<td class=\"number\">2</td>\n<td>Getaway</td>\n\
                    \<td>Its pictures span more than two days.</td>"
       -- Its pictures have no date, but its name has one, of the same
       -- year: a single year for both.
       htmlCount "#suggested h2" 1
       bodyContains "/curate/events/2020-07-07-picnic\">2020-07-07-picnic</a>\n</td>\n\
-                   \<td>2020-07-07</td>\n<td class=\"number\">1</td>\n\
+                   \<td>Tuesday, July 7, 2020</td>\n<td class=\"number\">1</td>\n\
                    \<td class=\"number\">52</td>\n<td>Occasion</td>\n\
                    \<td>It has at least 52 pictures.</td>"
       htmlNoneContain "#declared a" "2020-07-07-picnic"
