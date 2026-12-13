@@ -247,18 +247,84 @@ spec = parallel $ do
         login
         get $ ViewR "f" "d_02"
         statusIs 200
-      it "returns 404 for a hidden component whose composite is filtered out" $ do
-        addCompositeImages
-        login
-        request $ do
-          setUrl $ ViewR "f" "d_02"
-          addGetParam "folder" "nav-a"
-        statusIs 404
-      it "returns 404 for an image filtered out by the search" $ do
+      it "views a picture that the search doesn't find, within the search" $ do
         addNavigationImages
         login
         request $ do
           setUrl $ ViewR "nav-b" "1"
+          addGetParam "folder" "nav-a"
+        statusIs 200
+        -- Its neighbours are the pictures that the search finds around
+        -- it: here, none after it, where the folder has another.
+        request $ do
+          setUrl $ ImageInfoR "nav-b" "1"
+          addGetParam "folder" "nav-a"
+        statusIs 200
+        v <- responseJson
+        jsonShouldBe v ["current", "view"] "http://localhost:3000/view/nav-b/1?folder=nav-a"
+        jsonShouldBe v ["prev", "info"] "http://localhost:3000/image/info/nav-a/1?folder=nav-a"
+        jsonShouldBe v ["next"] Null
+      it "views a hidden component whose composite the search doesn't find, within the search" $ do
+        addCompositeImages
+        addNavigationImages
+        login
+        request $ do
+          setUrl $ ImageInfoR "f" "d_02"
+          addGetParam "folder" "nav-a"
+        statusIs 200
+        v <- responseJson
+        jsonShouldBe v ["current", "name"] "d_02"
+        -- Not the composite image, which comes before it in its folder.
+        jsonShouldBe v ["prev"] Null
+        jsonShouldBe v ["next", "info"] "http://localhost:3000/image/info/nav-a/1?folder=nav-a"
+      it "goes by the search for everything when the search finds no pictures" $ do
+        addNavigationImages
+        login
+        -- A search for folders, and one for pictures that finds none.
+        forM_ [("kind", "vacation"), ("folder", "nav-z")] $ \(name, value) -> do
+          request $ do
+            setUrl $ ImageInfoR "nav-b" "1"
+            addGetParam name value
+          statusIs 200
+          v <- responseJson
+          jsonShouldBe v ["current", "view"] "http://localhost:3000/view/nav-b/1?all=0"
+          jsonShouldBe v ["prev", "info"] "http://localhost:3000/image/info/nav-a/1?all=0"
+          jsonShouldBe v ["next", "info"] "http://localhost:3000/image/info/nav-b/2?all=0"
+          -- The page of the viewer has the same.
+          request $ do
+            setUrl $ ViewR "nav-b" "1"
+            addGetParam name value
+          statusIs 200
+          bodyContains "/image/info/nav-b/2?all=0"
+          bodyNotContains (unpack (name <> "=" <> value))
+          request $ do
+            setUrl RandomImageInfoR
+            addGetParam name value
+          statusIs 200
+          bodyContains "?all=0"
+          bodyNotContains (unpack (name <> "=" <> value))
+      it "picks a random picture among those that the search finds" $ do
+        addNavigationImages
+        login
+        -- The search finds one picture, of the three: picked each time.
+        forM_ [1 .. 10 :: Int] $ \_ -> do
+          request $ do
+            setUrl RandomImageInfoR
+            addGetParam "folder" "nav-a"
+          statusIs 200
+          v <- responseJson
+          jsonShouldBe v ["current", "info"] "http://localhost:3000/image/info/nav-a/1?folder=nav-a"
+      it "doesn't find a picture that its folder doesn't have, with or without a search" $ do
+        addNavigationImages
+        login
+        checkNotFound $ ViewR "nav-b" "3"
+        checkNotFound $ ImageInfoR "nav-b" "3"
+        request $ do
+          setUrl $ ViewR "nav-b" "3"
+          addGetParam "folder" "nav-a"
+        statusIs 404
+        request $ do
+          setUrl $ ImageInfoR "nav-b" "3"
           addGetParam "folder" "nav-a"
         statusIs 404
     describe "image information" $ do

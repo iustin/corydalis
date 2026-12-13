@@ -4,8 +4,9 @@ Date: 2026-12-09. Status: accepted. Extended on 2026-12-12 with [a
 value tried in its own folders](#a-value-is-tried-in-its-own-folders-2026-12-12)
 and [stepping by event](#stepping-by-event-2026-12-12), and on
 2026-12-13 with [the folder page within a
-search](#the-folder-page-within-a-search-2026-12-13) and [the image
-page within a search](#the-image-page-within-a-search-2026-12-13).
+search](#the-folder-page-within-a-search-2026-12-13), [the image
+page within a search](#the-image-page-within-a-search-2026-12-13) and
+[the viewer within a search](#the-viewer-within-a-search-2026-12-13).
 
 ## Context
 
@@ -592,7 +593,10 @@ nothing. Such a picture is a hidden component of a composite image
 that the search finds, reached through the list of its folder, or
 any picture by a typed address. With a search that finds no pictures
 at all, such as one by kind of event, both buttons are disabled; only
-a typed address leads there.
+a typed address leads there. (Since [the viewer within a
+search](#the-viewer-within-a-search-2026-12-13), any picture of a
+folder reached from a search is linked with the search, and a search
+that finds no pictures counts as the one for everything.)
 
 **All the views of the page step the same way.** The page has three
 views (see [Where an image's exif comes
@@ -603,7 +607,10 @@ it doesn't find the picture, so that changing the view doesn't change
 where the buttons lead. Only the links to the viewer drop the search,
 and only when it doesn't show the picture (`searchShowsImage`; it
 does show a hidden component of a composite image that it finds), as
-the viewer refuses a picture that is not part of its search.
+the viewer refuses a picture that is not part of its search. (No
+longer since [the viewer within a
+search](#the-viewer-within-a-search-2026-12-13), which shows any
+picture.)
 
 **The pictures come from the search cache**, as the viewer's do.
 
@@ -614,7 +621,9 @@ search shows. The page that a name opens then steps within the
 search. A list of all the pictures links with the search for
 everything, so the page moves there as the viewer does: on into the
 next folder, and past the hidden components of composite images,
-which a page without any search goes through.
+which a page without any search goes through. (Since [the viewer
+within a search](#the-viewer-within-a-search-2026-12-13), the list of
+a folder keeps the search for all its pictures.)
 
 ### Alternatives
 
@@ -642,3 +651,89 @@ page of a search that is not in the cache pays for the search once.
 - The path at the top of an image's page leads to the folder without
   the search, as the paths of all the pages are plain addresses; the
   link to the folder under the image's name keeps it.
+
+## The viewer within a search (2026-12-13)
+
+The viewer shows any picture of a folder within the search that it is
+given, also one that the search doesn't find, and the pages keep their
+search on all their links to the viewer and to the pages of pictures.
+
+### Context
+
+The viewer showed a picture only if its search shows it, and answered
+"not found" otherwise. Every page that links its pictures to the
+viewer had to know which of them the search shows, and drop the
+search from the links of the others: the folder's page (its grid, its
+list and its slideshow) and the image's page (its preview and its
+button to the viewer). Both pages asked the search about all the
+pictures of the folder on every load with a search
+(`searchShowsImage`), and had a second set of parameters for these
+links (`pgPicParams` and `ipViewerParams`), beside the search that
+their other links keep.
+
+Since [the part above](#the-image-page-within-a-search-2026-12-13),
+the image's page steps from a picture that the search doesn't find to
+the found pictures around it. The viewer finds a picture's neighbours
+the same way, by its place in the order (`imageNeighbours`): only the
+refusal kept it from doing so.
+
+### Decision
+
+**The viewer shows any picture of a folder within its search.** Its
+previous and next are the pictures that the search finds around it,
+as on the image's page. Only a picture that doesn't exist is not
+found.
+
+**Every link to the viewer or to an image's page keeps the search of
+its page.** The folder's page and the image's page have one set of
+parameters each, the search, for all the links that keep it; the links
+between a composite image and its components, and the path at the top
+of an image's page, still have none. A picture of a folder reached
+from a search opens in the viewer within the search, whether the
+search finds it or not; before, a picture that the search doesn't find
+opened without it, among all the pictures.
+
+**A search that finds no pictures counts as the search for
+everything**, in the viewer and on an image's page reached with a
+search (`viewerSearch`). Such a search is one for folders, such as by
+kind of event, which never finds pictures; or one for pictures that
+finds none, such as one for two people who are in a folder but on
+different pictures of it. The pages would otherwise show a picture
+with nothing to step to; they go by the search for everything
+instead, as the viewer does without a search, and write it (`all=0`)
+on their links.
+Whether the search finds pictures is read from its results, which
+the pages read anyway.
+
+### Alternatives
+
+| Alternative | For it | Why not |
+| --- | --- | --- |
+| Keeping the refusal, and the links that drop the search | A picture that the search doesn't find opens among all the pictures, as before | Each page that links pictures has to know which of them the search shows, and a second set of parameters for those links. |
+| The viewer showing the nearest picture that the search finds, instead of the one asked for | The viewer always shows a found picture | A click on a picture would open another one. The links would still have to know which pictures the search shows, to avoid that. |
+| A search that finds no pictures kept as it is | The viewer keeps the search that it is given | The viewer is stuck on one picture, which an ordinary link from a folder's page found by such a search leads to. |
+| Telling a search that can't find pictures by its terms (`atomFindsFiles`), rather than by its results | Known before searching | It misses a search that can find pictures but finds none, such as the one for two people above; the results are read anyway. |
+| A search for folders finding the pictures of the folders it finds | The viewer would step through the pictures of the vacations, for a search by kind | It changes what such a search means for the pages of pictures (the grid and the list too), which is a matter of the search's language, not decided here. |
+
+### Measurements
+
+None were taken. The pages no longer ask the search about all the
+pictures of a folder on every load; the viewer checks whether its
+results, which it reads anyway, are empty. A search that finds no
+pictures makes the viewer read the results of the search for
+everything too, from the search cache, as a viewer without a search
+does.
+
+### Consequences
+
+- From a folder reached from a search, the way to see its other
+  pictures one by one is to leave the search, as for the steps of an
+  image's page.
+- A viewer or an image's page opened with a search that finds no
+  pictures has that search only in its own address: its links have
+  the search for everything. Leaving such a page doesn't lead back to
+  the search; nor did it before, when the folder's links to the viewer
+  and to the image's page dropped it.
+- An image's page reached with a search that finds no pictures steps
+  as the viewer does, on into the next folder, where the part above
+  disabled both its buttons.

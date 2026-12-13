@@ -626,23 +626,21 @@ pageSpec = do
       checkRoute $ FolderListR "f"
       htmlCount "table#imagelist tbody tr" 4
   describe "a folder reached with a search" $ do
-    it "shows all the pictures, and keeps the search for the ones it finds" $ do
+    it "shows all the pictures, and keeps the search for all of them" $ do
       addTrip
       login
       checkRouteIsWithParams (FolderR "trip") [("person", "Rudolf")] 200
       htmlCount "#folder-grid a.grid-item" 6
       htmlCount "a.grid-item[href$=/view/trip/hills/h1?person=Rudolf]" 1
-      htmlCount "a.grid-item[href*=person=Rudolf]" 1
-      htmlCount "a.grid-item[href$=/view/trip/hills/h2]" 1
+      htmlCount "a.grid-item[href$=/view/trip/hills/h2?person=Rudolf]" 1
+      htmlCount "a.grid-item[href$=?person=Rudolf]" 6
       -- The slideshow starts at a picture that the search doesn't find.
-      htmlCount "a.slideshow[href$=/view/trip/arrival]" 1
+      htmlCount "a.slideshow[href$=/view/trip/arrival?person=Rudolf]" 1
       -- The tabs keep it.
       htmlCount ".toolbar .nav-link[href$=/folder/trip/list?person=Rudolf]" 1
-      -- Which is what the viewer wants: it refuses a picture that is
-      -- not part of its search.
+      -- The viewer shows a picture that the search doesn't find too.
       checkRouteIsWithParams (ViewR "trip" "hills/h1") [("person", "Rudolf")] 200
-      checkRouteIsWithParams (ViewR "trip" "hills/h2") [("person", "Rudolf")] 404
-      checkRoute $ ViewR "trip" "hills/h2"
+      checkRouteIsWithParams (ViewR "trip" "hills/h2") [("person", "Rudolf")] 200
     it "writes its links from the search as it was read, not as the address had it" $ do
       addTrip
       login
@@ -657,11 +655,12 @@ pageSpec = do
       checkRouteIsWithParams (FolderListR "trip") [("person", "Rudolf")] 200
       htmlCount "table#imagelist tbody tr" 6
       htmlCount "table#imagelist a[href$=/view/trip/hills/h1?person=Rudolf]" 1
+      htmlCount "table#imagelist a[href$=/view/trip/hills/h2?person=Rudolf]" 1
       -- The name of a picture leads to its page the same way.
       htmlCount "table#imagelist a[href$=/folder/trip/images/hills/h1?person=Rudolf]" 1
-      htmlCount "table#imagelist a[href$=/folder/trip/images/hills/h2]" 1
-      htmlCount "table#imagelist a[href*=person=Rudolf]" 2
-    it "keeps the search for a hidden component of a composite image it finds" $ do
+      htmlCount "table#imagelist a[href$=/folder/trip/images/hills/h2?person=Rudolf]" 1
+      htmlCount "table#imagelist a[href$=?person=Rudolf]" 12
+    it "keeps the search for a hidden component of a composite image" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       let dir = compositeFolder config
                   [[("d_01.nef", 10), ("d_02.nef", 10)]]

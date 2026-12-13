@@ -35,7 +35,11 @@ controls:
 
 - left/right (keyboard keys, or swipe for touchscreens): move backward
   (previous) and forward (next) in the list of pictures; this switches
-  automatically to next folders, based on the current search;
+  automatically to next folders, based on the current search, also
+  from a picture that the search doesn't find (opened from its folder,
+  for example), to the pictures that it finds around it. A search that
+  finds no pictures, such as one for folders by kind of event, counts
+  as the search for everything;
 - space key: move forward (next picture), or play movie (if the current
   picture is a movie); in case of playing a movie, if the end was
   already reached, it will also advance to the next item;
@@ -188,15 +192,15 @@ At the right of the tabs:
   more than one place: two sub-folders, or one and the folder
   itself), which scrolls to a sub-folder;
 - "Slideshow", which opens the viewer at the first picture of the
-  folder, to go through the pictures one by one.
+  folder, to go through the pictures one by one (within a search,
+  those that it finds).
 
-A folder reached from a search still shows all its pictures. A
-picture that the search finds opens in the viewer within that search
-(so the viewer moves among the pictures found, in this and in other
-folders); any other picture opens without the search, among all the
-pictures. In the list, the name of a picture leads to its page the
-same way: with the search for a picture that it finds, and without
-it for any other, whose page then stays within the folder.
+A folder reached from a search still shows all its pictures, and
+each of them opens in the viewer, and its name in the list leads to
+its page, within that search: the viewer moves among the pictures
+found, in this and in other folders, also from a picture that the
+search doesn't find. A search that finds no pictures, such as one by
+kind of event, counts as the search for everything, as in the viewer.
 
 The links to the previous and the next folder follow the order of the
 views of the folders, by date and then by name, however the folder
@@ -211,13 +215,15 @@ has three views, as tabs below the image's name and a line summing it
 up (its folder, date, place, camera and lens, files, and
 [status](#image-status)). The buttons to the previous and the next
 image lead to the same view of that image. On a page reached from a
-search, they lead to the pictures that the search finds, and they,
-the tabs and the link to the folder keep the search. The viewer
-always has a search (the one for everything, when none was made), and
-so do the pages opened from it: such an image's page moves through
-the pictures as the viewer does, on into the next folder. Only a page
-opened by a link without a search, such as those between a composite
-image and its components, stays within its folder. The views are:
+search, they lead to the pictures that the search finds, and they, the
+tabs and the links to the folder and to the viewer keep the search. A
+search that finds no pictures counts as the search for everything, as
+in the viewer. The viewer always has a search (the one for everything,
+when none was made), and so do the pages opened from it: such an
+image's page moves through the pictures as the viewer does, on into
+the next folder. Only a page opened by a link without a search, such
+as those between a composite image and its components, stays within
+its folder. The views are:
 
 - **Overview**: a preview (leading to the viewer), the buttons to view,
   open, download and flag the image, its main fields, how it relates to

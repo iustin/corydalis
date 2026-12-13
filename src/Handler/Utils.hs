@@ -488,14 +488,29 @@ requireSymbolsAccess symbols = do
     s:_ -> permissionDenied $
              "Searching by " <> symbolName s <> " needs a login"
 
-getAtomAndSearch :: Handler (UrlParams, Atom, SearchResults)
-getAtomAndSearch = do
-  (_, atom) <- getAtomParams
+-- | The search of the request as the viewer goes by it, and its
+-- pictures (see 'viewerSearch').
+getAtomAndSearch :: Handler (UrlParams, SearchResults)
+getAtomAndSearch = getAtomParams >>= viewerSearch . snd
+
+-- | The search that the pages of a picture (the viewer, and an image's
+-- page reached with a search) go by, given the request's, with its
+-- parameters and its pictures: the request's search, unless it finds
+-- no pictures, as a search for folders (such as by kind of event)
+-- never does. They then go by the search for everything, as the
+-- viewer does without a search, rather than show a picture with
+-- nothing to step to. Any picture of a folder is shown within the search that they go
+-- by, whether or not the search finds it: its previous and next are
+-- then the pictures found around it (see 'imageNeighbours').
+viewerSearch :: Atom -> Handler (UrlParams, SearchResults)
+viewerSearch atom = do
   -- Loads the repository on the first request (the search reads it).
   void getPics
   ctx <- getContext
   images <- liftIO $ searchImages ctx atom
-  return (atomToParams atom, atom, images)
+  if Map.null (fst images)
+    then (atomToParams ConstTrue,) <$> liftIO (searchImages ctx ConstTrue)
+    else return (atomToParams atom, images)
 
 atomAsParam :: Symbol -> Maybe ShortText -> (Text, Text)
 atomAsParam s (Just t) = (symbolName s, TS.toText t)

@@ -1,10 +1,10 @@
 <div .row .mt-3 .image-overview>
   <div .col-12 .col-lg-4 .mb-3>
     $maybe attrs <- preview
-      <a href=@?{(ViewR (imgParent img) (imgName img), ipViewerParams)}>
+      <a href=@?{(ViewR (imgParent img) (imgName img), ipParams)}>
         <img .image-preview *{attrs} alt="#{imgName img}">
     <div .image-actions>
-      ^{actionsWidget ipViewerParams img}
+      ^{actionsWidget ipParams img}
       ^{imageFlagActions (imgParent img) (imgName img) True}
 
   <div .col-12 .col-lg-8>

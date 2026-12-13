@@ -347,15 +347,15 @@ The warning of the summary leads to the details without making them
 the view remembered (`keep-view`, as for the folded folders above).
 
 **The grid shows the whole folder at once**, in the image grid's
-layout (`imageGridWith`, and `fixAspectRatio` for pictures of other
-proportions than declared), with the pictures loaded lazily by the
-browser. A folder with sub-folders is a sequence of sections, one
-per sub-folder, each under a header (name, days, most frequent
-cities, number of pictures); the folder's own pictures are "Top
-level", and a folder without sub-folders has no header at all. The
-pictures are in the viewer's order, and the sub-folders in the order
-of their first pictures (`groupBySubFolder`), so that the page reads
-in the order in which the viewer goes through it. (Changed on
+layout (`imageGridWith`, now `imageGrid`, and `fixAspectRatio` for
+pictures of other proportions than declared), with the pictures loaded
+lazily by the browser. A folder with sub-folders is a sequence of
+sections, one per sub-folder, each under a header (name, days, most
+frequent cities, number of pictures); the folder's own pictures are
+"Top level", and a folder without sub-folders has no header at all.
+The pictures are in the viewer's order, and the sub-folders in the
+order of their first pictures (`groupBySubFolder`), so that the page
+reads in the order in which the viewer goes through it. (Changed on
 2026-12-01 to the order of their names; see "Sub-folders by name
 (2026-12-01)" below.) It shows what the image grid shows: the hidden
 components of composite images are left out.
@@ -383,7 +383,9 @@ event, or day-to-day).
 shows all the pictures; the search is kept by the tabs, and a
 picture opens in the viewer with the search only if the search shows
 it there (`searchShowsImage`), as the viewer refuses a picture that
-is not among its search's results.
+is not among its search's results. (Since 2026-12-13 every picture
+opens with the search: see [the viewer within a
+search](2026-12-09-search-steps.md#the-viewer-within-a-search-2026-12-13).)
 
 **"Slideshow" is a link** to the viewer at the first picture shown.
 The viewer doesn't advance by itself; if it learns to, this is where
