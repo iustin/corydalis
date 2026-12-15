@@ -117,6 +117,7 @@ import           Exif
 import           Exposure
 import           Repository
 import           Repository.State
+import           StepGroup
 
 import           Types                       hiding (Event (..))
 import           Types                       (eventName)

@@ -26,6 +26,8 @@ import           Data.Either     (isLeft)
 import           Test.QuickCheck (Gen, choose, forAll)
 
 import           Exposure
+import           StepGroup
+import           StepGroupChecks
 import           TestImport
 
 -- | A value given as a power of two, from an exponent in a range: so
@@ -36,20 +38,6 @@ powerOfTwo range = (2 **) <$> choose range
 -- | The name of the step of a value, if it has one.
 stepOf :: (Double -> Maybe a) -> (a -> Text) -> Double -> Maybe Text
 stepOf step name = fmap name . step
-
--- | Whether a step is in the range of a group.
-inRange :: (Ord a) => StepRange a -> a -> Bool
-inRange (StepsUpTo hi) v     = v <= hi
-inRange (StepsFromTo lo hi) v = lo <= v && v <= hi
-inRange (StepsFrom lo) v     = lo <= v
-
--- | The name of a group and its ends, by the names of its steps.
-showGroup :: (a -> Text) -> StepGroup a -> (Text, Maybe Text, Maybe Text)
-showGroup name (StepGroup r n) =
-  case r of
-    StepsUpTo hi     -> (n, Nothing, Just (name hi))
-    StepsFromTo lo hi -> (n, Just (name lo), Just (name hi))
-    StepsFrom lo     -> (n, Just (name lo), Nothing)
 
 -- | The checks of a scale that hold for all values: every step (given
 -- by a value of each) reads back from its name, the steps keep the
@@ -71,12 +59,7 @@ scaleProperties what everyStep values step parse name groupOf = do
   prop ("puts each " <> what <> " in its group, in the order of the steps") $
     forAll values $ \v -> forAll values $ \w ->
       case (step v, step w) of
-        (Just s, Just t) -> do
-          inRange (sgRange (groupOf s)) s `shouldBe` True
-          when (s <= t) $ groupOf s `shouldSatisfy` (<= groupOf t)
-          -- The groups don't overlap: a step in the range of a group
-          -- is in that group.
-          when (inRange (sgRange (groupOf s)) t) $ groupOf t `shouldBe` groupOf s
+        (Just s, Just t) -> groupsHold groupOf s t
         _ -> expectationFailure $ "no step for " <> show (v, w)
 
 -- | The checks of the bounds of a scale: the values at its ends have
