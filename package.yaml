@@ -164,6 +164,7 @@ library:
     - Import
     - Import.NoFoundation
     - Indexer
+    - MegapixelCount
     - Model
     - Pics
     - Repository
