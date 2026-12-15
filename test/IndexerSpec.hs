@@ -1163,12 +1163,16 @@ spec = parallel $ do
             in (found <$> readBack atom) `shouldBe` Right (found atom)
 
   describe "atom metadata" $ do
-    it "has names, descriptions and file-finding flags for every symbol" $ do
+    it "has names, descriptions and file-finding and order flags for every symbol" $ do
       let symbols = [minBound .. maxBound] :: [Symbol]
       symbolNames `shouldBe` map (\t -> (t, symbolName t)) symbols
       map atomTypeDescriptions symbols `shouldSatisfy` (not . any Text.null)
       filter (not . symbolFindsFiles) symbols `shouldBe`
         [ TFClass, TEvent, TEventKind ]
+      filter symbolOrdered symbols `shouldBe`
+        [ TYear, TSeason, TMonth, TDay, TFStop, TShutterSpeed, TIso
+        , TFocalLength, TRating, TPplCnt, TKwdCnt, TFlashSrc, TMegapixels
+        , TEventKind ]
 
     it "reports atomFindsFiles for events and combinators" $ do
       atomFindsFiles (Event (OpEqual "x")) `shouldBe` False

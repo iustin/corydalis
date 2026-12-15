@@ -97,6 +97,17 @@ spec = parallel $ withApp $ do
     htmlCount "#itemlist td[data-sort]" 3
     forM_ (zip [1 :: Int ..] ["1/6400s", "1/640s", "1/64s"]) $ \(pos, speed) ->
       htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "]") speed
+  it "keeps months, and other values with an order, in their order" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    injectImages
+      [ dated config "months" name 2020 month 1
+      | (name, month) <- [("apr", 4), ("feb", 2), ("mar", 3)] ]
+    login
+    checkRoute $ ListItemsR TMonth
+    -- By their names, April would come first.
+    htmlCount "#itemlist td[data-sort]" 3
+    forM_ (zip [0 :: Int ..] ["February", "March", "April"]) $ \(pos, month) ->
+      htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "]") month
   it "sorts names by the table's own order" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages
