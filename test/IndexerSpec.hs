@@ -40,16 +40,18 @@ import           GHC.Stack           ()
 import           Test.QuickCheck     (Arbitrary (..), Gen, choose,
                                       chooseEnum, elements, forAll, frequency,
                                       listOf, oneof, resize, sized,
-                                      sublistOf, suchThat, vectorOf,
+                                      sublistOf, suchThat, suchThatMap,
+                                      vectorOf,
                                       withMaxSuccess, (==>))
 
 import           AtomTypes
 import           Exif
+import           Exposure
 import           Indexer
 import           Repository
 import           Repository.Build    (finishFolder, folderHint, hintMinPics)
-import           Utils.Parsing        (parseDecimal, parseReal)
 import           TestImport          hiding (Event (Event))
+import           Utils.Parsing       (parseDecimal, parseReal)
 
 instance Arbitrary FolderClass where
   arbitrary = chooseEnum (minBound, maxBound)
@@ -66,8 +68,8 @@ missingAtomSymbols =
 
 -- | Values to build atoms from: each symbol reads at least one.
 symbolValues :: [Text]
-symbolValues = [ "x", "1", "winter", "movie", "processed", "raw", "none"
-               , "birthday" ]
+symbolValues = [ "x", "1", "2..3", "f/2.8", "winter", "movie", "processed", "raw"
+               , "none", "birthday" ]
 
 roundTripAtom :: HasCallStack => Atom -> Expectation
 roundTripAtom atom =
@@ -250,9 +252,9 @@ statsAtomGens values =
   , ("person", Person <$> str)
   , ("keyword", Keyword <$> str), ("flash mode", FlashMode <$> str)
   , ("megapixels", Megapixels <$> genNumOp (svReal values))
-  , ("f-stop", FStop <$> genNumOp (svReal values))
-  , ("shutter speed", ShutterSpeed <$> genNumOp (svReal values))
-  , ("iso", Iso <$> genNumOp (svIso values))
+  , ("f-stop", FStop <$> genNumOp (genStep apertureStop (svReal values)))
+  , ("shutter speed", ShutterSpeed <$> genNumOp (genStep shutterStop (svReal values)))
+  , ("iso", Iso <$> genNumOp (genStep isoStop (svIso values)))
   , ("focal length", FocalLength <$> genNumOp (svReal values))
   , ("rating", Rating <$> genNumOp (svCount values))
   , ("people count", PplCnt <$> genNumOp (svCount values))
@@ -262,6 +264,11 @@ statsAtomGens values =
     str = oneof [ OpEqual . TS.fromText <$> svWhole values
                 , OpFuzzy . makeFuzzy <$> svPart values
                 , return OpMissing ]
+
+-- | The step of an exposure setting (see "Exposure"), from the values
+-- of a generator that have one.
+genStep :: (v -> Maybe a) -> Gen v -> Gen a
+genStep step genValue = (step <$> genValue) `suchThatMap` id
 
 -- | A numeric operator, with a value of a generator.
 genNumOp :: (Ord a) => Gen a -> Gen (NumOp a)
@@ -590,8 +597,8 @@ spec = parallel $ do
       parseAtom "year" ">=2020" `shouldBe` Just (Year (OpGe 2020))
 
     it "parses f-stop atoms" $ do
-      parseAtom "f-stop" "2.8" `shouldBe` Just (FStop (OpEq 2.8))
-      parseAtom "f-stop" ">4" `shouldBe` Just (FStop (OpGt 4.0))
+      parseAtom "f-stop" "2.8" `shouldBe` Just (FStop (OpEq (apertureAt 2.8)))
+      parseAtom "f-stop" ">4" `shouldBe` Just (FStop (OpGt (apertureAt 4.0)))
 
     it "parses season atoms" $ do
       parseAtom "season" "winter" `shouldBe` Just (Season Winter)
@@ -620,7 +627,7 @@ spec = parallel $ do
     it "converts simple atoms back to params" $ do
       atomToParams (Country (OpEqual "Spain")) `shouldBe` [("country", "Spain")]
       atomToParams (Year (OpEq 2020)) `shouldBe` [("year", "2020")]
-      atomToParams (FStop (OpGt 2.8)) `shouldBe` [("f-stop", ">2.8")]
+      atomToParams (FStop (OpGt (apertureAt 2.8))) `shouldBe` [("f-stop", ">2.8")]
 
     it "converts combined atoms correctly" $ do
       let atom = All [Country (OpEqual "Spain"), Year (OpEq 2020)]
@@ -836,27 +843,18 @@ spec = parallel $ do
       numParser parseReal "<2.8" `shouldBe` Just (OpLt 2.8)
       numParser parseReal ">=2.8" `shouldBe` Just (OpGe 2.8)
 
-  describe "parseShutterSpeed" $ do
+  describe "numParser with shutter speeds" $ do
     it "parses fraction format" $ do
-      numParser parseShutterSpeed "1/250s" `shouldBe` Just (OpEq 0.004)
-      numParser parseShutterSpeed "1/1000" `shouldBe` Just (OpEq 0.001)
+      numParser parseShutterStop "1/250s" `shouldBe` Just (OpEq (shutterAt 0.004))
+      numParser parseShutterStop "1/1000" `shouldBe` Just (OpEq (shutterAt 0.001))
 
     it "parses decimal format" $ do
-      numParser parseShutterSpeed "0.5s" `shouldBe` Just (OpEq 0.5)
-      numParser parseShutterSpeed "2s" `shouldBe` Just (OpEq 2.0)
+      numParser parseShutterStop "0.5s" `shouldBe` Just (OpEq (shutterAt 0.5))
+      numParser parseShutterStop "2s" `shouldBe` Just (OpEq (shutterAt 2.0))
 
     it "parses with operators" $ do
-      numParser parseShutterSpeed ">1/250s" `shouldBe` Just (OpGt 0.004)
-      numParser parseShutterSpeed "<=2s" `shouldBe` Just (OpLe 2.0)
-
-  describe "showShutterSpeed" $ do
-    it "formats speeds less than 1 second as fractions" $ do
-      showShutterSpeed 0.004 `shouldBe` "1/250s"
-      showShutterSpeed 0.001 `shouldBe` "1/1000s"
-
-    it "formats speeds 1 second or longer as decimals" $ do
-      showShutterSpeed 1.0 `shouldBe` "1s"
-      showShutterSpeed 2.5 `shouldBe` "2.5s"
+      numParser parseShutterStop ">1/250s" `shouldBe` Just (OpGt (shutterAt 0.004))
+      numParser parseShutterStop "<=2s" `shouldBe` Just (OpLe (shutterAt 2.0))
 
   describe "parseAtom coverage" $ do
     it "parses every remaining atom kind" $ do
@@ -869,8 +867,8 @@ spec = parallel $ do
       parseAtom "caption" "A day" `shouldBe` Just (Caption (OpEqual "A day"))
       parseAtom "camera" "Nikon" `shouldBe` Just (Camera (OpEqual "Nikon"))
       parseAtom "lens" "Summicron" `shouldBe` Just (Lens (OpEqual "Summicron"))
-      parseAtom "shutter-speed" "1/250s" `shouldBe` Just (ShutterSpeed (OpEq 0.004))
-      parseAtom "iso" "200" `shouldBe` Just (Iso (OpEq 200))
+      parseAtom "shutter-speed" "1/250s" `shouldBe` Just (ShutterSpeed (OpEq (shutterAt 0.004)))
+      parseAtom "iso" "200" `shouldBe` Just (Iso (OpEq (isoAt 200)))
       parseAtom "focal-length" "50" `shouldBe` Just (FocalLength (OpEq 50))
       parseAtom "problem" "exif: truncated" `shouldBe` Just (Problem (OpEqual "exif: truncated"))
       parseAtom "type" "image" `shouldBe` Just (Type MediaImage)
@@ -970,11 +968,11 @@ spec = parallel $ do
       numParser parseReal "≠2.5" `shouldBe` Just (OpNe 2.5)
       numParser parseReal "≤2.5" `shouldBe` Just (OpLe 2.5)
       numParser parseReal "≥2.5" `shouldBe` Just (OpGe 2.5)
-      numParser parseShutterSpeed "/=1/250s" `shouldBe` Just (OpNe 0.004)
-      numParser parseShutterSpeed "!=2s" `shouldBe` Just (OpNe 2.0)
-      numParser parseShutterSpeed "≠1s" `shouldBe` Just (OpNe 1.0)
-      numParser parseShutterSpeed "≥1s" `shouldBe` Just (OpGe 1.0)
-      numParser parseShutterSpeed "≤1/2s" `shouldBe` Just (OpLe 0.5)
+      numParser parseShutterStop "/=1/250s" `shouldBe` Just (OpNe (shutterAt 0.004))
+      numParser parseShutterStop "!=2s" `shouldBe` Just (OpNe (shutterAt 2.0))
+      numParser parseShutterStop "≠1s" `shouldBe` Just (OpNe (shutterAt 1.0))
+      numParser parseShutterStop "≥1s" `shouldBe` Just (OpGe (shutterAt 1.0))
+      numParser parseShutterStop "≤1/2s" `shouldBe` Just (OpLe (shutterAt 0.5))
 
     it "parses a range of values, in either order" $ do
       numParser parseDecimal "2..5" `shouldBe` Just (OpBetween 2 5 :: NumOp Int)
@@ -982,7 +980,7 @@ spec = parallel $ do
       numParser parseDecimal "3..3" `shouldBe` Just (OpEq 3 :: NumOp Int)
       numParser parseReal "2.8..4" `shouldBe` Just (OpBetween 2.8 4)
       numParser parseReal "2..2.8" `shouldBe` Just (OpBetween 2 2.8)
-      numParser parseShutterSpeed "1/250..1/500s" `shouldBe` Just (OpBetween 0.002 0.004)
+      numParser parseShutterStop "1/250..1/500s" `shouldBe` Just (OpBetween (shutterAt 0.002) (shutterAt 0.004))
       parseAtom "year" "2010..2015" `shouldBe` Just (Year (OpBetween 2010 2015))
       atomToParams (Year (OpBetween 2010 2015)) `shouldBe` [("year", "2010..2015")]
 
@@ -1069,7 +1067,7 @@ spec = parallel $ do
         , Year (OpGe 2020)
         , Year (OpGt 2019)
         , Year OpNa
-        , FStop (OpEq 2.8)
+        , FStop (OpEq (apertureAt 2.8))
         , Type MediaMovie
         , Status ImageProcessed
         , FClass FolderMixed
@@ -1244,27 +1242,27 @@ spec = parallel $ do
       atomDescContains (Lens (OpEqual "Summicron")) "Summicron"
       atomDescContains (Lens (OpFuzzy (makeFuzzy ""))) "any) lens"
       atomDescContains (Lens (OpFuzzy (makeFuzzy "sum"))) "named like"
-      atomDescContains (FStop (OpNe 2.8)) "different from f/"
-      atomDescContains (FStop (OpLt 2.8)) "larger than"
-      atomDescContains (FStop (OpLe 2.8)) "or faster"
-      atomDescContains (FStop (OpGe 2.8)) "or slower"
-      atomDescContains (FStop (OpGt 2.8)) "smaller than"
-      atomDescContains (FStop (OpBetween 2.8 4)) "from f/2.8 to f/4"
+      atomDescContains (FStop (OpNe (apertureAt 2.8))) "different from f/"
+      atomDescContains (FStop (OpLt (apertureAt 2.8))) "larger than"
+      atomDescContains (FStop (OpLe (apertureAt 2.8))) "or faster"
+      atomDescContains (FStop (OpGe (apertureAt 2.8))) "or slower"
+      atomDescContains (FStop (OpGt (apertureAt 2.8))) "smaller than"
+      atomDescContains (FStop (OpBetween (apertureAt 2.8) (apertureAt 4))) "from f/2.8 to f/4"
       atomDescContains (FStop OpNa) "without aperture"
-      atomDescContains (ShutterSpeed (OpNe 0.004)) "a shutter speed different from 1/250s"
-      atomDescContains (ShutterSpeed (OpLt 0.004)) "faster than"
-      atomDescContains (ShutterSpeed (OpLe 0.004)) "or faster"
-      atomDescContains (ShutterSpeed (OpGe 0.004)) "or slower"
-      atomDescContains (ShutterSpeed (OpGt 0.004)) "slower than"
-      atomDescContains (ShutterSpeed (OpBetween 0.002 0.004)) "from 1/500s to 1/250s"
+      atomDescContains (ShutterSpeed (OpNe (shutterAt 0.004))) "a shutter speed different from 1/250s"
+      atomDescContains (ShutterSpeed (OpLt (shutterAt 0.004))) "faster than"
+      atomDescContains (ShutterSpeed (OpLe (shutterAt 0.004))) "or faster"
+      atomDescContains (ShutterSpeed (OpGe (shutterAt 0.004))) "or slower"
+      atomDescContains (ShutterSpeed (OpGt (shutterAt 0.004))) "slower than"
+      atomDescContains (ShutterSpeed (OpBetween (shutterAt 0.002) (shutterAt 0.004))) "from 1/500s to 1/250s"
       atomDescContains (ShutterSpeed OpNa) "without shutter speed"
-      atomDescContains (Iso (OpEq 200)) "ISO of 200"
-      atomDescContains (Iso (OpNe 200)) "different than"
-      atomDescContains (Iso (OpLt 200)) "lower than"
-      atomDescContains (Iso (OpLe 200)) "or lower"
-      atomDescContains (Iso (OpGe 200)) "or higher"
-      atomDescContains (Iso (OpGt 200)) "greater than"
-      atomDescContains (Iso (OpBetween 100 400)) "from 100 to 400"
+      atomDescContains (Iso (OpEq (isoAt 200))) "ISO of 200"
+      atomDescContains (Iso (OpNe (isoAt 200))) "different than"
+      atomDescContains (Iso (OpLt (isoAt 200))) "lower than"
+      atomDescContains (Iso (OpLe (isoAt 200))) "or lower"
+      atomDescContains (Iso (OpGe (isoAt 200))) "or higher"
+      atomDescContains (Iso (OpGt (isoAt 200))) "greater than"
+      atomDescContains (Iso (OpBetween (isoAt 100) (isoAt 400))) "from 100 to 400"
       atomDescContains (Iso OpNa) "without ISO"
       atomDescContains (FocalLength (OpEq 50)) "50.0mm"
       atomDescContains (FocalLength (OpNe 50)) "different from"
@@ -1330,6 +1328,19 @@ spec = parallel $ do
       showMedia MediaUnknown `shouldBe` "unknown"
 
   describe "imageSearchFunction" $ do
+    it "finds an exposure setting by its marking, whatever exact value the file gives" $ do
+      -- The exact values of the APEX tags for 1/250 s, f/2.8 and ISO
+      -- 6400 (which is exact).
+      let img = mkImg "apex.jpg" "apex" def { exifSSpeedVal = Just (1 / 256)
+                                            , exifAperture = Just (sqrt 8)
+                                            , exifISO = Just 6400 }
+          repo = testRepo [picDirWith "apex" [img]]
+          found name v = Map.size . fst . flip buildImageMap repo <$> parseAtom name v
+      map (uncurry found)
+        [ ("shutter-speed", "1/250"), ("shutter-speed", "1/500..1/250")
+        , ("shutter-speed", "1/320"), ("f-stop", "2.8"), ("f-stop", "f/2.8")
+        , ("f-stop", "3.2"), ("iso", "6400"), ("iso", "5000") ]
+        `shouldBe` map Just [1, 1, 0, 1, 1, 0, 1, 0]
     it "matches populated image metadata" $ do
       imageSearchFunction (Country (OpEqual "Spain")) richImg `shouldBe` True
       imageSearchFunction (Country (OpFuzzy (makeFuzzy "spa"))) richImg `shouldBe` True
@@ -1363,9 +1374,9 @@ spec = parallel $ do
       imageSearchFunction (Camera (OpEqual "Nikon Z6")) richImg `shouldBe` True
       imageSearchFunction (Lens (OpEqual "Summicron")) richImg `shouldBe` True
       imageSearchFunction (Lens (OpEqual "50mm f/2")) richImg `shouldBe` True
-      imageSearchFunction (FStop (OpEq 2.8)) richImg `shouldBe` True
-      imageSearchFunction (ShutterSpeed (OpEq 0.004)) richImg `shouldBe` True
-      imageSearchFunction (Iso (OpEq 200)) richImg `shouldBe` True
+      imageSearchFunction (FStop (OpEq (apertureAt 2.8))) richImg `shouldBe` True
+      imageSearchFunction (ShutterSpeed (OpEq (shutterAt 0.004))) richImg `shouldBe` True
+      imageSearchFunction (Iso (OpEq (isoAt 200))) richImg `shouldBe` True
       imageSearchFunction (FocalLength (OpEq 50)) richImg `shouldBe` True
       imageSearchFunction (Problem (OpEqual "exif: truncated")) richImg `shouldBe` True
       imageSearchFunction (Type MediaImage) richImg `shouldBe` True
@@ -1555,9 +1566,9 @@ spec = parallel $ do
       folderSearchFunction (Day (MonthDay 15)) spainDir `shouldBe` True
       folderSearchFunction (Camera (OpEqual "Nikon Z6")) spainDir `shouldBe` True
       folderSearchFunction (Lens (OpEqual "Summicron")) spainDir `shouldBe` True
-      folderSearchFunction (FStop (OpEq 2.8)) spainDir `shouldBe` True
-      folderSearchFunction (ShutterSpeed (OpEq 0.004)) spainDir `shouldBe` True
-      folderSearchFunction (Iso (OpEq 200)) spainDir `shouldBe` True
+      folderSearchFunction (FStop (OpEq (apertureAt 2.8))) spainDir `shouldBe` True
+      folderSearchFunction (ShutterSpeed (OpEq (shutterAt 0.004))) spainDir `shouldBe` True
+      folderSearchFunction (Iso (OpEq (isoAt 200))) spainDir `shouldBe` True
       folderSearchFunction (FocalLength (OpEq 50)) spainDir `shouldBe` True
       folderSearchFunction (Problem (OpEqual "exif: truncated")) spainDir `shouldBe` True
       folderSearchFunction (Type MediaImage) spainDir `shouldBe` True
@@ -1752,9 +1763,9 @@ spec = parallel $ do
         countsAsPictures repo = do
           let exifStats field = field (repoExif repo)
               ofPictures value = computePicStats (\i -> [value (imgExif i)]) repo
-          exifStats gExifApertures `shouldBe` ofPictures exifAperture
-          exifStats gExifShutterSpeeds `shouldBe` ofPictures exifSSpeedVal
-          exifStats gExifIsos `shouldBe` ofPictures exifISO
+          exifStats gExifApertures `shouldBe` ofPictures (exifAperture >=> apertureStop)
+          exifStats gExifShutterSpeeds `shouldBe` ofPictures (exifSSpeedVal >=> shutterStop)
+          exifStats gExifIsos `shouldBe` ofPictures (exifISO >=> isoStop)
           exifStats gExifFocalLengths `shouldBe` ofPictures exifFocalLength
           exifStats gExifRatings `shouldBe` ofPictures exifRating
           flashStats repo `shouldBe`
@@ -1769,8 +1780,41 @@ spec = parallel $ do
                                          (elements pooledIsos))) countsAsPictures
     prop "counts the library's values as its pictures, for any values" $
       forAll (genStatsRepo (genStatsExif anyShortText arbitrary arbitrary)) countsAsPictures
+    prop "finds the pictures that each row of the list of an exposure setting counts" $
+      -- Values spread over many stops, so that the rows are groups of
+      -- several steps, and the open groups at the ends have some too,
+      -- and values without a step, which count as missing.
+      let spread = frequency [ (9, (2 **) <$> choose (-16, 7))
+                             , (1, elements [0, -1, 0 / 0]) ]
+          isos = frequency [ (9, round . (2 **) <$> choose (3, 18 :: Double))
+                           , (1, elements [0, -100]) ]
+      in forAll (genStatsRepo (genStatsExif (elements statsTexts) spread isos)) $ \repo ->
+         forM_ [TFStop, TShutterSpeed, TIso] $ \symbol ->
+           forM_ (getAtoms symbol repo) $ \(key, _, counted) -> do
+             let atom = maybe (buildMissingAtom symbol)
+                              (parseAtom (symbolName symbol)) key
+                 found a = toInteger (Map.size (fst (buildImageMap a repo)))
+             (found <$> atom) `shouldBe` Just counted
 
   describe "getAtoms, maps and quick search" $ do
+    it "lists the shutter speeds and ISO speeds by full stop, each with its search" $ do
+      let img n t i = mkImg n "s" def { exifSSpeedVal = t, exifISO = i }
+          repo = testRepo [picDirWith "s"
+                   [ img "a" (Just (1 / 250)) (Just 100), img "b" (Just (1 / 320)) (Just 160)
+                   , img "c" (Just (1 / 20000)) (Just 50), img "d" (Just 25) (Just 51200)
+                   , img "e" Nothing Nothing, img "f" (Just 60) Nothing ]]
+      getAtoms TShutterSpeed repo `shouldBe`
+        [ (Nothing, Nothing, 1)
+        , (Just "<=1/20000s", Just "faster than 1/16000s", 1)
+        , (Just "1/500s..1/320s", Just "1/500s", 1)
+        , (Just "1/250s..1/160s", Just "1/250s", 1)
+        , (Just "15s..25s", Just "15s", 1)
+        , (Just ">=30s", Just "30s and slower", 1) ]
+      getAtoms TIso repo `shouldBe`
+        [ (Nothing, Nothing, 2)
+        , (Just "<=50", Just "under ISO 64", 1)
+        , (Just "100..160", Just "ISO 100", 2)
+        , (Just ">=25600", Just "ISO 25600 and higher", 1) ]
     it "builds stats for a populated repository" $ do
       getAtoms TCountry populatedRepo `shouldSatisfy` (not . null)
       [d | (_, Just d, _) <- getAtoms TPplCnt populatedRepo]
@@ -1971,7 +2015,7 @@ spec = parallel $ do
                       [[("d_01.nef", 10), ("d_02.nef", 10), ("d_03.nef", 10)]]
                       [[("d_01-03.jpg", 50), ("d_02.jpg", 5)]]]
         found config atom = map imgName . Map.elems . fst $ buildImageMap atom (compositeRepo config)
-        iso = Iso . OpEq
+        iso = Iso . OpEq . isoAt
     it "shows the composite image, not its hidden components" $ \config -> do
       found config ConstTrue `shouldMatchList` ["d_01-03", "d_02"]
       -- The folder's earliest image is one of those shown.
@@ -2037,7 +2081,7 @@ spec = parallel $ do
       atomIsAboutFiles (All [Year (OpEq 2024), FileName (OpEqual "a")]) `shouldBe` True
     it "is false for other searches" $ do
       atomIsAboutFiles ConstTrue `shouldBe` False
-      atomIsAboutFiles (Iso (OpEq 100)) `shouldBe` False
+      atomIsAboutFiles (Iso (OpEq (isoAt 100))) `shouldBe` False
       atomIsAboutFiles (Any [Year (OpEq 2024), Folder (OpEqual "f")]) `shouldBe` False
   describe "folderSearchSteps and imageSearchSteps" $ do
     let year = Year . OpEq

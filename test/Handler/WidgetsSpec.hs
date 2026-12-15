@@ -160,7 +160,7 @@ appSpec = parallel $ withApp $ do
       let dir' = compositeFolderWith (Map.fromList [("d_02.nef", Right def { exifISO = Just 200 })])
                    config [[("d_01.nef", 10), ("d_02.nef", 10)]]
                    [[("a.jpg", 5), ("d_01-03.jpg", 50)]]
-      found <- renderWidget $ folderCover 100 [] (Iso (OpEq 200)) dir'
+      found <- renderWidget $ folderCover 100 [] (Iso (OpEq (isoAt 200))) dir'
       found `shouldContainAll` ["/f/d_01-03"]
       found `shouldContainNone` ["/f/a?", "/f/d_02?"]
       -- But one about the files shows the hidden component itself.
@@ -180,7 +180,7 @@ appSpec = parallel $ withApp $ do
       best `shouldContainNone` ["/f/a?", "/f/c?", "/f/d?"]
       -- The search doesn't find "b": of those it finds, "c" names a
       -- person.
-      found <- renderWidget $ folderCover 100 [] (Iso (OpEq 200)) dir
+      found <- renderWidget $ folderCover 100 [] (Iso (OpEq (isoAt 200))) dir
       found `shouldContainAll` ["/f/c?"]
       found `shouldContainNone` ["/f/a?", "/f/b?", "/f/d?"]
     it "covers a folder with a rejected picture only when nothing else fits" $ do

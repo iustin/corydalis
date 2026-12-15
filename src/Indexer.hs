@@ -86,20 +86,18 @@ module Indexer ( Symbol(..)
                , evalNum
                , numRange
                , showMedia
-               , showShutterSpeed
-               , parseShutterSpeed
                , numParser
                , parseString
                , parseSymbol
 #endif
                ) where
 
-import           Control.Monad               (foldM, guard, when)
+import           Control.Monad               (foldM, guard, when, (>=>))
 import           Data.Bifunctor
 import           Data.List                   (inits, nub, partition, tails,
                                               unsnoc)
 import qualified Data.Map.Strict             as Map
-import           Data.Maybe                  (catMaybes, fromMaybe, isNothing,
+import           Data.Maybe                  (catMaybes, isNothing,
                                               listToMaybe, mapMaybe)
 import           Data.Set                    (Set)
 import qualified Data.Set                    as Set
@@ -116,6 +114,7 @@ import           Yesod                       (PathPiece (..))
 
 import           AtomTypes
 import           Exif
+import           Exposure
 import           Repository
 import           Repository.State
 
@@ -237,9 +236,9 @@ data Atom = Country  StrOp
           | Day      DayOp
           | Camera   StrOp
           | Lens     StrOp
-          | FStop    (NumOp Double)
-          | ShutterSpeed (NumOp Double)
-          | Iso      (NumOp Integer)
+          | FStop    (NumOp ApertureStop)
+          | ShutterSpeed (NumOp ShutterStop)
+          | Iso      (NumOp IsoStop)
           | FocalLength (NumOp Double)
           | Problem  StrOp
           | Type     MediaType
@@ -452,7 +451,7 @@ symbolDef TFStop = SymbolDef
   , sdHeading    = "F-stops"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdAtoms      = NumberAtoms parseReal FStop
+  , sdAtoms      = NumberAtoms parseApertureStop FStop
   , sdMissing    = Just (FStop OpNa)
   }
 symbolDef TShutterSpeed = SymbolDef
@@ -462,7 +461,7 @@ symbolDef TShutterSpeed = SymbolDef
   , sdHeading    = "Shutter speeds"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdAtoms      = NumberAtoms parseShutterSpeed ShutterSpeed
+  , sdAtoms      = NumberAtoms parseShutterStop ShutterSpeed
   , sdMissing    = Just (ShutterSpeed OpNa)
   }
 symbolDef TIso = SymbolDef
@@ -472,7 +471,7 @@ symbolDef TIso = SymbolDef
   , sdHeading    = "ISO values"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdAtoms      = NumberAtoms parseDecimal Iso
+  , sdAtoms      = NumberAtoms parseIsoStop Iso
   , sdMissing    = Just (Iso OpNa)
   }
 symbolDef TFocalLength = SymbolDef
@@ -723,6 +722,15 @@ instance ToText Int
 
 instance ToText Double
 
+instance ToText ShutterStop where
+  toText = showShutterStop
+
+instance ToText ApertureStop where
+  toText = showApertureStop
+
+instance ToText IsoStop where
+  toText = showIsoStop
+
 instance ToText SeasonOp where
   toText = showSeason
 
@@ -844,13 +852,13 @@ atomDescription (FStop (OpGt fstop))   = "shot at an aperture smaller than f/" <
 atomDescription (FStop (OpBetween lo hi)) = "shot at an aperture from f/" <> toText lo <> " to f/" <> toText hi
 atomDescription (FStop OpNa)           = "without aperture information"
 
-atomDescription (ShutterSpeed (OpEq speed))   = "shot with a shutter speed of " <> showShutterSpeed speed
-atomDescription (ShutterSpeed (OpNe speed))   = "shot with a shutter speed different from " <> showShutterSpeed speed
-atomDescription (ShutterSpeed (OpLt speed))   = "shot with a shutter speed faster than " <> showShutterSpeed speed
-atomDescription (ShutterSpeed (OpLe speed))   = "shot with a shutter speed of " <> showShutterSpeed speed <> " or faster"
-atomDescription (ShutterSpeed (OpGe speed))   = "shot with a shutter speed of " <> showShutterSpeed speed <> " or slower"
-atomDescription (ShutterSpeed (OpGt speed))   = "shot with a shutter speed slower than " <> showShutterSpeed speed
-atomDescription (ShutterSpeed (OpBetween lo hi)) = "shot with a shutter speed from " <> showShutterSpeed lo <> " to " <> showShutterSpeed hi
+atomDescription (ShutterSpeed (OpEq speed))   = "shot with a shutter speed of " <> toText speed
+atomDescription (ShutterSpeed (OpNe speed))   = "shot with a shutter speed different from " <> toText speed
+atomDescription (ShutterSpeed (OpLt speed))   = "shot with a shutter speed faster than " <> toText speed
+atomDescription (ShutterSpeed (OpLe speed))   = "shot with a shutter speed of " <> toText speed <> " or faster"
+atomDescription (ShutterSpeed (OpGe speed))   = "shot with a shutter speed of " <> toText speed <> " or slower"
+atomDescription (ShutterSpeed (OpGt speed))   = "shot with a shutter speed slower than " <> toText speed
+atomDescription (ShutterSpeed (OpBetween lo hi)) = "shot with a shutter speed from " <> toText lo <> " to " <> toText hi
 atomDescription (ShutterSpeed OpNa)           = "without shutter speed information"
 
 atomDescription (Iso (OpEq iso))   = "shot with an ISO of " <> toText iso
@@ -1195,13 +1203,13 @@ imageSearchFunction (Lens lens) =
     (evalStr lens . Just . deSymbolizeItem' . liSpec . exifLens . imgExif) img
 
 imageSearchFunction (FStop f) =
-  evalNum f . exifAperture . imgExif
+  evalNum f . (exifAperture >=> apertureStop) . imgExif
 
 imageSearchFunction (ShutterSpeed f) =
-  evalNum f . exifSSpeedVal . imgExif
+  evalNum f . (exifSSpeedVal >=> shutterStop) . imgExif
 
 imageSearchFunction (Iso f) =
-  evalNum f . exifISO . imgExif
+  evalNum f . (exifISO >=> isoStop) . imgExif
 
 imageSearchFunction (FocalLength f) =
   evalNum f . exifFocalLength . imgExif
@@ -1357,6 +1365,21 @@ toTextBuilder = simpleBuilder toText
 fancyTextBuilder :: (ToText a) => (a -> Text) -> NameStats a -> AtomStats
 fancyTextBuilder = gaBuilder toText
 
+-- | Builds the list of an exposure setting's values by the groups of
+-- their steps (see 'StepGroup'), each with the search for its steps as
+-- its key, which is a range of steps for most groups.
+stepGroupBuilder :: (Ord a, ToText a) => (a -> StepGroup a) -> NameStats a -> AtomStats
+stepGroupBuilder groupOf =
+  map (\(g, n) -> (rangeParam . sgRange <$> g, sgName <$> g, n)) .
+  Map.toList . Map.mapKeysWith (+) (fmap groupOf)
+  where rangeParam = snd . opToParam "" . stepRangeOp
+
+-- | The search for the steps of a group.
+stepRangeOp :: (Ord a) => StepRange a -> NumOp a
+stepRangeOp (StepsUpTo a) = OpLe a
+stepRangeOp (StepsFromTo a b) = numRange a b
+stepRangeOp (StepsFrom a) = OpGe a
+
 -- | Specialized builder for textual stats where both key and display
 -- value are identity.
 idBuilder :: NameStats Text -> AtomStats
@@ -1382,9 +1405,9 @@ getAtoms TTitle        = symBuilder . gExifTitles    . repoExif
 getAtoms TCaption      = symBuilder . gExifCaptions  . repoExif
 getAtoms TCamera       = symBuilder . gExifCameras   . repoExif
 getAtoms TLens         = symBuilder . gExifLenses    . repoExif
-getAtoms TFStop        = gaBuilder (sformat shortest) (sformat ("f/" % shortest)) . gExifApertures . repoExif
-getAtoms TShutterSpeed = gaBuilder toText showShutterSpeed . gExifShutterSpeeds . repoExif
-getAtoms TIso          = gaBuilder (sformat int) (sformat ("ISO " % int)) . gExifIsos . repoExif
+getAtoms TFStop        = stepGroupBuilder apertureGroup . gExifApertures . repoExif
+getAtoms TShutterSpeed = stepGroupBuilder shutterGroup . gExifShutterSpeeds . repoExif
+getAtoms TIso          = stepGroupBuilder isoGroup . gExifIsos . repoExif
 getAtoms TFocalLength  = fancyTextBuilder (sformat (shortest % "mm")) . gExifFocalLengths . repoExif
 getAtoms TYear         = toTextBuilder . yearStats
 getAtoms TSeason       = toTextBuilder . seasonStats
@@ -1704,18 +1727,6 @@ showMedia :: MediaType -> Text
 showMedia MediaMovie   = "movie"
 showMedia MediaImage   = "image"
 showMedia MediaUnknown = "unknown"
-
-stripSuf :: Text -> Text -> Text
-stripSuf v suf = fromMaybe v (Text.stripSuffix suf v)
-
-parseShutterSpeed :: Text -> Either Text Double
-parseShutterSpeed (Text.stripPrefix "1/" -> Just v) = (1/) <$> parseReal (stripSuf v "s")
-parseShutterSpeed v                                 = parseReal (stripSuf v "s")
-
-showShutterSpeed :: Double -> Text
-showShutterSpeed v
-  | v >= 1 = sformat (shortest % "s") v
-  | otherwise = sformat ("1/" % fixed 0 % "s") (1/v)
 
 -- | Parses search parameters into one atom, combining the atoms that
 -- they give (see 'parseAtomListParams') with 'allAtom', in the
