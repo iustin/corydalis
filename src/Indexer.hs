@@ -177,10 +177,10 @@ data NumOp a where
   OpEq :: (Eq a) => a -> NumOp a
   OpNe :: (Eq a) => a -> NumOp a
   OpNa :: NumOp a
-  OpLt :: (Num a, Ord a) => a -> NumOp a
-  OpLe :: (Num a, Ord a) => a -> NumOp a
-  OpGe :: (Num a, Ord a) => a -> NumOp a
-  OpGt :: (Num a, Ord a) => a -> NumOp a
+  OpLt :: (Ord a) => a -> NumOp a
+  OpLe :: (Ord a) => a -> NumOp a
+  OpGe :: (Ord a) => a -> NumOp a
+  OpGt :: (Ord a) => a -> NumOp a
 
 deriving instance Show a => Show (NumOp a)
 deriving instance Eq   a => Eq   (NumOp a)
@@ -1637,7 +1637,7 @@ parseString v                              = Just $ OpEqual (TS.fromText v)
 numPrefixes :: Set.Set Char
 numPrefixes = Set.fromList ['=', '/', '!', '≠', '<', '>', '≤', '≥']
 
-numParser :: (Num a, Ord a) => (Text -> Either Text a) -> Text -> Maybe (NumOp a)
+numParser :: (Ord a) => (Text -> Either Text a) -> Text -> Maybe (NumOp a)
 numParser parser (Text.span (`Set.member` numPrefixes) -> (prefix, v)) =
   case prefix of
     "="  -> OpEq <$> v'
