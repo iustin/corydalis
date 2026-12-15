@@ -18,7 +18,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -}
 
 {-# LANGUAGE DeriveDataTypeable #-}
-{-# LANGUAGE DeriveFunctor      #-}
 {-# LANGUAGE DeriveGeneric      #-}
 {-# LANGUAGE NoImplicitPrelude  #-}
 {-# LANGUAGE OverloadedStrings  #-}
@@ -48,8 +47,6 @@ module Exposure ( ShutterStop
                 , showShutterStop
                 , showApertureStop
                 , showIsoStop
-                , StepRange(..)
-                , StepGroup(..)
                 , shutterGroup
                 , apertureGroup
                 , isoGroup
@@ -63,6 +60,7 @@ import           Data.Store          (Store)
 import qualified Data.Text           as Text
 
 import           Import.NoFoundation
+import           StepGroup
 import           Utils.Parsing       (parseDecimal, parseReal)
 
 -- | A shutter speed, as the number of thirds of a stop from one
@@ -303,35 +301,6 @@ parseApertureStop v =
 parseIsoStop :: Text -> Either Text IsoStop
 parseIsoStop t =
   parseDecimal t >>= fmap IsoStop . validStep t . (boundStep isoNames <=< isoThird)
-
--- | Where a group of steps starts and ends; the groups' order is that
--- of their steps (the derived order relies on the order of the
--- constructors).
-data StepRange a
-  = StepsUpTo !a        -- ^ This step, and every lower one.
-  | StepsFromTo !a !a   -- ^ The steps from the first to the second.
-  | StepsFrom !a        -- ^ This step, and every higher one.
-  deriving (Show, Eq, Ord, Functor)
-
--- | A group of steps, which the list page of a setting shows as one
--- row, and its name.
-data StepGroup a = StepGroup
-  { sgRange :: !(StepRange a)
-  , sgName  :: !Text
-  } deriving (Show, Eq, Ord)
-
--- | The range of the group of a step, given the first steps of the
--- groups, in increasing order: below the first, a group of all the
--- lower steps; from each one to the step before the next; from the
--- last one, a group of all the higher steps.
-groupRange :: NonEmpty Int -> Int -> StepRange Int
-groupRange (lowest :| rest) k
-  | k < lowest  = StepsUpTo (lowest - 1)
-  | otherwise   = from lowest rest
-  where from start (next : more)
-          | k >= next = from next more
-          | otherwise = StepsFromTo start (next - 1)
-        from start [] = StepsFrom start
 
 -- | The group of a shutter speed: that of the full stop faster than
 -- it or equal to it, as each full stop holds the speeds up to the next

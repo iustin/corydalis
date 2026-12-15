@@ -177,6 +177,7 @@ library:
     - Settings.Development
     - Settings.StaticFiles
     - Stats
+    - StepGroup
     - Types
     - Users
     - Utils.Logging
