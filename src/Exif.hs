@@ -75,7 +75,7 @@ module Exif ( Exif(..)
 
 import           Control.Applicative
 import           Control.DeepSeq
-import           Control.Monad             (fail, msum)
+import           Control.Monad             (fail, mfilter, msum)
 import           Control.Monad.Trans.State.Strict
 import           Data.Aeson
 import           Data.Aeson.Types          (Parser, modifyFailure, parseEither,
@@ -529,8 +529,14 @@ instance FromJSON RawExif where
     rExifCaption     <- o .!:? "Caption-Abstract"
     rExifAperture    <- o .!:? "Aperture"
     rExifFocalLength <- o .!:? "FocalLength"
-    rExifFL35mm      <- o .!: "FocalLengthIn35mmFormat" <|>
-                        o .!: "FocalLength35efl" <|>
+    -- A file gives 0 when it doesn't know its 35 mm equivalent; then
+    -- exiftool computes one from the physical focal length, with a
+    -- crop factor of 1 when it doesn't know the camera's: only take it
+    -- when it knows one.
+    rExifFL35mm      <- mfilter (maybe False (> 0))
+                          (o .!: "FocalLengthIn35mmFormat") <|>
+                        ((o .!: "ScaleFactor35efl" :: Parser Double) *>
+                         o .!: "FocalLength35efl") <|>
                         giveUp
     isoval           <- o .~:? "ISO"
     rExifISO         <- case isoval of
@@ -706,7 +712,7 @@ type EExif = Either Text Exif
 -- 'SymbolizedItem'), or to a library's encoding of a type whose name
 -- stays the same. Such a change needs a new 'Repository.CacheRevision'
 -- too, as the repository cache holds the same types.
-data BExifRevision = BExifRevision1
+data BExifRevision = BExifRevision2
   deriving (Show, Eq, Generic, Data)
 
 instance Store BExifRevision
@@ -729,7 +735,7 @@ type CachedExif = (BExifRevision, EExif)
 -- defined here, not in "Exif.Load", because a value used at compile
 -- time can't come from the module that uses it.
 bExifCacheVersion :: VersionConfig CachedExif
-bExifCacheVersion = hashedVersionConfig "ZEpKwt6SffVLXqsDtDnmI9OqE_4="
+bExifCacheVersion = hashedVersionConfig "Qh_migQod47JD-vL6ezUhKuCbaw="
 
 -- | Data type for raw exif parse failures.
 data FailRExif = FailRExif
