@@ -135,6 +135,7 @@ library:
     - AtomTypes
     - Cache
     - Cache.Rename
+    - EquivalentFocalLength
     - Exif
     - Exif.Load
     - Exposure
