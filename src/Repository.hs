@@ -1122,7 +1122,7 @@ repoProblems =
 -- exif cache first.) The folders by day aren't stored, but built
 -- again on every load, so a change to 'folderDayKey' needs no
 -- renaming.
-data CacheRevision = CacheRevision3
+data CacheRevision = CacheRevision4
   deriving (Show, Eq, Generic, Data)
 
 instance Store CacheRevision
@@ -1143,4 +1143,4 @@ type CachedRepo = (CacheRevision, Config, StoredRepository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "BijflA0HhaiCtZ9n9Jr8txmE0A4="
+repoCacheVersion = hashedVersionConfig "-K9MTCVX3iN9AtQ0Dlve4aQzSKg="

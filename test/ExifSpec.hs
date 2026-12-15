@@ -255,6 +255,22 @@ spec = parallel $ do
           fmap (fmap timeZoneMinutes . etZone) (exifCreateDate e)
             `shouldBe` Just (Just 120)
           exifISO e `shouldBe` Just 100
+    it "takes the 35 mm focal length from the file, or from exiftool when it knows the crop factor" $ \config -> do
+      let fl35 fields = exifFL35mm <$> parse config
+            ("[{\"SourceFile\": \"a.jpg\", \"FocalLength\": {\"num\": 4.25}" <> fields <> "}]")
+      -- exiftool gives a 35 mm focal length even when it doesn't know
+      -- the crop factor: the physical one, times 1.
+      fl35 ", \"FocalLength35efl\": {\"num\": 4.25}" `shouldBe` Right Nothing
+      fl35 ", \"ScaleFactor35efl\": {\"num\": 6.12}, \"FocalLength35efl\": {\"num\": 26}"
+        `shouldBe` Right (Just 26)
+      fl35 ", \"FocalLengthIn35mmFormat\": {\"num\": 28}, \"FocalLength35efl\": {\"num\": 4.25}"
+        `shouldBe` Right (Just 28)
+      -- A file gives 0 when it doesn't know it.
+      fl35 (", \"FocalLengthIn35mmFormat\": {\"num\": 0}, \"ScaleFactor35efl\": {\"num\": 6.12}"
+            <> ", \"FocalLength35efl\": {\"num\": 26}")
+        `shouldBe` Right (Just 26)
+      fl35 ", \"FocalLengthIn35mmFormat\": {\"num\": 0}, \"FocalLength35efl\": {\"num\": 4.25}"
+        `shouldBe` Right Nothing
     it "keeps the zone of a time, or that it has none" $ \config -> do
       -- By its fields: equal times compare their instants, which
       -- don't tell a time without a zone from one in UTC.
