@@ -87,8 +87,7 @@ module Indexer ( Symbol(..)
                , showMedia
                , showShutterSpeed
                , parseShutterSpeed
-               , parseNumReal
-               , parseNumDecimal
+               , numParser
                , parseString
                , parseSymbol
 #endif
@@ -251,8 +250,9 @@ data Atom = Country  StrOp
 data AtomBuilder where
   -- | From a text operation: the value itself, or text containing it.
   TextAtoms :: (StrOp -> Atom) -> AtomBuilder
-  -- | From a comparison with a number, given the comparison's parser.
-  NumberAtoms :: (Text -> Maybe (NumOp a)) -> (NumOp a -> Atom)
+  -- | From a comparison with a number, given the parser of the
+  -- number; the comparison is read by 'numParser'.
+  NumberAtoms :: (Ord a) => (Text -> Either Text a) -> (NumOp a -> Atom)
               -> AtomBuilder
   -- | From one of a fixed set of values, given their parser.
   ChoiceAtoms :: (Text -> Maybe v) -> (v -> Atom) -> AtomBuilder
@@ -376,7 +376,7 @@ symbolDef TYear = SymbolDef
   , sdHeading    = "Years"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdAtoms      = NumberAtoms parseNumDecimal Year
+  , sdAtoms      = NumberAtoms parseDecimal Year
   , sdMissing    = Just (Year OpNa)
   }
 symbolDef TSeason = SymbolDef
@@ -436,7 +436,7 @@ symbolDef TFStop = SymbolDef
   , sdHeading    = "F-stops"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdAtoms      = NumberAtoms parseNumReal FStop
+  , sdAtoms      = NumberAtoms parseReal FStop
   , sdMissing    = Just (FStop OpNa)
   }
 symbolDef TShutterSpeed = SymbolDef
@@ -456,7 +456,7 @@ symbolDef TIso = SymbolDef
   , sdHeading    = "ISO values"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdAtoms      = NumberAtoms parseNumDecimal Iso
+  , sdAtoms      = NumberAtoms parseDecimal Iso
   , sdMissing    = Just (Iso OpNa)
   }
 symbolDef TFocalLength = SymbolDef
@@ -466,7 +466,7 @@ symbolDef TFocalLength = SymbolDef
   , sdHeading    = "Focal lengths"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdAtoms      = NumberAtoms parseNumReal FocalLength
+  , sdAtoms      = NumberAtoms parseReal FocalLength
   , sdMissing    = Just (FocalLength OpNa)
   }
 symbolDef TProblem = SymbolDef
@@ -536,7 +536,7 @@ symbolDef TRating = SymbolDef
   , sdHeading    = "Image ratings"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdAtoms      = NumberAtoms parseNumDecimal Rating
+  , sdAtoms      = NumberAtoms parseDecimal Rating
   , sdMissing    = Just (Rating OpNa)
   }
 symbolDef TPplCnt = SymbolDef
@@ -546,7 +546,7 @@ symbolDef TPplCnt = SymbolDef
   , sdHeading    = "People count"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdAtoms      = NumberAtoms parseNumDecimal PplCnt
+  , sdAtoms      = NumberAtoms parseDecimal PplCnt
   , sdMissing    = Nothing
   }
 symbolDef TKwdCnt = SymbolDef
@@ -556,7 +556,7 @@ symbolDef TKwdCnt = SymbolDef
   , sdHeading    = "Keyword count"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdAtoms      = NumberAtoms parseNumDecimal KwdCnt
+  , sdAtoms      = NumberAtoms parseDecimal KwdCnt
   , sdMissing    = Nothing
   }
 symbolDef TFlashSrc = SymbolDef
@@ -586,7 +586,7 @@ symbolDef TMegapixels = SymbolDef
   , sdHeading    = "Megapixels"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdAtoms      = NumberAtoms parseNumReal Megapixels
+  , sdAtoms      = NumberAtoms parseReal Megapixels
   , sdMissing    = Just (Megapixels OpNa)
   }
 symbolDef TEvent = SymbolDef
@@ -665,7 +665,7 @@ buildAtom :: (Text -> Maybe StrOp) -> Symbol -> Text -> Maybe Atom
 buildAtom str s v =
   case sdAtoms (symbolDef s) of
     TextAtoms atom          -> atom <$> str v
-    NumberAtoms number atom -> atom <$> number v
+    NumberAtoms number atom -> atom <$> numParser number v
     ChoiceAtoms choice atom -> atom <$> choice v
 
 -- | Parses a search parameter into an atom: the name of a symbol (or
@@ -1654,12 +1654,6 @@ numParser parser (Text.span (`Set.member` numPrefixes) -> (prefix, v)) =
     _    -> Nothing
   where v' = either (const Nothing) Just . parser $ v
 
-parseNumDecimal :: (Integral a) => Text -> Maybe (NumOp a)
-parseNumDecimal = numParser parseDecimal
-
-parseNumReal :: Text -> Maybe (NumOp Double)
-parseNumReal = numParser parseReal
-
 parseType :: Text -> Maybe MediaType
 parseType v
   | v == "movie"    = Just MediaMovie
@@ -1675,12 +1669,9 @@ showMedia MediaUnknown = "unknown"
 stripSuf :: Text -> Text -> Text
 stripSuf v suf = fromMaybe v (Text.stripSuffix suf v)
 
-parseShutterSpeedPlain :: Text -> Either Text Double
-parseShutterSpeedPlain (Text.stripPrefix "1/" -> Just v) = (1/) <$> parseReal (stripSuf v "s")
-parseShutterSpeedPlain v                                 = parseReal (stripSuf v "s")
-
-parseShutterSpeed :: Text -> Maybe (NumOp Double)
-parseShutterSpeed = numParser parseShutterSpeedPlain
+parseShutterSpeed :: Text -> Either Text Double
+parseShutterSpeed (Text.stripPrefix "1/" -> Just v) = (1/) <$> parseReal (stripSuf v "s")
+parseShutterSpeed v                                 = parseReal (stripSuf v "s")
 
 showShutterSpeed :: Double -> Text
 showShutterSpeed v
