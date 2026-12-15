@@ -63,6 +63,16 @@ getListItemsR atom = do
   let items = getAtoms atom pics
       -- The values, without the row of the items missing one.
       valueCount = length [ () | (Just _, _, _) <- items ]
+      -- The rows, each with what the table sorts it by: for values
+      -- with an order of their own, their place in that order, which
+      -- is the order of the items; for the others, the name, as the
+      -- table does without this. The row of the items missing a value
+      -- has no name to sort by, and the table keeps it last.
+      rows = zipWith (\pos item@(key, _, _) -> (rowSort pos key, item))
+                     [0 :: Int ..] items
+      rowSort :: Int -> Maybe Text -> [(Text, Text)]
+      rowSort pos (Just _) | symbolOrdered atom = [("data-sort", tshow pos)]
+      rowSort _ _ = []
   defaultLayout $ do
     setHtmlTitle $ "listing " <> description
     $(widgetFile "listitems")

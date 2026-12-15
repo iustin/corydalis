@@ -33,6 +33,7 @@ module Indexer ( Symbol(..)
                , symbolName
                , negSymbolName
                , symbolFindsFiles
+               , symbolOrdered
                , atomTypeDescriptions
                , symbolPlCap
                , atomDescription
@@ -273,6 +274,10 @@ data SymbolDef = SymbolDef
   , sdFindsFiles :: !Bool
     -- ^ Whether a search by the symbol can find pictures, and not only
     -- folders.
+  , sdOrdered    :: !Bool
+    -- ^ Whether the symbol's values have an order of their own (as
+    -- numbers do), in which the list of its values stays; the list of
+    -- any other symbol sorts its values by their names.
   , sdAtoms      :: !AtomBuilder
     -- ^ How the symbol's atoms are built from the text of a value.
   , sdMissing    :: !(Maybe Atom)
@@ -290,6 +295,7 @@ symbolDef TCountry = SymbolDef
   , sdPlural     = "countries"
   , sdHeading    = "Countries"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = TextAtoms Country
   , sdMissing    = Just (Country OpMissing)
   }
@@ -299,6 +305,7 @@ symbolDef TProvince = SymbolDef
   , sdPlural     = "provinces"
   , sdHeading    = "Provinces"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = TextAtoms Province
   , sdMissing    = Just (Province OpMissing)
   }
@@ -308,6 +315,7 @@ symbolDef TCity = SymbolDef
   , sdPlural     = "cities"
   , sdHeading    = "Cities"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = TextAtoms City
   , sdMissing    = Just (City OpMissing)
   }
@@ -317,6 +325,7 @@ symbolDef TLocation = SymbolDef
   , sdPlural     = "locations"
   , sdHeading    = "Locations"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = TextAtoms Location
   , sdMissing    = Just (Location OpMissing)
   }
@@ -326,6 +335,7 @@ symbolDef TPerson = SymbolDef
   , sdPlural     = "people"
   , sdHeading    = "People"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = TextAtoms Person
   , sdMissing    = Just (Person OpMissing)
   }
@@ -335,6 +345,7 @@ symbolDef TKeyword = SymbolDef
   , sdPlural     = "keywords"
   , sdHeading    = "Keywords"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = TextAtoms Keyword
   , sdMissing    = Just (Keyword OpMissing)
   }
@@ -344,6 +355,7 @@ symbolDef TTitle = SymbolDef
   , sdPlural     = "image titles"
   , sdHeading    = "Image titles"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = TextAtoms Title
   , sdMissing    = Just (Title OpMissing)
   }
@@ -353,6 +365,7 @@ symbolDef TCaption = SymbolDef
   , sdPlural     = "image captions"
   , sdHeading    = "Image captions"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = TextAtoms Caption
   , sdMissing    = Just (Caption OpMissing)
   }
@@ -362,6 +375,7 @@ symbolDef TYear = SymbolDef
   , sdPlural     = "years"
   , sdHeading    = "Years"
   , sdFindsFiles = True
+  , sdOrdered    = True
   , sdAtoms      = NumberAtoms parseNumDecimal Year
   , sdMissing    = Just (Year OpNa)
   }
@@ -371,6 +385,7 @@ symbolDef TSeason = SymbolDef
   , sdPlural     = "seasons"
   , sdHeading    = "Seasons"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = ChoiceAtoms parseSeason Season
   , sdMissing    = Just (Season SeasonUnknown)
   }
@@ -380,6 +395,7 @@ symbolDef TMonth = SymbolDef
   , sdPlural     = "months"
   , sdHeading    = "Months"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = ChoiceAtoms parseMonth Month
   , sdMissing    = Just (Month MonthUnknown)
   }
@@ -389,6 +405,7 @@ symbolDef TDay = SymbolDef
   , sdPlural     = "days"
   , sdHeading    = "Days"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = ChoiceAtoms parseDay Day
   , sdMissing    = Just (Day DayUnknown)
   }
@@ -398,6 +415,7 @@ symbolDef TCamera = SymbolDef
   , sdPlural     = "cameras"
   , sdHeading    = "Cameras"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = TextAtoms Camera
   , sdMissing    = Just (Camera OpMissing)
   }
@@ -407,6 +425,7 @@ symbolDef TLens = SymbolDef
   , sdPlural     = "lenses"
   , sdHeading    = "Lenses"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = TextAtoms Lens
   , sdMissing    = Just (Lens OpMissing)
   }
@@ -416,6 +435,7 @@ symbolDef TFStop = SymbolDef
   , sdPlural     = "f-stops"
   , sdHeading    = "F-stops"
   , sdFindsFiles = True
+  , sdOrdered    = True
   , sdAtoms      = NumberAtoms parseNumReal FStop
   , sdMissing    = Just (FStop OpNa)
   }
@@ -425,6 +445,7 @@ symbolDef TShutterSpeed = SymbolDef
   , sdPlural     = "shutter speeds"
   , sdHeading    = "Shutter speeds"
   , sdFindsFiles = True
+  , sdOrdered    = True
   , sdAtoms      = NumberAtoms parseShutterSpeed ShutterSpeed
   , sdMissing    = Just (ShutterSpeed OpNa)
   }
@@ -434,6 +455,7 @@ symbolDef TIso = SymbolDef
   , sdPlural     = "ISO values"
   , sdHeading    = "ISO values"
   , sdFindsFiles = True
+  , sdOrdered    = True
   , sdAtoms      = NumberAtoms parseNumDecimal Iso
   , sdMissing    = Just (Iso OpNa)
   }
@@ -443,6 +465,7 @@ symbolDef TFocalLength = SymbolDef
   , sdPlural     = "focal lengths"
   , sdHeading    = "Focal lengths"
   , sdFindsFiles = True
+  , sdOrdered    = True
   , sdAtoms      = NumberAtoms parseNumReal FocalLength
   , sdMissing    = Just (FocalLength OpNa)
   }
@@ -452,6 +475,7 @@ symbolDef TProblem = SymbolDef
   , sdPlural     = "problems"
   , sdHeading    = "Problems"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = TextAtoms Problem
   , sdMissing    = Just (Problem OpMissing)
   }
@@ -461,6 +485,7 @@ symbolDef TType = SymbolDef
   , sdPlural     = "types"
   , sdHeading    = "Types"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = ChoiceAtoms parseType Type
   , sdMissing    = Just (Type MediaUnknown)
   }
@@ -470,6 +495,7 @@ symbolDef TFolder = SymbolDef
   , sdPlural     = "folders"
   , sdHeading    = "Folders"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = TextAtoms Folder
   , sdMissing    = Nothing
   }
@@ -479,6 +505,7 @@ symbolDef TFileName = SymbolDef
   , sdPlural     = "filenames"
   , sdHeading    = "File names"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = TextAtoms FileName
   , sdMissing    = Nothing
   }
@@ -488,6 +515,7 @@ symbolDef TStatus = SymbolDef
   , sdPlural     = "image statuses"
   , sdHeading    = "Image status"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = ChoiceAtoms parseImageStatus Status
   , sdMissing    = Nothing
   }
@@ -497,6 +525,7 @@ symbolDef TFClass = SymbolDef
   , sdPlural     = "folder classes"
   , sdHeading    = "Folder class"
   , sdFindsFiles = False
+  , sdOrdered    = False
   , sdAtoms      = ChoiceAtoms parseFolderClass FClass
   , sdMissing    = Nothing
   }
@@ -506,6 +535,7 @@ symbolDef TRating = SymbolDef
   , sdPlural     = "ratings"
   , sdHeading    = "Image ratings"
   , sdFindsFiles = True
+  , sdOrdered    = True
   , sdAtoms      = NumberAtoms parseNumDecimal Rating
   , sdMissing    = Just (Rating OpNa)
   }
@@ -515,6 +545,7 @@ symbolDef TPplCnt = SymbolDef
   , sdPlural     = "people count"
   , sdHeading    = "People count"
   , sdFindsFiles = True
+  , sdOrdered    = True
   , sdAtoms      = NumberAtoms parseNumDecimal PplCnt
   , sdMissing    = Nothing
   }
@@ -524,6 +555,7 @@ symbolDef TKwdCnt = SymbolDef
   , sdPlural     = "keyword count"
   , sdHeading    = "Keyword count"
   , sdFindsFiles = True
+  , sdOrdered    = True
   , sdAtoms      = NumberAtoms parseNumDecimal KwdCnt
   , sdMissing    = Nothing
   }
@@ -533,6 +565,7 @@ symbolDef TFlashSrc = SymbolDef
   , sdPlural     = "flash source"
   , sdHeading    = "Flash source"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = ChoiceAtoms parseFlash FlashSrc
   , sdMissing    = Just (FlashSrc FlashUnknown)
   }
@@ -542,6 +575,7 @@ symbolDef TFlashMode = SymbolDef
   , sdPlural     = "flash mode"
   , sdHeading    = "Flash information"
   , sdFindsFiles = True
+  , sdOrdered    = False
   , sdAtoms      = TextAtoms FlashMode
   , sdMissing    = Just (FlashMode OpMissing)
   }
@@ -551,6 +585,7 @@ symbolDef TMegapixels = SymbolDef
   , sdPlural     = "image megapixels"
   , sdHeading    = "Megapixels"
   , sdFindsFiles = True
+  , sdOrdered    = True
   , sdAtoms      = NumberAtoms parseNumReal Megapixels
   , sdMissing    = Just (Megapixels OpNa)
   }
@@ -560,6 +595,7 @@ symbolDef TEvent = SymbolDef
   , sdPlural     = "events"
   , sdHeading    = "Events"
   , sdFindsFiles = False
+  , sdOrdered    = False
   , sdAtoms      = TextAtoms Event
   , sdMissing    = Just (Event OpMissing)
   }
@@ -570,6 +606,7 @@ symbolDef TEventKind = SymbolDef
   , sdPlural     = "event kinds"
   , sdHeading    = "Event kinds"
   , sdFindsFiles = False
+  , sdOrdered    = False
   , sdAtoms      = ChoiceAtoms readKindOp EventKind
   -- A folder declares no kind exactly when it declares no event,
   -- which the missing form of the event symbol already says.
@@ -609,6 +646,11 @@ parseSymbol = (`Map.lookup` nameToSymbol)
 -- folders (see 'atomFindsFiles' for a whole search).
 symbolFindsFiles :: Symbol -> Bool
 symbolFindsFiles = sdFindsFiles . symbolDef
+
+-- | Whether the list of a symbol's values keeps them in their own
+-- order, see 'sdOrdered'.
+symbolOrdered :: Symbol -> Bool
+symbolOrdered = sdOrdered . symbolDef
 
 -- | Builds the atom for a missing value of the given symbol, if any.
 --

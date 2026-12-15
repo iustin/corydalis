@@ -82,6 +82,30 @@ spec = parallel $ withApp $ do
     bodyContains "There are 2 events."
     htmlCount "#itemlist tbody tr a[href$=?event=An%20outing]" 1
     htmlCount "#itemlist tbody tr a[href$=?no-event]" 1
+  it "keeps number values in their order, which their text doesn't tell" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    injectImages $
+      exifImage config "speeds" "none" id :
+      [ exifImage config "speeds" name $ \e -> e { exifSSpeedVal = Just speed }
+      | (name, speed) <- [("slow", 1/64), ("fast", 1/640), ("fastest", 1/6400)] ]
+    login
+    checkRoute $ ListItemsR TShutterSpeed
+    -- Sorted by their text ("1.5625e-4" and so on), the speeds would
+    -- come out of order; the rows tell their place in the list, but
+    -- the row of the pictures without one (the first) doesn't.
+    htmlCount "#itemlist tbody tr" 4
+    htmlCount "#itemlist td[data-sort]" 3
+    forM_ (zip [1 :: Int ..] ["1/6400s", "1/640s", "1/64s"]) $ \(pos, speed) ->
+      htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "]") speed
+  it "sorts names by the table's own order" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    injectImages
+      [ exifImage config "places" name $ \e -> e { exifCountry = Just (mkSym name) }
+      | name <- ["Ruritania", "Borduria"] ]
+    login
+    checkRoute $ ListItemsR TCountry
+    htmlCount "#itemlist tbody tr" 2
+    htmlCount "#itemlist td[data-sort]" 0
   it "refuses a search for the kind of the folders without an event" $ do
     login
     forM_ [[("kind", "noevent")], [("no-kind", "")]] $ \params ->
