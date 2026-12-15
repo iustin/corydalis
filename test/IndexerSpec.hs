@@ -48,6 +48,7 @@ import           Exif
 import           Indexer
 import           Repository
 import           Repository.Build    (finishFolder, folderHint, hintMinPics)
+import           Utils.Parsing        (parseDecimal, parseReal)
 import           TestImport          hiding (Event (Event))
 
 instance Arbitrary FolderClass where
@@ -817,7 +818,7 @@ spec = parallel $ do
       showMedia MediaImage `shouldBe` "image"
       showMedia MediaMovie `shouldBe` "movie"
 
-  describe "parseString, parseNumDecimal and parseNumReal" $ do
+  describe "parseString and numParser" $ do
     it "parses fuzzy strings" $ do
       parseString "~test" `shouldBe` Just (OpFuzzy (makeFuzzy "test"))
 
@@ -825,27 +826,27 @@ spec = parallel $ do
       parseString "test" `shouldBe` Just (OpEqual "test")
 
     it "parses decimal numbers" $ do
-      parseNumDecimal "123" `shouldBe` Just (OpEq 123 :: NumOp Int)
-      parseNumDecimal "<123" `shouldBe` Just (OpLt 123 :: NumOp Int)
-      parseNumDecimal ">=123" `shouldBe` Just (OpGe 123 :: NumOp Int)
+      numParser parseDecimal "123" `shouldBe` Just (OpEq 123 :: NumOp Int)
+      numParser parseDecimal "<123" `shouldBe` Just (OpLt 123 :: NumOp Int)
+      numParser parseDecimal ">=123" `shouldBe` Just (OpGe 123 :: NumOp Int)
 
     it "parses real numbers" $ do
-      parseNumReal "2.8" `shouldBe` Just (OpEq 2.8)
-      parseNumReal "<2.8" `shouldBe` Just (OpLt 2.8)
-      parseNumReal ">=2.8" `shouldBe` Just (OpGe 2.8)
+      numParser parseReal "2.8" `shouldBe` Just (OpEq 2.8)
+      numParser parseReal "<2.8" `shouldBe` Just (OpLt 2.8)
+      numParser parseReal ">=2.8" `shouldBe` Just (OpGe 2.8)
 
   describe "parseShutterSpeed" $ do
     it "parses fraction format" $ do
-      parseShutterSpeed "1/250s" `shouldBe` Just (OpEq 0.004)
-      parseShutterSpeed "1/1000" `shouldBe` Just (OpEq 0.001)
+      numParser parseShutterSpeed "1/250s" `shouldBe` Just (OpEq 0.004)
+      numParser parseShutterSpeed "1/1000" `shouldBe` Just (OpEq 0.001)
 
     it "parses decimal format" $ do
-      parseShutterSpeed "0.5s" `shouldBe` Just (OpEq 0.5)
-      parseShutterSpeed "2s" `shouldBe` Just (OpEq 2.0)
+      numParser parseShutterSpeed "0.5s" `shouldBe` Just (OpEq 0.5)
+      numParser parseShutterSpeed "2s" `shouldBe` Just (OpEq 2.0)
 
     it "parses with operators" $ do
-      parseShutterSpeed ">1/250s" `shouldBe` Just (OpGt 0.004)
-      parseShutterSpeed "<=2s" `shouldBe` Just (OpLe 2.0)
+      numParser parseShutterSpeed ">1/250s" `shouldBe` Just (OpGt 0.004)
+      numParser parseShutterSpeed "<=2s" `shouldBe` Just (OpLe 2.0)
 
   describe "showShutterSpeed" $ do
     it "formats speeds less than 1 second as fractions" $ do
@@ -953,26 +954,26 @@ spec = parallel $ do
       parseAtomParams [("event-kind", "birthday")] `shouldSatisfy` isLeft
 
     it "parses all numeric prefixes" $ do
-      parseNumDecimal "=5" `shouldBe` Just (OpEq 5 :: NumOp Int)
-      parseNumDecimal "/=5" `shouldBe` Just (OpNe 5 :: NumOp Int)
-      parseNumDecimal "!=5" `shouldBe` Just (OpNe 5 :: NumOp Int)
-      parseNumDecimal "≠5" `shouldBe` Just (OpNe 5 :: NumOp Int)
-      parseNumDecimal "<5" `shouldBe` Just (OpLt 5 :: NumOp Int)
-      parseNumDecimal "<=5" `shouldBe` Just (OpLe 5 :: NumOp Int)
-      parseNumDecimal "≤5" `shouldBe` Just (OpLe 5 :: NumOp Int)
-      parseNumDecimal ">=5" `shouldBe` Just (OpGe 5 :: NumOp Int)
-      parseNumDecimal "≥5" `shouldBe` Just (OpGe 5 :: NumOp Int)
-      parseNumDecimal ">5" `shouldBe` Just (OpGt 5 :: NumOp Int)
-      parseNumDecimal "/5" `shouldBe` (Nothing :: Maybe (NumOp Int))
-      parseNumDecimal "abc" `shouldBe` (Nothing :: Maybe (NumOp Int))
-      parseNumReal "≠2.5" `shouldBe` Just (OpNe 2.5)
-      parseNumReal "≤2.5" `shouldBe` Just (OpLe 2.5)
-      parseNumReal "≥2.5" `shouldBe` Just (OpGe 2.5)
-      parseShutterSpeed "/=1/250s" `shouldBe` Just (OpNe 0.004)
-      parseShutterSpeed "!=2s" `shouldBe` Just (OpNe 2.0)
-      parseShutterSpeed "≠1s" `shouldBe` Just (OpNe 1.0)
-      parseShutterSpeed "≥1s" `shouldBe` Just (OpGe 1.0)
-      parseShutterSpeed "≤1/2s" `shouldBe` Just (OpLe 0.5)
+      numParser parseDecimal "=5" `shouldBe` Just (OpEq 5 :: NumOp Int)
+      numParser parseDecimal "/=5" `shouldBe` Just (OpNe 5 :: NumOp Int)
+      numParser parseDecimal "!=5" `shouldBe` Just (OpNe 5 :: NumOp Int)
+      numParser parseDecimal "≠5" `shouldBe` Just (OpNe 5 :: NumOp Int)
+      numParser parseDecimal "<5" `shouldBe` Just (OpLt 5 :: NumOp Int)
+      numParser parseDecimal "<=5" `shouldBe` Just (OpLe 5 :: NumOp Int)
+      numParser parseDecimal "≤5" `shouldBe` Just (OpLe 5 :: NumOp Int)
+      numParser parseDecimal ">=5" `shouldBe` Just (OpGe 5 :: NumOp Int)
+      numParser parseDecimal "≥5" `shouldBe` Just (OpGe 5 :: NumOp Int)
+      numParser parseDecimal ">5" `shouldBe` Just (OpGt 5 :: NumOp Int)
+      numParser parseDecimal "/5" `shouldBe` (Nothing :: Maybe (NumOp Int))
+      numParser parseDecimal "abc" `shouldBe` (Nothing :: Maybe (NumOp Int))
+      numParser parseReal "≠2.5" `shouldBe` Just (OpNe 2.5)
+      numParser parseReal "≤2.5" `shouldBe` Just (OpLe 2.5)
+      numParser parseReal "≥2.5" `shouldBe` Just (OpGe 2.5)
+      numParser parseShutterSpeed "/=1/250s" `shouldBe` Just (OpNe 0.004)
+      numParser parseShutterSpeed "!=2s" `shouldBe` Just (OpNe 2.0)
+      numParser parseShutterSpeed "≠1s" `shouldBe` Just (OpNe 1.0)
+      numParser parseShutterSpeed "≥1s" `shouldBe` Just (OpGe 1.0)
+      numParser parseShutterSpeed "≤1/2s" `shouldBe` Just (OpLe 0.5)
 
   describe "parseAtomParams combinators" $ do
     it "parses not, and, or" $ do
