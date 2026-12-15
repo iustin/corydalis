@@ -81,6 +81,7 @@ each with these sections.
   (extended on 2026-12-13 with the year of the last picture)
 - 2026-12-12: [Where an image's exif comes from](2026-12-12-exif-merge-sources.md)
 - 2026-12-13: [The folders by day](2026-12-13-folders-by-day.md)
+- 2026-12-15: [Exposure settings as steps of their scales](2026-12-15-exposure-steps.md)
 
 The records dated before 2026-11-28 were written on that day, after
 the fact, from the pull requests, commit messages and investigation

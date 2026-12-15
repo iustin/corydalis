@@ -369,9 +369,11 @@ The search atoms are:
   searches more precisely
 - camera (string)
 - lens (string)
-- f-stop (numeric, e.g. `2.8`)
-- shutter-speed (numeric), the shutter speed
-- iso (numeric), the ISO value at which the picture was taken
+- f-stop (numeric, e.g. `2.8` or `f/2.8`), the aperture
+- shutter-speed (numeric, e.g. `1/250`, `0.8` or `2s`), the shutter
+  speed
+- iso (numeric, e.g. `400`), the ISO value at which the picture was
+  taken
 - focal-length (numeric, in millimetres, e.g. `200`); this is either the
   native focal length, without conversion into 35-mm equivalent
 - problem (this is what can be potentially errors; right now limited
@@ -425,7 +427,23 @@ Numeric atoms (e.g. year, ISO, shutter speed, etc.) allow:
 - greater or equal (`>=` and `≥`)
 - greater than (`>` prefix)
 - a range, both ends included (no prefix, the two ends with `..`
-  between them, in either order: `year=2010..2015`)
+  between them, in either order: `year=2010..2015`); a range of one
+  value is the same search as the value alone
+
+The aperture, the shutter speed and the ISO are read as the nearest
+third of a stop, as cameras set them, in the pictures and in the
+searches alike: `shutter-speed=1/250` finds the pictures that their
+files say were taken at 1/256 s, and `f-stop=2.8` those at f/2.83. An
+aperture of f/0.95 counts as f/0.95, rather than f/1. The scales run
+from 1/64000 s to 1 hour, from f/0.25 to f/128 and from ISO 1 to ISO
+512000: a picture beyond an end counts as that end (its own page still
+shows its exact value), and a search beyond one is invalid. Their lists
+show the values in groups, one for each classic marking: the full stops
+of the shutter speeds (1/250 s also holds 1/200 s and 1/160 s) and of
+the ISO speeds (ISO 100 also holds ISO 125 and 160), and the common
+apertures (f/2 also holds f/2.2 and f/2.5), with a group for each end
+of the scale (under f/1, f/22 and smaller). A group's links search for
+the values that it holds.
 
 Note that numeric not equal (`≠`) is different from `not` plus "equal
 to". Numeric `≠` means a valid, defined value that is different,

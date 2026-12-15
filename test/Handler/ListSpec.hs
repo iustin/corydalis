@@ -90,13 +90,28 @@ spec = parallel $ withApp $ do
       | (name, speed) <- [("slow", 1/64), ("fast", 1/640), ("fastest", 1/6400)] ]
     login
     checkRoute $ ListItemsR TShutterSpeed
-    -- Sorted by their text ("1.5625e-4" and so on), the speeds would
-    -- come out of order; the rows tell their place in the list, but
-    -- the row of the pictures without one (the first) doesn't.
+    -- Sorted by their text (the searches of their groups, such as
+    -- "1/8000s..1/5000s"), the speeds would come out of order; the
+    -- rows tell their place in the list, but the row of the pictures
+    -- without one (the first) doesn't.
     htmlCount "#itemlist tbody tr" 4
     htmlCount "#itemlist td[data-sort]" 3
-    forM_ (zip [1 :: Int ..] ["1/6400s", "1/640s", "1/64s"]) $ \(pos, speed) ->
+    forM_ (zip [1 :: Int ..] ["1/8000s", "1/1000s", "1/60s"]) $ \(pos, speed) ->
       htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "]") speed
+  it "lists the apertures by their classic markings, each with its search" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    injectImages
+      [ exifImage config "lenses" name $ \e -> e { exifAperture = Just n }
+      | (name, n) <- [("a", 2), ("b", 2.2), ("c", 2.5), ("d", 1.2), ("e", 0.95)] ]
+    login
+    checkRoute $ ListItemsR TFStop
+    -- Each row searches for its apertures: from its marking to the
+    -- next, or the open range below f/1.
+    htmlCount "#itemlist tbody tr" 3
+    forM_ (zip3 [0 :: Int ..] ["under f/1", "f/1.2", "f/2"]
+                ["%3C%3D0.95", "1.2", "2..2.5"]) $ \(pos, name, search) -> do
+      htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "]") name
+      htmlCount ("#itemlist td[data-sort=" ++ tshow pos ++ "] a[href$=?f-stop=" ++ search ++ "]") 2
   it "keeps months, and other values with an order, in their order" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages

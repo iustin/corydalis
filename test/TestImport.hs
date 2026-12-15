@@ -38,6 +38,9 @@ import           Database.Persist.Sql           (SqlPersistM,
                                                  runSqlPersistMPool)
 import           Exif                           (EExif, Exif (..),
                                                  ExifTime (..))
+import           Exposure                       (ApertureStop, IsoStop,
+                                                 ShutterStop, apertureStop,
+                                                 isoStop, shutterStop)
 import           Foundation                     as X
 import           Model                          as X
 import           Repository                     (File (..), Image (..),
@@ -1049,3 +1052,21 @@ otherCacheVersion encoded =
 -- time becomes now (later than the times set in the past).
 setTimes :: FilePath -> POSIXTime -> IO ()
 setTimes path t = Files.setFileTimesHiRes path t t
+
+-- | The step of an exposure setting that a test gives, which must have
+-- one (see "Exposure").
+exposureStep :: (Show v) => String -> (v -> Maybe a) -> v -> a
+exposureStep what step v =
+  fromMaybe (error ("no " ++ what ++ " step for " ++ show v)) (step v)
+
+-- | The shutter speed of a time in seconds.
+shutterAt :: Double -> ShutterStop
+shutterAt = exposureStep "shutter speed" shutterStop
+
+-- | The aperture of an f-number.
+apertureAt :: Double -> ApertureStop
+apertureAt = exposureStep "aperture" apertureStop
+
+-- | The ISO step of an ISO speed.
+isoAt :: Integer -> IsoStop
+isoAt = exposureStep "ISO" isoStop

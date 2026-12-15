@@ -96,6 +96,8 @@ import           Data.Time.Format
 import           Data.Time.LocalTime
 
 import           Compat.Orphans            ()
+import           Exposure                  (ApertureStop, IsoStop, ShutterStop,
+                                            apertureStop, isoStop, shutterStop)
 import           Import.NoFoundation       hiding (Key, get)
 import           Text.Blaze                (ToMarkup (..))
 import qualified Text.Blaze.Html5          as H
@@ -764,9 +766,11 @@ data GroupExif = GroupExif
     -- searched (by year only for some tests: see
     -- 'Indexer.folderYearMatches') and pictures counted by year,
     -- season, month and day.
-  , gExifApertures  :: !(NameStats Double)
-  , gExifShutterSpeeds :: !(NameStats Double)
-  , gExifIsos       :: !(NameStats Integer)
+  , gExifApertures  :: !(NameStats ApertureStop)
+  , gExifShutterSpeeds :: !(NameStats ShutterStop)
+  , gExifIsos       :: !(NameStats IsoStop)
+    -- ^ The exposure settings, as their steps (see "Exposure"), which
+    -- searches and lists use.
   , gExifFocalLengths :: !(NameStats Double)
   , gExifRatings    :: !(NameStats Int)
   , gExifLensSpecs  :: !(NameStats SymbolizedItem)
@@ -832,9 +836,9 @@ addExifToGroup g exif@Exif{..} =
     , gExifDimensions = count1 (gExifDimensions g) ((,) <$> exifWidth <*> exifHeight)
     , gExifMegapixels = count1 (gExifMegapixels g) exifMegapixels
     , gExifDays       = count1 (gExifDays g) (localDay <$> exifLocalCreateDate exif)
-    , gExifApertures  = count1 (gExifApertures g) exifAperture
-    , gExifShutterSpeeds = count1 (gExifShutterSpeeds g) exifSSpeedVal
-    , gExifIsos       = count1 (gExifIsos g) exifISO
+    , gExifApertures  = count1 (gExifApertures g) (exifAperture >>= apertureStop)
+    , gExifShutterSpeeds = count1 (gExifShutterSpeeds g) (exifSSpeedVal >>= shutterStop)
+    , gExifIsos       = count1 (gExifIsos g) (exifISO >>= isoStop)
     , gExifFocalLengths = count1 (gExifFocalLengths g) exifFocalLength
     , gExifRatings    = count1 (gExifRatings g) exifRating
     , gExifLensSpecs  = count1 (gExifLensSpecs g) (Just $ liSpec exifLens)
