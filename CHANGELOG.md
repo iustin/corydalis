@@ -49,6 +49,9 @@
 
 ### Fixed bugs
 
+- The lists of camera settings and megapixels sort their values as
+  numbers; values with decimals, such as shutter speeds, used to come
+  out of order.
 - A capture time that the file gives without a time zone (many
   cameras record none) is shown without one, no longer as a time in
   UTC.

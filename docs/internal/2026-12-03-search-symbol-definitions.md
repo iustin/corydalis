@@ -47,7 +47,10 @@ record holds:
   value: from a text operation (`TextAtoms`), from a comparison with a
   number (`NumberAtoms`, with the comparison's parser) or from one of
   a fixed set of values (`ChoiceAtoms`, with their parser);
-- `sdMissing`, the atom for a missing value, if the symbol has one.
+- `sdMissing`, the atom for a missing value, if the symbol has one;
+- `sdOrdered`, whether the symbol's values have an order of their own
+  (as numbers do), which the list of its values keeps: the order in
+  which `getAtoms` gives them.
 
 The functions above keep their names and types, and read their answer
 from the definition. The lookups by name and by path piece go through
