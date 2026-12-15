@@ -84,6 +84,7 @@ module Indexer ( Symbol(..)
                , searchFindsImages
                , searchFindsFolders
                , evalNum
+               , numRange
                , showMedia
                , showShutterSpeed
                , parseShutterSpeed
@@ -180,6 +181,9 @@ data NumOp a where
   OpLe :: (Ord a) => a -> NumOp a
   OpGe :: (Ord a) => a -> NumOp a
   OpGt :: (Ord a) => a -> NumOp a
+  -- | A value from the first to the second, both included; the first
+  -- is below the second (see 'numRange', which builds it).
+  OpBetween :: (Ord a) => a -> a -> NumOp a
 
 deriving instance Show a => Show (NumOp a)
 deriving instance Eq   a => Eq   (NumOp a)
@@ -205,7 +209,19 @@ evalNum (OpLt a) = maybe False (< a)
 evalNum (OpLe a) = maybe False (<= a)
 evalNum (OpGe a) = maybe False (>= a)
 evalNum (OpGt a) = maybe False (> a)
+evalNum (OpBetween lo hi) = maybe False (between lo hi)
 evalNum OpNa     = isNothing
+
+-- | Whether a value is from the first to the second, both included.
+between :: (Ord a) => a -> a -> a -> Bool
+between lo hi v = lo <= v && v <= hi
+
+-- | The search for the values from one to the other, both included, in
+-- either order: an equality for one value.
+numRange :: (Ord a) => a -> a -> NumOp a
+numRange a b
+  | a == b    = OpEq a
+  | otherwise = OpBetween (min a b) (max a b)
 
 data Atom = Country  StrOp
           | Province StrOp
@@ -741,6 +757,8 @@ describeNumHaving t (OpLt v) = sformat ("with less than " % int % " " % stext) v
 describeNumHaving t (OpLe v) = sformat ("with " % int % " " % stext % " or less") v t
 describeNumHaving t (OpGe v) = sformat ("with " % int % " " % stext % " or more") v t
 describeNumHaving t (OpGt v) = sformat ("with more than " % int % " " % stext) v t
+describeNumHaving t (OpBetween lo hi) =
+  sformat ("with " % int % " to " % int % " " % stext) lo hi t
 describeNumHaving t OpNa     = sformat ("with unknown number of " % stext) t
 
 -- | Formats a day of the month, e.g. "March 15th".
@@ -786,6 +804,7 @@ atomDescription (Year (OpLt year))    = "taken before the year " <> toText year
 atomDescription (Year (OpLe year))    = "taken in, or before the year " <> toText year
 atomDescription (Year (OpGe year))    = "taken in, or after the year " <> toText year
 atomDescription (Year (OpGt year))    = "taken after the year " <> toText year
+atomDescription (Year (OpBetween lo hi)) = "taken in the years " <> toText lo <> " to " <> toText hi
 atomDescription (Year OpNa)           = "does not have date information"
 
 atomDescription (Season SeasonUnknown) = "taken in an unknown season"
@@ -822,6 +841,7 @@ atomDescription (FStop (OpLt fstop))   = "shot at an aperture larger than f/" <>
 atomDescription (FStop (OpLe fstop))   = "shot at the aperture of f/" <> toText fstop <> " or faster"
 atomDescription (FStop (OpGe fstop))   = "shot at the aperture of f/" <> toText fstop <> " or slower"
 atomDescription (FStop (OpGt fstop))   = "shot at an aperture smaller than f/" <> toText fstop
+atomDescription (FStop (OpBetween lo hi)) = "shot at an aperture from f/" <> toText lo <> " to f/" <> toText hi
 atomDescription (FStop OpNa)           = "without aperture information"
 
 atomDescription (ShutterSpeed (OpEq speed))   = "shot with a shutter speed of " <> showShutterSpeed speed
@@ -830,6 +850,7 @@ atomDescription (ShutterSpeed (OpLt speed))   = "shot with a shutter speed faste
 atomDescription (ShutterSpeed (OpLe speed))   = "shot with a shutter speed of " <> showShutterSpeed speed <> " or faster"
 atomDescription (ShutterSpeed (OpGe speed))   = "shot with a shutter speed of " <> showShutterSpeed speed <> " or slower"
 atomDescription (ShutterSpeed (OpGt speed))   = "shot with a shutter speed slower than " <> showShutterSpeed speed
+atomDescription (ShutterSpeed (OpBetween lo hi)) = "shot with a shutter speed from " <> showShutterSpeed lo <> " to " <> showShutterSpeed hi
 atomDescription (ShutterSpeed OpNa)           = "without shutter speed information"
 
 atomDescription (Iso (OpEq iso))   = "shot with an ISO of " <> toText iso
@@ -838,6 +859,7 @@ atomDescription (Iso (OpLt iso))   = "shot with an ISO lower than " <> toText is
 atomDescription (Iso (OpLe iso))   = "shot with an ISO of " <> toText iso <> " or lower"
 atomDescription (Iso (OpGe iso))   = "shot with an ISO of " <> toText iso <> " or higher"
 atomDescription (Iso (OpGt iso))   = "shot with an ISO greater than " <> toText iso
+atomDescription (Iso (OpBetween lo hi)) = "shot with an ISO from " <> toText lo <> " to " <> toText hi
 atomDescription (Iso OpNa)           = "without ISO information"
 
 atomDescription (FocalLength (OpEq fstop))   = "shot at a focal length of " <> toText fstop <> "mm"
@@ -846,6 +868,7 @@ atomDescription (FocalLength (OpLt fstop))   = "shot at a focal length shorter t
 atomDescription (FocalLength (OpLe fstop))   = "shot at a focal length of " <> toText fstop <> "mm or shorter"
 atomDescription (FocalLength (OpGe fstop))   = "shot at a focal length of " <> toText fstop <> "mm or longer"
 atomDescription (FocalLength (OpGt fstop))   = "shot at a focal length greater than " <> toText fstop <> "mm"
+atomDescription (FocalLength (OpBetween lo hi)) = "shot at a focal length from " <> toText lo <> "mm to " <> toText hi <> "mm"
 atomDescription (FocalLength OpNa)           = "without focal length information"
 
 atomDescription (Problem OpMissing)    = "has no problems"
@@ -875,6 +898,7 @@ atomDescription (Rating (OpLt v))      = sformat ("rated with less than " % int 
 atomDescription (Rating (OpLe v))      = sformat ("rated with " % int % " stars or lower") v
 atomDescription (Rating (OpGe v))      = sformat ("rated with " % int % " stars or more") v
 atomDescription (Rating (OpGt v))      = sformat ("rated with more than " % int % " stars") v
+atomDescription (Rating (OpBetween lo hi)) = sformat ("rated with " % int % " to " % int % " stars") lo hi
 
 atomDescription (PplCnt v)             = describeNumHaving "people" v
 atomDescription (KwdCnt v)             = describeNumHaving "keywords" v
@@ -889,6 +913,7 @@ atomDescription (Megapixels (OpLt megapixels))   = "with a megapixel count less 
 atomDescription (Megapixels (OpLe megapixels))   = "with a megapixel count of at most " <> toText megapixels
 atomDescription (Megapixels (OpGe megapixels))   = "with a megapixel count of at least " <> toText megapixels
 atomDescription (Megapixels (OpGt megapixels))   = "with a megapixel count of more than " <> toText megapixels
+atomDescription (Megapixels (OpBetween lo hi))   = "with a megapixel count from " <> toText lo <> " to " <> toText hi
 atomDescription (Megapixels OpNa)                = "with an unknown megapixel count"
 
 atomDescription (Event (OpFuzzy (FuzzyText t))) | t == TS.empty =
@@ -977,6 +1002,7 @@ numStatsSearch (OpLt v) m = statsHasKey (< v) m
 numStatsSearch (OpLe v) m = statsHasKey (<= v) m
 numStatsSearch (OpGe v) m = statsHasKey (>= v) m
 numStatsSearch (OpGt v) m = statsHasKey (> v) m
+numStatsSearch (OpBetween lo hi) m = statsHasKey (between lo hi) m
 
 flashSearch :: FlashOp -> Maybe FlashSource -> Bool
 flashSearch FlashUnknown  Nothing                     = True
@@ -1536,8 +1562,9 @@ dayMatches d                = (== Just d) . (>>= dayWeekday)
 -- picture has each of the two (without dated pictures, both are the
 -- folder's own year), so these two years answer every test but two,
 -- which look at the folder's days (see 'folderDaysMatch'): @year=N@
--- for an N strictly between them, in a folder that spans three years
--- or more, and the test for pictures without a date.
+-- for an N strictly between them, or a range of years strictly
+-- between them, in a folder that spans three years or more, and the
+-- test for pictures without a date.
 folderYearMatches :: NumOp Integer -> PicDir -> Bool
 folderYearMatches op@(OpEq n) = \dir ->
   let start = pdYear dir
@@ -1549,6 +1576,12 @@ folderYearMatches (OpLt n) = (< n) . pdYear
 folderYearMatches (OpLe n) = (<= n) . pdYear
 folderYearMatches (OpGt n) = (> n) . pdEndYear
 folderYearMatches (OpGe n) = (>= n) . pdEndYear
+folderYearMatches op@(OpBetween lo hi) = \dir ->
+  let start = pdYear dir
+      end = pdEndYear dir
+  in between lo hi start || between lo hi end ||
+     (start < lo && hi < end && inDays dir)
+  where inDays = folderDaysMatch (yearMatches op)
 folderYearMatches OpNa     = folderDaysMatch (yearMatches OpNa)
 
 -- | Whether one of the days of a folder's pictures (see 'gExifDays')
@@ -1637,6 +1670,9 @@ parseString v                              = Just $ OpEqual (TS.fromText v)
 numPrefixes :: Set.Set Char
 numPrefixes = Set.fromList ['=', '/', '!', '≠', '<', '>', '≤', '≥']
 
+-- | Reads a number comparison: an operator and a value, or a value
+-- alone (an equality), or a range of values written @a..b@, which
+-- holds both ends, in any order (see 'numRange').
 numParser :: (Ord a) => (Text -> Either Text a) -> Text -> Maybe (NumOp a)
 numParser parser (Text.span (`Set.member` numPrefixes) -> (prefix, v)) =
   case prefix of
@@ -1644,7 +1680,9 @@ numParser parser (Text.span (`Set.member` numPrefixes) -> (prefix, v)) =
     "/=" -> OpNe <$> v'
     "!=" -> OpNe <$> v'
     "≠"  -> OpNe <$> v'
-    ""   -> OpEq <$> v'
+    ""   | (lo, Just hi) <- second (Text.stripPrefix "..") (Text.breakOn ".." v) ->
+           numRange <$> value lo <*> value hi
+         | otherwise -> OpEq <$> v'
     "<"  -> OpLt <$> v'
     "<=" -> OpLe <$> v'
     "≤"  -> OpLe <$> v'
@@ -1652,7 +1690,8 @@ numParser parser (Text.span (`Set.member` numPrefixes) -> (prefix, v)) =
     "≥"  -> OpGe <$> v'
     ">"  -> OpGt <$> v'
     _    -> Nothing
-  where v' = either (const Nothing) Just . parser $ v
+  where value = either (const Nothing) Just . parser
+        v' = value v
 
 parseType :: Text -> Maybe MediaType
 parseType v
@@ -1715,6 +1754,7 @@ instance (ToText a) => OpParam (NumOp a) where
   opToParam s (OpLe v) = (s, "<=" <> toText v)
   opToParam s (OpGe v) = (s, ">=" <> toText v)
   opToParam s (OpGt v) = (s, '>' `Text.cons` toText v)
+  opToParam s (OpBetween lo hi) = (s, toText lo <> ".." <> toText hi)
   opToParam s  OpNa    = formatNo s
 
 instance OpParam MediaType where
