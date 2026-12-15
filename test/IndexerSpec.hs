@@ -267,7 +267,8 @@ statsAtomGens values =
 genNumOp :: (Ord a) => Gen a -> Gen (NumOp a)
 genNumOp genValue = do
   v <- genValue
-  elements [OpEq v, OpNe v, OpLt v, OpLe v, OpGe v, OpGt v, OpNa]
+  w <- genValue
+  elements [OpEq v, OpNe v, OpLt v, OpLe v, OpGe v, OpGt v, OpNa, numRange v w]
 
 -- | A day from a few years, so that pictures share years, months and
 -- days, and fall on the first and last days of months.
@@ -975,6 +976,29 @@ spec = parallel $ do
       numParser parseShutterSpeed "≥1s" `shouldBe` Just (OpGe 1.0)
       numParser parseShutterSpeed "≤1/2s" `shouldBe` Just (OpLe 0.5)
 
+    it "parses a range of values, in either order" $ do
+      numParser parseDecimal "2..5" `shouldBe` Just (OpBetween 2 5 :: NumOp Int)
+      numParser parseDecimal "5..2" `shouldBe` Just (OpBetween 2 5 :: NumOp Int)
+      numParser parseDecimal "3..3" `shouldBe` Just (OpEq 3 :: NumOp Int)
+      numParser parseReal "2.8..4" `shouldBe` Just (OpBetween 2.8 4)
+      numParser parseReal "2..2.8" `shouldBe` Just (OpBetween 2 2.8)
+      numParser parseShutterSpeed "1/250..1/500s" `shouldBe` Just (OpBetween 0.002 0.004)
+      parseAtom "year" "2010..2015" `shouldBe` Just (Year (OpBetween 2010 2015))
+      atomToParams (Year (OpBetween 2010 2015)) `shouldBe` [("year", "2010..2015")]
+
+    it "refuses a range with a missing end, or with an operator" $ do
+      numParser parseDecimal "2.." `shouldBe` (Nothing :: Maybe (NumOp Int))
+      numParser parseDecimal "..5" `shouldBe` (Nothing :: Maybe (NumOp Int))
+      numParser parseDecimal "<2..5" `shouldBe` (Nothing :: Maybe (NumOp Int))
+      numParser parseDecimal "=2..5" `shouldBe` (Nothing :: Maybe (NumOp Int))
+      numParser parseDecimal "2..5..7" `shouldBe` (Nothing :: Maybe (NumOp Int))
+
+    it "finds the values of a range, both ends included" $ do
+      let range = OpBetween 2 5 :: NumOp Int
+      map (evalNum range . Just) [1 .. 6] `shouldBe`
+        [False, True, True, True, True, False]
+      evalNum range Nothing `shouldBe` False
+
   describe "parseAtomParams combinators" $ do
     it "parses not, and, or" $ do
       parseAtomParams [("country", "Spain"), ("not", "")]
@@ -1199,6 +1223,7 @@ spec = parallel $ do
       atomDescContains (Year (OpLe 2020)) "or before"
       atomDescContains (Year (OpGe 2020)) "or after"
       atomDescContains (Year (OpGt 2020)) "after the year"
+      atomDescContains (Year (OpBetween 2010 2015)) "in the years 2010 to 2015"
       atomDescContains (Year OpNa) "does not have date information"
       atomDescContains (Season SeasonUnknown) "unknown season"
       atomDescContains (Season Winter) "taken in winter"
@@ -1224,12 +1249,14 @@ spec = parallel $ do
       atomDescContains (FStop (OpLe 2.8)) "or faster"
       atomDescContains (FStop (OpGe 2.8)) "or slower"
       atomDescContains (FStop (OpGt 2.8)) "smaller than"
+      atomDescContains (FStop (OpBetween 2.8 4)) "from f/2.8 to f/4"
       atomDescContains (FStop OpNa) "without aperture"
       atomDescContains (ShutterSpeed (OpNe 0.004)) "a shutter speed different from 1/250s"
       atomDescContains (ShutterSpeed (OpLt 0.004)) "faster than"
       atomDescContains (ShutterSpeed (OpLe 0.004)) "or faster"
       atomDescContains (ShutterSpeed (OpGe 0.004)) "or slower"
       atomDescContains (ShutterSpeed (OpGt 0.004)) "slower than"
+      atomDescContains (ShutterSpeed (OpBetween 0.002 0.004)) "from 1/500s to 1/250s"
       atomDescContains (ShutterSpeed OpNa) "without shutter speed"
       atomDescContains (Iso (OpEq 200)) "ISO of 200"
       atomDescContains (Iso (OpNe 200)) "different than"
@@ -1237,6 +1264,7 @@ spec = parallel $ do
       atomDescContains (Iso (OpLe 200)) "or lower"
       atomDescContains (Iso (OpGe 200)) "or higher"
       atomDescContains (Iso (OpGt 200)) "greater than"
+      atomDescContains (Iso (OpBetween 100 400)) "from 100 to 400"
       atomDescContains (Iso OpNa) "without ISO"
       atomDescContains (FocalLength (OpEq 50)) "50.0mm"
       atomDescContains (FocalLength (OpNe 50)) "different from"
@@ -1244,6 +1272,7 @@ spec = parallel $ do
       atomDescContains (FocalLength (OpLe 50)) "or shorter"
       atomDescContains (FocalLength (OpGe 50)) "or longer"
       atomDescContains (FocalLength (OpGt 50)) "greater than"
+      atomDescContains (FocalLength (OpBetween 24 70)) "a focal length from 24"
       atomDescContains (FocalLength OpNa) "without focal length"
       atomDescContains (Problem OpMissing) "has no problems"
       atomDescContains (Problem (OpEqual "")) "empty problem"
@@ -1262,12 +1291,14 @@ spec = parallel $ do
       atomDescContains (Rating (OpLe 4)) "or lower"
       atomDescContains (Rating (OpGe 4)) "or more"
       atomDescContains (Rating (OpGt 4)) "more than 4"
+      atomDescContains (Rating (OpBetween 2 4)) "with 2 to 4 stars"
       atomDescContains (PplCnt (OpEq 2)) "with 2 people"
       atomDescContains (PplCnt (OpNe 2)) "not with 2 people"
       atomDescContains (PplCnt (OpLt 2)) "less than 2 people"
       atomDescContains (PplCnt (OpLe 2)) "2 people or less"
       atomDescContains (PplCnt (OpGe 2)) "2 people or more"
       atomDescContains (PplCnt (OpGt 2)) "more than 2 people"
+      atomDescContains (PplCnt (OpBetween 2 4)) "with 2 to 4 people"
       atomDescContains (PplCnt OpNa) "unknown number of people"
       atomDescContains (FlashSrc FlashNone) "without flash"
       atomDescContains (Megapixels (OpEq 24.2)) "megapixel count of"
@@ -1276,6 +1307,7 @@ spec = parallel $ do
       atomDescContains (Megapixels (OpLe 24.2)) "at most"
       atomDescContains (Megapixels (OpGe 24.2)) "at least"
       atomDescContains (Megapixels (OpGt 24.2)) "more than 24.2"
+      atomDescContains (Megapixels (OpBetween 20.5 24.2)) "from 20.5 to 24.2"
       atomDescContains (Megapixels OpNa) "unknown megapixel"
       atomDescContains (Not (Type MediaMovie)) "not "
       atomDescContains ConstTrue "any and all pictures"
@@ -1437,6 +1469,7 @@ spec = parallel $ do
       forAll genYearsFolder $ \dir ->
         let ops = OpNa : [ op y | y <- [2018 .. 2022]
                                 , op <- [OpEq, OpNe, OpLt, OpLe, OpGe, OpGt] ]
+                    ++ [ OpBetween lo hi | lo <- [2018 .. 2022], hi <- [lo .. 2022] ]
             byPictures op = evalNum op (Just (pdYear dir)) ||
                             any (imageSearchFunction (Year op)) (pdImages dir)
         in [ (op, folderSearchFunction (Year op) dir) | op <- ops ]
@@ -1461,7 +1494,7 @@ spec = parallel $ do
       folderSearchFunction (Season Summer) dir `shouldBe` False
       folderSearchFunction (Month MonthUnknown) dir `shouldBe` False
       folderSearchFunction (Day Saturday) dir `shouldBe` False
-    it "finds a folder by its first and last years, and by its days for a year between them" $ do
+    it "finds a folder by its first and last years, and by its days for years between them" $ do
       let dir years = yearsDir "span" 2000 [ withDate y 6 1 def | y <- years ]
           gap = dir [2019, 2021]
           finds op = folderSearchFunction (Year op)
@@ -1484,6 +1517,13 @@ spec = parallel $ do
       finds (OpNe 2019) gap `shouldBe` True
       finds (OpNe 2021) gap `shouldBe` True
       finds (OpNe 2019) (dir [2019, 2019]) `shouldBe` False
+      -- Ranges, by the first or the last year, or by the days for a
+      -- range between them.
+      finds (OpBetween 2017 2019) gap `shouldBe` True
+      finds (OpBetween 2021 2023) gap `shouldBe` True
+      finds (OpBetween 2017 2018) gap `shouldBe` False
+      finds (OpBetween 2020 2020) gap `shouldBe` False
+      finds (OpBetween 2020 2020) (dir [2021, 2020, 2019]) `shouldBe` True
       -- Pictures without a date, by its days.
       finds OpNa gap `shouldBe` False
       finds OpNa (yearsDir "undated" 2000 [def, withDate 2019 6 1 def]) `shouldBe` True

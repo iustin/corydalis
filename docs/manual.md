@@ -424,6 +424,8 @@ Numeric atoms (e.g. year, ISO, shutter speed, etc.) allow:
 - lower or equal (`<=` and `≤`)
 - greater or equal (`>=` and `≥`)
 - greater than (`>` prefix)
+- a range, both ends included (no prefix, the two ends with `..`
+  between them, in either order: `year=2010..2015`)
 
 Note that numeric not equal (`≠`) is different from `not` plus "equal
 to". Numeric `≠` means a valid, defined value that is different,

@@ -23,6 +23,8 @@
 - A folder's event page (under Curate) also gives a shell command that
   writes the folder's `corydalis.yaml`, ready to paste in a shell on
   the server.
+- A number search can ask for a range of values, both ends included,
+  such as `year=2010..2015` or `rating=3..5`.
 - The pages of a search by one year or by one event have previous and
   next buttons, which lead to the same search in the nearest earlier
   or later year or event in which it finds something.
