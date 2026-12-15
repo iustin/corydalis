@@ -58,6 +58,11 @@ spec = parallel $ do
         in case parsed of
              Right parsedNum -> parsedNum `shouldSatisfy` (\p -> abs (p - positiveNum) < 1e-10)
              Left err -> expectationFailure $ "Failed to parse: " ++ show err
+    prop "reads each number back exactly from how it shows" $
+      -- Numbers with all their digits, as well as short ones.
+      forAll (oneof [arbitrary, (2 **) <$> choose (-20, 20), (/ 7) . fromIntegral <$> (arbitrary :: Gen Int)]) $
+        \num -> not (isNaN num || isInfinite num) ==>
+          parseReal (tshow (num :: Double)) `shouldBe` Right num
     prop "rejects leftover chars" $
       \num ->
         let positiveNum = abs num

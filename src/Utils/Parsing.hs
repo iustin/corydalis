@@ -41,10 +41,13 @@ parseDecimal w =
       Left $ sformat ("Failed to parse integer from '" % stext % "': " %
                       string) w msg
 
--- | Simpler Text to real parsing with error handling.
+-- | Simpler Text to real parsing with error handling. The number is
+-- read exactly ('Text.rational', not 'Text.double', which can be off in
+-- the last digits), so a number reads back as itself from how 'show'
+-- writes it.
 parseReal :: Text -> Either Text Double
 parseReal w =
-  case Text.signed Text.double w of
+  case Text.signed Text.rational w of
     Right (w', "") -> Right w'
     Right (w', leftover) ->
       Left $ sformat ("Parsed " % shortest % " fractional but with leftover text '" %

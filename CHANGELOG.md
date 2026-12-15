@@ -76,6 +76,9 @@
   "in 1 day 19 hours" for an estimated end time, where it used to show
   "in a day". An end time it cannot estimate shows as unknown, not as
   "in 0 years".
+- A search by a number with many decimals, such as those that the
+  rows of the list of focal lengths linked to, could find nothing, as
+  the number was read slightly off; it is now read exactly.
 - A picture whose file gives no 35 mm equivalent focal length, from a
   camera whose crop factor is unknown, no longer shows its physical
   focal length as the 35 mm equivalent.
