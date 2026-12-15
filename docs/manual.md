@@ -376,6 +376,11 @@ The search atoms are:
   taken
 - focal-length (numeric, in millimetres, e.g. `200`); this is either the
   native focal length, without conversion into 35-mm equivalent
+- physical-focal-length (numeric, in millimetres, e.g. `4.3` or
+  `4.3mm`): the focal length of the lens as the file gives it, the
+  same as focal-length for now; a quick search tries it only when
+  named (`physical-focal-length:4.3`), as its search reads every
+  picture, which is slower than the others
 - problem (this is what can be potentially errors; right now limited
   to exif metadata read issues); only available to logged in users, as
   the messages can name paths on the server
@@ -579,8 +584,10 @@ in capability:
   - in case it contains a colon (':'), then it is split in two around
     it, and the prefix is tried as a keyword; if successful, this is
     the search element that will be used for the word
-  - if not, each atom type is tried; if a single one matches, that is
-    used, if multiple match, they're combined with `or`;
+  - if not, each atom type is tried, except the physical focal length
+    (it reads every picture, so it is tried only when named); if a
+    single one matches, that is used, if multiple match, they're
+    combined with `or`;
 - the tries mentioned above are fuzzy matches for string atoms, and
   equality matches for numerical atoms
 - the matches for words are combined with `and`, thus ensuring that

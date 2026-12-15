@@ -34,6 +34,7 @@ module Indexer ( Symbol(..)
                , negSymbolName
                , symbolFindsFiles
                , symbolOrdered
+               , symbolNamedOnly
                , atomTypeDescriptions
                , symbolPlCap
                , atomDescription
@@ -97,7 +98,7 @@ import           Data.Bifunctor
 import           Data.List                   (inits, nub, partition, tails,
                                               unsnoc)
 import qualified Data.Map.Strict             as Map
-import           Data.Maybe                  (catMaybes, isNothing,
+import           Data.Maybe                  (catMaybes, fromMaybe, isNothing,
                                               listToMaybe, mapMaybe)
 import           Data.Set                    (Set)
 import qualified Data.Set                    as Set
@@ -142,6 +143,7 @@ data Symbol = TCountry
             | TShutterSpeed
             | TIso
             | TFocalLength
+            | TPhysicalFocalLength
             | TProblem
             | TType
             | TFolder
@@ -242,6 +244,7 @@ data Atom = Country  StrOp
           | ShutterSpeed (NumOp ShutterStop)
           | Iso      (NumOp IsoStop)
           | FocalLength (NumOp Double)
+          | PhysicalFocalLength (NumOp Double)
           | Problem  StrOp
           | Type     MediaType
           | Folder   StrOp
@@ -295,6 +298,11 @@ data SymbolDef = SymbolDef
     -- ^ Whether the symbol's values have an order of their own (as
     -- numbers do), in which the list of its values stays; the list of
     -- any other symbol sorts its values by their names.
+  , sdNamedOnly  :: !Bool
+    -- ^ Whether the symbol is searched only when a search names it: a
+    -- quick search word without a symbol doesn't try it. For symbols
+    -- whose search reads every picture, rather than the folders'
+    -- statistics.
   , sdAtoms      :: !AtomBuilder
     -- ^ How the symbol's atoms are built from the text of a value.
   , sdMissing    :: !(Maybe Atom)
@@ -313,6 +321,7 @@ symbolDef TCountry = SymbolDef
   , sdHeading    = "Countries"
   , sdFindsFiles = True
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Country
   , sdMissing    = Just (Country OpMissing)
   }
@@ -323,6 +332,7 @@ symbolDef TProvince = SymbolDef
   , sdHeading    = "Provinces"
   , sdFindsFiles = True
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Province
   , sdMissing    = Just (Province OpMissing)
   }
@@ -333,6 +343,7 @@ symbolDef TCity = SymbolDef
   , sdHeading    = "Cities"
   , sdFindsFiles = True
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = TextAtoms City
   , sdMissing    = Just (City OpMissing)
   }
@@ -343,6 +354,7 @@ symbolDef TLocation = SymbolDef
   , sdHeading    = "Locations"
   , sdFindsFiles = True
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Location
   , sdMissing    = Just (Location OpMissing)
   }
@@ -353,6 +365,7 @@ symbolDef TPerson = SymbolDef
   , sdHeading    = "People"
   , sdFindsFiles = True
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Person
   , sdMissing    = Just (Person OpMissing)
   }
@@ -363,6 +376,7 @@ symbolDef TKeyword = SymbolDef
   , sdHeading    = "Keywords"
   , sdFindsFiles = True
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Keyword
   , sdMissing    = Just (Keyword OpMissing)
   }
@@ -373,6 +387,7 @@ symbolDef TTitle = SymbolDef
   , sdHeading    = "Image titles"
   , sdFindsFiles = True
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Title
   , sdMissing    = Just (Title OpMissing)
   }
@@ -383,6 +398,7 @@ symbolDef TCaption = SymbolDef
   , sdHeading    = "Image captions"
   , sdFindsFiles = True
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Caption
   , sdMissing    = Just (Caption OpMissing)
   }
@@ -393,6 +409,7 @@ symbolDef TYear = SymbolDef
   , sdHeading    = "Years"
   , sdFindsFiles = True
   , sdOrdered    = True
+  , sdNamedOnly  = False
   , sdAtoms      = NumberAtoms parseDecimal Year
   , sdMissing    = Just (Year OpNa)
   }
@@ -403,6 +420,7 @@ symbolDef TSeason = SymbolDef
   , sdHeading    = "Seasons"
   , sdFindsFiles = True
   , sdOrdered    = True
+  , sdNamedOnly  = False
   , sdAtoms      = ChoiceAtoms parseSeason Season
   , sdMissing    = Just (Season SeasonUnknown)
   }
@@ -413,6 +431,7 @@ symbolDef TMonth = SymbolDef
   , sdHeading    = "Months"
   , sdFindsFiles = True
   , sdOrdered    = True
+  , sdNamedOnly  = False
   , sdAtoms      = ChoiceAtoms parseMonth Month
   , sdMissing    = Just (Month MonthUnknown)
   }
@@ -423,6 +442,7 @@ symbolDef TDay = SymbolDef
   , sdHeading    = "Days"
   , sdFindsFiles = True
   , sdOrdered    = True
+  , sdNamedOnly  = False
   , sdAtoms      = ChoiceAtoms parseDay Day
   , sdMissing    = Just (Day DayUnknown)
   }
@@ -433,6 +453,7 @@ symbolDef TCamera = SymbolDef
   , sdHeading    = "Cameras"
   , sdFindsFiles = True
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Camera
   , sdMissing    = Just (Camera OpMissing)
   }
@@ -443,6 +464,7 @@ symbolDef TLens = SymbolDef
   , sdHeading    = "Lenses"
   , sdFindsFiles = True
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Lens
   , sdMissing    = Just (Lens OpMissing)
   }
@@ -453,6 +475,7 @@ symbolDef TFStop = SymbolDef
   , sdHeading    = "F-stops"
   , sdFindsFiles = True
   , sdOrdered    = True
+  , sdNamedOnly  = False
   , sdAtoms      = NumberAtoms parseApertureStop FStop
   , sdMissing    = Just (FStop OpNa)
   }
@@ -463,6 +486,7 @@ symbolDef TShutterSpeed = SymbolDef
   , sdHeading    = "Shutter speeds"
   , sdFindsFiles = True
   , sdOrdered    = True
+  , sdNamedOnly  = False
   , sdAtoms      = NumberAtoms parseShutterStop ShutterSpeed
   , sdMissing    = Just (ShutterSpeed OpNa)
   }
@@ -473,6 +497,7 @@ symbolDef TIso = SymbolDef
   , sdHeading    = "ISO values"
   , sdFindsFiles = True
   , sdOrdered    = True
+  , sdNamedOnly  = False
   , sdAtoms      = NumberAtoms parseIsoStop Iso
   , sdMissing    = Just (Iso OpNa)
   }
@@ -483,8 +508,22 @@ symbolDef TFocalLength = SymbolDef
   , sdHeading    = "Focal lengths"
   , sdFindsFiles = True
   , sdOrdered    = True
+  , sdNamedOnly  = False
   , sdAtoms      = NumberAtoms parseReal FocalLength
   , sdMissing    = Just (FocalLength OpNa)
+  }
+symbolDef TPhysicalFocalLength = SymbolDef
+  { sdName       = "physical-focal-length"
+  , sdPathPiece  = "physical-focal-length"
+  , sdPlural     = "physical focal lengths"
+  , sdHeading    = "Physical focal lengths"
+  , sdFindsFiles = True
+  , sdOrdered    = True
+    -- The folders keep no statistics of it, so its search reads every
+    -- picture.
+  , sdNamedOnly  = True
+  , sdAtoms      = NumberAtoms parseMillimetres PhysicalFocalLength
+  , sdMissing    = Just (PhysicalFocalLength OpNa)
   }
 symbolDef TProblem = SymbolDef
   { sdName       = "problem"
@@ -493,6 +532,7 @@ symbolDef TProblem = SymbolDef
   , sdHeading    = "Problems"
   , sdFindsFiles = True
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Problem
   , sdMissing    = Just (Problem OpMissing)
   }
@@ -503,6 +543,7 @@ symbolDef TType = SymbolDef
   , sdHeading    = "Types"
   , sdFindsFiles = True
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = ChoiceAtoms parseType Type
   , sdMissing    = Just (Type MediaUnknown)
   }
@@ -513,6 +554,7 @@ symbolDef TFolder = SymbolDef
   , sdHeading    = "Folders"
   , sdFindsFiles = True
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Folder
   , sdMissing    = Nothing
   }
@@ -523,6 +565,7 @@ symbolDef TFileName = SymbolDef
   , sdHeading    = "File names"
   , sdFindsFiles = True
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = TextAtoms FileName
   , sdMissing    = Nothing
   }
@@ -533,6 +576,7 @@ symbolDef TStatus = SymbolDef
   , sdHeading    = "Image status"
   , sdFindsFiles = True
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = ChoiceAtoms parseImageStatus Status
   , sdMissing    = Nothing
   }
@@ -543,6 +587,7 @@ symbolDef TFClass = SymbolDef
   , sdHeading    = "Folder class"
   , sdFindsFiles = False
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = ChoiceAtoms parseFolderClass FClass
   , sdMissing    = Nothing
   }
@@ -553,6 +598,7 @@ symbolDef TRating = SymbolDef
   , sdHeading    = "Image ratings"
   , sdFindsFiles = True
   , sdOrdered    = True
+  , sdNamedOnly  = False
   , sdAtoms      = NumberAtoms parseDecimal Rating
   , sdMissing    = Just (Rating OpNa)
   }
@@ -563,6 +609,7 @@ symbolDef TPplCnt = SymbolDef
   , sdHeading    = "People count"
   , sdFindsFiles = True
   , sdOrdered    = True
+  , sdNamedOnly  = False
   , sdAtoms      = NumberAtoms parseDecimal PplCnt
   , sdMissing    = Nothing
   }
@@ -573,6 +620,7 @@ symbolDef TKwdCnt = SymbolDef
   , sdHeading    = "Keyword count"
   , sdFindsFiles = True
   , sdOrdered    = True
+  , sdNamedOnly  = False
   , sdAtoms      = NumberAtoms parseDecimal KwdCnt
   , sdMissing    = Nothing
   }
@@ -583,6 +631,7 @@ symbolDef TFlashSrc = SymbolDef
   , sdHeading    = "Flash source"
   , sdFindsFiles = True
   , sdOrdered    = True
+  , sdNamedOnly  = False
   , sdAtoms      = ChoiceAtoms parseFlash FlashSrc
   , sdMissing    = Just (FlashSrc FlashUnknown)
   }
@@ -593,6 +642,7 @@ symbolDef TFlashMode = SymbolDef
   , sdHeading    = "Flash information"
   , sdFindsFiles = True
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = TextAtoms FlashMode
   , sdMissing    = Just (FlashMode OpMissing)
   }
@@ -603,6 +653,7 @@ symbolDef TMegapixels = SymbolDef
   , sdHeading    = "Megapixels"
   , sdFindsFiles = True
   , sdOrdered    = True
+  , sdNamedOnly  = False
   , sdAtoms      = NumberAtoms parseMegapixelQuery Megapixels
   , sdMissing    = Just (Megapixels OpNa)
   }
@@ -613,6 +664,7 @@ symbolDef TEvent = SymbolDef
   , sdHeading    = "Events"
   , sdFindsFiles = False
   , sdOrdered    = False
+  , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Event
   , sdMissing    = Just (Event OpMissing)
   }
@@ -624,6 +676,7 @@ symbolDef TEventKind = SymbolDef
   , sdHeading    = "Event kinds"
   , sdFindsFiles = False
   , sdOrdered    = True
+  , sdNamedOnly  = False
   , sdAtoms      = ChoiceAtoms readKindOp EventKind
   -- A folder declares no kind exactly when it declares no event,
   -- which the missing form of the event symbol already says.
@@ -668,6 +721,11 @@ symbolFindsFiles = sdFindsFiles . symbolDef
 -- order, see 'sdOrdered'.
 symbolOrdered :: Symbol -> Bool
 symbolOrdered = sdOrdered . symbolDef
+
+-- | Whether a symbol is searched only when a search names it, see
+-- 'sdNamedOnly'.
+symbolNamedOnly :: Symbol -> Bool
+symbolNamedOnly = sdNamedOnly . symbolDef
 
 -- | Builds the atom for a missing value of the given symbol, if any.
 --
@@ -886,6 +944,15 @@ atomDescription (FocalLength (OpGe fstop))   = "shot at a focal length of " <> t
 atomDescription (FocalLength (OpGt fstop))   = "shot at a focal length greater than " <> toText fstop <> "mm"
 atomDescription (FocalLength (OpRange lo hi)) = "shot at a focal length from " <> toText lo <> "mm to " <> toText hi <> "mm"
 atomDescription (FocalLength OpNa)           = "without focal length information"
+atomDescription (PhysicalFocalLength (OpEq fl)) = "shot at a physical focal length of " <> toText fl <> "mm"
+atomDescription (PhysicalFocalLength (OpNe fl)) = "shot at a physical focal length different from " <> toText fl <> "mm"
+atomDescription (PhysicalFocalLength (OpLt fl)) = "shot at a physical focal length shorter than " <> toText fl <> "mm"
+atomDescription (PhysicalFocalLength (OpLe fl)) = "shot at a physical focal length of " <> toText fl <> "mm or shorter"
+atomDescription (PhysicalFocalLength (OpGe fl)) = "shot at a physical focal length of " <> toText fl <> "mm or longer"
+atomDescription (PhysicalFocalLength (OpGt fl)) = "shot at a physical focal length longer than " <> toText fl <> "mm"
+atomDescription (PhysicalFocalLength (OpRange lo hi)) =
+  "shot at a physical focal length from " <> toText lo <> "mm to " <> toText hi <> "mm"
+atomDescription (PhysicalFocalLength OpNa)   = "without physical focal length information"
 
 atomDescription (Problem OpMissing)    = "has no problems"
 atomDescription (Problem (OpEqual "")) = "has an empty problem description"
@@ -1148,6 +1215,10 @@ folderSearchFunction (Folder f) =
 folderSearchFunction a@(FileName _) =
   imagesMatchAtom a . pdImages
 
+-- The folders keep no statistics of the physical focal lengths.
+folderSearchFunction a@(PhysicalFocalLength _) =
+  imagesMatchAtom a . pdImages
+
 -- TODO: make status smarter based on folder class?
 folderSearchFunction a@(Status _) =
   imagesMatchAtom a . pdImages
@@ -1259,6 +1330,9 @@ imageSearchFunction (Type t) =
 imageSearchFunction (Folder p) =
   evalStr p . Just . imgParent
 
+imageSearchFunction (PhysicalFocalLength f) =
+  evalNum f . exifFocalLength . imgExif
+
 imageSearchFunction (FileName f) =
   evalStr f . Just . unImageName . imgName
 
@@ -1333,6 +1407,7 @@ atomParts (FStop v)                = SymbolValue TFStop v
 atomParts (ShutterSpeed v)         = SymbolValue TShutterSpeed v
 atomParts (Iso v)                  = SymbolValue TIso v
 atomParts (FocalLength v)          = SymbolValue TFocalLength v
+atomParts (PhysicalFocalLength v)  = SymbolValue TPhysicalFocalLength v
 atomParts (Problem v)              = SymbolValue TProblem v
 atomParts (Type v)                 = SymbolValue TType v
 atomParts (Folder v)               = SymbolValue TFolder v
@@ -1446,6 +1521,9 @@ getAtoms TFStop        = stepGroupBuilder apertureGroup . gExifApertures . repoE
 getAtoms TShutterSpeed = stepGroupBuilder shutterGroup . gExifShutterSpeeds . repoExif
 getAtoms TIso          = stepGroupBuilder isoGroup . gExifIsos . repoExif
 getAtoms TFocalLength  = fancyTextBuilder (sformat (shortest % "mm")) . gExifFocalLengths . repoExif
+-- Read from every picture: the folders keep no statistics of it.
+getAtoms TPhysicalFocalLength =
+  fancyTextBuilder (sformat (shortest % "mm")) . computePicStats (\i -> [exifFocalLength (imgExif i)])
 getAtoms TYear         = toTextBuilder . yearStats
 getAtoms TSeason       = toTextBuilder . seasonStats
 getAtoms TDay          = toTextBuilder . dayStats
@@ -1753,6 +1831,11 @@ numParser parser (Text.span (`Set.member` numPrefixes) -> (prefix, v)) =
   where value = either (const Nothing) Just . parser
         v' = value v
 
+-- | Reads a length in millimetres, with or without the unit: @4.3@,
+-- @4.3mm@.
+parseMillimetres :: Text -> Either Text Double
+parseMillimetres t = parseReal (fromMaybe t (Text.stripSuffix "mm" t))
+
 parseType :: Text -> Maybe MediaType
 parseType v
   | v == "movie"    = Just MediaMovie
@@ -1942,6 +2025,7 @@ folderMayMatch ConstTrue      = const True
 folderMayMatch (Problem _)    = const True
 folderMayMatch (Type _)       = const True
 folderMayMatch (FileName _)   = const True
+folderMayMatch (PhysicalFocalLength _) = const True
 folderMayMatch (Status _)     = const True
 folderMayMatch a@(Country _)  = folderSearchFunction a
 folderMayMatch a@(Province _) = folderSearchFunction a
@@ -2117,7 +2201,8 @@ searchImages ctx atom = fst <$> searchImagesAndSteps ctx atom
 --   based on these two (which might fail to)
 -- * if the above is successful, return this single atom
 -- * otherwise, return all atoms that are able to parse the input
---   string, unmodified.
+--   string, unmodified, of the symbols that a search doesn't have to
+--   name (see 'sdNamedOnly').
 --
 -- Only the symbols for which @allowed@ is true are used: for the
 -- others, a @symbol:keyword@ input is treated as if the symbol were
@@ -2134,7 +2219,7 @@ getAtomsForQuickSearch allowed word =
   in case r of
     Just a -> [a]
     Nothing -> mapMaybe (`quickSearch` word) $
-               filter allowed [minBound..maxBound]
+               filter (\s -> allowed s && not (symbolNamedOnly s)) [minBound..maxBound]
 
 -- | The maximum length of a quick search, in characters.
 maxQuickSearchLength :: Int

@@ -51,6 +51,10 @@ record holds:
 - `sdOrdered`, whether the symbol's values have an order of their own
   (as numbers do), which the list of its values keeps: the order in
   which `getAtoms` gives them.
+- `sdNamedOnly`, whether the symbol is searched only when a search
+  names it: a quick search word without a symbol doesn't try it. It
+  is for a symbol that the folders keep no statistics of, whose search
+  reads every picture (the physical focal length).
 
 The functions above keep their names and types, and read their answer
 from the definition. The lookups by name and by path piece go through

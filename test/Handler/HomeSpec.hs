@@ -120,3 +120,8 @@ spec = parallel $ withApp $ do
       liftIO $ do
         page `shouldNotSatisfy` ("/list/problems" `isInfixOf`)
         page `shouldSatisfy` ("/list/cameras" `isInfixOf`)
+  it "doesn't link the physical focal lengths, which are read from every picture" $ do
+    login
+    checkRoute HomeR
+    bodyContains "/list/focal-length"
+    bodyNotContains "/list/physical-focal-length"

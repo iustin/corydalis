@@ -394,7 +394,8 @@ genSearchTerm = oneof $
      , Event <$> oneof [ OpEqual <$> elements eventWords
                        , OpFuzzy . makeFuzzy <$> elements ["o", "x"]
                        , return OpMissing ]
-     , EventKind <$> elements kindOps ]
+     , EventKind <$> elements kindOps
+     , PhysicalFocalLength <$> genNumOp (svReal pooledValues) ]
 
 -- | A search of the terms of a generator, combined in any way.
 genSearchOf :: Gen Atom -> Gen Atom
@@ -630,6 +631,22 @@ spec = parallel $ do
       parseAtom "flash-source" "none" `shouldBe` Just (FlashSrc FlashNone)
       parseAtom "flash-source" "internal" `shouldBe` Just (FlashSrc FlashInternal)
       parseAtom "flash-source" "ext" `shouldBe` Just (FlashSrc FlashExternal)
+
+    it "parses physical focal length atoms, with or without the unit" $ do
+      parseAtom "physical-focal-length" "4.3" `shouldBe` Just (PhysicalFocalLength (OpEq 4.3))
+      parseAtom "physical-focal-length" "4.3mm" `shouldBe` Just (PhysicalFocalLength (OpEq 4.3))
+      parseAtom "physical-focal-length" "<24mm" `shouldBe` Just (PhysicalFocalLength (OpLt 24))
+      parseAtom "physical-focal-length" "4mm..6mm" `shouldBe` Just (PhysicalFocalLength (OpRange 4 6))
+
+    it "tries the physical focal length in a quick search only when named" $ do
+      -- In an empty library, no atom finds anything, and the search
+      -- holds all those that read the word.
+      let symbolsOf w = case genQuickSearchParams allSymbols (testRepo []) w of
+                          Right (_, Just q) -> atomSymbols q
+                          other -> error (show other)
+      symbolsOf "4.3" `shouldNotSatisfy` elem TPhysicalFocalLength
+      symbolsOf "4.3" `shouldSatisfy` elem TFocalLength
+      symbolsOf "physical-focal-length:4.3" `shouldBe` [TPhysicalFocalLength]
 
     it "parses megapixels atoms" $ do
       parseAtom "megapixels" "24.2" `shouldBe` Just (Megapixels (OpEq (mpTyped "24.2")))
@@ -1210,8 +1227,9 @@ spec = parallel $ do
         [ TFClass, TEvent, TEventKind ]
       filter symbolOrdered symbols `shouldBe`
         [ TYear, TSeason, TMonth, TDay, TFStop, TShutterSpeed, TIso
-        , TFocalLength, TRating, TPplCnt, TKwdCnt, TFlashSrc, TMegapixels
-        , TEventKind ]
+        , TFocalLength, TPhysicalFocalLength, TRating, TPplCnt, TKwdCnt, TFlashSrc
+        , TMegapixels, TEventKind ]
+      filter symbolNamedOnly symbols `shouldBe` [TPhysicalFocalLength]
 
     it "reports atomFindsFiles for events and combinators" $ do
       atomFindsFiles (Event (OpEqual "x")) `shouldBe` False
@@ -1325,6 +1343,14 @@ spec = parallel $ do
         `shouldBe` "with a megapixel count of more than 20"
       atomDescContains (Megapixels (OpRange (mpTyped "20.5") (mpTyped "24.2"))) "from 20.5 to 24.2"
       atomDescContains (Megapixels OpNa) "unknown megapixel"
+      atomDescContains (PhysicalFocalLength (OpEq 4.3)) "physical focal length of 4.3mm"
+      atomDescContains (PhysicalFocalLength (OpNe 4.3)) "different from 4.3mm"
+      atomDescContains (PhysicalFocalLength (OpLt 4.3)) "shorter than 4.3mm"
+      atomDescContains (PhysicalFocalLength (OpLe 4.3)) "4.3mm or shorter"
+      atomDescContains (PhysicalFocalLength (OpGe 4.3)) "4.3mm or longer"
+      atomDescContains (PhysicalFocalLength (OpGt 4.3)) "longer than 4.3mm"
+      atomDescContains (PhysicalFocalLength (OpRange 4 6)) "from 4.0mm to 6.0mm"
+      atomDescContains (PhysicalFocalLength OpNa) "without physical focal length"
       atomDescContains (Not (Type MediaMovie)) "not "
       atomDescContains ConstTrue "any and all pictures"
       atomDescContains (Event (OpEqual "John")) "event name is John"
@@ -1373,6 +1399,21 @@ spec = parallel $ do
         , ["a", "b", "c", "d", "y", "z"], ["b", "c", "d", "e"], ["e"]
         , ["a", "b", "c", "d", "z"], ["a", "b", "c", "d", "z"], ["c", "d", "e"], ["b", "c", "d"]
         , ["b", "c", "d"] ]
+    it "finds the pictures and folders of a physical focal length by reading the pictures" $ do
+      let img n fl = mkImg n "phone" def { exifFocalLength = fl }
+          dir = picDirWith "phone" [img "a" (Just 4.25), img "b" (Just 6.86), img "c" Nothing]
+          repo = testRepo [dir]
+          found v = map (TS.toString . unImageName . imgName) . Map.elems . fst . flip buildImageMap repo
+                      <$> parseAtom "physical-focal-length" v
+      map found ["4.25", "<5", ">=4.25", "4..7", "8"]
+        `shouldBe` map Just [["a"], ["a"], ["a", "b"], ["a", "b"], []]
+      buildMissingAtom TPhysicalFocalLength `shouldBe` Just (PhysicalFocalLength OpNa)
+      fmap (`folderSearchFunction` dir) (parseAtom "physical-focal-length" "6.86")
+        `shouldBe` Just True
+      fmap (`folderSearchFunction` dir) (parseAtom "physical-focal-length" "7")
+        `shouldBe` Just False
+      getAtoms TPhysicalFocalLength repo `shouldBe`
+        [ (Nothing, Nothing, 1), (Just "4.25", Just "4.25mm", 1), (Just "6.86", Just "6.86mm", 1) ]
     it "matches populated image metadata" $ do
       imageSearchFunction (Country (OpEqual "Spain")) richImg `shouldBe` True
       imageSearchFunction (Country (OpFuzzy (makeFuzzy "spa"))) richImg `shouldBe` True
@@ -1830,6 +1871,15 @@ spec = parallel $ do
                               (parseAtom (symbolName symbol)) key
                  found a = toInteger (Map.size (fst (buildImageMap a repo)))
              (found <$> atom) `shouldBe` Just counted
+    prop "finds the pictures that each row of the list of the physical focal lengths counts" $
+      -- Lengths with many digits, from a phone's lens to a long one.
+      let lengths = (2 **) <$> choose (0, 10)
+      in forAll (genStatsRepo (genStatsExif (elements statsTexts) lengths (elements pooledIsos))) $ \repo ->
+         forM_ (getAtoms TPhysicalFocalLength repo) $ \(key, _, counted) -> do
+           let atom = maybe (buildMissingAtom TPhysicalFocalLength)
+                            (parseAtom (symbolName TPhysicalFocalLength)) key
+               found a = toInteger (Map.size (fst (buildImageMap a repo)))
+           (found <$> atom) `shouldBe` Just counted
 
   describe "getAtoms, maps and quick search" $ do
     it "lists the megapixel counts by sensor generation, each with its search" $ do

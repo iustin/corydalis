@@ -161,6 +161,7 @@ atomIcon TFStop         = "fa-regular fa-circle" -- FIXME: check font-awesome so
 atomIcon TShutterSpeed  = "fa-solid fa-stopwatch"
 atomIcon TIso           = "fa-solid fa-gauge"
 atomIcon TFocalLength   = "fa-solid fa-ruler-horizontal" -- FIXME: sigh…
+atomIcon TPhysicalFocalLength = "fa-solid fa-ruler-horizontal"
 atomIcon TProblem       = "fa-solid fa-bomb"
 atomIcon TType          = "fa-solid fa-photo-film"
 atomIcon TFolder        = "fa-solid fa-folder"
