@@ -137,6 +137,7 @@ library:
     - Cache.Rename
     - Exif
     - Exif.Load
+    - Exposure
     - Foundation
     - Handler.Browse
     - Handler.Camera
