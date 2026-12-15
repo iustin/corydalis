@@ -1143,4 +1143,4 @@ type CachedRepo = (CacheRevision, Config, StoredRepository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "-K9MTCVX3iN9AtQ0Dlve4aQzSKg="
+repoCacheVersion = hashedVersionConfig "4PbeIJ-ZySBhrXZZS5kY5CqI_wQ="

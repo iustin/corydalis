@@ -96,6 +96,8 @@ import           Data.Time.Format
 import           Data.Time.LocalTime
 
 import           Compat.Orphans            ()
+import           EquivalentFocalLength     (EquivalentFocalLength,
+                                            equivalentFocalLength)
 import           Exposure                  (ApertureStop, IsoStop, ShutterStop,
                                             apertureStop, isoStop, shutterStop)
 import           Import.NoFoundation       hiding (Key, get)
@@ -778,7 +780,9 @@ data GroupExif = GroupExif
   , gExifIsos       :: !(NameStats IsoStop)
     -- ^ The exposure settings, as their steps (see "Exposure"), which
     -- searches and lists use.
-  , gExifFocalLengths :: !(NameStats Double)
+  , gExifFocalLengths :: !(NameStats EquivalentFocalLength)
+    -- ^ The focal lengths in the 35 mm equivalent; the physical ones
+    -- have no statistics.
   , gExifRatings    :: !(NameStats Int)
   , gExifLensSpecs  :: !(NameStats SymbolizedItem)
     -- ^ The specifications of the lenses, which the searches by lens
@@ -846,7 +850,7 @@ addExifToGroup g exif@Exif{..} =
     , gExifApertures  = count1 (gExifApertures g) (exifAperture >>= apertureStop)
     , gExifShutterSpeeds = count1 (gExifShutterSpeeds g) (exifSSpeedVal >>= shutterStop)
     , gExifIsos       = count1 (gExifIsos g) (exifISO >>= isoStop)
-    , gExifFocalLengths = count1 (gExifFocalLengths g) exifFocalLength
+    , gExifFocalLengths = count1 (gExifFocalLengths g) (exifFL35mm >>= equivalentFocalLength)
     , gExifRatings    = count1 (gExifRatings g) exifRating
     , gExifLensSpecs  = count1 (gExifLensSpecs g) (Just $ liSpec exifLens)
     }

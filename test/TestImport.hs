@@ -36,6 +36,8 @@ import           ClassyPrelude                  as X hiding (Handler, delete,
 import           Database.Persist               as X hiding (get)
 import           Database.Persist.Sql           (SqlPersistM,
                                                  runSqlPersistMPool)
+import           EquivalentFocalLength          (EquivalentFocalLength,
+                                                 equivalentFocalLength)
 import           Exif                           (EExif, Exif (..),
                                                  ExifTime (..))
 import           Exposure                       (ApertureStop, IsoStop,
@@ -1072,6 +1074,11 @@ apertureAt = exposureStep "aperture" apertureStop
 -- | The ISO step of an ISO speed.
 isoAt :: Integer -> IsoStop
 isoAt = exposureStep "ISO" isoStop
+
+-- | The focal length in the 35 mm equivalent of a number of
+-- millimetres.
+focalAt :: Double -> EquivalentFocalLength
+focalAt = exposureStep "focal length" equivalentFocalLength
 
 -- | A megapixel count as typed in a search.
 mpTyped :: Text -> MegapixelQuery

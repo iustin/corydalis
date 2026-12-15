@@ -83,6 +83,7 @@ each with these sections.
 - 2026-12-13: [The folders by day](2026-12-13-folders-by-day.md)
 - 2026-12-15: [Exposure settings as steps of their scales](2026-12-15-exposure-steps.md)
 - 2026-12-15: [Megapixels in tenths, listed by sensor generation](2026-12-15-megapixel-tenths.md)
+- 2026-12-15: [Focal lengths in the 35 mm equivalent](2026-12-15-equivalent-focal-length.md)
 
 The records dated before 2026-11-28 were written on that day, after
 the fact, from the pull requests, commit messages and investigation

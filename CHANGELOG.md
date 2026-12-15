@@ -9,6 +9,9 @@
 - The `event` search filter matches the name of an event only, no
   longer its people: change a saved search that gave a person as the
   event (such as `kind=birthday&event=Ann`) to the event's name.
+- The `focal-length` search filter compares the 35 mm equivalent
+  focal length: change a saved search by the lens's own focal length
+  to `physical-focal-length`.
 
 ### Improvements
 
@@ -34,6 +37,11 @@
   number finds every size that rounds to it, so `megapixels=24` finds
   a camera's 24.2 megapixels. The list groups the sizes by the
   generations of camera sensors.
+- Searches by focal length compare the 35 mm equivalent, to the
+  millimetre, so that cameras with different sensors compare by their
+  field of view, and the list groups the lengths by the classic
+  classes of lenses. The lens's own focal length has a search of its
+  own, `physical-focal-length`.
 - The pages of a search by one year or by one event have previous and
   next buttons, which lead to the same search in the nearest earlier
   or later year or event in which it finds something.
