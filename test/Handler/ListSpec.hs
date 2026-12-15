@@ -126,6 +126,20 @@ spec = parallel $ withApp $ do
                 ["%3C%3D0.9", "23.0..27.9", "28.0..33.9", "%3E%3D80.0"]) $ \(pos, name, search) -> do
       htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "]") name
       htmlCount ("#itemlist td[data-sort=" ++ tshow pos ++ "] a[href$=?megapixels=" ++ search ++ "]") 2
+  it "lists the focal lengths by their classes of lenses, each with its search" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    injectImages
+      [ exifImage config "lenses" name $ \e -> e { exifFL35mm = Just n }
+      | (name, n) <- [("a", 12), ("b", 23.6), ("c", 34), ("d", 49.5), ("e", 600)] ]
+    login
+    checkRoute $ ListItemsR TFocalLength
+    -- Each row searches for its lengths, in whole millimetres: 23.6 mm
+    -- counts as 24 mm and 49.5 mm as 50 mm, in the next class.
+    htmlCount "#itemlist tbody tr" 4
+    forM_ (zip3 [0 :: Int ..] ["under 14mm", "24 to 35mm", "50 to 85mm", "500mm and longer"]
+                ["%3C%3D13mm", "24mm..34mm", "50mm..84mm", "%3E%3D500mm"]) $ \(pos, name, search) -> do
+      htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "]") name
+      htmlCount ("#itemlist td[data-sort=" ++ tshow pos ++ "] a[href$=?focal-length=" ++ search ++ "]") 2
   it "keeps months, and other values with an order, in their order" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages

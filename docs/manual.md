@@ -374,13 +374,16 @@ The search atoms are:
   speed
 - iso (numeric, e.g. `400`), the ISO value at which the picture was
   taken
-- focal-length (numeric, in millimetres, e.g. `200`); this is either the
-  native focal length, without conversion into 35-mm equivalent
+- focal-length (numeric, in millimetres, e.g. `200` or `200mm`): the
+  focal length in the 35 mm equivalent, as the file gives it or as
+  exiftool computes it from the camera's crop factor, so that cameras
+  with different sensors compare by their field of view; a picture
+  without one counts as missing (`no-focal-length`)
 - physical-focal-length (numeric, in millimetres, e.g. `4.3` or
-  `4.3mm`): the focal length of the lens as the file gives it, the
-  same as focal-length for now; a quick search tries it only when
-  named (`physical-focal-length:4.3`), as its search reads every
-  picture, which is slower than the others
+  `4.3mm`): the focal length of the lens as the file gives it,
+  without conversion into the 35 mm equivalent; a quick search tries
+  it only when named (`physical-focal-length:4.3`), as its search
+  reads every picture, which is slower than the others
 - problem (this is what can be potentially errors; right now limited
   to exif metadata read issues); only available to logged in users, as
   the messages can name paths on the server
@@ -462,6 +465,13 @@ sizes that read as 24.2, which are those from 24.15 up to just under
 the generations of camera sensors (19 to 23, 23 to 28, 28 to 34
 megapixels and so on), rather than on round numbers, which cameras
 sold at the same size fall on both sides of.
+
+The focal lengths are read to the nearest millimetre, so
+`focal-length=28` finds the pictures from 27.5 mm up to just under
+28.5 mm. Their list shows them in groups by the classic classes of
+lenses, each starting at its prime: under 14 mm, 14 to 24, 24 to 35,
+35 to 50, 50 to 85, 85 to 135, 135 to 200, 200 to 300, 300 to 500,
+and 500 mm and longer.
 
 Note that numeric not equal (`≠`) is different from `not` plus "equal
 to". Numeric `≠` means a valid, defined value that is different,

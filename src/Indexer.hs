@@ -114,6 +114,7 @@ import           Yesod                       (PathPiece (..))
 
 
 import           AtomTypes
+import           EquivalentFocalLength
 import           Exif
 import           Exposure
 import           MegapixelCount
@@ -243,7 +244,7 @@ data Atom = Country  StrOp
           | FStop    (NumOp ApertureStop)
           | ShutterSpeed (NumOp ShutterStop)
           | Iso      (NumOp IsoStop)
-          | FocalLength (NumOp Double)
+          | FocalLength (NumOp EquivalentFocalLength)
           | PhysicalFocalLength (NumOp Double)
           | Problem  StrOp
           | Type     MediaType
@@ -504,12 +505,12 @@ symbolDef TIso = SymbolDef
 symbolDef TFocalLength = SymbolDef
   { sdName       = "focal-length"
   , sdPathPiece  = "focal-length"
-  , sdPlural     = "focal lengths"
-  , sdHeading    = "Focal lengths"
+  , sdPlural     = "focal lengths (35 mm equivalent)"
+  , sdHeading    = "Focal lengths (35 mm equivalent)"
   , sdFindsFiles = True
   , sdOrdered    = True
   , sdNamedOnly  = False
-  , sdAtoms      = NumberAtoms parseReal FocalLength
+  , sdAtoms      = NumberAtoms parseEquivalentFocalLength FocalLength
   , sdMissing    = Just (FocalLength OpNa)
   }
 symbolDef TPhysicalFocalLength = SymbolDef
@@ -791,6 +792,9 @@ instance ToText ApertureStop where
 instance ToText IsoStop where
   toText = showIsoStop
 
+instance ToText EquivalentFocalLength where
+  toText = showEquivalentFocalLength
+
 instance ToText MegapixelCount where
   toText = showMegapixelCount
 
@@ -936,14 +940,15 @@ atomDescription (Iso (OpGt iso))   = "shot with an ISO greater than " <> toText 
 atomDescription (Iso (OpRange lo hi)) = "shot with an ISO from " <> toText lo <> " to " <> toText hi
 atomDescription (Iso OpNa)           = "without ISO information"
 
-atomDescription (FocalLength (OpEq fstop))   = "shot at a focal length of " <> toText fstop <> "mm"
-atomDescription (FocalLength (OpNe fstop))   = "shot at a focal length different from " <> toText fstop <> "mm"
-atomDescription (FocalLength (OpLt fstop))   = "shot at a focal length shorter than " <> toText fstop <> "mm"
-atomDescription (FocalLength (OpLe fstop))   = "shot at a focal length of " <> toText fstop <> "mm or shorter"
-atomDescription (FocalLength (OpGe fstop))   = "shot at a focal length of " <> toText fstop <> "mm or longer"
-atomDescription (FocalLength (OpGt fstop))   = "shot at a focal length greater than " <> toText fstop <> "mm"
-atomDescription (FocalLength (OpRange lo hi)) = "shot at a focal length from " <> toText lo <> "mm to " <> toText hi <> "mm"
-atomDescription (FocalLength OpNa)           = "without focal length information"
+atomDescription (FocalLength (OpEq fl))   = "shot at a 35 mm equivalent focal length of " <> toText fl
+atomDescription (FocalLength (OpNe fl))   = "shot at a 35 mm equivalent focal length different from " <> toText fl
+atomDescription (FocalLength (OpLt fl))   = "shot at a 35 mm equivalent focal length shorter than " <> toText fl
+atomDescription (FocalLength (OpLe fl))   = "shot at a 35 mm equivalent focal length of " <> toText fl <> " or shorter"
+atomDescription (FocalLength (OpGe fl))   = "shot at a 35 mm equivalent focal length of " <> toText fl <> " or longer"
+atomDescription (FocalLength (OpGt fl))   = "shot at a 35 mm equivalent focal length longer than " <> toText fl
+atomDescription (FocalLength (OpRange lo hi)) =
+  "shot at a 35 mm equivalent focal length from " <> toText lo <> " to " <> toText hi
+atomDescription (FocalLength OpNa)        = "without a 35 mm equivalent focal length"
 atomDescription (PhysicalFocalLength (OpEq fl)) = "shot at a physical focal length of " <> toText fl <> "mm"
 atomDescription (PhysicalFocalLength (OpNe fl)) = "shot at a physical focal length different from " <> toText fl <> "mm"
 atomDescription (PhysicalFocalLength (OpLt fl)) = "shot at a physical focal length shorter than " <> toText fl <> "mm"
@@ -1319,7 +1324,7 @@ imageSearchFunction (Iso f) =
   evalNum f . (exifISO >=> isoStop) . imgExif
 
 imageSearchFunction (FocalLength f) =
-  evalNum f . exifFocalLength . imgExif
+  evalNum f . (exifFL35mm >=> equivalentFocalLength) . imgExif
 
 imageSearchFunction (Problem who) =
   setSearch who . imgProblems
@@ -1520,7 +1525,7 @@ getAtoms TLens         = symBuilder . gExifLenses    . repoExif
 getAtoms TFStop        = stepGroupBuilder apertureGroup . gExifApertures . repoExif
 getAtoms TShutterSpeed = stepGroupBuilder shutterGroup . gExifShutterSpeeds . repoExif
 getAtoms TIso          = stepGroupBuilder isoGroup . gExifIsos . repoExif
-getAtoms TFocalLength  = fancyTextBuilder (sformat (shortest % "mm")) . gExifFocalLengths . repoExif
+getAtoms TFocalLength  = stepGroupBuilder focalLengthGroup . gExifFocalLengths . repoExif
 -- Read from every picture: the folders keep no statistics of it.
 getAtoms TPhysicalFocalLength =
   fancyTextBuilder (sformat (shortest % "mm")) . computePicStats (\i -> [exifFocalLength (imgExif i)])

@@ -46,6 +46,7 @@ import           Test.QuickCheck     (Arbitrary (..), Gen, choose,
                                       withMaxSuccess, (==>))
 
 import           AtomTypes
+import           EquivalentFocalLength
 import           Exif
 import           Exposure
 import           Indexer
@@ -157,6 +158,7 @@ genStatsExif genText genReal genIso = do
   shutterSpeed <- maybeOf genReal
   iso <- maybeOf genIso
   focalLength <- maybeOf genReal
+  focalLength35 <- maybeOf genReal
   rating <- maybeOf (choose (-1, 5))
   return def { exifCountry = country, exifProvince = province, exifCity = city
              , exifLocation = location, exifTitle = title, exifCaption = caption
@@ -164,7 +166,7 @@ genStatsExif genText genReal genIso = do
              , exifLens = def { liName = lensName, liSpec = lensSpec }
              , exifFlashInfo = FlashInfo source mode, exifMegapixels = megapixels
              , exifAperture = aperture, exifSSpeedVal = shutterSpeed
-             , exifISO = iso, exifFocalLength = focalLength
+             , exifISO = iso, exifFocalLength = focalLength, exifFL35mm = focalLength35
              , exifRating = rating }
 
 -- | A folder of zero to four pictures with exifs of a generator.
@@ -236,7 +238,7 @@ anyValues dir = StatsValues
   , svPart  = Text.pack <$> resize 2 arbitrary
   , svCount = choose (0, 4)
   , svReal  = anyOr $ concat [ catMaybes [ exifMegapixels e, exifAperture e
-                                         , exifSSpeedVal e, exifFocalLength e ]
+                                         , exifSSpeedVal e, exifFocalLength e, exifFL35mm e ]
                              | e <- exifs ]
   , svIso   = anyOr $ mapMaybe exifISO exifs
   }
@@ -257,7 +259,7 @@ statsAtomGens values =
   , ("f-stop", FStop <$> genNumOp (genStep apertureStop (svReal values)))
   , ("shutter speed", ShutterSpeed <$> genNumOp (genStep shutterStop (svReal values)))
   , ("iso", Iso <$> genNumOp (genStep isoStop (svIso values)))
-  , ("focal length", FocalLength <$> genNumOp (svReal values))
+  , ("focal length", FocalLength <$> genNumOp (genStep equivalentFocalLength (svReal values)))
   , ("rating", Rating <$> genNumOp (svCount values))
   , ("people count", PplCnt <$> genNumOp (svCount values))
   , ("keyword count", KwdCnt <$> genNumOp (svCount values))
@@ -447,6 +449,7 @@ richExif = withDate 2020 7 15 $ def
   , exifLens = def { liName = mkSym "Summicron", liSpec = mkSym "50mm f/2" }
   , exifAperture = Just 2.8
   , exifFocalLength = Just 50
+  , exifFL35mm = Just 75
   , exifISO = Just 200
   , exifSSpeedVal = Just 0.004
   , exifRating = Just 4
@@ -902,7 +905,9 @@ spec = parallel $ do
       parseAtom "lens" "Summicron" `shouldBe` Just (Lens (OpEqual "Summicron"))
       parseAtom "shutter-speed" "1/250s" `shouldBe` Just (ShutterSpeed (OpEq (shutterAt 0.004)))
       parseAtom "iso" "200" `shouldBe` Just (Iso (OpEq (isoAt 200)))
-      parseAtom "focal-length" "50" `shouldBe` Just (FocalLength (OpEq 50))
+      parseAtom "focal-length" "50" `shouldBe` Just (FocalLength (OpEq (focalAt 50)))
+      parseAtom "focal-length" "50mm" `shouldBe` Just (FocalLength (OpEq (focalAt 50)))
+      parseAtom "focal-length" "49.6" `shouldBe` Just (FocalLength (OpEq (focalAt 50)))
       parseAtom "problem" "exif: truncated" `shouldBe` Just (Problem (OpEqual "exif: truncated"))
       parseAtom "type" "image" `shouldBe` Just (Type MediaImage)
       parseAtom "type" "movie" `shouldBe` Just (Type MediaMovie)
@@ -1298,14 +1303,14 @@ spec = parallel $ do
       atomDescContains (Iso (OpGt (isoAt 200))) "greater than"
       atomDescContains (Iso (OpRange (isoAt 100) (isoAt 400))) "from 100 to 400"
       atomDescContains (Iso OpNa) "without ISO"
-      atomDescContains (FocalLength (OpEq 50)) "50.0mm"
-      atomDescContains (FocalLength (OpNe 50)) "different from"
-      atomDescContains (FocalLength (OpLt 50)) "shorter than"
-      atomDescContains (FocalLength (OpLe 50)) "or shorter"
-      atomDescContains (FocalLength (OpGe 50)) "or longer"
-      atomDescContains (FocalLength (OpGt 50)) "greater than"
-      atomDescContains (FocalLength (OpRange 24 70)) "a focal length from 24"
-      atomDescContains (FocalLength OpNa) "without focal length"
+      atomDescContains (FocalLength (OpEq (focalAt 50))) "35 mm equivalent focal length of 50mm"
+      atomDescContains (FocalLength (OpNe (focalAt 50))) "different from"
+      atomDescContains (FocalLength (OpLt (focalAt 50))) "shorter than"
+      atomDescContains (FocalLength (OpLe (focalAt 50))) "or shorter"
+      atomDescContains (FocalLength (OpGe (focalAt 50))) "or longer"
+      atomDescContains (FocalLength (OpGt (focalAt 50))) "longer than 50mm"
+      atomDescContains (FocalLength (OpRange (focalAt 24) (focalAt 70))) "focal length from 24mm to 70mm"
+      atomDescContains (FocalLength OpNa) "without a 35 mm equivalent focal length"
       atomDescContains (Problem OpMissing) "has no problems"
       atomDescContains (Problem (OpEqual "")) "empty problem"
       atomDescContains (Problem (OpEqual "x")) "problem description of x"
@@ -1399,6 +1404,17 @@ spec = parallel $ do
         , ["a", "b", "c", "d", "y", "z"], ["b", "c", "d", "e"], ["e"]
         , ["a", "b", "c", "d", "z"], ["a", "b", "c", "d", "z"], ["c", "d", "e"], ["b", "c", "d"]
         , ["b", "c", "d"] ]
+    it "finds a focal length by its 35 mm equivalent, and the physical one by its own name" $ do
+      let img n fl fl35 = mkImg n "fl" def { exifFocalLength = Just fl, exifFL35mm = fl35 }
+          repo = testRepo [picDirWith "fl"
+                   [img "a" 4.25 (Just 26), img "b" 50 (Just 75.4), img "c" 35 Nothing]]
+          found name v = map (TS.toString . unImageName . imgName) . Map.elems . fst . flip buildImageMap repo
+                           <$> parseAtom name v
+      map (found "focal-length") ["26", "4", "24..35", "75mm", ">=26"]
+        `shouldBe` map Just [["a"], [], ["a"], ["b"], ["a", "b"]]
+      map (found "physical-focal-length") ["50", "4.25"] `shouldBe` map Just [["b"], ["a"]]
+      fmap (map (TS.toString . unImageName . imgName) . Map.elems . fst . flip buildImageMap repo)
+        (buildMissingAtom TFocalLength) `shouldBe` Just ["c"]
     it "finds the pictures and folders of a physical focal length by reading the pictures" $ do
       let img n fl = mkImg n "phone" def { exifFocalLength = fl }
           dir = picDirWith "phone" [img "a" (Just 4.25), img "b" (Just 6.86), img "c" Nothing]
@@ -1450,7 +1466,7 @@ spec = parallel $ do
       imageSearchFunction (FStop (OpEq (apertureAt 2.8))) richImg `shouldBe` True
       imageSearchFunction (ShutterSpeed (OpEq (shutterAt 0.004))) richImg `shouldBe` True
       imageSearchFunction (Iso (OpEq (isoAt 200))) richImg `shouldBe` True
-      imageSearchFunction (FocalLength (OpEq 50)) richImg `shouldBe` True
+      imageSearchFunction (FocalLength (OpEq (focalAt 75))) richImg `shouldBe` True
       imageSearchFunction (Problem (OpEqual "exif: truncated")) richImg `shouldBe` True
       imageSearchFunction (Type MediaImage) richImg `shouldBe` True
       imageSearchFunction (Folder (OpEqual "spain")) richImg `shouldBe` True
@@ -1649,7 +1665,7 @@ spec = parallel $ do
       folderSearchFunction (FStop (OpEq (apertureAt 2.8))) spainDir `shouldBe` True
       folderSearchFunction (ShutterSpeed (OpEq (shutterAt 0.004))) spainDir `shouldBe` True
       folderSearchFunction (Iso (OpEq (isoAt 200))) spainDir `shouldBe` True
-      folderSearchFunction (FocalLength (OpEq 50)) spainDir `shouldBe` True
+      folderSearchFunction (FocalLength (OpEq (focalAt 75))) spainDir `shouldBe` True
       folderSearchFunction (Problem (OpEqual "exif: truncated")) spainDir `shouldBe` True
       folderSearchFunction (Type MediaImage) spainDir `shouldBe` True
       folderSearchFunction (Type MediaUnknown) spainDir `shouldBe` False
@@ -1841,7 +1857,7 @@ spec = parallel $ do
           exifStats gExifShutterSpeeds `shouldBe` ofPictures (exifSSpeedVal >=> shutterStop)
           exifStats gExifIsos `shouldBe` ofPictures (exifISO >=> isoStop)
           exifStats gExifMegapixels `shouldBe` ofPictures (exifMegapixels >=> megapixelCount)
-          exifStats gExifFocalLengths `shouldBe` ofPictures exifFocalLength
+          exifStats gExifFocalLengths `shouldBe` ofPictures (exifFL35mm >=> equivalentFocalLength)
           exifStats gExifRatings `shouldBe` ofPictures exifRating
           flashStats repo `shouldBe`
             computePicStats (\i -> map Just $
@@ -1855,17 +1871,18 @@ spec = parallel $ do
                                          (elements pooledIsos))) countsAsPictures
     prop "counts the library's values as its pictures, for any values" $
       forAll (genStatsRepo (genStatsExif anyShortText arbitrary arbitrary)) countsAsPictures
-    prop "finds the pictures that each row of the list of an exposure setting or the megapixels counts" $
+    prop "finds the pictures that each row of the list of a number field in groups counts" $
       -- Values spread over many stops (and megapixel counts from a
-      -- tiny picture to a panorama), so that the rows are groups of
-      -- several steps, and the open groups at the ends have some too,
-      -- and values without a step, which count as missing.
-      let spread = frequency [ (9, (2 **) <$> choose (-16, 7))
+      -- tiny picture to a panorama, focal lengths from a fisheye to a
+      -- long telephoto), so that the rows are groups of several steps,
+      -- and the open groups at the ends have some too, and values
+      -- without a step, which count as missing.
+      let spread = frequency [ (9, (2 **) <$> choose (-16, 10))
                              , (1, elements [0, -1, 0 / 0]) ]
           isos = frequency [ (9, round . (2 **) <$> choose (3, 18 :: Double))
                            , (1, elements [0, -100]) ]
       in forAll (genStatsRepo (genStatsExif (elements statsTexts) spread isos)) $ \repo ->
-         forM_ [TFStop, TShutterSpeed, TIso, TMegapixels] $ \symbol ->
+         forM_ [TFStop, TShutterSpeed, TIso, TMegapixels, TFocalLength] $ \symbol ->
            forM_ (getAtoms symbol repo) $ \(key, _, counted) -> do
              let atom = maybe (buildMissingAtom symbol)
                               (parseAtom (symbolName symbol)) key
@@ -1882,6 +1899,17 @@ spec = parallel $ do
            (found <$> atom) `shouldBe` Just counted
 
   describe "getAtoms, maps and quick search" $ do
+    it "lists the focal lengths by the classes of lenses, each with its search" $ do
+      let img n fl35 = mkImg n "f" def { exifFL35mm = fl35, exifFocalLength = Just 10 }
+          repo = testRepo [picDirWith "f"
+                   [ img "a" (Just 13), img "b" (Just 24), img "c" (Just 34.4)
+                   , img "d" (Just 50), img "e" (Just 600), img "f" Nothing ]]
+      getAtoms TFocalLength repo `shouldBe`
+        [ (Nothing, Nothing, 1)
+        , (Just "<=13mm", Just "under 14mm", 1)
+        , (Just "24mm..34mm", Just "24 to 35mm", 2)
+        , (Just "50mm..84mm", Just "50 to 85mm", 1)
+        , (Just ">=500mm", Just "500mm and longer", 1) ]
     it "lists the megapixel counts by sensor generation, each with its search" $ do
       let img n mp = mkImg n "m" def { exifMegapixels = mp }
           repo = testRepo [picDirWith "m"
