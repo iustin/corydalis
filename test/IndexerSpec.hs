@@ -263,7 +263,7 @@ statsAtomGens values =
                 , return OpMissing ]
 
 -- | A numeric operator, with a value of a generator.
-genNumOp :: (Num a, Ord a) => Gen a -> Gen (NumOp a)
+genNumOp :: (Ord a) => Gen a -> Gen (NumOp a)
 genNumOp genValue = do
   v <- genValue
   elements [OpEq v, OpNe v, OpLt v, OpLe v, OpGe v, OpGt v, OpNa]
