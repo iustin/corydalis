@@ -115,6 +115,7 @@ import           Yesod                       (PathPiece (..))
 import           AtomTypes
 import           Exif
 import           Exposure
+import           MegapixelCount
 import           Repository
 import           Repository.State
 import           StepGroup
@@ -252,7 +253,7 @@ data Atom = Country  StrOp
           | KwdCnt   (NumOp Int)
           | FlashSrc FlashOp
           | FlashMode StrOp
-          | Megapixels (NumOp Double)
+          | Megapixels (NumOp MegapixelQuery)
           | Event StrOp       -- ^ Matches the name of the declared event
           | EventKind KindOp  -- ^ Matches the declared event's kind, or its category
           -- Meta atoms below
@@ -602,7 +603,7 @@ symbolDef TMegapixels = SymbolDef
   , sdHeading    = "Megapixels"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdAtoms      = NumberAtoms parseReal Megapixels
+  , sdAtoms      = NumberAtoms parseMegapixelQuery Megapixels
   , sdMissing    = Just (Megapixels OpNa)
   }
 symbolDef TEvent = SymbolDef
@@ -731,6 +732,12 @@ instance ToText ApertureStop where
 
 instance ToText IsoStop where
   toText = showIsoStop
+
+instance ToText MegapixelCount where
+  toText = showMegapixelCount
+
+instance ToText MegapixelQuery where
+  toText = showMegapixelQuery
 
 instance ToText SeasonOp where
   toText = showSeason
@@ -1013,6 +1020,35 @@ numStatsSearch (OpGe v) m = statsHasKey (>= v) m
 numStatsSearch (OpGt v) m = statsHasKey (> v) m
 numStatsSearch (OpRange lo hi) m = statsHasKey (between lo hi) m
 
+-- | Whether a megapixel count matches a comparison with a typed count,
+-- which stands for all the counts that it rounds from (see
+-- 'MegapixelQuery'): @=12@ matches the counts from 11.5 to 12.4, @<12@
+-- those under 11.5, @<=12@ those up to 12.4, and a range all the
+-- counts from the lowest that its ends stand for to the highest
+-- (@12..12.0@ those from 11.5 to 12.4).
+megapixelsMatch :: NumOp MegapixelQuery -> MegapixelCount -> Bool
+megapixelsMatch (OpEq q) c          = between (queryLowest q) (queryHighest q) c
+megapixelsMatch (OpNe q) c          = not $ between (queryLowest q) (queryHighest q) c
+megapixelsMatch (OpLt q) c          = c < queryLowest q
+megapixelsMatch (OpLe q) c          = c <= queryHighest q
+megapixelsMatch (OpGe q) c          = c >= queryLowest q
+megapixelsMatch (OpGt q) c          = c > queryHighest q
+megapixelsMatch (OpRange a b) c     =
+  -- The first end stands for the lowest count (see 'numRange'), but
+  -- not always for the lower highest one (12 for 12.4, 12.0 for 12.0).
+  between (queryLowest a) (max (queryHighest a) (queryHighest b)) c
+megapixelsMatch OpNa _              = False
+
+-- | The search of a picture's megapixel count ('megapixelsMatch').
+evalMegapixels :: NumOp MegapixelQuery -> Maybe MegapixelCount -> Bool
+evalMegapixels OpNa = isNothing
+evalMegapixels op   = maybe False (megapixelsMatch op)
+
+-- | The search of a folder's megapixel counts ('megapixelsMatch').
+megapixelStatsSearch :: NumOp MegapixelQuery -> NameStats MegapixelCount -> Bool
+megapixelStatsSearch OpNa m = maybe False (> 0) (Nothing `Map.lookup` m)
+megapixelStatsSearch op m   = statsHasKey (megapixelsMatch op) m
+
 flashSearch :: FlashOp -> Maybe FlashSource -> Bool
 flashSearch FlashUnknown  Nothing                     = True
 flashSearch FlashUnknown  _                           = False
@@ -1136,7 +1172,7 @@ folderSearchFunction (FlashMode m) =
   nameStatsSearch m . gExifFlashMode . pdExif
 
 folderSearchFunction (Megapixels m) =
-  numStatsSearch m . gExifMegapixels . pdExif
+  megapixelStatsSearch m . gExifMegapixels . pdExif
 
 folderSearchFunction (Event e) = matchDeclaredEvent e . pdEvent
 folderSearchFunction (EventKind op) = declaresKind op . pdEvent
@@ -1249,7 +1285,7 @@ imageSearchFunction (FlashMode m) =
   evalStr m . maybeDesymbolizeItem' . fiMode . exifFlashInfo . imgExif
 
 imageSearchFunction (Megapixels m) =
-  evalNum m . exifMegapixels . imgExif
+  evalMegapixels m . (exifMegapixels >=> megapixelCount) . imgExif
 
 -- Not implemented yet, see docs/todo.md.
 imageSearchFunction (Event _) = const False
@@ -1366,9 +1402,10 @@ toTextBuilder = simpleBuilder toText
 fancyTextBuilder :: (ToText a) => (a -> Text) -> NameStats a -> AtomStats
 fancyTextBuilder = gaBuilder toText
 
--- | Builds the list of an exposure setting's values by the groups of
--- their steps (see 'StepGroup'), each with the search for its steps as
--- its key, which is a range of steps for most groups.
+-- | Builds the list of a number field's values (an exposure setting,
+-- the megapixels) by the groups of their steps (see 'StepGroup'), each
+-- with the search for its steps as its key, which is a range of steps
+-- for most groups.
 stepGroupBuilder :: (Ord a, ToText a) => (a -> StepGroup a) -> NameStats a -> AtomStats
 stepGroupBuilder groupOf =
   map (\(g, n) -> (rangeParam . sgRange <$> g, sgName <$> g, n)) .
@@ -1428,7 +1465,7 @@ getAtoms TPplCnt       = gaBuilder (sformat int) (formatZeroOneMore "person" "pe
 getAtoms TKwdCnt       = gaBuilder (sformat int) (formatZeroOneMore "keyword" "keywords") . gExifKwdCnt . repoExif
 getAtoms TFlashSrc     = gaBuilder showFlash formatFlashSource . flashStats
 getAtoms TFlashMode    = symBuilder . gExifFlashMode . repoExif
-getAtoms TMegapixels   = fancyTextBuilder (sformat (shortest % " MP")) . gExifMegapixels . repoExif
+getAtoms TMegapixels   = stepGroupBuilder megapixelGroup . gExifMegapixels . repoExif
 getAtoms TEvent        = stBuilder . eventStats
 getAtoms TEventKind = simpleBuilder eventKindKeyword . eventKindStats
 

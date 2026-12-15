@@ -392,7 +392,8 @@ The search atoms are:
 - rating (numeric): the picture's rating (e.g. stars, from 0 to 5)
 - people-count (numeric): the number of people tagged in the picture
 - keyword-count (numeric): the number of keywords of the picture
-- megapixels (numeric, e.g. `>20`): the picture's size in megapixels
+- megapixels (numeric, e.g. `>20`, `24.2` or `12MP`): the picture's
+  size in megapixels
 - flash-source: internal (or int), external (or ext), none, any (or
   yes), or unknown
 - flash-mode (string): this is mostly descriptive
@@ -444,6 +445,17 @@ the ISO speeds (ISO 100 also holds ISO 125 and 160), and the common
 apertures (f/2 also holds f/2.2 and f/2.5), with a group for each end
 of the scale (under f/1, f/22 and smaller). A group's links search for
 the values that it holds.
+
+The megapixels are read to the tenth, and a whole number in a search
+stands for every size that rounds to it, as cameras are sold by their
+rounded size: `megapixels=24` finds the sizes from 23.5 up to 24.4,
+`megapixels>=24` those from 23.5 up, `megapixels<24` those under
+23.5, and `megapixels=23..24` those from 22.5 up to 24.4. A number
+with a decimal stands for its tenth only: `megapixels=24.2` finds 24.2
+megapixels. Their list shows the sizes in groups whose edges sit
+between the generations of camera sensors (19 to 23, 23 to 28, 28 to
+34 megapixels and so on), rather than on round numbers, which cameras
+sold at the same size fall on both sides of.
 
 Note that numeric not equal (`≠`) is different from `not` plus "equal
 to". Numeric `≠` means a valid, defined value that is different,

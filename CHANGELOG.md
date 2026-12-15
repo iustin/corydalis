@@ -30,6 +30,10 @@
   also finds the pictures that the files record at 1/256 s. Their lists
   group the values by the classic markings, such as the full stops of
   the shutter speeds and the common apertures from under f/1 to f/22.
+- Searches by megapixels read the sizes to the tenth, and a whole
+  number finds every size that rounds to it, so `megapixels=24` finds
+  a camera's 24.2 megapixels. The list groups the sizes by the
+  generations of camera sensors.
 - The pages of a search by one year or by one event have previous and
   next buttons, which lead to the same search in the nearest earlier
   or later year or event in which it finds something.
