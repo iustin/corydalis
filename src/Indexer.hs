@@ -385,7 +385,7 @@ symbolDef TSeason = SymbolDef
   , sdPlural     = "seasons"
   , sdHeading    = "Seasons"
   , sdFindsFiles = True
-  , sdOrdered    = False
+  , sdOrdered    = True
   , sdAtoms      = ChoiceAtoms parseSeason Season
   , sdMissing    = Just (Season SeasonUnknown)
   }
@@ -395,7 +395,7 @@ symbolDef TMonth = SymbolDef
   , sdPlural     = "months"
   , sdHeading    = "Months"
   , sdFindsFiles = True
-  , sdOrdered    = False
+  , sdOrdered    = True
   , sdAtoms      = ChoiceAtoms parseMonth Month
   , sdMissing    = Just (Month MonthUnknown)
   }
@@ -405,7 +405,7 @@ symbolDef TDay = SymbolDef
   , sdPlural     = "days"
   , sdHeading    = "Days"
   , sdFindsFiles = True
-  , sdOrdered    = False
+  , sdOrdered    = True
   , sdAtoms      = ChoiceAtoms parseDay Day
   , sdMissing    = Just (Day DayUnknown)
   }
@@ -565,7 +565,7 @@ symbolDef TFlashSrc = SymbolDef
   , sdPlural     = "flash source"
   , sdHeading    = "Flash source"
   , sdFindsFiles = True
-  , sdOrdered    = False
+  , sdOrdered    = True
   , sdAtoms      = ChoiceAtoms parseFlash FlashSrc
   , sdMissing    = Just (FlashSrc FlashUnknown)
   }
@@ -606,7 +606,7 @@ symbolDef TEventKind = SymbolDef
   , sdPlural     = "event kinds"
   , sdHeading    = "Event kinds"
   , sdFindsFiles = False
-  , sdOrdered    = False
+  , sdOrdered    = True
   , sdAtoms      = ChoiceAtoms readKindOp EventKind
   -- A folder declares no kind exactly when it declares no event,
   -- which the missing form of the event symbol already says.
