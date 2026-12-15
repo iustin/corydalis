@@ -32,6 +32,7 @@ import qualified Data.Text           as Text
 import qualified Data.Text.Short     as TS
 import           Data.Time.Calendar.WeekDate (toWeekDate)
 import           Data.Time.LocalTime
+import           Formatting          (fixed, int, sformat)
 import qualified Types
 
 import           Yesod.Core          (fromPathPiece, toPathPiece)
@@ -48,6 +49,7 @@ import           AtomTypes
 import           Exif
 import           Exposure
 import           Indexer
+import           MegapixelCount
 import           Repository
 import           Repository.Build    (finishFolder, folderHint, hintMinPics)
 import           TestImport          hiding (Event (Event))
@@ -251,7 +253,7 @@ statsAtomGens values =
   , ("camera", Camera <$> str), ("lens", Lens <$> str)
   , ("person", Person <$> str)
   , ("keyword", Keyword <$> str), ("flash mode", FlashMode <$> str)
-  , ("megapixels", Megapixels <$> genNumOp (svReal values))
+  , ("megapixels", Megapixels <$> genNumOp (genMegapixelQuery (svReal values)))
   , ("f-stop", FStop <$> genNumOp (genStep apertureStop (svReal values)))
   , ("shutter speed", ShutterSpeed <$> genNumOp (genStep shutterStop (svReal values)))
   , ("iso", Iso <$> genNumOp (genStep isoStop (svIso values)))
@@ -269,6 +271,16 @@ statsAtomGens values =
 -- of a generator that have one.
 genStep :: (v -> Maybe a) -> Gen v -> Gen a
 genStep step genValue = (step <$> genValue) `suchThatMap` id
+
+-- | A megapixel count as typed in a search (see "MegapixelCount"): a
+-- value of a generator, typed as a whole number or with its tenth,
+-- if it is a count.
+genMegapixelQuery :: Gen Double -> Gen MegapixelQuery
+genMegapixelQuery genValue =
+  (typed <$> genValue <*> arbitrary) `suchThatMap` (either (const Nothing) Just . parseMegapixelQuery)
+  where typed v whole
+          | whole = sformat int (round v :: Integer)
+          | otherwise = sformat (fixed 1) v
 
 -- | A numeric operator, with a value of a generator.
 genNumOp :: (Ord a) => Gen a -> Gen (NumOp a)
@@ -620,8 +632,12 @@ spec = parallel $ do
       parseAtom "flash-source" "ext" `shouldBe` Just (FlashSrc FlashExternal)
 
     it "parses megapixels atoms" $ do
-      parseAtom "megapixels" "24.2" `shouldBe` Just (Megapixels (OpEq 24.2))
-      parseAtom "megapixels" ">20" `shouldBe` Just (Megapixels (OpGt 20.0))
+      parseAtom "megapixels" "24.2" `shouldBe` Just (Megapixels (OpEq (mpTyped "24.2")))
+      parseAtom "megapixels" ">20" `shouldBe` Just (Megapixels (OpGt (mpTyped "20")))
+      parseAtom "megapixels" ">=12MP" `shouldBe` Just (Megapixels (OpGe (mpTyped "12")))
+      parseAtom "megapixels" "12MP..24.2"
+        `shouldBe` Just (Megapixels (OpRange (mpTyped "12") (mpTyped "24.2")))
+      parseAtom "megapixels" "twelve" `shouldBe` Nothing
 
   describe "atomToParams" $ do
     it "converts simple atoms back to params" $ do
@@ -1299,13 +1315,15 @@ spec = parallel $ do
       atomDescContains (PplCnt (OpRange 2 4)) "with 2 to 4 people"
       atomDescContains (PplCnt OpNa) "unknown number of people"
       atomDescContains (FlashSrc FlashNone) "without flash"
-      atomDescContains (Megapixels (OpEq 24.2)) "megapixel count of"
-      atomDescContains (Megapixels (OpNe 24.2)) "different from"
-      atomDescContains (Megapixels (OpLt 24.2)) "less than"
-      atomDescContains (Megapixels (OpLe 24.2)) "at most"
-      atomDescContains (Megapixels (OpGe 24.2)) "at least"
-      atomDescContains (Megapixels (OpGt 24.2)) "more than 24.2"
-      atomDescContains (Megapixels (OpRange 20.5 24.2)) "from 20.5 to 24.2"
+      atomDescContains (Megapixels (OpEq (mpTyped "24.2"))) "megapixel count of 24.2"
+      atomDescContains (Megapixels (OpNe (mpTyped "24.2"))) "different from 24.2"
+      atomDescContains (Megapixels (OpLt (mpTyped "24.2"))) "less than 24.2"
+      atomDescContains (Megapixels (OpLe (mpTyped "24.2"))) "at most 24.2"
+      atomDescContains (Megapixels (OpGe (mpTyped "24.2"))) "at least 24.2"
+      atomDescContains (Megapixels (OpGt (mpTyped "24.2"))) "more than 24.2"
+      atomDescription (Megapixels (OpGt (mpTyped "20")))
+        `shouldBe` "with a megapixel count of more than 20"
+      atomDescContains (Megapixels (OpRange (mpTyped "20.5") (mpTyped "24.2"))) "from 20.5 to 24.2"
       atomDescContains (Megapixels OpNa) "unknown megapixel"
       atomDescContains (Not (Type MediaMovie)) "not "
       atomDescContains ConstTrue "any and all pictures"
@@ -1341,6 +1359,20 @@ spec = parallel $ do
         , ("shutter-speed", "1/320"), ("f-stop", "2.8"), ("f-stop", "f/2.8")
         , ("f-stop", "3.2"), ("iso", "6400"), ("iso", "5000") ]
         `shouldBe` map Just [1, 1, 0, 1, 1, 0, 1, 0]
+    it "finds a megapixel count typed as a whole number by every count that rounds to it" $ do
+      let img n mp = mkImg n "mp" def { exifMegapixels = Just mp }
+          repo = testRepo [picDirWith "mp"
+                   [ img "a" 23.4, img "b" 23.5, img "c" 24.2, img "d" 24.44, img "e" 24.5
+                   , img "y" 22.44, img "z" 22.5, mkImg "n" "mp" def ]]
+          found v = map (TS.toString . unImageName . imgName) . Map.elems . fst . flip buildImageMap repo
+                      <$> parseAtom "megapixels" v
+      map found [ "24", "24.2", "24.0", "!=24", "<24", "<=24", ">=24", ">24", "23..24", "24..23"
+                , "24.2..24.5", "24MP", "24..24.2" ]
+        `shouldBe` map Just
+        [ ["b", "c", "d"], ["c"], [], ["a", "e", "y", "z"], ["a", "y", "z"]
+        , ["a", "b", "c", "d", "y", "z"], ["b", "c", "d", "e"], ["e"]
+        , ["a", "b", "c", "d", "z"], ["a", "b", "c", "d", "z"], ["c", "d", "e"], ["b", "c", "d"]
+        , ["b", "c", "d"] ]
     it "matches populated image metadata" $ do
       imageSearchFunction (Country (OpEqual "Spain")) richImg `shouldBe` True
       imageSearchFunction (Country (OpFuzzy (makeFuzzy "spa"))) richImg `shouldBe` True
@@ -1390,7 +1422,7 @@ spec = parallel $ do
       imageSearchFunction (FlashSrc FlashInternal) richImg `shouldBe` True
       imageSearchFunction (FlashSrc FlashAny) richImg `shouldBe` True
       imageSearchFunction (FlashMode (OpEqual "On")) richImg `shouldBe` True
-      imageSearchFunction (Megapixels (OpEq 24.2)) richImg `shouldBe` True
+      imageSearchFunction (Megapixels (OpEq (mpTyped "24.2"))) richImg `shouldBe` True
       imageSearchFunction (Event (OpEqual "John")) richImg `shouldBe` False
       imageSearchFunction (EventKind (KindIs BirthdayEvent)) richImg `shouldBe` False
       imageSearchFunction (All [Country (OpEqual "Spain"), Year (OpEq 2020)]) richImg `shouldBe` True
@@ -1545,6 +1577,13 @@ spec = parallel $ do
       folderSearchFunction (Person (OpEqual "Ann")) dir `shouldBe` False
       folderSearchFunction (Person (OpFuzzy (makeFuzzy "an"))) dir `shouldBe` False
       folderSearchFunction (FlashSrc FlashInternal) dir `shouldBe` False
+    it "finds a folder by the megapixel counts of its pictures, typed whole or with a tenth" $
+      -- The folder holds one picture of 24.2 MP.
+      map (fmap (`folderSearchFunction` spainDir) . parseAtom "megapixels")
+        [ "24", "24.0", "!=24", "!=12", "<24", "<=24", ">=24.3", ">24", "23..24"
+        , "24.3..30" ]
+        `shouldBe` map Just
+        [ True, False, False, True, False, True, False, False, True, False ]
     it "matches folder metadata and nested images" $ do
       folderSearchFunction (Country (OpEqual "Spain")) spainDir `shouldBe` True
       folderSearchFunction (Country (OpFuzzy (makeFuzzy "spa"))) spainDir `shouldBe` True
@@ -1586,12 +1625,6 @@ spec = parallel $ do
       folderSearchFunction (KwdCnt (OpEq 2)) spainDir `shouldBe` True
       folderSearchFunction (FlashSrc FlashInternal) spainDir `shouldBe` True
       folderSearchFunction (FlashMode (OpEqual "On")) spainDir `shouldBe` True
-      folderSearchFunction (Megapixels (OpEq 24.2)) spainDir `shouldBe` True
-      folderSearchFunction (Megapixels (OpNe 12)) spainDir `shouldBe` True
-      folderSearchFunction (Megapixels (OpLt 30)) spainDir `shouldBe` True
-      folderSearchFunction (Megapixels (OpLe 24.2)) spainDir `shouldBe` True
-      folderSearchFunction (Megapixels (OpGe 24.2)) spainDir `shouldBe` True
-      folderSearchFunction (Megapixels (OpGt 20)) spainDir `shouldBe` True
       folderSearchFunction (Megapixels OpNa) blankDir `shouldBe` True
       folderSearchFunction (All [Folder (OpEqual "spain"), Year (OpEq 2020)]) spainDir `shouldBe` True
       folderSearchFunction (Any [Folder (OpEqual "missing"), FClass FolderStandalone]) spainDir `shouldBe` True
@@ -1766,6 +1799,7 @@ spec = parallel $ do
           exifStats gExifApertures `shouldBe` ofPictures (exifAperture >=> apertureStop)
           exifStats gExifShutterSpeeds `shouldBe` ofPictures (exifSSpeedVal >=> shutterStop)
           exifStats gExifIsos `shouldBe` ofPictures (exifISO >=> isoStop)
+          exifStats gExifMegapixels `shouldBe` ofPictures (exifMegapixels >=> megapixelCount)
           exifStats gExifFocalLengths `shouldBe` ofPictures exifFocalLength
           exifStats gExifRatings `shouldBe` ofPictures exifRating
           flashStats repo `shouldBe`
@@ -1780,8 +1814,9 @@ spec = parallel $ do
                                          (elements pooledIsos))) countsAsPictures
     prop "counts the library's values as its pictures, for any values" $
       forAll (genStatsRepo (genStatsExif anyShortText arbitrary arbitrary)) countsAsPictures
-    prop "finds the pictures that each row of the list of an exposure setting counts" $
-      -- Values spread over many stops, so that the rows are groups of
+    prop "finds the pictures that each row of the list of an exposure setting or the megapixels counts" $
+      -- Values spread over many stops (and megapixel counts from a
+      -- tiny picture to a panorama), so that the rows are groups of
       -- several steps, and the open groups at the ends have some too,
       -- and values without a step, which count as missing.
       let spread = frequency [ (9, (2 **) <$> choose (-16, 7))
@@ -1789,7 +1824,7 @@ spec = parallel $ do
           isos = frequency [ (9, round . (2 **) <$> choose (3, 18 :: Double))
                            , (1, elements [0, -100]) ]
       in forAll (genStatsRepo (genStatsExif (elements statsTexts) spread isos)) $ \repo ->
-         forM_ [TFStop, TShutterSpeed, TIso] $ \symbol ->
+         forM_ [TFStop, TShutterSpeed, TIso, TMegapixels] $ \symbol ->
            forM_ (getAtoms symbol repo) $ \(key, _, counted) -> do
              let atom = maybe (buildMissingAtom symbol)
                               (parseAtom (symbolName symbol)) key
@@ -1797,6 +1832,17 @@ spec = parallel $ do
              (found <$> atom) `shouldBe` Just counted
 
   describe "getAtoms, maps and quick search" $ do
+    it "lists the megapixel counts by sensor generation, each with its search" $ do
+      let img n mp = mkImg n "m" def { exifMegapixels = mp }
+          repo = testRepo [picDirWith "m"
+                   [ img "a" (Just 0.5184), img "b" (Just 24.2), img "c" (Just 23)
+                   , img "d" (Just 27.96), img "e" (Just 102), img "f" Nothing ]]
+      getAtoms TMegapixels repo `shouldBe`
+        [ (Nothing, Nothing, 1)
+        , (Just "<=0.9", Just "under 1 MP", 1)
+        , (Just "23.0..27.9", Just "23 to 28 MP", 2)
+        , (Just "28.0..33.9", Just "28 to 34 MP", 1)
+        , (Just ">=80.0", Just "80 MP and more", 1) ]
     it "lists the shutter speeds and ISO speeds by full stop, each with its search" $ do
       let img n t i = mkImg n "s" def { exifSSpeedVal = t, exifISO = i }
           repo = testRepo [picDirWith "s"

@@ -99,6 +99,7 @@ import           Compat.Orphans            ()
 import           Exposure                  (ApertureStop, IsoStop, ShutterStop,
                                             apertureStop, isoStop, shutterStop)
 import           Import.NoFoundation       hiding (Key, get)
+import           MegapixelCount            (MegapixelCount, megapixelCount)
 import           Text.Blaze                (ToMarkup (..))
 import qualified Text.Blaze.Html5          as H
 
@@ -759,7 +760,7 @@ data GroupExif = GroupExif
   , gExifFlashSrc   :: !(NameStats FlashSource)
   , gExifFlashMode  :: !(NameStats SymbolizedItem)
   , gExifDimensions :: !(NameStats (Int, Int))
-  , gExifMegapixels :: !(NameStats Double)
+  , gExifMegapixels :: !(NameStats MegapixelCount)
   , gExifDays       :: !(NameStats Day)
     -- ^ The days on which the pictures were taken, in their local
     -- time (see 'exifLocalCreateDate'), through which folders are
@@ -834,7 +835,7 @@ addExifToGroup g exif@Exif{..} =
     , gExifFlashSrc  = count1  (gExifFlashSrc  g) (fiSource exifFlashInfo)
     , gExifFlashMode = count1  (gExifFlashMode g) (fiMode exifFlashInfo)
     , gExifDimensions = count1 (gExifDimensions g) ((,) <$> exifWidth <*> exifHeight)
-    , gExifMegapixels = count1 (gExifMegapixels g) exifMegapixels
+    , gExifMegapixels = count1 (gExifMegapixels g) (exifMegapixels >>= megapixelCount)
     , gExifDays       = count1 (gExifDays g) (localDay <$> exifLocalCreateDate exif)
     , gExifApertures  = count1 (gExifApertures g) (exifAperture >>= apertureStop)
     , gExifShutterSpeeds = count1 (gExifShutterSpeeds g) (exifSSpeedVal >>= shutterStop)

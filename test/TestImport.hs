@@ -42,6 +42,8 @@ import           Exposure                       (ApertureStop, IsoStop,
                                                  ShutterStop, apertureStop,
                                                  isoStop, shutterStop)
 import           Foundation                     as X
+import           MegapixelCount                 (MegapixelQuery,
+                                                 parseMegapixelQuery)
 import           Model                          as X
 import           Repository                     (File (..), Image (..),
                                                  InodeInfo (..), MediaType (..),
@@ -1070,3 +1072,7 @@ apertureAt = exposureStep "aperture" apertureStop
 -- | The ISO step of an ISO speed.
 isoAt :: Integer -> IsoStop
 isoAt = exposureStep "ISO" isoStop
+
+-- | A megapixel count as typed in a search.
+mpTyped :: Text -> MegapixelQuery
+mpTyped t = either (error . unpack) id (parseMegapixelQuery t)

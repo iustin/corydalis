@@ -112,6 +112,20 @@ spec = parallel $ withApp $ do
                 ["%3C%3D0.95", "1.2", "2..2.5"]) $ \(pos, name, search) -> do
       htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "]") name
       htmlCount ("#itemlist td[data-sort=" ++ tshow pos ++ "] a[href$=?f-stop=" ++ search ++ "]") 2
+  it "lists the megapixel counts by their groups, each with its search" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    injectImages
+      [ exifImage config "sizes" name $ \e -> e { exifMegapixels = Just n }
+      | (name, n) <- [("a", 0.3), ("b", 24.2), ("c", 27.96), ("d", 100)] ]
+    login
+    checkRoute $ ListItemsR TMegapixels
+    -- Each row searches for its counts, in tenths: 27.96 MP counts as
+    -- 28.0, in the next group.
+    htmlCount "#itemlist tbody tr" 4
+    forM_ (zip3 [0 :: Int ..] ["under 1 MP", "23 to 28 MP", "28 to 34 MP", "80 MP and more"]
+                ["%3C%3D0.9", "23.0..27.9", "28.0..33.9", "%3E%3D80.0"]) $ \(pos, name, search) -> do
+      htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "]") name
+      htmlCount ("#itemlist td[data-sort=" ++ tshow pos ++ "] a[href$=?megapixels=" ++ search ++ "]") 2
   it "keeps months, and other values with an order, in their order" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages
