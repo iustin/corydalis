@@ -783,7 +783,7 @@ atomDescription (FStop (OpGt fstop))   = "shot at an aperture smaller than f/" <
 atomDescription (FStop OpNa)           = "without aperture information"
 
 atomDescription (ShutterSpeed (OpEq speed))   = "shot with a shutter speed of " <> showShutterSpeed speed
-atomDescription (ShutterSpeed (OpNe speed))   = "shot with shutter speed different fro " <> showShutterSpeed speed
+atomDescription (ShutterSpeed (OpNe speed))   = "shot with a shutter speed different from " <> showShutterSpeed speed
 atomDescription (ShutterSpeed (OpLt speed))   = "shot with a shutter speed faster than " <> showShutterSpeed speed
 atomDescription (ShutterSpeed (OpLe speed))   = "shot with a shutter speed of " <> showShutterSpeed speed <> " or faster"
 atomDescription (ShutterSpeed (OpGe speed))   = "shot with a shutter speed of " <> showShutterSpeed speed <> " or slower"
@@ -846,7 +846,7 @@ atomDescription (Megapixels (OpNe megapixels))   = "with a megapixel count diffe
 atomDescription (Megapixels (OpLt megapixels))   = "with a megapixel count less than " <> toText megapixels
 atomDescription (Megapixels (OpLe megapixels))   = "with a megapixel count of at most " <> toText megapixels
 atomDescription (Megapixels (OpGe megapixels))   = "with a megapixel count of at least " <> toText megapixels
-atomDescription (Megapixels (OpGt megapixels))   = "with a megapixel count of more than" <> toText megapixels
+atomDescription (Megapixels (OpGt megapixels))   = "with a megapixel count of more than " <> toText megapixels
 atomDescription (Megapixels OpNa)                = "with an unknown megapixel count"
 
 atomDescription (Event (OpFuzzy (FuzzyText t))) | t == TS.empty =
