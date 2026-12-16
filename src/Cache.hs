@@ -17,6 +17,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 -}
 
+{-# LANGUAGE CPP               #-}
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
@@ -35,7 +36,11 @@ module Cache ( cachedBasename
              , modifiedAt
              , deleteCacheFile
              , isNameTooLongError
+#ifdef TEST
+             , CacheLock (..)
+#else
              , CacheLock
+#endif
              , cacheLockFile
              , lockCache
              , releaseCache
@@ -46,7 +51,7 @@ import qualified Data.ByteString.Lazy  as BSL (ByteString, writeFile)
 import           Data.List.NonEmpty    hiding (isPrefixOf, zip)
 import           Foreign.C.Error       (Errno (..), eNAMETOOLONG)
 import           GHC.IO.Exception      (IOException (..))
-import           GHC.IO.Handle.Lock    (LockMode (..), hTryLock)
+import           GHC.IO.Handle.Lock    (LockMode (..), hTryLock, hUnlock)
 import           System.Directory      (canonicalizePath,
                                         createDirectoryIfMissing,
                                         removeFile, removePathForcibly)
@@ -176,6 +181,13 @@ newtype CacheLock = CacheLock Handle
 -- the same directory is refused too (by GHC's own lock of open files,
 -- when the file is opened).
 --
+-- A tool is started by a fork and an exec, and in between the child
+-- has a copy of every descriptor, this one included (Linux has no
+-- close on fork). As the lock belongs to the open file description,
+-- which that copy shares, closing the file would leave the lock held
+-- until the child runs the tool: so 'releaseCache' unlocks the file
+-- before closing it.
+--
 -- A symbolic link in place of the lock file isn't followed, so that
 -- the lock can't be made to create or lock another file. Asynchronous
 -- exceptions are masked while the file is opened and locked, so that
@@ -212,9 +224,15 @@ lockCache config = do
               " (on " <> pack path <> "; the directory must be writable by " <>
               "the application's user): " <> tshow e
 
--- | Releases the lock on the cache directory (see 'lockCache').
+-- | Releases the lock on the cache directory (see 'lockCache'), at
+-- once, even while a tool being started still has a copy of the lock
+-- file's descriptor. Releasing it again does nothing (unlocking a
+-- closed handle would act on whatever file has its old descriptor
+-- now).
 releaseCache :: CacheLock -> IO ()
-releaseCache (CacheLock h) = hClose h
+releaseCache (CacheLock h) = do
+  closed <- hIsClosed h
+  unless closed $ hUnlock h `finally` hClose h
 
 -- | Types that can be written as cache file contents.
 class WritableContent a where
