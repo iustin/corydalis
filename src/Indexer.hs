@@ -1034,9 +1034,8 @@ megapixelsMatch (OpLe q) c          = c <= queryHighest q
 megapixelsMatch (OpGe q) c          = c >= queryLowest q
 megapixelsMatch (OpGt q) c          = c > queryHighest q
 megapixelsMatch (OpRange a b) c     =
-  -- The first end stands for the lowest count (see 'numRange'), but
-  -- not always for the lower highest one (12 for 12.4, 12.0 for 12.0).
-  between (queryLowest a) (max (queryHighest a) (queryHighest b)) c
+  between (min (queryLowest a) (queryLowest b))
+          (max (queryHighest a) (queryHighest b)) c
 megapixelsMatch OpNa _              = False
 
 -- | The search of a picture's megapixel count ('megapixelsMatch').
