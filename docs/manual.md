@@ -451,10 +451,11 @@ stands for every size that rounds to it, as cameras are sold by their
 rounded size: `megapixels=24` finds the sizes from 23.5 up to 24.4,
 `megapixels>=24` those from 23.5 up, `megapixels<24` those under
 23.5, and `megapixels=23..24` those from 22.5 up to 24.4. A number
-with a decimal stands for its tenth only: `megapixels=24.2` finds 24.2
-megapixels. Their list shows the sizes in groups whose edges sit
-between the generations of camera sensors (19 to 23, 23 to 28, 28 to
-34 megapixels and so on), rather than on round numbers, which cameras
+with a decimal stands for its tenth only: `megapixels=24.2` finds the
+sizes that read as 24.2, which are those from 24.15 up to just under
+24.25. Their list shows the sizes in groups whose edges sit between
+the generations of camera sensors (19 to 23, 23 to 28, 28 to 34
+megapixels and so on), rather than on round numbers, which cameras
 sold at the same size fall on both sides of.
 
 Note that numeric not equal (`≠`) is different from `not` plus "equal

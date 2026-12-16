@@ -30,7 +30,8 @@ pictures.
 stands for the counts that round to it: a whole number for every
 count from half a megapixel below it to just under half a megapixel
 above it (`megapixels=24` finds 23.5 up to 24.4), and a number with a
-decimal for its tenth (`megapixels=24.2` finds 24.2 only). Every
+decimal for its tenth (`megapixels=24.2` finds 24.2 only, which holds
+the sizes in the files from 24.15 up to just under 24.25). Every
 comparison uses the counts that the typed number stands for:
 
 - `=` and `!=` the counts in it, and those outside it;
