@@ -31,26 +31,25 @@ for f-numbers, which grow by the square root of two for each stop):
 `round (3 * logBase 2 t)` for a time `t`. A value that isn't positive
 and finite has no step, and counts as missing.
 
-**The scales are bounded:** 1/64000 s to 1 hour, f/0.25 to f/128, and
-ISO 1 to ISO 512000, which holds nearly every real picture; telling
-1/64000 s from 1/128000 s in a search is of little use. A file's value
-beyond a bound counts as the step at that end (a picture at 1/180000 s,
-the fastest electronic shutters, is found as 1/64000 s), while the
-pages that show a picture still show its exact value; a search for a
-value beyond a bound is invalid. The bounds also keep the scales far
-from the limits of a floating point number: an unbounded step could
-be infinite, and naming it would hang the server on one search, or on
-one damaged file.
+**The scales are bounded:** 1/64000 s to 1 hour, f/0.7 to f/128, and ISO
+1 to ISO 512000, which holds nearly every real picture; telling 1/64000
+s from 1/128000 s in a search is of little use. A file's value beyond a
+bound counts as the step at that end (a picture at 1/180000 s, the
+fastest electronic shutters, is found as 1/64000 s), while the pages
+that show a picture still show its exact value; a search for a value
+beyond a bound is invalid. The bounds also keep the scales far from the
+limits of a floating point number: an unbounded step could be infinite,
+and naming it would hang the server on one search, or on one damaged
+file.
 
 **Steps are named as cameras mark them.** A table gives the marking of
 each step of a scale: 1/250 s, not 1/256 s; f/5.6, not f/5.66. Where
-cameras and lenses have no markings (exposures longer than 30 s,
-apertures larger than f/0.8, ISO speeds below 10), the tables go on in
-the same series (40 s, 50 s, 60 s; f/0.71, f/0.63), so that every step
-within the bounds has a short name. The first and last names of a table
-are the bounds of its scale, so a bound changes with its table alone. A
-name always reads back as its own step, which the tests check over the
-whole scale.
+cameras and lenses have no markings (exposures longer than 30 s, ISO
+speeds below 10), the tables go on in the same series (40 s, 50 s, 60 s;
+ISO 8, 6, 5), so that every step within the bounds has a short name. The
+first and last names of a table are the bounds of its scale, so a bound
+changes with its table alone. A name always reads back as its own step,
+which the tests check over the whole scale.
 
 A setting in half stops (1/90 s, f/1.7) falls halfway between two
 thirds: its exact value from the APEX tags exactly halfway, give or

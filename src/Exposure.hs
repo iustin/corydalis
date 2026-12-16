@@ -232,15 +232,13 @@ shutterNames =
     , 30, 40, 50, 60, 80, 100, 130, 160, 200, 250, 320, 400, 500, 640
     , 800, 1000, 1300, 1600, 2000, 2500, 3200 ]
 
--- | The names of the apertures, without their @f/@ (@2.8@), from f/0.25
--- to f/128; those below f/0.8, which no lens has, are named in the same
--- series.
+-- | The names of the apertures, without their @f/@ (@2.8@), from f/0.7,
+-- as the fastest lenses made, to f/128.
 apertureNames :: Map.Map Int Text
 apertureNames = markings apertureAt (sformat shortest)
-  [ 0.25, 0.28, 0.32, 0.35, 0.4, 0.45, 0.5, 0.56, 0.63, 0.71, 0.8, 0.95
-  , 1, 1.1, 1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3.2, 3.5, 4, 4.5, 5
-  , 5.6, 6.3, 7.1, 8, 9, 10, 11, 13, 14, 16, 18, 20, 22, 25, 29, 32, 36
-  , 40, 45, 51, 57, 64, 72, 80, 90, 101, 114, 128 ]
+  [ 0.7, 0.8, 0.95, 1, 1.1, 1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3.2, 3.5
+  , 4, 4.5, 5, 5.6, 6.3, 7.1, 8, 9, 10, 11, 13, 14, 16, 18, 20, 22, 25, 29
+  , 32, 36, 40, 45, 51, 57, 64, 72, 80, 90, 101, 114, 128 ]
 
 -- | The names of the ISO speeds (@400@), from ISO 1 to ISO 512000.
 -- Those below ISO 10 are named in the same series. An ISO speed is a

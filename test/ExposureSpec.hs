@@ -167,11 +167,6 @@ spec = parallel $ do
     it "reads an aperture set in half stops as the same third, from its exact value or its marking" $
       forM_ [(1.5, 1.2), (4.5, 1.7), (10.5, 3.4), (13.5, 4.8)] $ \(thirds, marked) ->
         apertureStop (2 ** (thirds / 6)) `shouldBe` apertureStop marked
-    it "names the steps beyond the lenses' markings in the same series" $
-      [stepOf apertureStop showApertureStop (2 ** (k / 6)) | k <- [-12 .. -3]]
-        `shouldBe` map Just
-        [ "0.25", "0.28", "0.32", "0.35", "0.4", "0.45", "0.5", "0.56", "0.63"
-        , "0.71" ]
     it "has no step for an f-number that isn't positive" $
       map apertureStop [0, -2.8, 0 / 0, 1 / 0] `shouldBe` [Nothing, Nothing, Nothing, Nothing]
     it "reads an aperture with or without f/" $ do
@@ -196,11 +191,11 @@ spec = parallel $ do
         , ("f/2", Just "2", Just "2.5")
         , ("f/22 and smaller", Just "22", Nothing) ]
     boundChecks apertureStop parseApertureStop showApertureStop
-      [(0.25, "0.25"), (128, "128")]
-      [(0.2, 0.25), (1e-323, 0.25), (180, 128), (1.7e308, 128)]
-      ["0.2", "f/180", "1.7e308"]
-    scaleProperties "aperture" [2 ** (k / 6) | k <- [-12 .. 42]]
-      (powerOfTwo (-2.5, 7.5)) apertureStop
+      [(0.7, "0.7"), (128, "128")]
+      [(0.6, 0.7), (0.25, 0.7), (1e-323, 0.7), (180, 128), (1.7e308, 128)]
+      ["0.6", "f/0.25", "f/180", "1.7e308"]
+    scaleProperties "aperture" [2 ** (k / 6) | k <- [-3 .. 42]]
+      (powerOfTwo (-0.5, 7.5)) apertureStop
       parseApertureStop showApertureStop apertureGroup
 
   describe "ISO speeds" $ do
