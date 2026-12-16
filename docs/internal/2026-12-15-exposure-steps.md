@@ -43,11 +43,12 @@ be infinite, and naming it would hang the server on one search, or on
 one damaged file.
 
 **Steps are named as cameras mark them.** A table gives the marking of
-each step in the usual range (1/64000 s to 30 s, f/0.8 to f/128, ISO
-10 to 512000): 1/250 s, not 1/256 s; f/5.6, not f/5.66. A step outside the
-table is named by its exact value with two significant digits, which
-is close enough to read back as the same step. A name always reads
-back as its own step, which the tests check over the whole scale.
+each step of a scale: 1/250 s, not 1/256 s; f/5.6, not f/5.66. Where
+cameras and lenses have no markings (exposures longer than 30 s,
+apertures larger than f/0.8, ISO speeds below 10), the tables go on in
+the same series (40 s, 50 s, 60 s; f/0.71, f/0.63), so that every step
+within the bounds has a short name. A name always reads back as its
+own step, which the tests check over the whole scale.
 
 A setting in half stops (1/90 s, f/1.7) falls halfway between two
 thirds: its exact value from the APEX tags exactly halfway, give or

@@ -105,8 +105,12 @@ spec = parallel $ do
         `shouldBe` map Just
         [ "1/250s", "1/250s", "1/400s", "1/8000s", "1/60s", "1/2s", "0.8s"
         , "1s", "1.3s", "2s", "30s" ]
-    it "names the steps beyond the markings by their value" $ do
-      stepOf shutterStop showShutterStop 60 `shouldBe` Just "64s"
+    it "names the steps slower than the cameras' markings in the same series" $
+      [stepOf shutterStop showShutterStop (2 ** (k / 3)) | k <- [16 .. 35]]
+        `shouldBe` map Just
+        [ "40s", "50s", "60s", "80s", "100s", "130s", "160s", "200s", "250s"
+        , "320s", "400s", "500s", "640s", "800s", "1000s", "1300s", "1600s"
+        , "2000s", "2500s", "3200s" ]
     it "reads a speed set in half stops as the same third, from its exact value or its marking" $
       -- 1/90 s and 1/350 s are halfway between two thirds, exactly
       -- (by the APEX tags) or nearly (as marked).
@@ -141,11 +145,11 @@ spec = parallel $ do
         , ("30s and slower", Just "30s", Nothing)
         , ("30s and slower", Just "30s", Nothing) ]
     boundChecks shutterStop parseShutterStop showShutterStop
-      [(1 / 64000, "1/64000s"), (3600, "3300s")]
+      [(1 / 64000, "1/64000s"), (3600, "3200s")]
       [ (1 / 180000, 1 / 64000), (1e-323, 1 / 64000), (7200, 3600)
       , (1.7e308, 3600) ]
       ["1/180000", "1/1e300", "1e-309", "7200", "1.7e308"]
-    scaleProperties "shutter speed" (powerOfTwo (-17, 8)) shutterStop
+    scaleProperties "shutter speed" (powerOfTwo (-17, 12.5)) shutterStop
       parseShutterStop showShutterStop shutterGroup
 
   describe "apertures" $ do
@@ -161,8 +165,11 @@ spec = parallel $ do
     it "reads an aperture set in half stops as the same third, from its exact value or its marking" $
       forM_ [(1.5, 1.2), (4.5, 1.7), (10.5, 3.4), (13.5, 4.8)] $ \(thirds, marked) ->
         apertureStop (2 ** (thirds / 6)) `shouldBe` apertureStop marked
-    it "names the steps beyond the markings by their value" $
-      stepOf apertureStop showApertureStop 64 `shouldBe` Just "64"
+    it "names the steps beyond the lenses' markings in the same series" $
+      [stepOf apertureStop showApertureStop (2 ** (k / 6)) | k <- [-12 .. -3]]
+        `shouldBe` map Just
+        [ "0.25", "0.28", "0.32", "0.35", "0.4", "0.45", "0.5", "0.56", "0.63"
+        , "0.71" ]
     it "has no step for an f-number that isn't positive" $
       map apertureStop [0, -2.8, 0 / 0, 1 / 0] `shouldBe` [Nothing, Nothing, Nothing, Nothing]
     it "reads an aperture with or without f/" $ do
@@ -190,7 +197,7 @@ spec = parallel $ do
       [(0.25, "0.25"), (128, "128")]
       [(0.2, 0.25), (1e-323, 0.25), (180, 128), (1.7e308, 128)]
       ["0.2", "f/180", "1.7e308"]
-    scaleProperties "aperture" (powerOfTwo (-1, 7)) apertureStop
+    scaleProperties "aperture" (powerOfTwo (-2.5, 7.5)) apertureStop
       parseApertureStop showApertureStop apertureGroup
 
   describe "ISO speeds" $ do
@@ -200,8 +207,9 @@ spec = parallel $ do
         `shouldBe` map Just
         [ "50", "64", "100", "125", "160", "200", "250", "6400", "12800"
         , "25600", "102400" ]
-    it "names the steps beyond the markings by their value" $
-      fmap showIsoStop (isoStop 5) `shouldBe` Just "5"
+    it "names the steps below the cameras' markings in the same series" $
+      map (fmap showIsoStop . isoStop) [1, 2, 3, 4, 5, 6, 8]
+        `shouldBe` map Just ["1", "2", "3", "4", "5", "6", "8"]
     it "has no step for an ISO speed that isn't positive" $
       map isoStop [0, -100] `shouldBe` [Nothing, Nothing]
     it "reads an ISO speed as a whole number" $ do
@@ -227,5 +235,5 @@ spec = parallel $ do
       [(1, "1"), (512000, "512000")]
       [(1000000, 512000), (1.7e308, 512000)]
       ["1000000", pack (replicate 309 '9'), pack (replicate 400 '9')]
-    scaleProperties "ISO speed" (powerOfTwo (1, 22)) (isoStop . round)
+    scaleProperties "ISO speed" (powerOfTwo (0, 20)) (isoStop . round)
       parseIsoStop showIsoStop isoGroup
