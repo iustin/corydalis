@@ -22,8 +22,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Exif.ExposureSpec (spec) where
 
-import           Data.Either     (isLeft)
-import           Test.QuickCheck (Gen, choose, forAll)
+import           Data.Either          (isLeft)
+import           Test.QuickCheck      (Gen, choose, forAll)
 
 import           Exif.Exposure
 import           Exif.StepGroup

@@ -23,8 +23,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- number field.
 
 module Exif.StepGroupChecks ( showGroup
-                       , groupsHold
-                       ) where
+                            , groupsHold
+                            ) where
 
 import           Exif.StepGroup
 import           TestImport

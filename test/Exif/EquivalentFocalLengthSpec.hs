@@ -22,11 +22,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Exif.EquivalentFocalLengthSpec (spec) where
 
-import           Data.Either          (isLeft)
-import           Test.QuickCheck      (Gen, choose, forAll)
+import           Data.Either                (isLeft)
+import           Test.QuickCheck            (Gen, choose, forAll)
 
 import           Exif.EquivalentFocalLength
-import           Exif.StepGroup       (StepGroup (..))
+import           Exif.StepGroup             (StepGroup (..))
 import           Exif.StepGroupChecks
 import           TestImport
 

@@ -75,23 +75,23 @@ module Exif ( Exif(..)
 
 import           Control.Applicative
 import           Control.DeepSeq
-import           Control.Monad             (fail, mfilter, msum)
+import           Control.Monad              (fail, mfilter, msum)
 import           Control.Monad.Trans.State.Strict
 import           Data.Aeson
-import           Data.Aeson.Types          (Parser, modifyFailure, parseEither,
-                                            parseMaybe, typeMismatch)
-import           Data.Data                 (Data)
-import qualified Data.ByteString           as BS (ByteString)
+import           Data.Aeson.Types           (Parser, modifyFailure, parseEither,
+                                             parseMaybe, typeMismatch)
+import           Data.Data                  (Data)
+import qualified Data.ByteString            as BS (ByteString)
 import           Data.Default
-import qualified Data.Map.Strict           as Map
-import           Data.Scientific           (toBoundedInteger)
+import qualified Data.Map.Strict            as Map
+import           Data.Scientific            (toBoundedInteger)
 import           Data.Semigroup
-import qualified Data.Set                  as Set
+import qualified Data.Set                   as Set
 import           Data.Store
-import           Data.Store.Version        (VersionConfig, hashedVersionConfig)
-import qualified Data.Text                 as Text
-import qualified Data.Text.Read            as Text
-import qualified Data.Text.Short           as TS
+import           Data.Store.Version         (VersionConfig, hashedVersionConfig)
+import qualified Data.Text                  as Text
+import qualified Data.Text.Read             as Text
+import qualified Data.Text.Short            as TS
 import           Data.Time.Format
 import           Data.Time.LocalTime
 
@@ -778,8 +778,8 @@ data GroupExif = GroupExif
   , gExifApertures  :: !(NameStats ApertureStop)
   , gExifShutterSpeeds :: !(NameStats ShutterStop)
   , gExifIsos       :: !(NameStats IsoStop)
-    -- ^ The exposure settings, as their steps (see "Exif.Exposure"), which
-    -- searches and lists use.
+    -- ^ The exposure settings, as their steps (see "Exif.Exposure"),
+    -- which searches and lists use.
   , gExifFocalLengths :: !(NameStats EquivalentFocalLength)
     -- ^ The focal lengths in the 35 mm equivalent; the physical ones
     -- have no statistics.
