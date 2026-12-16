@@ -95,16 +95,36 @@ instance NFData IsoStop where
   rnf = rwhnf
 
 -- | The nearest third of a stop of a value, given how many thirds of
--- a stop double it (3 for times and ISO speeds, 6 for f-numbers, which
--- grow by the square root of two for each stop), from a value at step
--- zero; only for a positive and finite value.
+-- a stop double it, from a value at step zero; only for a positive and
+-- finite value. Step by step:
 --
--- A setting in half stops falls halfway between two thirds, and its
--- exact value (from the APEX tags of a file) halfway or a hair off it,
--- where its marked value (1/90 s, f/1.7) is closer to the higher
--- third: a value halfway, or less than a billionth of a step below
--- halfway, reads as the higher third, so that both read as the same
--- step for most settings.
+-- 1. @v / zero@ makes the value relative to step zero (1 s, f/1 or ISO
+--    100): ISO 400 becomes 4.
+--
+-- 2. @logBase 2@ counts its doublings from step zero: 2 for ISO 400,
+--    about -7.97 for 1/250 s.
+--
+-- 3. Multiplying by @thirds@ turns doublings into thirds of a stop: 3
+--    for times and ISO speeds, where a stop doubles the value, and 6
+--    for f-numbers, which grow by the square root of two for each
+--    stop, so that doubling one is two stops. 1/250 s is -23.9 thirds.
+--
+-- 4. @floor (x + 0.5)@ rounds to the nearest third, halfway up, not
+--    to the even one as 'round' does. A setting in half stops falls
+--    halfway between two thirds: its exact value (from the APEX tags
+--    of a file, which give the settings as base-2 logarithms) exactly
+--    halfway, and its marked value (1/90 s, f/1.7) a little closer to
+--    the higher third, so that both read as the higher third, as the
+--    same step. 'round' would put the exact value on the even third,
+--    which is the lower one for half of the settings.
+--
+-- 5. The extra billionth of a step makes a value a rounding error
+--    below halfway (25.4999999… for 25.5) read as halfway too; it is
+--    far too small to move any other value to the next step.
+--
+-- A value that isn't positive and finite (zero, a negative number,
+-- NaN or infinity) has no step, so the logarithm, and so its 'floor',
+-- is always finite.
 nearestThird :: Double -> Double -> Double -> Maybe Int
 nearestThird thirds zero v
   | v > 0 && not (isInfinite v) =
@@ -140,18 +160,32 @@ apertureBounds = (-12, 42)
 isoBounds :: Bounds
 isoBounds = (-20, 37)
 
--- | The step of a time in seconds.
+-- | The step of a time in seconds: thirds of a stop from 1 s, three
+-- for each doubling of the time (a stop doubles it), so 2 s is 3, 1/2 s
+-- is -3 and 1/250 s is -24; the faster speeds have the lower steps.
 shutterThird :: Double -> Maybe Int
 shutterThird = nearestThird 3 1
 
--- | The step of an f-number. The apertures from f/0.945 (a sixth of a
--- stop below f/1) up to f/0.975 read as f/0.95, not f/1.
+-- | The step of an f-number: thirds of a stop from f/1, six for each
+-- doubling of the f-number (a stop multiplies it by the square root
+-- of two), so f/1.4 is 3, f/2 is 6 and f/2.8 is 9; the larger
+-- apertures have the lower steps.
+--
+-- f/0.95 is an exception. Its nearest third is f/1 (step 0), as it is
+-- less than a sixth of a stop (f/0.945) below it, but lenses of f/0.95
+-- are faster than those of f/1 and sold as such, so a value from
+-- f/0.945 up to f/0.975 (halfway between f/0.95 and f/1) that would
+-- read as step 0 reads as the step below, -1, which is named f/0.95.
+-- That step then holds f/0.84 to f/0.975, about a third and a
+-- quarter wide.
 apertureThird :: Double -> Maybe Int
 apertureThird n = belowOne <$> nearestThird 6 1 n
   where belowOne 0 | n < 0.975 = -1
         belowOne k             = k
 
--- | The step of an ISO speed.
+-- | The step of an ISO speed: thirds of a stop from ISO 100, three for
+-- each doubling of the speed (a stop doubles it), so ISO 200 is 3, ISO
+-- 400 is 6 and ISO 50 is -3. An ISO speed is a whole number.
 isoThird :: Integer -> Maybe Int
 isoThird = nearestThird 3 100 . fromInteger
 
