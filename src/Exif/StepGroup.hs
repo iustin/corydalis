@@ -43,10 +43,11 @@ data StepRange a
   deriving (Show, Eq, Ord, Functor)
 
 -- | A group of steps, which the list page of a field shows as one
--- row, and its name.
+-- row, its name, and a note on what the group means (empty for none).
 data StepGroup a = StepGroup
   { sgRange :: !(StepRange a)
   , sgName  :: !Text
+  , sgNote  :: !Text
   } deriving (Show, Eq, Ord)
 
 -- | The range of the group of a step, given the first steps of the

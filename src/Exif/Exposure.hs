@@ -307,7 +307,7 @@ parseIsoStop t =
 -- one (1/250 s holds 1/200 s and 1/160 s), from faster than 1/16000 s
 -- to 30 s and slower.
 shutterGroup :: ShutterStop -> StepGroup ShutterStop
-shutterGroup (ShutterStop k) = StepGroup (ShutterStop <$> range) (label range)
+shutterGroup (ShutterStop k) = StepGroup (ShutterStop <$> range) (label range) ""
   where range = groupRange shutterGroupStarts k
         label (StepsUpTo end)    = "faster than " <> name (end + 1)
         label (StepsFromTo lo _) = name lo
@@ -325,7 +325,7 @@ shutterGroupStarts =
 -- | The group of an aperture: that of the classic marking at or below
 -- it (f/2 holds f/2.2 and f/2.5), from under f/1 to f/22 and smaller.
 apertureGroup :: ApertureStop -> StepGroup ApertureStop
-apertureGroup (ApertureStop k) = StepGroup (ApertureStop <$> range) (label range)
+apertureGroup (ApertureStop k) = StepGroup (ApertureStop <$> range) (label range) ""
   where range = groupRange apertureGroupStarts k
         label (StepsUpTo end)    = "under " <> name (end + 1)
         label (StepsFromTo lo _) = name lo
@@ -343,7 +343,7 @@ apertureGroupStarts =
 -- as each full stop holds the two thirds above it (ISO 100 holds ISO
 -- 125 and 160), from under ISO 64 to ISO 25600 and higher.
 isoGroup :: IsoStop -> StepGroup IsoStop
-isoGroup (IsoStop k) = StepGroup (IsoStop <$> range) (label range)
+isoGroup (IsoStop k) = StepGroup (IsoStop <$> range) (label range) ""
   where range = groupRange isoGroupStarts k
         label (StepsUpTo end)    = "under " <> name (end + 1)
         label (StepsFromTo lo _) = name lo

@@ -1453,15 +1453,16 @@ atomFindsFiles a                   =
     SymbolValue s _ -> symbolFindsFiles s
     SubAtoms as _   -> all atomFindsFiles as
 
--- Actual key value, representation for display, and count.
-type AtomStats = [(Maybe Text, Maybe Text, Integer)]
+-- Actual key value, representation for display, a note on what the
+-- value means (empty for none), and count.
+type AtomStats = [(Maybe Text, Maybe Text, Text, Integer)]
 
 -- | Builds 'AtomStats' from a 'NameStats' map using separate formatters
 --   for: the raw key (used in URLs/params) and the display representation
 --   (used in UI). Missing values are preserved as 'Nothing'.
 gaBuilder :: (a -> Text) -> (a -> Text) -> NameStats a -> AtomStats
 gaBuilder keyfn reprfn =
-  map (\(k, v) -> (keyfn <$> k, reprfn <$> k, v)) . Map.toList
+  map (\(k, v) -> (keyfn <$> k, reprfn <$> k, "", v)) . Map.toList
 
 -- | Convenience wrapper over 'gaBuilder' for the common case where key
 --   and display text use the same formatter.
@@ -1487,7 +1488,7 @@ fancyTextBuilder = gaBuilder toText
 -- for most groups.
 stepGroupBuilder :: (Ord a, ToText a) => (a -> StepGroup a) -> NameStats a -> AtomStats
 stepGroupBuilder groupOf =
-  map (\(g, n) -> (rangeParam . sgRange <$> g, sgName <$> g, n)) .
+  map (\(g, n) -> (rangeParam . sgRange <$> g, sgName <$> g, maybe "" sgNote g, n)) .
   Map.toList . Map.mapKeysWith (+) (fmap groupOf)
   where rangeParam = snd . opToParam "" . stepRangeOp
 

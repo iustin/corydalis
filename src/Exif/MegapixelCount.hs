@@ -137,7 +137,7 @@ queryHighest (MegapixelQuery c@(MegapixelCount t) whole)
 -- upper one.
 megapixelGroup :: MegapixelCount -> StepGroup MegapixelCount
 megapixelGroup (MegapixelCount t) =
-  StepGroup (MegapixelCount <$> range) (label range)
+  StepGroup (MegapixelCount <$> range) (label range) ""
   where range = groupRange megapixelGroupStarts t
         label (StepsUpTo end)     = "under " <> name (end + 1) <> " MP"
         label (StepsFromTo lo hi) = name lo <> " to " <> name (hi + 1) <> " MP"
