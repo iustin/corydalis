@@ -1429,7 +1429,8 @@ spec = parallel $ do
       fmap (`folderSearchFunction` dir) (parseAtom "physical-focal-length" "7")
         `shouldBe` Just False
       getAtoms TPhysicalFocalLength repo `shouldBe`
-        [ (Nothing, Nothing, 1), (Just "4.25", Just "4.25mm", 1), (Just "6.86", Just "6.86mm", 1) ]
+        [ (Nothing, Nothing, "", 1), (Just "4.25", Just "4.25mm", "", 1)
+        , (Just "6.86", Just "6.86mm", "", 1) ]
     it "matches populated image metadata" $ do
       imageSearchFunction (Country (OpEqual "Spain")) richImg `shouldBe` True
       imageSearchFunction (Country (OpFuzzy (makeFuzzy "spa"))) richImg `shouldBe` True
@@ -1883,7 +1884,7 @@ spec = parallel $ do
                            , (1, elements [0, -100]) ]
       in forAll (genStatsRepo (genStatsExif (elements statsTexts) spread isos)) $ \repo ->
          forM_ [TFStop, TShutterSpeed, TIso, TMegapixels, TFocalLength] $ \symbol ->
-           forM_ (getAtoms symbol repo) $ \(key, _, counted) -> do
+           forM_ (getAtoms symbol repo) $ \(key, _, _, counted) -> do
              let atom = maybe (buildMissingAtom symbol)
                               (parseAtom (symbolName symbol)) key
                  found a = toInteger (Map.size (fst (buildImageMap a repo)))
@@ -1892,7 +1893,7 @@ spec = parallel $ do
       -- Lengths with many digits, from a phone's lens to a long one.
       let lengths = (2 **) <$> choose (0, 10)
       in forAll (genStatsRepo (genStatsExif (elements statsTexts) lengths (elements pooledIsos))) $ \repo ->
-         forM_ (getAtoms TPhysicalFocalLength repo) $ \(key, _, counted) -> do
+         forM_ (getAtoms TPhysicalFocalLength repo) $ \(key, _, _, counted) -> do
            let atom = maybe (buildMissingAtom TPhysicalFocalLength)
                             (parseAtom (symbolName TPhysicalFocalLength)) key
                found a = toInteger (Map.size (fst (buildImageMap a repo)))
@@ -1905,22 +1906,22 @@ spec = parallel $ do
                    [ img "a" (Just 13), img "b" (Just 24), img "c" (Just 34.4)
                    , img "d" (Just 50), img "e" (Just 600), img "f" Nothing ]]
       getAtoms TFocalLength repo `shouldBe`
-        [ (Nothing, Nothing, 1)
-        , (Just "<=13mm", Just "under 14mm", 1)
-        , (Just "24mm..34mm", Just "24 to 35mm", 2)
-        , (Just "50mm..84mm", Just "50 to 85mm", 1)
-        , (Just ">=500mm", Just "500mm and longer", 1) ]
+        [ (Nothing, Nothing, "", 1)
+        , (Just "<=13mm", Just "under 14mm", "", 1)
+        , (Just "24mm..34mm", Just "24 to 35mm", "", 2)
+        , (Just "50mm..84mm", Just "50 to 85mm", "", 1)
+        , (Just ">=500mm", Just "500mm and longer", "", 1) ]
     it "lists the megapixel counts by sensor generation, each with its search" $ do
       let img n mp = mkImg n "m" def { exifMegapixels = mp }
           repo = testRepo [picDirWith "m"
                    [ img "a" (Just 0.5184), img "b" (Just 24.2), img "c" (Just 23)
                    , img "d" (Just 27.96), img "e" (Just 102), img "f" Nothing ]]
       getAtoms TMegapixels repo `shouldBe`
-        [ (Nothing, Nothing, 1)
-        , (Just "<=0.9", Just "under 1 MP", 1)
-        , (Just "23.0..27.9", Just "23 to 28 MP", 2)
-        , (Just "28.0..33.9", Just "28 to 34 MP", 1)
-        , (Just ">=80.0", Just "80 MP and more", 1) ]
+        [ (Nothing, Nothing, "", 1)
+        , (Just "<=0.9", Just "under 1 MP", "", 1)
+        , (Just "23.0..27.9", Just "23 to 28 MP", "", 2)
+        , (Just "28.0..33.9", Just "28 to 34 MP", "", 1)
+        , (Just ">=80.0", Just "80 MP and more", "", 1) ]
     it "lists the shutter speeds and ISO speeds by full stop, each with its search" $ do
       let img n t i = mkImg n "s" def { exifSSpeedVal = t, exifISO = i }
           repo = testRepo [picDirWith "s"
@@ -1928,28 +1929,28 @@ spec = parallel $ do
                    , img "c" (Just (1 / 20000)) (Just 50), img "d" (Just 25) (Just 51200)
                    , img "e" Nothing Nothing, img "f" (Just 60) Nothing ]]
       getAtoms TShutterSpeed repo `shouldBe`
-        [ (Nothing, Nothing, 1)
-        , (Just "<=1/20000s", Just "faster than 1/16000s", 1)
-        , (Just "1/500s..1/320s", Just "1/500s", 1)
-        , (Just "1/250s..1/160s", Just "1/250s", 1)
-        , (Just "15s..25s", Just "15s", 1)
-        , (Just ">=30s", Just "30s and slower", 1) ]
+        [ (Nothing, Nothing, "", 1)
+        , (Just "<=1/20000s", Just "faster than 1/16000s", "", 1)
+        , (Just "1/500s..1/320s", Just "1/500s", "", 1)
+        , (Just "1/250s..1/160s", Just "1/250s", "", 1)
+        , (Just "15s..25s", Just "15s", "", 1)
+        , (Just ">=30s", Just "30s and slower", "", 1) ]
       getAtoms TIso repo `shouldBe`
-        [ (Nothing, Nothing, 2)
-        , (Just "<=50", Just "under ISO 64", 1)
-        , (Just "100..160", Just "ISO 100", 2)
-        , (Just ">=25600", Just "ISO 25600 and higher", 1) ]
+        [ (Nothing, Nothing, "", 2)
+        , (Just "<=50", Just "under ISO 64", "", 1)
+        , (Just "100..160", Just "ISO 100", "", 2)
+        , (Just ">=25600", Just "ISO 25600 and higher", "", 1) ]
     it "builds stats for a populated repository" $ do
       getAtoms TCountry populatedRepo `shouldSatisfy` (not . null)
-      [d | (_, Just d, _) <- getAtoms TPplCnt populatedRepo]
+      [d | (_, Just d, _, _) <- getAtoms TPplCnt populatedRepo]
         `shouldSatisfy` (not . null)
-      [d | (_, Just d, _) <- getAtoms TKwdCnt populatedRepo]
+      [d | (_, Just d, _, _) <- getAtoms TKwdCnt populatedRepo]
         `shouldSatisfy` (not . null)
-      [d | (_, Just d, _) <- getAtoms TFlashSrc populatedRepo]
+      [d | (_, Just d, _, _) <- getAtoms TFlashSrc populatedRepo]
         `shouldSatisfy` any ("flash" `Text.isInfixOf`)
       getAtoms TType populatedRepo `shouldSatisfy` (not . null)
       let unknownDir = (createTestPicDir "u") { pdUntracked = [simpleFile "SHA1SUMS"] }
-      [c | (Just "unknown", _, c) <- getAtoms TType (testRepo [unknownDir])]
+      [c | (Just "unknown", _, _, c) <- getAtoms TType (testRepo [unknownDir])]
         `shouldBe` [1]
       getAtoms TStatus populatedRepo `shouldSatisfy` (not . null)
       getAtoms TFClass populatedRepo `shouldSatisfy` (not . null)
@@ -1958,14 +1959,14 @@ spec = parallel $ do
       -- One row for the name of each folder's event, and one for the
       -- folder without an event.
       getAtoms TEvent populatedRepo `shouldMatchList`
-        ((Nothing, Nothing, 1) :
-         [ (Just name, Just name, 1)
+        ((Nothing, Nothing, "", 1) :
+         [ (Just name, Just name, "", 1)
          | name <- ["John", "Paris", "Japan", "Berlin", "Meetup"] ])
       -- One folder of each kind that a folder declares (none is an
       -- anniversary, and a kind without folders is not listed), and
       -- none for the folder without an event.
       getAtoms TEventKind populatedRepo `shouldMatchList`
-        [ (Just name, Just name, 1)
+        [ (Just name, Just name, "", 1)
         | name <- ["occasion", "birthday", "work-trip", "getaway", "vacation"] ]
 
     it "lists the events by their names, not by their people" $ do
@@ -1974,7 +1975,7 @@ spec = parallel $ do
           repo = testRepo [ named "first" "Ann" [], named "second" "Ann" []
                           , named "third" "Party" ["Ann"] ]
       getAtoms TEvent repo `shouldMatchList`
-        [(Just "Ann", Just "Ann", 2), (Just "Party", Just "Party", 1)]
+        [(Just "Ann", Just "Ann", "", 2), (Just "Party", Just "Party", "", 1)]
       -- The search of a row finds the folders that the row counts,
       -- also when its name is the person of another event.
       length (filter (folderSearchFunction (Event (OpEqual "Ann")))
@@ -1985,7 +1986,7 @@ spec = parallel $ do
       forAll (listOf genEventCuration) $ \curations -> do
         let dirs = [ (createTestPicDir ("d" <> TS.fromText (tshow i))) { pdEvent = c }
                    | (i, c) <- zip [1 :: Int ..] curations ]
-            counts = Map.fromList [ (k, c) | (k, _, c) <- getAtoms TEvent (testRepo dirs) ]
+            counts = Map.fromList [ (k, c) | (k, _, _, c) <- getAtoms TEvent (testRepo dirs) ]
             finds atom = fromIntegral . length $ filter (folderSearchFunction atom) dirs
         sum counts `shouldBe` fromIntegral (length dirs)
         Map.findWithDefault 0 Nothing counts `shouldBe` finds (Event OpMissing)

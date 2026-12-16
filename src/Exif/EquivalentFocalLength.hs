@@ -83,7 +83,7 @@ showEquivalentFocalLength (EquivalentFocalLength mm) = sformat (int % "mm") mm
 -- lengths up to 49 mm), from under 14 mm to 500 mm and longer.
 focalLengthGroup :: EquivalentFocalLength -> StepGroup EquivalentFocalLength
 focalLengthGroup (EquivalentFocalLength mm) =
-  StepGroup (EquivalentFocalLength <$> range) (label range)
+  StepGroup (EquivalentFocalLength <$> range) (label range) ""
   where range = groupRange focalLengthGroupStarts mm
         label (StepsUpTo end)     = "under " <> name (end + 1)
         label (StepsFromTo lo hi) = sformat int lo <> " to " <> name (hi + 1)

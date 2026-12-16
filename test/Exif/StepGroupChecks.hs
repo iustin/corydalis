@@ -37,7 +37,7 @@ inRange (StepsFrom lo) v     = lo <= v
 
 -- | The name of a group and its ends, by the names of its steps.
 showGroup :: (a -> Text) -> StepGroup a -> (Text, Maybe Text, Maybe Text)
-showGroup name (StepGroup r n) =
+showGroup name (StepGroup r n _) =
   case r of
     StepsUpTo hi     -> (n, Nothing, Just (name hi))
     StepsFromTo lo hi -> (n, Just (name lo), Just (name hi))

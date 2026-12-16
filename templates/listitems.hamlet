@@ -19,7 +19,7 @@
              <th .sorter-digit .group-false>Count
 
          <tbody>
-           $forall (sortAttrs, (key, repr, count)) <- rows
+           $forall (sortAttrs, (key, repr, note, count)) <- rows
              <tr>
                <td data-text=#{fromMaybe "" key} *{sortAttrs}>
                  <a href="@?{(foldersR,[atomAsParam atom (TS.fromText <$> key)])}"><span class="fa-regular fa-folder-open">
@@ -27,6 +27,8 @@
                    <a href="@?{(BrowseImagesR 0,[atomAsParam atom (TS.fromText <$> key)])}"><span class="fa-regular fa-images">
                  $maybe val <- repr
                    #{val}
+                   $if not (null note)
+                     <span .text-muted .ms-1>· #{note}
                  $nothing
                    $maybe atom' <- buildMissingAtom atom
                      <i>#{atomDescription atom'}
