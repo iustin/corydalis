@@ -366,14 +366,15 @@ apertureGroupStarts =
 -- | What the apertures do to the picture, from the widest group of each
 -- note; none for the middle ones. A phone's lens, short as it is, keeps
 -- most of a picture in focus even at its wide apertures, which is why
--- the notes on depth of field say they hold on a camera.
+-- the notes on depth of field say they hold on larger sensors.
 apertureNotes :: Map.Map Int Text
 apertureNotes = Map.fromList
-  [ (minBound, "very shallow depth of field (on a camera)")
-  , (apertureAt 2, "shallow depth of field (on a camera)")
+  [ (minBound, "very shallow depth of field (larger sensors)")
+  , (apertureAt 2, "shallow depth of field (larger sensors)")
   , (apertureAt 3.5, "")
   , (apertureAt 8, "deep focus")
-  , (apertureAt 16, "diffraction softening")
+  , (apertureAt 16, "deep focus, some diffraction")
+  , (apertureAt 22, "diffraction softening")
   ]
 
 -- | The group of an ISO speed: that of the full stop at or below it,

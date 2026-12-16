@@ -114,9 +114,9 @@ spec = parallel $ withApp $ do
       htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "]") name
       htmlCount ("#itemlist td[data-sort=" ++ tshow pos ++ "] a[href$=?f-stop=" ++ search ++ "]") 2
     -- The rows' notes, muted after their names; f/4 has none.
-    forM_ (zip [0 :: Int ..] [ "very shallow depth of field (on a camera)"
-                             , "very shallow depth of field (on a camera)"
-                             , "shallow depth of field (on a camera)" ]) $ \(pos, note) ->
+    forM_ (zip [0 :: Int ..] [ "very shallow depth of field (larger sensors)"
+                             , "very shallow depth of field (larger sensors)"
+                             , "shallow depth of field (larger sensors)" ]) $ \(pos, note) ->
       htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "] span.text-muted") note
     htmlNoneContain "#itemlist td[data-sort=2]" "very"
     htmlCount "#itemlist td[data-sort=3] span.text-muted" 0
