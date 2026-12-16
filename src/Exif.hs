@@ -95,15 +95,15 @@ import qualified Data.Text.Short           as TS
 import           Data.Time.Format
 import           Data.Time.LocalTime
 
-import           Compat.Orphans            ()
-import           EquivalentFocalLength     (EquivalentFocalLength,
-                                            equivalentFocalLength)
-import           Exposure                  (ApertureStop, IsoStop, ShutterStop,
-                                            apertureStop, isoStop, shutterStop)
-import           Import.NoFoundation       hiding (Key, get)
-import           MegapixelCount            (MegapixelCount, megapixelCount)
-import           Text.Blaze                (ToMarkup (..))
-import qualified Text.Blaze.Html5          as H
+import           Compat.Orphans             ()
+import           Exif.EquivalentFocalLength (EquivalentFocalLength,
+                                             equivalentFocalLength)
+import           Exif.Exposure              (ApertureStop, IsoStop, ShutterStop,
+                                             apertureStop, isoStop, shutterStop)
+import           Exif.MegapixelCount        (MegapixelCount, megapixelCount)
+import           Import.NoFoundation        hiding (Key, get)
+import           Text.Blaze                 (ToMarkup (..))
+import qualified Text.Blaze.Html5           as H
 
 -- | Shutter counts this high are unlikely, but they do appear in
 -- corrupted/wrong exif data.
@@ -778,7 +778,7 @@ data GroupExif = GroupExif
   , gExifApertures  :: !(NameStats ApertureStop)
   , gExifShutterSpeeds :: !(NameStats ShutterStop)
   , gExifIsos       :: !(NameStats IsoStop)
-    -- ^ The exposure settings, as their steps (see "Exposure"), which
+    -- ^ The exposure settings, as their steps (see "Exif.Exposure"), which
     -- searches and lists use.
   , gExifFocalLengths :: !(NameStats EquivalentFocalLength)
     -- ^ The focal lengths in the 35 mm equivalent; the physical ones

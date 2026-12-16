@@ -19,12 +19,11 @@ continuous, and it is not the number a camera is sold by:
 ## Decision
 
 **Counts in tenths.** A megapixel count has a type of its own in
-`MegapixelCount`, which holds the nearest tenth of a megapixel (a count
-halfway between two tenths reads as the higher one). A tenth tells
-apart the sizes of all cameras, and is the precision that the image
-page shows. The folders' statistics hold the tenths of their pictures'
-counts, so that a folder search agrees with the search of its
-pictures.
+`Exif.MegapixelCount`, which holds the nearest tenth of a megapixel (a
+count halfway between two tenths reads as the higher one). A tenth tells
+apart the sizes of all cameras, and is the precision that the image page
+shows. The folders' statistics hold the tenths of their pictures'
+counts, so that a folder search agrees with the search of its pictures.
 
 **A typed count keeps its precision.** A count typed in a search
 stands for the counts that round to it: a whole number for every

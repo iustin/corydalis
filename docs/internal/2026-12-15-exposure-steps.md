@@ -24,7 +24,7 @@ and photographers think in full stops and in a few classic markings
 ## Decision
 
 **The settings are steps.** Each setting has a type of its own in
-`Exposure`, which holds the nearest third of a stop of a value: the
+`Exif.Exposure`, which holds the nearest third of a stop of a value: the
 number of thirds from one second, from f/1 and from ISO 100. A value
 becomes a step by rounding three times its base-2 logarithm (six times
 for f-numbers, which grow by the square root of two for each stop):

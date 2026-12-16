@@ -22,11 +22,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- | Checks of the groups in which the list pages show the steps of a
 -- number field.
 
-module StepGroupChecks ( showGroup
+module Exif.StepGroupChecks ( showGroup
                        , groupsHold
                        ) where
 
-import           StepGroup
+import           Exif.StepGroup
 import           TestImport
 
 -- | Whether a step is in the range of a group.

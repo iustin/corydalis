@@ -20,14 +20,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
-module EquivalentFocalLengthSpec (spec) where
+module Exif.EquivalentFocalLengthSpec (spec) where
 
 import           Data.Either          (isLeft)
 import           Test.QuickCheck      (Gen, choose, forAll)
 
-import           EquivalentFocalLength
-import           StepGroup            (StepGroup (..))
-import           StepGroupChecks
+import           Exif.EquivalentFocalLength
+import           Exif.StepGroup       (StepGroup (..))
+import           Exif.StepGroupChecks
 import           TestImport
 
 -- | Focal lengths, spread evenly over the doublings of all the lengths

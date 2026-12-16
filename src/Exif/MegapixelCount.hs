@@ -35,16 +35,16 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- between the generations of camera sensors, rather than on round
 -- numbers, which cameras sold at the same size fall on both sides of.
 
-module MegapixelCount ( MegapixelCount
-                      , megapixelCount
-                      , showMegapixelCount
-                      , MegapixelQuery
-                      , parseMegapixelQuery
-                      , showMegapixelQuery
-                      , queryLowest
-                      , queryHighest
-                      , megapixelGroup
-                      ) where
+module Exif.MegapixelCount ( MegapixelCount
+                           , megapixelCount
+                           , showMegapixelCount
+                           , MegapixelQuery
+                           , parseMegapixelQuery
+                           , showMegapixelQuery
+                           , queryLowest
+                           , queryHighest
+                           , megapixelGroup
+                           ) where
 
 import           Control.DeepSeq     (rwhnf)
 import           Data.Data           (Data)
@@ -52,8 +52,8 @@ import           Data.List.NonEmpty  (NonEmpty (..))
 import           Data.Store          (Store)
 import qualified Data.Text           as Text
 
+import           Exif.StepGroup
 import           Import.NoFoundation
-import           StepGroup
 import           Utils.Parsing       (parseDecimal, parseReal)
 
 -- | A megapixel count, in tenths of a megapixel.

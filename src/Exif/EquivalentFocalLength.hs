@@ -31,12 +31,12 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- classes of lenses, each starting at its prime: under 14 mm, 14 to
 -- 24, 24 to 35, 35 to 50, and so on to 500 mm and longer.
 
-module EquivalentFocalLength ( EquivalentFocalLength
-                             , equivalentFocalLength
-                             , parseEquivalentFocalLength
-                             , showEquivalentFocalLength
-                             , focalLengthGroup
-                             ) where
+module Exif.EquivalentFocalLength ( EquivalentFocalLength
+                                  , equivalentFocalLength
+                                  , parseEquivalentFocalLength
+                                  , showEquivalentFocalLength
+                                  , focalLengthGroup
+                                  ) where
 
 import           Control.DeepSeq     (rwhnf)
 import           Data.Data           (Data)
@@ -44,8 +44,8 @@ import           Data.List.NonEmpty  (NonEmpty (..))
 import           Data.Store          (Store)
 import qualified Data.Text           as Text
 
+import           Exif.StepGroup
 import           Import.NoFoundation
-import           StepGroup
 import           Utils.Parsing       (parseReal)
 
 -- | A focal length in the 35 mm equivalent, in whole millimetres.

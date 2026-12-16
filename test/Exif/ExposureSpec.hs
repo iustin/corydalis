@@ -20,14 +20,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
-module ExposureSpec (spec) where
+module Exif.ExposureSpec (spec) where
 
 import           Data.Either     (isLeft)
 import           Test.QuickCheck (Gen, choose, forAll)
 
-import           Exposure
-import           StepGroup
-import           StepGroupChecks
+import           Exif.Exposure
+import           Exif.StepGroup
+import           Exif.StepGroupChecks
 import           TestImport
 
 -- | A value given as a power of two, from an exponent in a range: so
