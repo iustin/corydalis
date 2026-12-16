@@ -27,6 +27,8 @@ module CacheSpec (spec) where
 import qualified Data.ByteString.Char8 as BS8
 import           Data.Bits          ((.&.))
 import           Data.Time.Clock.POSIX (POSIXTime, getPOSIXTime)
+import           GHC.IO.FD          (FD (..))
+import           GHC.IO.Handle.FD   (handleToFd)
 import           System.Directory
 import           System.FilePath    (takeDirectory)
 import           System.Posix.Files (accessModes, createNamedPipe,
@@ -34,8 +36,8 @@ import           System.Posix.Files (accessModes, createNamedPipe,
                                      getFileStatus, ownerModes, setFileMode,
                                      setFileTimesHiRes)
 import           System.Posix.IO    (LockRequest (..), OpenMode (..), closeFd,
-                                     defaultFileFlags, openFd, setLock)
-import           System.Posix.Types (FileMode)
+                                     defaultFileFlags, dup, openFd, setLock)
+import           System.Posix.Types (Fd (..), FileMode)
 
 import           Cache
 import           TestImport
@@ -324,6 +326,10 @@ spec = parallel $ withConfig $ do
   describe "lockCache" $ do
     let locked :: Either Text CacheLock -> IO CacheLock
         locked = either (\e -> expectationFailure (unpack e) >> error "not locked") return
+        -- A plain fcntl lock on another descriptor of the lock file.
+        otherLock config =
+          bracket (openFd (cacheLockFile config) ReadWrite defaultFileFlags) closeFd
+            (\fd -> tryIO $ setLock fd (WriteLock, AbsoluteSeek, 0, 0))
     it "locks a cache directory, creating it and the lock file" $ \config -> do
       let new = config { cfgCacheDir = cfgCacheDir config </> "new" }
       lock <- lockCache new >>= locked
@@ -332,14 +338,21 @@ spec = parallel $ withConfig $ do
     it "holds a lock that other processes see" $ \config -> do
       -- A lock from another process is refused (as in e2e/run.sh); a
       -- plain fcntl lock on another descriptor conflicts with it the
-      -- same way, also in this process, while the second lock above is
-      -- refused by GHC's own lock of open files.
+      -- same way, also in this process, while a second 'lockCache' in
+      -- this process is refused by GHC's own lock of open files (see
+      -- below).
       lock <- lockCache config >>= locked
-      let other = bracket (openFd (cacheLockFile config) ReadWrite defaultFileFlags) closeFd
-                    (\fd -> tryIO $ setLock fd (WriteLock, AbsoluteSeek, 0, 0))
-      other >>= either (const $ return ()) (const $ expectationFailure "not held")
+      otherLock config >>= either (const $ return ()) (const $ expectationFailure "not held")
       releaseCache lock
-      other >>= either (expectationFailure . show) return
+      otherLock config >>= either (expectationFailure . show) return
+    it "releases the lock while a copy of its descriptor is still open" $ \config -> do
+      -- The duplicate stands for the copy that a tool being started
+      -- has, from its fork until it runs (see 'lockCache').
+      lock@(CacheLock h) <- lockCache config >>= locked
+      fd <- handleToFd h
+      bracket (dup . Fd $ fdFD fd) closeFd $ \_ -> do
+        releaseCache lock
+        otherLock config >>= either (expectationFailure . show) return
     it "says why it can't take the lock" $ \config -> do
       -- The cache directory is a regular file.
       let path = cfgCacheDir config </> "file"
@@ -362,6 +375,10 @@ spec = parallel $ withConfig $ do
       case again of
         Right other -> releaseCache other >> expectationFailure "locked twice"
         Left msg -> msg `shouldSatisfy` isInfixOf (pack (cfgCacheDir config))
+      releaseCache lock
+    it "does nothing when released again" $ \config -> do
+      lock <- lockCache config >>= locked
+      releaseCache lock
       releaseCache lock
     it "locks it again once released" $ \config -> do
       lockCache config >>= locked >>= releaseCache
