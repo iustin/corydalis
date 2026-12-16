@@ -17,6 +17,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 -}
 
+{-# LANGUAGE CPP                #-}
 {-# LANGUAGE DeriveDataTypeable #-}
 {-# LANGUAGE DeriveGeneric      #-}
 {-# LANGUAGE NoImplicitPrelude  #-}
@@ -50,6 +51,14 @@ module Exif.Exposure ( ShutterStop
                      , shutterGroup
                      , apertureGroup
                      , isoGroup
+#ifdef TEST
+                     , shutterGroupStarts
+                     , shutterNotes
+                     , apertureGroupStarts
+                     , apertureNotes
+                     , isoGroupStarts
+                     , isoNotes
+#endif
                      ) where
 
 import           Control.DeepSeq     (rwhnf)
@@ -307,8 +316,10 @@ parseIsoStop t =
 -- one (1/250 s holds 1/200 s and 1/160 s), from faster than 1/16000 s
 -- to 30 s and slower.
 shutterGroup :: ShutterStop -> StepGroup ShutterStop
-shutterGroup (ShutterStop k) = StepGroup (ShutterStop <$> range) (label range) ""
+shutterGroup (ShutterStop k) =
+  StepGroup (ShutterStop <$> range) (label range) note
   where range = groupRange shutterGroupStarts k
+        note = groupNote shutterNotes range
         label (StepsUpTo end)    = "faster than " <> name (end + 1)
         label (StepsFromTo lo _) = name lo
         label (StepsFrom lo)     = name lo <> " and slower"
@@ -322,11 +333,24 @@ shutterGroupStarts =
      16000 :| [8000, 4000, 2000, 1000, 500, 250, 125, 60, 30, 15, 8, 4, 2])
   <> (shutterAt <$> 1 :| [2, 4, 8, 15, 30])
 
+-- | What the shutter speeds do to the picture, from the fastest group
+-- of each note.
+shutterNotes :: Map.Map Int Text
+shutterNotes = Map.fromList
+  [ (minBound, "freezes motion")
+  , (shutterAt (1 / 250), "handheld at normal focal lengths")
+  , (shutterAt (1 / 30), "handheld needs stabilisation")
+  , (shutterAt (1 / 4), "motion blur, tripod")
+  , (shutterAt 2, "long exposure")
+  ]
+
 -- | The group of an aperture: that of the classic marking at or below
 -- it (f/2 holds f/2.2 and f/2.5), from under f/1 to f/22 and smaller.
 apertureGroup :: ApertureStop -> StepGroup ApertureStop
-apertureGroup (ApertureStop k) = StepGroup (ApertureStop <$> range) (label range) ""
+apertureGroup (ApertureStop k) =
+  StepGroup (ApertureStop <$> range) (label range) note
   where range = groupRange apertureGroupStarts k
+        note = groupNote apertureNotes range
         label (StepsUpTo end)    = "under " <> name (end + 1)
         label (StepsFromTo lo _) = name lo
         label (StepsFrom lo)     = name lo <> " and smaller"
@@ -339,12 +363,27 @@ apertureGroupStarts =
   apertureAt <$>
     1 :| [1.2, 1.4, 1.8, 2, 2.8, 3.5, 4, 4.5, 5.6, 6.3, 8, 11, 16, 22]
 
+-- | What the apertures do to the picture, from the widest group of each
+-- note; none for the middle ones. A phone's lens, short as it is, keeps
+-- most of a picture in focus even at its wide apertures, which is why
+-- the notes on depth of field say they hold on a camera.
+apertureNotes :: Map.Map Int Text
+apertureNotes = Map.fromList
+  [ (minBound, "very shallow depth of field (on a camera)")
+  , (apertureAt 2, "shallow depth of field (on a camera)")
+  , (apertureAt 3.5, "")
+  , (apertureAt 8, "deep focus")
+  , (apertureAt 16, "diffraction softening")
+  ]
+
 -- | The group of an ISO speed: that of the full stop at or below it,
 -- as each full stop holds the two thirds above it (ISO 100 holds ISO
 -- 125 and 160), from under ISO 64 to ISO 25600 and higher.
 isoGroup :: IsoStop -> StepGroup IsoStop
-isoGroup (IsoStop k) = StepGroup (IsoStop <$> range) (label range) ""
+isoGroup (IsoStop k) =
+  StepGroup (IsoStop <$> range) (label range) note
   where range = groupRange isoGroupStarts k
+        note = groupNote isoNotes range
         label (StepsUpTo end)    = "under " <> name (end + 1)
         label (StepsFromTo lo _) = name lo
         label (StepsFrom lo)     = name lo <> " and higher"
@@ -356,3 +395,14 @@ isoGroup (IsoStop k) = StepGroup (IsoStop <$> range) (label range) ""
 isoGroupStarts :: NonEmpty Int
 isoGroupStarts =
   isoAt <$> 64 :| [100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600]
+
+-- | What the ISO speeds say of the light and do to the picture, from
+-- the lowest group of each note; none for the middle ones.
+isoNotes :: Map.Map Int Text
+isoNotes = Map.fromList
+  [ (minBound, "low ISO")
+  , (isoAt 64, "base ISO")
+  , (isoAt 400, "")
+  , (isoAt 1600, "low light")
+  , (isoAt 6400, "very low light, visible noise")
+  ]

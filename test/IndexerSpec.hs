@@ -1900,29 +1900,29 @@ spec = parallel $ do
            (found <$> atom) `shouldBe` Just counted
 
   describe "getAtoms, maps and quick search" $ do
-    it "lists the focal lengths by the classes of lenses, each with its search" $ do
+    it "lists the focal lengths by the classes of lenses, each with its search and note" $ do
       let img n fl35 = mkImg n "f" def { exifFL35mm = fl35, exifFocalLength = Just 10 }
           repo = testRepo [picDirWith "f"
                    [ img "a" (Just 13), img "b" (Just 24), img "c" (Just 34.4)
                    , img "d" (Just 50), img "e" (Just 600), img "f" Nothing ]]
       getAtoms TFocalLength repo `shouldBe`
         [ (Nothing, Nothing, "", 1)
-        , (Just "<=13mm", Just "under 14mm", "", 1)
-        , (Just "24mm..34mm", Just "24 to 35mm", "", 2)
-        , (Just "50mm..84mm", Just "50 to 85mm", "", 1)
-        , (Just ">=500mm", Just "500mm and longer", "", 1) ]
-    it "lists the megapixel counts by sensor generation, each with its search" $ do
+        , (Just "<=13mm", Just "under 14mm", "ultra-wide", 1)
+        , (Just "24mm..34mm", Just "24 to 35mm", "wide", 2)
+        , (Just "50mm..84mm", Just "50 to 85mm", "normal to short telephoto", 1)
+        , (Just ">=500mm", Just "500mm and longer", "super-telephoto", 1) ]
+    it "lists the megapixel counts by sensor generation, each with its search and note" $ do
       let img n mp = mkImg n "m" def { exifMegapixels = mp }
           repo = testRepo [picDirWith "m"
                    [ img "a" (Just 0.5184), img "b" (Just 24.2), img "c" (Just 23)
                    , img "d" (Just 27.96), img "e" (Just 102), img "f" Nothing ]]
       getAtoms TMegapixels repo `shouldBe`
         [ (Nothing, Nothing, "", 1)
-        , (Just "<=0.9", Just "under 1 MP", "", 1)
-        , (Just "23.0..27.9", Just "23 to 28 MP", "", 2)
-        , (Just "28.0..33.9", Just "28 to 34 MP", "", 1)
-        , (Just ">=80.0", Just "80 MP and more", "", 1) ]
-    it "lists the shutter speeds and ISO speeds by full stop, each with its search" $ do
+        , (Just "<=0.9", Just "under 1 MP", "web exports, early phones", 1)
+        , (Just "23.0..27.9", Just "23 to 28 MP", "24 MP full frame and APS-C", 2)
+        , (Just "28.0..33.9", Just "28 to 34 MP", "30 to 33 MP", 1)
+        , (Just ">=80.0", Just "80 MP and more", "medium format, 100 MP and up phones", 1) ]
+    it "lists the shutter speeds and ISO speeds by full stop, each with its search and note" $ do
       let img n t i = mkImg n "s" def { exifSSpeedVal = t, exifISO = i }
           repo = testRepo [picDirWith "s"
                    [ img "a" (Just (1 / 250)) (Just 100), img "b" (Just (1 / 320)) (Just 160)
@@ -1930,16 +1930,16 @@ spec = parallel $ do
                    , img "e" Nothing Nothing, img "f" (Just 60) Nothing ]]
       getAtoms TShutterSpeed repo `shouldBe`
         [ (Nothing, Nothing, "", 1)
-        , (Just "<=1/20000s", Just "faster than 1/16000s", "", 1)
-        , (Just "1/500s..1/320s", Just "1/500s", "", 1)
-        , (Just "1/250s..1/160s", Just "1/250s", "", 1)
-        , (Just "15s..25s", Just "15s", "", 1)
-        , (Just ">=30s", Just "30s and slower", "", 1) ]
+        , (Just "<=1/20000s", Just "faster than 1/16000s", "freezes motion", 1)
+        , (Just "1/500s..1/320s", Just "1/500s", "freezes motion", 1)
+        , (Just "1/250s..1/160s", Just "1/250s", "handheld at normal focal lengths", 1)
+        , (Just "15s..25s", Just "15s", "long exposure", 1)
+        , (Just ">=30s", Just "30s and slower", "long exposure", 1) ]
       getAtoms TIso repo `shouldBe`
         [ (Nothing, Nothing, "", 2)
-        , (Just "<=50", Just "under ISO 64", "", 1)
-        , (Just "100..160", Just "ISO 100", "", 2)
-        , (Just ">=25600", Just "ISO 25600 and higher", "", 1) ]
+        , (Just "<=50", Just "under ISO 64", "low ISO", 1)
+        , (Just "100..160", Just "ISO 100", "base ISO", 2)
+        , (Just ">=25600", Just "ISO 25600 and higher", "very low light, visible noise", 1) ]
     it "builds stats for a populated repository" $ do
       getAtoms TCountry populatedRepo `shouldSatisfy` (not . null)
       [d | (_, Just d, _, _) <- getAtoms TPplCnt populatedRepo]

@@ -129,6 +129,8 @@ spec = parallel $ do
         , ("15s", Just "15s", Just "25s")
         , ("30s and slower", Just "30s", Nothing)
         , ("30s and slower", Just "30s", Nothing) ]
+    it "changes the notes only where a group starts" $
+      notesStartGroups shutterGroupStarts shutterNotes
     boundChecks shutterStop parseShutterStop showShutterStop
       [(1 / 320000, "1/320000s"), (4 * 3600, "12800s")]
       [ (1 / 1000000, 1 / 320000), (1e-323, 1 / 320000), (86400, 4 * 3600)
@@ -174,6 +176,8 @@ spec = parallel $ do
         , ("f/1.2", Just "1.2", Just "1.2")
         , ("f/2", Just "2", Just "2.5")
         , ("f/22 and smaller", Just "22", Nothing) ]
+    it "changes the notes only where a group starts" $
+      notesStartGroups apertureGroupStarts apertureNotes
     boundChecks apertureStop parseApertureStop showApertureStop
       [(0.35, "0.35"), (128, "128")]
       [(0.3, 0.35), (0.2, 0.35), (1e-323, 0.35), (180, 128), (1.7e308, 128)]
@@ -216,6 +220,8 @@ spec = parallel $ do
         , ("ISO 12800", Just "12800", Just "20000")
         , ("ISO 25600 and higher", Just "25600", Nothing)
         , ("ISO 25600 and higher", Just "25600", Nothing) ]
+    it "changes the notes only where a group starts" $
+      notesStartGroups isoGroupStarts isoNotes
     boundChecks (isoStop . round) parseIsoStop showIsoStop
       [(1, "1"), (12800000, "13107200")]
       [(100000000, 12800000), (1.7e308, 12800000)]

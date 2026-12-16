@@ -19,6 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 {-# LANGUAGE DeriveFunctor     #-}
 {-# LANGUAGE NoImplicitPrelude #-}
+{-# LANGUAGE OverloadedStrings #-}
 
 -- | The groups in which a list page shows the steps of a number field
 -- (thirds of a stop, tenths of a megapixel): one row for each group,
@@ -27,9 +28,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module Exif.StepGroup ( StepRange(..)
                       , StepGroup(..)
                       , groupRange
+                      , groupNote
                       ) where
 
 import           Data.List.NonEmpty  (NonEmpty (..))
+import qualified Data.Map.Strict     as Map
 
 import           Import.NoFoundation
 
@@ -62,3 +65,14 @@ groupRange (lowest :| rest) k
           | k >= next = from next more
           | otherwise = StepsFromTo start (next - 1)
         from start [] = StepsFrom start
+
+-- | The note of a group of steps, given the steps from which each note
+-- holds, in a table whose lowest entry is at 'minBound': the note of
+-- the last entry at or below the group's steps, which for the group
+-- below the first start is the one at 'minBound'. An entry is to be at
+-- the first step of a group, so that a note holds for whole groups.
+groupNote :: Map.Map Int Text -> StepRange Int -> Text
+groupNote notes range = maybe "" snd (Map.lookupLE (aStep range) notes)
+  where aStep (StepsUpTo end)    = end
+        aStep (StepsFromTo lo _) = lo
+        aStep (StepsFrom lo)     = lo

@@ -473,6 +473,15 @@ lenses, each starting at its prime: under 14 mm, 14 to 24, 24 to 35,
 35 to 50, 50 to 85, 85 to 135, 135 to 200, 200 to 300, 300 to 500,
 and 500 mm and longer.
 
+In these five lists, a group's name is followed by a short note on
+what its values mean: the class of the lenses ("wide", "portrait"),
+what the aperture or the shutter speed does to the picture ("deep
+focus", "freezes motion"), the cameras behind a size ("24 MP full frame
+and APS-C"), or the light an ISO speed is for ("low light"). The notes
+are rough guides, not rules: the depth of field also depends on the
+focal length, so a phone's wide aperture still keeps most of a picture
+in focus.
+
 Note that numeric not equal (`≠`) is different from `not` plus "equal
 to". Numeric `≠` means a valid, defined value that is different,
 whereas `not` + "equal to" will also match undefined (missing) values.
