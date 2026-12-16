@@ -22,12 +22,12 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Exif.MegapixelCountSpec (spec) where
 
-import           Data.Either     (isLeft)
-import           Formatting      (fixed, int, sformat)
-import           Test.QuickCheck (Gen, choose, forAll, oneof)
+import           Data.Either          (isLeft)
+import           Formatting           (fixed, int, sformat)
+import           Test.QuickCheck      (Gen, choose, forAll, oneof)
 
 import           Exif.MegapixelCount
-import           Exif.StepGroup  (StepGroup (..))
+import           Exif.StepGroup       (StepGroup (..))
 import           Exif.StepGroupChecks
 import           TestImport
 
