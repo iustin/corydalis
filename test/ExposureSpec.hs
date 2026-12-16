@@ -107,11 +107,12 @@ spec = parallel $ do
         [ "1/250s", "1/250s", "1/400s", "1/8000s", "1/60s", "1/2s", "0.8s"
         , "1s", "1.3s", "2s", "30s" ]
     it "names the steps slower than the cameras' markings in the same series" $
-      [stepOf shutterStop showShutterStop (2 ** (k / 3)) | k <- [16 .. 35]]
+      [stepOf shutterStop showShutterStop (2 ** (k / 3)) | k <- [16 .. 41]]
         `shouldBe` map Just
         [ "40s", "50s", "60s", "80s", "100s", "130s", "160s", "200s", "250s"
         , "320s", "400s", "500s", "640s", "800s", "1000s", "1300s", "1600s"
-        , "2000s", "2500s", "3200s" ]
+        , "2000s", "2500s", "3200s", "4000s", "5000s", "6400s", "8000s"
+        , "10000s", "12800s" ]
     it "reads a speed set in half stops as the same third, from its exact value or its marking" $
       -- 1/90 s and 1/350 s are halfway between two thirds, exactly
       -- (by the APEX tags) or nearly (as marked).
@@ -146,12 +147,12 @@ spec = parallel $ do
         , ("30s and slower", Just "30s", Nothing)
         , ("30s and slower", Just "30s", Nothing) ]
     boundChecks shutterStop parseShutterStop showShutterStop
-      [(1 / 64000, "1/64000s"), (3600, "3200s")]
-      [ (1 / 180000, 1 / 64000), (1e-323, 1 / 64000), (7200, 3600)
-      , (1.7e308, 3600) ]
-      ["1/180000", "1/1e300", "1e-309", "7200", "1.7e308"]
-    scaleProperties "shutter speed" [2 ** (k / 3) | k <- [-48 .. 35]]
-      (powerOfTwo (-17, 12.5)) shutterStop
+      [(1 / 320000, "1/320000s"), (4 * 3600, "12800s")]
+      [ (1 / 1000000, 1 / 320000), (1e-323, 1 / 320000), (86400, 4 * 3600)
+      , (1.7e308, 4 * 3600) ]
+      ["1/1000000", "1/1e300", "1e-309", "86400", "1.7e308"]
+    scaleProperties "shutter speed" [2 ** (k / 3) | k <- [-55 .. 41]]
+      (powerOfTwo (-18, 13.8)) shutterStop
       parseShutterStop showShutterStop shutterGroup
 
   describe "apertures" $ do
@@ -191,11 +192,11 @@ spec = parallel $ do
         , ("f/2", Just "2", Just "2.5")
         , ("f/22 and smaller", Just "22", Nothing) ]
     boundChecks apertureStop parseApertureStop showApertureStop
-      [(0.7, "0.7"), (128, "128")]
-      [(0.6, 0.7), (0.25, 0.7), (1e-323, 0.7), (180, 128), (1.7e308, 128)]
-      ["0.6", "f/0.25", "f/180", "1.7e308"]
-    scaleProperties "aperture" [2 ** (k / 6) | k <- [-3 .. 42]]
-      (powerOfTwo (-0.5, 7.5)) apertureStop
+      [(0.35, "0.35"), (128, "128")]
+      [(0.3, 0.35), (0.2, 0.35), (1e-323, 0.35), (180, 128), (1.7e308, 128)]
+      ["0.3", "f/0.2", "f/180", "1.7e308"]
+    scaleProperties "aperture" [2 ** (k / 6) | k <- [-9 .. 42]]
+      (powerOfTwo (-1.5, 7.5)) apertureStop
       parseApertureStop showApertureStop apertureGroup
 
   describe "ISO speeds" $ do
@@ -205,6 +206,9 @@ spec = parallel $ do
         `shouldBe` map Just
         [ "50", "64", "100", "125", "160", "200", "250", "6400", "12800"
         , "25600", "102400" ]
+    it "names the extended ISO speeds by the cameras' series" $
+      map (fmap showIsoStop . isoStop) [819200, 1638400, 3280000]
+        `shouldBe` map Just ["819200", "1638400", "3276800"]
     it "names the steps below the cameras' markings in the same series" $
       map (fmap showIsoStop . isoStop) [1, 2, 3, 4, 5, 6, 8]
         `shouldBe` map Just ["1", "2", "3", "4", "5", "6", "8"]
@@ -230,10 +234,10 @@ spec = parallel $ do
         , ("ISO 25600 and higher", Just "25600", Nothing)
         , ("ISO 25600 and higher", Just "25600", Nothing) ]
     boundChecks (isoStop . round) parseIsoStop showIsoStop
-      [(1, "1"), (512000, "512000")]
-      [(1000000, 512000), (1.7e308, 512000)]
-      ["1000000", pack (replicate 309 '9'), pack (replicate 400 '9')]
+      [(1, "1"), (12800000, "13107200")]
+      [(100000000, 12800000), (1.7e308, 12800000)]
+      ["100000000", pack (replicate 309 '9'), pack (replicate 400 '9')]
     -- The steps a whole ISO speed can fall on.
-    scaleProperties "ISO speed" [100 * 2 ** (k / 3) | k <- [-20 .. 37]]
-      (powerOfTwo (0, 20)) (isoStop . round)
+    scaleProperties "ISO speed" [100 * 2 ** (k / 3) | k <- [-20 .. 51]]
+      (powerOfTwo (0, 23.6)) (isoStop . round)
       parseIsoStop showIsoStop isoGroup

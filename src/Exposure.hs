@@ -210,8 +210,8 @@ isoStop = fmap (IsoStop . clampStep isoNames) . isoThird
 markings :: (Double -> Int) -> (Double -> Text) -> [Double] -> Map.Map Int Text
 markings step name = Map.fromList . map (\v -> (step v, name v))
 
--- | The names of the shutter speeds, from 1/64000 s to 3200 s (the
--- step of 1 hour), as cameras show them: the fast ones, from 1/2 s, by
+-- | The names of the shutter speeds, from 1/320000 s to 12800 s (the
+-- step of 4 hours), as cameras show them: the fast ones, from 1/2 s, by
 -- their denominators (@1/250s@), the slower ones in seconds (@0.8s@,
 -- @30s@). Cameras mark them up to 30 s; the slower ones, of bulb
 -- exposures, are named in the same series. As for every scale, the
@@ -223,21 +223,25 @@ shutterNames =
     [ 2, 2.5, 3, 4, 5, 6, 8, 10, 13, 15, 20, 25, 30, 40, 50, 60, 80, 100
     , 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000
     , 2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000, 20000
-    , 25600, 32000, 40000, 50000, 64000 ]
+    , 25600, 32000, 40000, 50000, 64000, 80000, 100000, 128000, 160000
+    , 200000, 256000, 320000 ]
   <> markings shutterAt (\t -> sformat shortest t <> "s")
     [ 0.6, 0.8, 1, 1.3, 1.6, 2, 2.5, 3.2, 4, 5, 6, 8, 10, 13, 15, 20, 25
     , 30, 40, 50, 60, 80, 100, 130, 160, 200, 250, 320, 400, 500, 640
-    , 800, 1000, 1300, 1600, 2000, 2500, 3200 ]
+    , 800, 1000, 1300, 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000
+    , 10000, 12800 ]
 
--- | The names of the apertures, without their @f/@ (@2.8@), from f/0.7,
--- as the fastest lenses made, to f/128.
+-- | The names of the apertures, without their @f/@ (@2.8@), from f/0.35
+-- to f/128; those below f/0.7, which no lens has, are named in the same
+-- series.
 apertureNames :: Map.Map Int Text
 apertureNames = markings apertureAt (sformat shortest)
-  [ 0.7, 0.8, 0.95, 1, 1.1, 1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3.2, 3.5
-  , 4, 4.5, 5, 5.6, 6.3, 7.1, 8, 9, 10, 11, 13, 14, 16, 18, 20, 22, 25, 29
-  , 32, 36, 40, 45, 51, 57, 64, 72, 80, 90, 101, 114, 128 ]
+  [ 0.35, 0.4, 0.45, 0.5, 0.56, 0.63, 0.7, 0.8, 0.95, 1, 1.1, 1.2, 1.4
+  , 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3.2, 3.5, 4, 4.5, 5, 5.6, 6.3, 7.1, 8, 9
+  , 10, 11, 13, 14, 16, 18, 20, 22, 25, 29, 32, 36, 40, 45, 51, 57, 64, 72
+  , 80, 90, 101, 114, 128 ]
 
--- | The names of the ISO speeds (@400@), from ISO 1 to ISO 512000.
+-- | The names of the ISO speeds (@400@), from ISO 1 to ISO 13107200.
 -- Those below ISO 10 are named in the same series. An ISO speed is a
 -- whole number, so it never falls on the steps named 1.2, 1.6 and 2.5.
 isoNames :: Map.Map Int Text
@@ -246,7 +250,9 @@ isoNames = markings isoAt (sformat shortest)
   , 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250
   , 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000
   , 20000, 25600, 32000, 40000, 51200, 64000, 80000, 102400, 128000
-  , 160000, 204800, 256000, 320000, 409600, 512000 ]
+  , 160000, 204800, 256000, 320000, 409600, 512000, 640000, 819200
+  , 1024000, 1280000, 1638400, 2048000, 2560000, 3276800, 4096000
+  , 5120000, 6553600, 8192000, 10240000, 13107200 ]
 
 -- | The name of a step, from the names of its scale. Every step within
 -- the scale has one; a step beyond it, which only a damaged cache could

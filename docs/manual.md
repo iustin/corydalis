@@ -435,8 +435,8 @@ third of a stop, as cameras set them, in the pictures and in the
 searches alike: `shutter-speed=1/250` finds the pictures that their
 files say were taken at 1/256 s, and `f-stop=2.8` those at f/2.83. An
 aperture of f/0.95 counts as f/0.95, rather than f/1. The scales run
-from 1/64000 s to 1 hour, from f/0.7 to f/128 and from ISO 1 to ISO
-512000: a picture beyond an end counts as that end (its own page still
+from 1/320000 s to 4 hours, from f/0.35 to f/128 and from ISO 1 to ISO
+12800000: a picture beyond an end counts as that end (its own page still
 shows its exact value), and a search beyond one is invalid. Their lists
 show the values in groups, one for each classic marking: the full stops
 of the shutter speeds (1/250 s also holds 1/200 s and 1/160 s) and of
