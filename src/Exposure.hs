@@ -164,21 +164,18 @@ apertureAt n = belowOne (nearestThird 6 1 n)
 isoAt :: Double -> Int
 isoAt = nearestThird 3 100
 
--- | The named step at or below a step, or else the lowest one. Each
--- scale's names (see 'shutterNames') bound it a little beyond the
--- values of real cameras and lenses, and every step within has a name,
--- so this is the step itself within the scale, and the step at the
--- nearest end beyond it. Bounded, the value of every step, and so its
--- name, is finite, which those of a value near the limits of a
--- 'Double' wouldn't be.
-nearestNamed :: Map.Map Int Text -> Int -> Maybe (Int, Text)
-nearestNamed names k = Map.lookupLE k names <|> Map.lookupGE k names
-
--- | A step of a file's value, kept within its scale: a value beyond it
+-- | A step of a file's value, kept within its scale: from the first to
+-- the last step of the scale's names (see 'shutterNames'), a little
+-- beyond the values of real cameras and lenses. A value beyond them
 -- (from a camera faster than the scale, or a damaged file) counts as
--- the step at that end.
+-- the step at that end. Bounded, the value of every step, and so its
+-- name, is finite, which those of a value near the limits of a 'Double'
+-- wouldn't be.
 clampStep :: Map.Map Int Text -> Int -> Int
-clampStep names k = maybe k fst (nearestNamed names k)
+clampStep names k =
+  case (Map.lookupMin names, Map.lookupMax names) of
+    (Just (lowest, _), Just (highest, _)) -> max lowest (min highest k)
+    _                                     -> k
 
 -- | A step of a searched value, only within its scale.
 boundStep :: Map.Map Int Text -> Int -> Maybe Int
@@ -219,7 +216,7 @@ markings step name = Map.fromList . map (\v -> (step v, name v))
 -- @30s@). Cameras mark them up to 30 s; the slower ones, of bulb
 -- exposures, are named in the same series. As for every scale, the
 -- first and the last name are the ends of the scale (see
--- 'nearestNamed').
+-- 'clampStep').
 shutterNames :: Map.Map Int Text
 shutterNames =
   markings (shutterAt . recip) (\d -> "1/" <> sformat shortest d <> "s")
@@ -255,7 +252,8 @@ isoNames = markings isoAt (sformat shortest)
 -- the scale has one; a step beyond it, which only a damaged cache could
 -- give, gets the name of the nearest end.
 stepName :: Map.Map Int Text -> Int -> Text
-stepName names k = maybe "" snd (nearestNamed names k)
+stepName names k =
+  maybe "" snd (Map.lookupLE k names <|> Map.lookupGE k names)
 
 -- | The name of a shutter speed: @1/250s@, @0.8s@ or @30s@. It reads
 -- back as the same speed.
