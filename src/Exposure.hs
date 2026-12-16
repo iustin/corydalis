@@ -137,7 +137,7 @@ positive v = v <$ guard (v > 0 && not (isInfinite v))
 -- | The step of a time in seconds: thirds of a stop from 1 s, three
 -- for each doubling of the time (a stop doubles it), so 2 s is 3, 1/2 s
 -- is -3 and 1/250 s is -24; the faster speeds have the lower steps.
--- Also for the marked speeds that the code names, such as the bounds.
+-- Also for the marked speeds that the code names, such as the groups.
 shutterAt :: Double -> Int
 shutterAt = nearestThird 3 1
 
@@ -164,34 +164,25 @@ apertureAt n = belowOne (nearestThird 6 1 n)
 isoAt :: Double -> Int
 isoAt = nearestThird 3 100
 
--- | The lowest and the highest step of a scale. Each scale is bounded
--- a little beyond the values of real cameras and lenses, so that the
--- value of every step, and so its name, is finite, which those of a
--- value near the limits of a 'Double' wouldn't be.
-type Bounds = (Int, Int)
+-- | The named step at or below a step, or else the lowest one. Each
+-- scale's names (see 'shutterNames') bound it a little beyond the
+-- values of real cameras and lenses, and every step within has a name,
+-- so this is the step itself within the scale, and the step at the
+-- nearest end beyond it. Bounded, the value of every step, and so its
+-- name, is finite, which those of a value near the limits of a
+-- 'Double' wouldn't be.
+nearestNamed :: Map.Map Int Text -> Int -> Maybe (Int, Text)
+nearestNamed names k = Map.lookupLE k names <|> Map.lookupGE k names
 
--- | A step of a file's value, kept within the bounds of its scale: a
--- value beyond them (from a camera faster than the scale, or a damaged
--- file) counts as the step at that end.
-clampStep :: Bounds -> Int -> Int
-clampStep (lowest, highest) = max lowest . min highest
+-- | A step of a file's value, kept within its scale: a value beyond it
+-- (from a camera faster than the scale, or a damaged file) counts as
+-- the step at that end.
+clampStep :: Map.Map Int Text -> Int -> Int
+clampStep names k = maybe k fst (nearestNamed names k)
 
--- | A step of a searched value, only within the bounds of its scale.
-boundStep :: Bounds -> Int -> Maybe Int
-boundStep (lowest, highest) k = k <$ guard (lowest <= k && k <= highest)
-
--- | The bounds of the shutter speeds: 1/64000 s to 1 hour (whose
--- nearest third is named 3200 s).
-shutterBounds :: Bounds
-shutterBounds = (shutterAt (1 / 64000), shutterAt 3600)
-
--- | The bounds of the apertures: f/0.25 to f/128.
-apertureBounds :: Bounds
-apertureBounds = (apertureAt 0.25, apertureAt 128)
-
--- | The bounds of the ISO speeds: ISO 1 to ISO 512000.
-isoBounds :: Bounds
-isoBounds = (isoAt 1, isoAt 512000)
+-- | A step of a searched value, only within its scale.
+boundStep :: Map.Map Int Text -> Int -> Maybe Int
+boundStep names k = k <$ guard (Map.member k names)
 
 -- | The step of a time in seconds, if it has one.
 shutterThird :: Double -> Maybe Int
@@ -207,26 +198,28 @@ isoThird = fmap isoAt . positive . fromInteger
 
 -- | The shutter speed of a file's time in seconds.
 shutterStop :: Double -> Maybe ShutterStop
-shutterStop = fmap (ShutterStop . clampStep shutterBounds) . shutterThird
+shutterStop = fmap (ShutterStop . clampStep shutterNames) . shutterThird
 
 -- | The aperture of a file's f-number.
 apertureStop :: Double -> Maybe ApertureStop
-apertureStop = fmap (ApertureStop . clampStep apertureBounds) . apertureThird
+apertureStop = fmap (ApertureStop . clampStep apertureNames) . apertureThird
 
 -- | The ISO step of a file's ISO speed.
 isoStop :: Integer -> Maybe IsoStop
-isoStop = fmap (IsoStop . clampStep isoBounds) . isoThird
+isoStop = fmap (IsoStop . clampStep isoNames) . isoThird
 
 -- | The names of the steps of a scale, the markings of cameras, each
 -- by its own step, given how a marking is written.
 markings :: (Double -> Int) -> (Double -> Text) -> [Double] -> Map.Map Int Text
 markings step name = Map.fromList . map (\v -> (step v, name v))
 
--- | The names of the shutter speeds, as cameras show them: the fast
--- ones, from 1/2 s, by their denominators (@1/250s@), the slower ones
--- in seconds (@0.8s@, @30s@). Cameras mark them up to 30 s; the slower
--- ones, of bulb exposures, are named in the same series, up to 3200 s
--- (the step of 1 hour).
+-- | The names of the shutter speeds, from 1/64000 s to 3200 s (the
+-- step of 1 hour), as cameras show them: the fast ones, from 1/2 s, by
+-- their denominators (@1/250s@), the slower ones in seconds (@0.8s@,
+-- @30s@). Cameras mark them up to 30 s; the slower ones, of bulb
+-- exposures, are named in the same series. As for every scale, the
+-- first and the last name are the ends of the scale (see
+-- 'nearestNamed').
 shutterNames :: Map.Map Int Text
 shutterNames =
   markings (shutterAt . recip) (\d -> "1/" <> sformat shortest d <> "s")
@@ -261,11 +254,10 @@ isoNames = markings isoAt (sformat shortest)
   , 160000, 204800, 256000, 320000, 409600, 512000 ]
 
 -- | The name of a step, from the names of its scale. Every step within
--- the bounds has one; a step beyond them, which only a damaged cache
--- could give, gets the name of the nearest end.
+-- the scale has one; a step beyond it, which only a damaged cache could
+-- give, gets the name of the nearest end.
 stepName :: Map.Map Int Text -> Int -> Text
-stepName names k =
-  maybe "" snd (Map.lookupLE k names <|> Map.lookupGE k names)
+stepName names k = maybe "" snd (nearestNamed names k)
 
 -- | The name of a shutter speed: @1/250s@, @0.8s@ or @30s@. It reads
 -- back as the same speed.
@@ -286,28 +278,28 @@ validStep :: Text -> Maybe a -> Either Text a
 validStep t = maybe (Left $ "Invalid value '" <> t <> "'") Right
 
 -- | Reads a number, which must be the value of a step of its scale.
-readStep :: Bounds -> (Double -> Maybe Int) -> Text -> Either Text Int
-readStep bounds step t =
-  parseReal t >>= validStep t . (boundStep bounds <=< step)
+readStep :: Map.Map Int Text -> (Double -> Maybe Int) -> Text -> Either Text Int
+readStep names step t =
+  parseReal t >>= validStep t . (boundStep names <=< step)
 
 -- | Reads a shutter speed, in seconds (@2@) or as a fraction of a
 -- second (@1/250@), with an optional @s@.
 parseShutterStop :: Text -> Either Text ShutterStop
 parseShutterStop (dropSuffix "s" -> v) =
   case Text.stripPrefix "1/" v of
-    Just d  -> ShutterStop <$> readStep shutterBounds (shutterThird . recip) d
-    Nothing -> ShutterStop <$> readStep shutterBounds shutterThird v
+    Just d  -> ShutterStop <$> readStep shutterNames (shutterThird . recip) d
+    Nothing -> ShutterStop <$> readStep shutterNames shutterThird v
 
 -- | Reads an aperture, with an optional @f/@: @2.8@ or @f/2.8@.
 parseApertureStop :: Text -> Either Text ApertureStop
 parseApertureStop v =
   ApertureStop <$>
-    readStep apertureBounds apertureThird (fromMaybe v (Text.stripPrefix "f/" v))
+    readStep apertureNames apertureThird (fromMaybe v (Text.stripPrefix "f/" v))
 
 -- | Reads an ISO speed, a whole number: @400@.
 parseIsoStop :: Text -> Either Text IsoStop
 parseIsoStop t =
-  parseDecimal t >>= fmap IsoStop . validStep t . (boundStep isoBounds <=< isoThird)
+  parseDecimal t >>= fmap IsoStop . validStep t . (boundStep isoNames <=< isoThird)
 
 -- | Where a group of steps starts and ends; the groups' order is that
 -- of their steps (the derived order relies on the order of the

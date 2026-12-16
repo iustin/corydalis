@@ -47,8 +47,10 @@ each step of a scale: 1/250 s, not 1/256 s; f/5.6, not f/5.66. Where
 cameras and lenses have no markings (exposures longer than 30 s,
 apertures larger than f/0.8, ISO speeds below 10), the tables go on in
 the same series (40 s, 50 s, 60 s; f/0.71, f/0.63), so that every step
-within the bounds has a short name. A name always reads back as its
-own step, which the tests check over the whole scale.
+within the bounds has a short name. The first and last names of a table
+are the bounds of its scale, so a bound changes with its table alone. A
+name always reads back as its own step, which the tests check over the
+whole scale.
 
 A setting in half stops (1/90 s, f/1.7) falls halfway between two
 thirds: its exact value from the APEX tags exactly halfway, give or
