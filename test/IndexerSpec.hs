@@ -657,6 +657,11 @@ spec = parallel $ do
       -- Named, they are tried as any other symbol (see "builds, for
       -- each symbol, atoms of that symbol").
       symbolsOf "iso:2018" `shouldBe` [TIso]
+      -- Nor are the technical fields, whose values are common words.
+      let technical = [ TFlashSrc, TFlashMode, TProblem, TStatus, TFClass
+                      , TFileName, TType ]
+      forM_ ["none", "any", "movie", "processed", "standalone", "img"] $ \w ->
+        filter (`elem` technical) (symbolsOf w) `shouldBe` []
 
     it "parses megapixels atoms" $ do
       parseAtom "megapixels" "24.2" `shouldBe` Just (Megapixels (OpEq (mpTyped "24.2")))
@@ -1242,8 +1247,9 @@ spec = parallel $ do
         , TFocalLength, TPhysicalFocalLength, TRating, TPplCnt, TKwdCnt, TFlashSrc
         , TMegapixels, TEventKind ]
       filter symbolNamedOnly symbols `shouldBe`
-        [ TFStop, TShutterSpeed, TIso, TFocalLength, TPhysicalFocalLength, TRating
-        , TPplCnt, TKwdCnt, TMegapixels ]
+        [ TFStop, TShutterSpeed, TIso, TFocalLength, TPhysicalFocalLength, TProblem
+        , TType, TFileName, TStatus, TFClass, TRating, TPplCnt, TKwdCnt, TFlashSrc
+        , TFlashMode, TMegapixels ]
 
     it "reports atomFindsFiles for events and combinators" $ do
       atomFindsFiles (Event (OpEqual "x")) `shouldBe` False
@@ -2117,7 +2123,7 @@ spec = parallel $ do
       let noProblems = (/= TProblem)
           usesProblems = elem TProblem . atomSymbols
           atomsOf (skipped, atom) = maybe skipped (:skipped) atom
-          queries = ["trunc", "problem:trunc", "problem:trunc Spain"]
+          queries = ["problem:trunc", "problem:trunc Spain"]
       -- The image in Spain has a problem matching these.
       forM_ queries $ \q -> do
         case genQuickSearchParams allSymbols populatedRepo q of

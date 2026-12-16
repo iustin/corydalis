@@ -193,9 +193,9 @@ handlerSpec = parallel $ withApp $ do
       let quickSearch = do
             injectProblemImage
             login
-            -- Found as a problem, so searching by other symbols is
-            -- skipped.
-            get (QuickSearchR, [("q", "format")])
+            -- Found as the name of its folder, so searching by other
+            -- symbols is skipped.
+            get (QuickSearchR, [("q", "test")])
             statusIs 303
             location <- responseLocation
             liftIO $ location `shouldSatisfy`
@@ -205,7 +205,7 @@ handlerSpec = parallel $ withApp $ do
         followRedirectOK
         bodyNotContains "Nothing found"
         bodyContains "had no results so they were skipped"
-        bodyContains "country contains format"
+        bodyContains "country contains test"
         -- Only the notice tells about them: no links keep them.
         bodyNotContains "skipped-"
       it "also in the viewer" $ do
@@ -288,7 +288,7 @@ handlerSpec = parallel $ withApp $ do
     it "quick searches by them for logged in users" $ do
       injectProblemImage
       login
-      get (QuickSearchR, [("q", "format")])
+      get (QuickSearchR, [("q", "problem:format")])
       statusIs 303
       location <- responseLocation
       liftIO $ location `shouldSatisfy` maybe False ("problem=" `isInfixOf`)
