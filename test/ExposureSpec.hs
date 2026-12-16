@@ -51,18 +51,19 @@ showGroup name (StepGroup r n) =
     StepsFromTo lo hi -> (n, Just (name lo), Just (name hi))
     StepsFrom lo     -> (n, Just (name lo), Nothing)
 
--- | The checks of a scale that hold for all values: a step reads back
--- from its name, the steps keep the order of the values, and each step
--- is in its group, whose order is that of the steps.
+-- | The checks of a scale that hold for all values: every step (given
+-- by a value of each) reads back from its name, the steps keep the
+-- order of the values, and each step is in its group, whose order is
+-- that of the steps.
 scaleProperties :: (Ord a, Show a)
-                => String -> Gen Double -> (Double -> Maybe a)
+                => String -> [Double] -> Gen Double -> (Double -> Maybe a)
                 -> (Text -> Either Text a) -> (a -> Text) -> (a -> StepGroup a)
                 -> Spec
-scaleProperties what values step parse name groupOf = do
-  prop ("reads each " <> what <> " back from its name") $
-    forAll values $ \v ->
+scaleProperties what everyStep values step parse name groupOf = do
+  it ("reads every " <> what <> " back from its name") $
+    forM_ everyStep $ \v ->
       case step v of
-        Just s  -> parse (name s) `shouldBe` Right s
+        Just s  -> (v, parse (name s)) `shouldBe` (v, Right s)
         Nothing -> expectationFailure $ "no step for " <> show v
   prop ("keeps the order of the " <> what <> "s") $
     forAll values $ \v -> forAll values $ \w ->
@@ -149,7 +150,8 @@ spec = parallel $ do
       [ (1 / 180000, 1 / 64000), (1e-323, 1 / 64000), (7200, 3600)
       , (1.7e308, 3600) ]
       ["1/180000", "1/1e300", "1e-309", "7200", "1.7e308"]
-    scaleProperties "shutter speed" (powerOfTwo (-17, 12.5)) shutterStop
+    scaleProperties "shutter speed" [2 ** (k / 3) | k <- [-48 .. 35]]
+      (powerOfTwo (-17, 12.5)) shutterStop
       parseShutterStop showShutterStop shutterGroup
 
   describe "apertures" $ do
@@ -197,7 +199,8 @@ spec = parallel $ do
       [(0.25, "0.25"), (128, "128")]
       [(0.2, 0.25), (1e-323, 0.25), (180, 128), (1.7e308, 128)]
       ["0.2", "f/180", "1.7e308"]
-    scaleProperties "aperture" (powerOfTwo (-2.5, 7.5)) apertureStop
+    scaleProperties "aperture" [2 ** (k / 6) | k <- [-12 .. 42]]
+      (powerOfTwo (-2.5, 7.5)) apertureStop
       parseApertureStop showApertureStop apertureGroup
 
   describe "ISO speeds" $ do
@@ -235,5 +238,7 @@ spec = parallel $ do
       [(1, "1"), (512000, "512000")]
       [(1000000, 512000), (1.7e308, 512000)]
       ["1000000", pack (replicate 309 '9'), pack (replicate 400 '9')]
-    scaleProperties "ISO speed" (powerOfTwo (0, 20)) (isoStop . round)
+    -- The steps a whole ISO speed can fall on.
+    scaleProperties "ISO speed" [100 * 2 ** (k / 3) | k <- [-20 .. 37]]
+      (powerOfTwo (0, 20)) (isoStop . round)
       parseIsoStop showIsoStop isoGroup

@@ -218,76 +218,68 @@ isoStop :: Integer -> Maybe IsoStop
 isoStop = fmap (IsoStop . clampStep isoBounds) . isoThird
 
 -- | The names of the steps of a scale, the markings of cameras, each
--- by its own step.
-markings :: (Double -> Int) -> [Double] -> Map.Map Int Double
-markings step = Map.fromList . map (\v -> (step v, v))
+-- by its own step, given how a marking is written.
+markings :: (Double -> Int) -> (Double -> Text) -> [Double] -> Map.Map Int Text
+markings step name = Map.fromList . map (\v -> (step v, name v))
 
--- | The fast shutter speeds, from 1/2 s, by their denominators.
-fastShutters :: Map.Map Int Double
-fastShutters = markings (shutterAt . recip)
-  [ 2, 2.5, 3, 4, 5, 6, 8, 10, 13, 15, 20, 25, 30, 40, 50, 60, 80, 100
-  , 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000
-  , 2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000, 20000
-  , 25600, 32000, 40000, 50000, 64000 ]
+-- | The names of the shutter speeds, as cameras show them: the fast
+-- ones, from 1/2 s, by their denominators (@1/250s@), the slower ones
+-- in seconds (@0.8s@, @30s@). Cameras mark them up to 30 s; the slower
+-- ones, of bulb exposures, are named in the same series, up to 3200 s
+-- (the step of 1 hour).
+shutterNames :: Map.Map Int Text
+shutterNames =
+  markings (shutterAt . recip) (\d -> "1/" <> sformat shortest d <> "s")
+    [ 2, 2.5, 3, 4, 5, 6, 8, 10, 13, 15, 20, 25, 30, 40, 50, 60, 80, 100
+    , 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000
+    , 2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000, 20000
+    , 25600, 32000, 40000, 50000, 64000 ]
+  <> markings shutterAt (\t -> sformat shortest t <> "s")
+    [ 0.6, 0.8, 1, 1.3, 1.6, 2, 2.5, 3.2, 4, 5, 6, 8, 10, 13, 15, 20, 25
+    , 30, 40, 50, 60, 80, 100, 130, 160, 200, 250, 320, 400, 500, 640
+    , 800, 1000, 1300, 1600, 2000, 2500, 3200 ]
 
--- | The slow shutter speeds, slower than 1/2 s, in seconds. Cameras
--- mark them up to 30 s; the slower ones, of bulb exposures, are named
--- in the same series, up to 3200 s (the step of 1 hour).
-slowShutters :: Map.Map Int Double
-slowShutters = markings shutterAt
-  [ 0.6, 0.8, 1, 1.3, 1.6, 2, 2.5, 3.2, 4, 5, 6, 8, 10, 13, 15, 20, 25
-  , 30, 40, 50, 60, 80, 100, 130, 160, 200, 250, 320, 400, 500, 640
-  , 800, 1000, 1300, 1600, 2000, 2500, 3200 ]
-
--- | The marked apertures, from f/0.25 to f/128; those below f/0.8,
--- which no lens has, are named in the same series.
-apertures :: Map.Map Int Double
-apertures = markings apertureAt
+-- | The names of the apertures, without their @f/@ (@2.8@), from f/0.25
+-- to f/128; those below f/0.8, which no lens has, are named in the same
+-- series.
+apertureNames :: Map.Map Int Text
+apertureNames = markings apertureAt (sformat shortest)
   [ 0.25, 0.28, 0.32, 0.35, 0.4, 0.45, 0.5, 0.56, 0.63, 0.71, 0.8, 0.95
   , 1, 1.1, 1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3.2, 3.5, 4, 4.5, 5
   , 5.6, 6.3, 7.1, 8, 9, 10, 11, 13, 14, 16, 18, 20, 22, 25, 29, 32, 36
   , 40, 45, 51, 57, 64, 72, 80, 90, 101, 114, 128 ]
 
--- | The marked ISO speeds, from ISO 1 to ISO 512000. Those below ISO
--- 10 are named in the same series. An ISO speed is a whole number, so
--- it never falls on the steps named 1.2, 1.6 and 2.5.
-isoSpeeds :: Map.Map Int Double
-isoSpeeds = markings isoAt
+-- | The names of the ISO speeds (@400@), from ISO 1 to ISO 512000.
+-- Those below ISO 10 are named in the same series. An ISO speed is a
+-- whole number, so it never falls on the steps named 1.2, 1.6 and 2.5.
+isoNames :: Map.Map Int Text
+isoNames = markings isoAt (sformat shortest)
   [ 1, 1.2, 1.6, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 32, 40, 50
   , 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250
   , 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000
   , 20000, 25600, 32000, 40000, 51200, 64000, 80000, 102400, 128000
   , 160000, 204800, 256000, 320000, 409600, 512000 ]
 
--- | The name of a step, from its marking. Every step within the bounds
--- has one; a step without, which only a damaged cache could give, is
--- named by its exact value.
-stepName :: Map.Map Int Double -> Double -> Double -> Int -> Text
-stepName names thirds zero k =
-  sformat shortest . fromMaybe exact $ Map.lookup k names
-  where exact = zero * 2 ** (fromIntegral k / thirds)
+-- | The name of a step, from the names of its scale. Every step within
+-- the bounds has one; a step beyond them, which only a damaged cache
+-- could give, gets the name of the nearest end.
+stepName :: Map.Map Int Text -> Int -> Text
+stepName names k =
+  maybe "" snd (Map.lookupLE k names <|> Map.lookupGE k names)
 
--- | The name of a shutter speed, as cameras show it: @1/250s@, @0.8s@
--- or @30s@. It reads back as the same speed. A fast speed is named by
--- its denominator, which a third of a stop faster multiplies by the
--- cube root of two, as a third of a stop slower does the time.
+-- | The name of a shutter speed: @1/250s@, @0.8s@ or @30s@. It reads
+-- back as the same speed.
 showShutterStop :: ShutterStop -> Text
-showShutterStop (ShutterStop k)
-  | k <= halfSecond = "1/" <> stepName fastShutters (-3) 1 k <> "s"
-  | otherwise       = stepName slowShutters 3 1 k <> "s"
-
--- | The slowest shutter speed named by its denominator.
-halfSecond :: Int
-halfSecond = shutterAt 0.5
+showShutterStop (ShutterStop k) = stepName shutterNames k
 
 -- | The name of an aperture, without its @f/@: @2.8@. It reads back
 -- as the same aperture.
 showApertureStop :: ApertureStop -> Text
-showApertureStop (ApertureStop k) = stepName apertures 6 1 k
+showApertureStop (ApertureStop k) = stepName apertureNames k
 
 -- | The name of an ISO speed: @400@. It reads back as the same speed.
 showIsoStop :: IsoStop -> Text
-showIsoStop (IsoStop k) = stepName isoSpeeds 3 100 k
+showIsoStop (IsoStop k) = stepName isoNames k
 
 -- | A step read from a search, if it is one.
 validStep :: Text -> Maybe a -> Either Text a
