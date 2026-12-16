@@ -1920,8 +1920,8 @@ spec = parallel $ do
         [ (Nothing, Nothing, "", 1)
         , (Just "<=0.9", Just "under 1 MP", "web exports, early phones", 1)
         , (Just "23.0..27.9", Just "23 to 28 MP", "24 MP full frame and APS-C", 2)
-        , (Just "28.0..33.9", Just "28 to 34 MP", "30 to 33 MP", 1)
-        , (Just ">=80.0", Just "80 MP and more", "medium format, 100 MP and up phones", 1) ]
+        , (Just "28.0..33.9", Just "28 to 34 MP", "30 to 33 MP full frame and APS-C", 1)
+        , (Just ">=80.0", Just "80 MP and more", "medium format, panoramas, 100 MP+ phones", 1) ]
     it "lists the shutter speeds and ISO speeds by full stop, each with its search and note" $ do
       let img n t i = mkImg n "s" def { exifSSpeedVal = t, exifISO = i }
           repo = testRepo [picDirWith "s"
