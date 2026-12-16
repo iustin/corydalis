@@ -69,7 +69,8 @@ spec = parallel $ do
         `shouldBe` map Right ["999999999", "999999999.9"]
     it "refuses what isn't a count" $
       forM_ [ "", "-1", "-0.5", "twelve", "1/2", "12 MP", "MP", "12.2.2"
-            , "1000000000", "1000000000.0", "18446744073709551628" ] $ \t ->
+            , "1000000000", "1000000000.0", "999999999.95"
+            , "18446744073709551628" ] $ \t ->
         parseMegapixelQuery t `shouldSatisfy` isLeft
     it "shows a count as it was typed" $
       map (fmap showMegapixelQuery . parseMegapixelQuery) ["12", "12.0", "12.2", "12MP", "12.25"]
