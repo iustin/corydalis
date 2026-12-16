@@ -54,7 +54,10 @@ record holds:
 - `sdNamedOnly`, whether the symbol is searched only when a search
   names it: a quick search word without a symbol doesn't try it. It
   is for a symbol that the folders keep no statistics of, whose search
-  reads every picture (the physical focal length).
+  reads every picture (the physical focal length), and for one whose
+  values a word would match by chance: the numbers other than the
+  dates, as a bare `2018` would also be ISO 2000, its nearest third of
+  a stop (2026-12-16).
 
 The functions above keep their names and types, and read their answer
 from the definition. The lookups by name and by path piece go through

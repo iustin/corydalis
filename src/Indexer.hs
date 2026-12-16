@@ -303,7 +303,9 @@ data SymbolDef = SymbolDef
     -- ^ Whether the symbol is searched only when a search names it: a
     -- quick search word without a symbol doesn't try it. For symbols
     -- whose search reads every picture, rather than the folders'
-    -- statistics.
+    -- statistics, and for those that a word would match by chance: the
+    -- numbers other than the dates (@2018@ would also be ISO 2000, its
+    -- nearest third of a stop).
   , sdAtoms      :: !AtomBuilder
     -- ^ How the symbol's atoms are built from the text of a value.
   , sdMissing    :: !(Maybe Atom)
@@ -476,7 +478,7 @@ symbolDef TFStop = SymbolDef
   , sdHeading    = "F-stops"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdNamedOnly  = False
+  , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseApertureStop FStop
   , sdMissing    = Just (FStop OpNa)
   }
@@ -487,7 +489,7 @@ symbolDef TShutterSpeed = SymbolDef
   , sdHeading    = "Shutter speeds"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdNamedOnly  = False
+  , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseShutterStop ShutterSpeed
   , sdMissing    = Just (ShutterSpeed OpNa)
   }
@@ -498,7 +500,7 @@ symbolDef TIso = SymbolDef
   , sdHeading    = "ISO values"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdNamedOnly  = False
+  , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseIsoStop Iso
   , sdMissing    = Just (Iso OpNa)
   }
@@ -509,7 +511,7 @@ symbolDef TFocalLength = SymbolDef
   , sdHeading    = "Focal lengths (35 mm equivalent)"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdNamedOnly  = False
+  , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseEquivalentFocalLength FocalLength
   , sdMissing    = Just (FocalLength OpNa)
   }
@@ -599,7 +601,7 @@ symbolDef TRating = SymbolDef
   , sdHeading    = "Image ratings"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdNamedOnly  = False
+  , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseDecimal Rating
   , sdMissing    = Just (Rating OpNa)
   }
@@ -610,7 +612,7 @@ symbolDef TPplCnt = SymbolDef
   , sdHeading    = "People count"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdNamedOnly  = False
+  , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseDecimal PplCnt
   , sdMissing    = Nothing
   }
@@ -621,7 +623,7 @@ symbolDef TKwdCnt = SymbolDef
   , sdHeading    = "Keyword count"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdNamedOnly  = False
+  , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseDecimal KwdCnt
   , sdMissing    = Nothing
   }
@@ -654,7 +656,7 @@ symbolDef TMegapixels = SymbolDef
   , sdHeading    = "Megapixels"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdNamedOnly  = False
+  , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseMegapixelQuery Megapixels
   , sdMissing    = Just (Megapixels OpNa)
   }

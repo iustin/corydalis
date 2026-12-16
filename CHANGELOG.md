@@ -42,6 +42,10 @@
   field of view, and the list groups the lengths by the classic
   classes of lenses. The lens's own focal length has a search of its
   own, `physical-focal-length`.
+- A word of a quick search without a field name no longer tries the
+  numbers other than the year, such as the ISO or the megapixels, so
+  that `2018` finds the pictures of that year only; name the field to
+  search by one, as in `iso:400`.
 - The lists of the focal lengths, apertures, megapixels, shutter
   speeds and ISO speeds say what each group means, such as the class
   of the lenses, what an aperture does to the picture, or the cameras

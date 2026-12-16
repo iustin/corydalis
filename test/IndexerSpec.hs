@@ -641,15 +641,22 @@ spec = parallel $ do
       parseAtom "physical-focal-length" "<24mm" `shouldBe` Just (PhysicalFocalLength (OpLt 24))
       parseAtom "physical-focal-length" "4mm..6mm" `shouldBe` Just (PhysicalFocalLength (OpRange 4 6))
 
-    it "tries the physical focal length in a quick search only when named" $ do
+    it "tries the symbols that only named searches use only when named" $ do
       -- In an empty library, no atom finds anything, and the search
       -- holds all those that read the word.
       let symbolsOf w = case genQuickSearchParams allSymbols (testRepo []) w of
                           Right (_, Just q) -> atomSymbols q
                           other -> error (show other)
-      symbolsOf "4.3" `shouldNotSatisfy` elem TPhysicalFocalLength
-      symbolsOf "4.3" `shouldSatisfy` elem TFocalLength
-      symbolsOf "physical-focal-length:4.3" `shouldBe` [TPhysicalFocalLength]
+          numbers = [ TFStop, TShutterSpeed, TIso, TFocalLength, TPhysicalFocalLength
+                    , TMegapixels, TRating, TPplCnt, TKwdCnt ]
+      -- A number is tried as a date only: 2018 is a year, and not the
+      -- ISO 2000 nor any other number field.
+      symbolsOf "2018" `shouldSatisfy` elem TYear
+      forM_ ["2018", "4.3", "24"] $ \w ->
+        filter (`elem` numbers) (symbolsOf w) `shouldBe` []
+      -- Named, they are tried as any other symbol (see "builds, for
+      -- each symbol, atoms of that symbol").
+      symbolsOf "iso:2018" `shouldBe` [TIso]
 
     it "parses megapixels atoms" $ do
       parseAtom "megapixels" "24.2" `shouldBe` Just (Megapixels (OpEq (mpTyped "24.2")))
@@ -1234,7 +1241,9 @@ spec = parallel $ do
         [ TYear, TSeason, TMonth, TDay, TFStop, TShutterSpeed, TIso
         , TFocalLength, TPhysicalFocalLength, TRating, TPplCnt, TKwdCnt, TFlashSrc
         , TMegapixels, TEventKind ]
-      filter symbolNamedOnly symbols `shouldBe` [TPhysicalFocalLength]
+      filter symbolNamedOnly symbols `shouldBe`
+        [ TFStop, TShutterSpeed, TIso, TFocalLength, TPhysicalFocalLength, TRating
+        , TPplCnt, TKwdCnt, TMegapixels ]
 
     it "reports atomFindsFiles for events and combinators" $ do
       atomFindsFiles (Event (OpEqual "x")) `shouldBe` False
