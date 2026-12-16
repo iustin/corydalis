@@ -18,6 +18,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -}
 
 {-# LANGUAGE DeriveDataTypeable #-}
+{-# LANGUAGE DeriveFunctor      #-}
 {-# LANGUAGE DeriveGeneric      #-}
 {-# LANGUAGE NoImplicitPrelude  #-}
 {-# LANGUAGE OverloadedStrings  #-}
@@ -56,6 +57,7 @@ module Exposure ( ShutterStop
 
 import           Control.DeepSeq     (rwhnf)
 import           Data.Data           (Data)
+import           Data.List.NonEmpty  (NonEmpty (..))
 import qualified Data.Map.Strict     as Map
 import           Data.Store          (Store)
 import qualified Data.Text           as Text
@@ -322,7 +324,7 @@ data StepRange a
   = StepsUpTo !a        -- ^ This step, and every lower one.
   | StepsFromTo !a !a   -- ^ The steps from the first to the second.
   | StepsFrom !a        -- ^ This step, and every higher one.
-  deriving (Show, Eq, Ord)
+  deriving (Show, Eq, Ord, Functor)
 
 -- | A group of steps, which the list page of a setting shows as one
 -- row, and its name.
@@ -331,110 +333,70 @@ data StepGroup a = StepGroup
   , sgName  :: !Text
   } deriving (Show, Eq, Ord)
 
--- | The full stop at or below a step: a stop is three thirds, and
--- 'div' rounds down, also below zero.
-fullStop :: Int -> Int
-fullStop k = 3 * (k `div` 3)
-
--- | The steps of a full stop: the stop and its two thirds above it.
-stopRange :: Int -> (Int, Int)
-stopRange stop = (stop, stop + 2)
+-- | The range of the group of a step, given the first steps of the
+-- groups, in increasing order: below the first, a group of all the
+-- lower steps; from each one to the step before the next; from the
+-- last one, a group of all the higher steps.
+groupRange :: NonEmpty Int -> Int -> StepRange Int
+groupRange (lowest :| rest) k
+  | k < lowest  = StepsUpTo (lowest - 1)
+  | otherwise   = from lowest rest
+  where from start (next : more)
+          | k >= next = from next more
+          | otherwise = StepsFromTo start (next - 1)
+        from start [] = StepsFrom start
 
 -- | The group of a shutter speed: that of the full stop faster than
 -- it or equal to it, as each full stop holds the speeds up to the next
 -- one (1/250 s holds 1/200 s and 1/160 s), from faster than 1/16000 s
 -- to 30 s and slower.
 shutterGroup :: ShutterStop -> StepGroup ShutterStop
-shutterGroup (ShutterStop k)
-  | k < fastestShutterGroup =
-      StepGroup (StepsUpTo (ShutterStop (fastestShutterGroup - 1)))
-                ("faster than " <> name fastestShutterGroup)
-  | k >= slowestShutterGroup =
-      StepGroup (StepsFrom (ShutterStop slowestShutterGroup))
-                (name slowestShutterGroup <> " and slower")
-  | otherwise =
-      let stop = fullStop k
-          (lo, hi) = stopRange stop
-      in StepGroup (StepsFromTo (ShutterStop lo) (ShutterStop hi)) (name stop)
-  where name = showShutterStop . ShutterStop
+shutterGroup (ShutterStop k) = StepGroup (ShutterStop <$> range) (label range)
+  where range = groupRange shutterGroupStarts k
+        label (StepsUpTo end)    = "faster than " <> name (end + 1)
+        label (StepsFromTo lo _) = name lo
+        label (StepsFrom lo)     = name lo <> " and slower"
+        name = showShutterStop . ShutterStop
 
--- | The first full stop of shutter speed with a group of its own; the
--- faster speeds have one group.
-fastestShutterGroup :: Int
-fastestShutterGroup = shutterAt (1 / 16000)
-
--- | The last group of shutter speeds, which holds this one and every
--- slower one.
-slowestShutterGroup :: Int
-slowestShutterGroup = shutterAt 30
+-- | The first steps of the groups of shutter speeds, the full stops
+-- from 1/16000 s to 30 s.
+shutterGroupStarts :: NonEmpty Int
+shutterGroupStarts =
+  (shutterAt . recip <$>
+     16000 :| [8000, 4000, 2000, 1000, 500, 250, 125, 60, 30, 15, 8, 4, 2])
+  <> (shutterAt <$> 1 :| [2, 4, 8, 15, 30])
 
 -- | The group of an aperture: that of the classic marking at or below
--- it (f/2 holds f/2.2 and f/2.5), from below f/1 to f/22 and smaller.
+-- it (f/2 holds f/2.2 and f/2.5), from under f/1 to f/22 and smaller.
 apertureGroup :: ApertureStop -> StepGroup ApertureStop
-apertureGroup (ApertureStop k)
-  | k < apertureF1 =
-      StepGroup (StepsUpTo (ApertureStop (apertureF1 - 1))) "under f/1"
-  | k >= smallestApertureGroup =
-      StepGroup (StepsFrom (ApertureStop smallestApertureGroup))
-                (name smallestApertureGroup <> " and smaller")
-  | otherwise =
-      -- Some start is above k, which is below the last one, so the
-      -- default is never used.
-      let starts = apertureGroupStarts
-          (start, next) = fromMaybe (k, k + 1) $
-                            find (\(_, n) -> k < n) (zip starts (drop 1 starts))
-      in StepGroup (StepsFromTo (ApertureStop start) (ApertureStop (next - 1)))
-                   (name start)
-  where name = ("f/" <>) . showApertureStop . ApertureStop
+apertureGroup (ApertureStop k) = StepGroup (ApertureStop <$> range) (label range)
+  where range = groupRange apertureGroupStarts k
+        label (StepsUpTo end)    = "under " <> name (end + 1)
+        label (StepsFromTo lo _) = name lo
+        label (StepsFrom lo)     = name lo <> " and smaller"
+        name = ("f/" <>) . showApertureStop . ApertureStop
 
--- | The step of f/1, the first group of apertures; the larger ones
--- have one group.
-apertureF1 :: Int
-apertureF1 = apertureAt 1
-
--- | The first steps of the groups of apertures, the classic markings:
--- f/1, 1.2, 1.4, 1.8, 2, 2.8, 3.5, 4, 4.5, 5.6, 6.3, 8, 11 and 16, each
--- a group up to the next, and f/22 for the last one.
-apertureGroupStarts :: [Int]
+-- | The first steps of the groups of apertures, the classic markings
+-- from f/1 to f/22.
+apertureGroupStarts :: NonEmpty Int
 apertureGroupStarts =
-  map apertureAt
-    [1, 1.2, 1.4, 1.8, 2, 2.8, 3.5, 4, 4.5, 5.6, 6.3, 8, 11, 16, 22]
-
--- | The last group of apertures, which holds this one and every
--- smaller one.
-smallestApertureGroup :: Int
-smallestApertureGroup = apertureAt 22
+  apertureAt <$>
+    1 :| [1.2, 1.4, 1.8, 2, 2.8, 3.5, 4, 4.5, 5.6, 6.3, 8, 11, 16, 22]
 
 -- | The group of an ISO speed: that of the full stop at or below it,
 -- as each full stop holds the two thirds above it (ISO 100 holds ISO
--- 125 and 160), from below ISO 64 (ISO 50 and lower) and ISO 64 (and
--- 80) to ISO 25600 and higher.
+-- 125 and 160), from under ISO 64 to ISO 25600 and higher.
 isoGroup :: IsoStop -> StepGroup IsoStop
-isoGroup (IsoStop k)
-  | k < iso64 =
-      StepGroup (StepsUpTo (IsoStop (iso64 - 1))) ("under " <> name iso64)
-  | k < iso100 =
-      StepGroup (StepsFromTo (IsoStop iso64) (IsoStop (iso100 - 1)))
-                (name iso64)
-  | k >= highestIsoGroup =
-      StepGroup (StepsFrom (IsoStop highestIsoGroup))
-                (name highestIsoGroup <> " and higher")
-  | otherwise =
-      let stop = fullStop k
-          (lo, hi) = stopRange stop
-      in StepGroup (StepsFromTo (IsoStop lo) (IsoStop hi)) (name stop)
-  where name = ("ISO " <>) . showIsoStop . IsoStop
+isoGroup (IsoStop k) = StepGroup (IsoStop <$> range) (label range)
+  where range = groupRange isoGroupStarts k
+        label (StepsUpTo end)    = "under " <> name (end + 1)
+        label (StepsFromTo lo _) = name lo
+        label (StepsFrom lo)     = name lo <> " and higher"
+        name = ("ISO " <>) . showIsoStop . IsoStop
 
--- | The step of ISO 64, the base ISO of some cameras, which has a group
--- of its own (with ISO 80) below the full stops from ISO 100.
-iso64 :: Int
-iso64 = isoAt 64
-
--- | The step of ISO 100, the first full stop with a group of its own.
-iso100 :: Int
-iso100 = isoAt 100
-
--- | The last group of ISO speeds, which holds this one and every
--- higher one.
-highestIsoGroup :: Int
-highestIsoGroup = isoAt 25600
+-- | The first steps of the groups of ISO speeds: ISO 64, the base ISO
+-- of some cameras (with ISO 80), then the full stops from ISO 100 to
+-- ISO 25600.
+isoGroupStarts :: NonEmpty Int
+isoGroupStarts =
+  isoAt <$> 64 :| [100, 200, 400, 800, 1600, 3200, 6400, 12800, 25600]
