@@ -95,8 +95,8 @@ instance NFData IsoStop where
   rnf = rwhnf
 
 -- | The nearest third of a stop of a value, given how many thirds of
--- a stop double it, from a value at step zero; only for a positive and
--- finite value. Step by step:
+-- a stop double it, from a value at step zero; for a positive and
+-- finite value (see 'positive'). Step by step:
 --
 -- 1. @v / zero@ makes the value relative to step zero (1 s, f/1 or ISO
 --    100): ISO 400 becomes 4.
@@ -122,14 +122,45 @@ instance NFData IsoStop where
 --    below halfway (25.4999999… for 25.5) read as halfway too; it is
 --    far too small to move any other value to the next step.
 --
--- A value that isn't positive and finite (zero, a negative number,
--- NaN or infinity) has no step, so the logarithm, and so its 'floor',
--- is always finite.
-nearestThird :: Double -> Double -> Double -> Maybe Int
-nearestThird thirds zero v
-  | v > 0 && not (isInfinite v) =
-      Just . floor $ thirds * logBase 2 (v / zero) + 0.5 + 1e-9
-  | otherwise = Nothing
+nearestThird :: Double -> Double -> Double -> Int
+nearestThird thirds zero v =
+  floor $ thirds * logBase 2 (v / zero) + 0.5 + 1e-9
+
+-- | A value that has a step: one that is positive and finite. Zero, a
+-- negative number, NaN and infinity have none, so the logarithm of a
+-- value, and so its 'floor', is always finite.
+positive :: Double -> Maybe Double
+positive v = v <$ guard (v > 0 && not (isInfinite v))
+
+-- | The step of a time in seconds: thirds of a stop from 1 s, three
+-- for each doubling of the time (a stop doubles it), so 2 s is 3, 1/2 s
+-- is -3 and 1/250 s is -24; the faster speeds have the lower steps.
+-- Also for the marked speeds that the code names, such as the bounds.
+shutterAt :: Double -> Int
+shutterAt = nearestThird 3 1
+
+-- | The step of an f-number: thirds of a stop from f/1, six for each
+-- doubling of the f-number (a stop multiplies it by the square root
+-- of two), so f/1.4 is 3, f/2 is 6 and f/2.8 is 9; the larger
+-- apertures have the lower steps.
+--
+-- f/0.95 is an exception. Its nearest third is f/1 (step 0), as it is
+-- less than a sixth of a stop (f/0.945) below it, but lenses of f/0.95
+-- are faster than those of f/1 and sold as such, so a value from
+-- f/0.945 up to f/0.975 (halfway between f/0.95 and f/1) that would
+-- read as step 0 reads as the step below, -1, which is named f/0.95.
+-- That step then holds f/0.84 to f/0.975, about a third and a
+-- quarter wide.
+apertureAt :: Double -> Int
+apertureAt n = belowOne (nearestThird 6 1 n)
+  where belowOne k | k == 0 && n < 0.975 = k - 1
+                   | otherwise           = k
+
+-- | The step of an ISO speed: thirds of a stop from ISO 100, three for
+-- each doubling of the speed (a stop doubles it), so ISO 200 is 3, ISO
+-- 400 is 6 and ISO 50 is -3.
+isoAt :: Double -> Int
+isoAt = nearestThird 3 100
 
 -- | The lowest and the highest step of a scale. Each scale is bounded
 -- a little beyond the values of real cameras and lenses, so that the
@@ -150,44 +181,27 @@ boundStep (lowest, highest) k = k <$ guard (lowest <= k && k <= highest)
 -- | The bounds of the shutter speeds: 1/64000 s to 1 hour (whose
 -- nearest third is named 3300 s).
 shutterBounds :: Bounds
-shutterBounds = (-48, 35)
+shutterBounds = (shutterAt (1 / 64000), shutterAt 3600)
 
 -- | The bounds of the apertures: f/0.25 to f/128.
 apertureBounds :: Bounds
-apertureBounds = (-12, 42)
+apertureBounds = (apertureAt 0.25, apertureAt 128)
 
 -- | The bounds of the ISO speeds: ISO 1 to ISO 512000.
 isoBounds :: Bounds
-isoBounds = (-20, 37)
+isoBounds = (isoAt 1, isoAt 512000)
 
--- | The step of a time in seconds: thirds of a stop from 1 s, three
--- for each doubling of the time (a stop doubles it), so 2 s is 3, 1/2 s
--- is -3 and 1/250 s is -24; the faster speeds have the lower steps.
+-- | The step of a time in seconds, if it has one.
 shutterThird :: Double -> Maybe Int
-shutterThird = nearestThird 3 1
+shutterThird = fmap shutterAt . positive
 
--- | The step of an f-number: thirds of a stop from f/1, six for each
--- doubling of the f-number (a stop multiplies it by the square root
--- of two), so f/1.4 is 3, f/2 is 6 and f/2.8 is 9; the larger
--- apertures have the lower steps.
---
--- f/0.95 is an exception. Its nearest third is f/1 (step 0), as it is
--- less than a sixth of a stop (f/0.945) below it, but lenses of f/0.95
--- are faster than those of f/1 and sold as such, so a value from
--- f/0.945 up to f/0.975 (halfway between f/0.95 and f/1) that would
--- read as step 0 reads as the step below, -1, which is named f/0.95.
--- That step then holds f/0.84 to f/0.975, about a third and a
--- quarter wide.
+-- | The step of an f-number, if it has one.
 apertureThird :: Double -> Maybe Int
-apertureThird n = belowOne <$> nearestThird 6 1 n
-  where belowOne 0 | n < 0.975 = -1
-        belowOne k             = k
+apertureThird = fmap apertureAt . positive
 
--- | The step of an ISO speed: thirds of a stop from ISO 100, three for
--- each doubling of the speed (a stop doubles it), so ISO 200 is 3, ISO
--- 400 is 6 and ISO 50 is -3. An ISO speed is a whole number.
+-- | The step of an ISO speed, a whole number, if it has one.
 isoThird :: Integer -> Maybe Int
-isoThird = nearestThird 3 100 . fromInteger
+isoThird = fmap isoAt . positive . fromInteger
 
 -- | The shutter speed of a file's time in seconds.
 shutterStop :: Double -> Maybe ShutterStop
@@ -201,15 +215,14 @@ apertureStop = fmap (ApertureStop . clampStep apertureBounds) . apertureThird
 isoStop :: Integer -> Maybe IsoStop
 isoStop = fmap (IsoStop . clampStep isoBounds) . isoThird
 
--- | The names of the steps of a scale, from a first step: the
--- markings of cameras.
-markings :: Int -> [Double] -> Map.Map Int Double
-markings lowest = Map.fromList . zip [lowest ..]
+-- | The names of the steps of a scale, the markings of cameras, each
+-- by its own step.
+markings :: (Double -> Int) -> [Double] -> Map.Map Int Double
+markings step = Map.fromList . map (\v -> (step v, v))
 
--- | The fast shutter speeds, from 1/2 s, by their denominators, from
--- the fastest.
+-- | The fast shutter speeds, from 1/2 s, by their denominators.
 fastShutters :: Map.Map Int Double
-fastShutters = markings (-48) $ reverse
+fastShutters = markings (shutterAt . recip)
   [ 2, 2.5, 3, 4, 5, 6, 8, 10, 13, 15, 20, 25, 30, 40, 50, 60, 80, 100
   , 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250, 1600, 2000
   , 2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000, 20000
@@ -217,20 +230,20 @@ fastShutters = markings (-48) $ reverse
 
 -- | The slow shutter speeds, slower than 1/2 s, in seconds.
 slowShutters :: Map.Map Int Double
-slowShutters = markings (-2)
+slowShutters = markings shutterAt
   [ 0.6, 0.8, 1, 1.3, 1.6, 2, 2.5, 3.2, 4, 5, 6, 8, 10, 13, 15, 20, 25
   , 30 ]
 
 -- | The marked apertures, from f/0.8 to f/128.
 apertures :: Map.Map Int Double
-apertures = markings (-2)
+apertures = markings apertureAt
   [ 0.8, 0.95, 1, 1.1, 1.2, 1.4, 1.6, 1.8, 2, 2.2, 2.5, 2.8, 3.2, 3.5, 4
   , 4.5, 5, 5.6, 6.3, 7.1, 8, 9, 10, 11, 13, 14, 16, 18, 20, 22, 25, 29
   , 32, 36, 40, 45, 51, 57, 64, 72, 80, 90, 101, 114, 128 ]
 
 -- | The marked ISO speeds, from ISO 10 to ISO 512000.
 isoSpeeds :: Map.Map Int Double
-isoSpeeds = markings (-10)
+isoSpeeds = markings isoAt
   [ 10, 12, 16, 20, 25, 32, 40, 50, 64, 80, 100, 125, 160, 200, 250, 320
   , 400, 500, 640, 800, 1000, 1250, 1600, 2000, 2500, 3200, 4000, 5000
   , 6400, 8000, 10000, 12800, 16000, 20000, 25600, 32000, 40000, 51200
@@ -263,8 +276,12 @@ stepName names thirds zero k =
 -- cube root of two, as a third of a stop slower does the time.
 showShutterStop :: ShutterStop -> Text
 showShutterStop (ShutterStop k)
-  | k <= -3   = "1/" <> stepName fastShutters (-3) 1 k <> "s"
-  | otherwise = stepName slowShutters 3 1 k <> "s"
+  | k <= halfSecond = "1/" <> stepName fastShutters (-3) 1 k <> "s"
+  | otherwise       = stepName slowShutters 3 1 k <> "s"
+
+-- | The slowest shutter speed named by its denominator.
+halfSecond :: Int
+halfSecond = shutterAt 0.5
 
 -- | The name of an aperture, without its @f/@: @2.8@. It reads back
 -- as the same aperture.
@@ -323,44 +340,79 @@ data StepGroup a = StepGroup
   , sgName  :: !Text
   } deriving (Show, Eq, Ord)
 
+-- | The full stop at or below a step: a stop is three thirds, and
+-- 'div' rounds down, also below zero.
+fullStop :: Int -> Int
+fullStop k = 3 * (k `div` 3)
+
+-- | The steps of a full stop: the stop and its two thirds above it.
+stopRange :: Int -> (Int, Int)
+stopRange stop = (stop, stop + 2)
+
 -- | The group of a shutter speed: that of the full stop faster than
 -- it or equal to it, as each full stop holds the speeds up to the next
 -- one (1/250 s holds 1/200 s and 1/160 s), from faster than 1/16000 s
 -- to 30 s and slower.
 shutterGroup :: ShutterStop -> StepGroup ShutterStop
 shutterGroup (ShutterStop k)
-  | k < fastest = StepGroup (StepsUpTo (ShutterStop (fastest - 1)))
-                    ("faster than " <> name fastest)
-  | k >= slowest = StepGroup (StepsFrom (ShutterStop slowest))
-                     (name slowest <> " and slower")
-  | otherwise = StepGroup (StepsFromTo (ShutterStop stop) (ShutterStop (stop + 2)))
-                  (name stop)
-  where fastest = -42
-        slowest = 15
-        stop = 3 * (k `div` 3)
-        name = showShutterStop . ShutterStop
+  | k < fastestShutterGroup =
+      StepGroup (StepsUpTo (ShutterStop (fastestShutterGroup - 1)))
+                ("faster than " <> name fastestShutterGroup)
+  | k >= slowestShutterGroup =
+      StepGroup (StepsFrom (ShutterStop slowestShutterGroup))
+                (name slowestShutterGroup <> " and slower")
+  | otherwise =
+      let stop = fullStop k
+          (lo, hi) = stopRange stop
+      in StepGroup (StepsFromTo (ShutterStop lo) (ShutterStop hi)) (name stop)
+  where name = showShutterStop . ShutterStop
+
+-- | The first full stop of shutter speed with a group of its own; the
+-- faster speeds have one group.
+fastestShutterGroup :: Int
+fastestShutterGroup = shutterAt (1 / 16000)
+
+-- | The last group of shutter speeds, which holds this one and every
+-- slower one.
+slowestShutterGroup :: Int
+slowestShutterGroup = shutterAt 30
 
 -- | The group of an aperture: that of the classic marking at or below
 -- it (f/2 holds f/2.2 and f/2.5), from below f/1 to f/22 and smaller.
 apertureGroup :: ApertureStop -> StepGroup ApertureStop
 apertureGroup (ApertureStop k)
-  | k < 0 = StepGroup (StepsUpTo (ApertureStop (-1))) "under f/1"
-  | k >= smallest = StepGroup (StepsFrom (ApertureStop smallest))
-                      (name smallest <> " and smaller")
+  | k < apertureF1 =
+      StepGroup (StepsUpTo (ApertureStop (apertureF1 - 1))) "under f/1"
+  | k >= smallestApertureGroup =
+      StepGroup (StepsFrom (ApertureStop smallestApertureGroup))
+                (name smallestApertureGroup <> " and smaller")
   | otherwise =
       -- Some start is above k, which is below the last one, so the
       -- default is never used.
-      let (start, next) = fromMaybe (k, k + 1) $
+      let starts = apertureGroupStarts
+          (start, next) = fromMaybe (k, k + 1) $
                             find (\(_, n) -> k < n) (zip starts (drop 1 starts))
       in StepGroup (StepsFromTo (ApertureStop start) (ApertureStop (next - 1)))
                    (name start)
-  where
-    -- The classic markings: f/1, 1.2, 1.4, 1.8, 2, 2.8, 3.5, 4, 4.5,
-    -- 5.6, 6.3, 8, 11 and 16, each a group up to the next, and f/22
-    -- for the last one.
-    starts = [0, 2, 3, 5, 6, 9, 11, 12, 13, 15, 16, 18, 21, 24, smallest]
-    smallest = 27
-    name = ("f/" <>) . showApertureStop . ApertureStop
+  where name = ("f/" <>) . showApertureStop . ApertureStop
+
+-- | The step of f/1, the first group of apertures; the larger ones
+-- have one group.
+apertureF1 :: Int
+apertureF1 = apertureAt 1
+
+-- | The first steps of the groups of apertures, the classic markings:
+-- f/1, 1.2, 1.4, 1.8, 2, 2.8, 3.5, 4, 4.5, 5.6, 6.3, 8, 11 and 16, each
+-- a group up to the next, and f/22 for the last one.
+apertureGroupStarts :: [Int]
+apertureGroupStarts =
+  map apertureAt
+    [1, 1.2, 1.4, 1.8, 2, 2.8, 3.5, 4, 4.5, 5.6, 6.3, 8, 11, 16, 22]
+
+-- | The last group of apertures, which holds this one and every
+-- smaller one.
+smallestApertureGroup :: Int
+smallestApertureGroup = apertureAt 22
 
 -- | The group of an ISO speed: that of the full stop at or below it,
 -- as each full stop holds the two thirds above it (ISO 100 holds ISO
@@ -368,10 +420,30 @@ apertureGroup (ApertureStop k)
 -- 80) to ISO 25600 and higher.
 isoGroup :: IsoStop -> StepGroup IsoStop
 isoGroup (IsoStop k)
-  | k < -2 = StepGroup (StepsUpTo (IsoStop (-3))) ("under " <> name (-2))
-  | k < 0  = StepGroup (StepsFromTo (IsoStop (-2)) (IsoStop (-1))) (name (-2))
-  | k >= highest = StepGroup (StepsFrom (IsoStop highest)) (name highest <> " and higher")
-  | otherwise = StepGroup (StepsFromTo (IsoStop stop) (IsoStop (stop + 2))) (name stop)
-  where highest = 24
-        stop = 3 * (k `div` 3)
-        name = ("ISO " <>) . showIsoStop . IsoStop
+  | k < iso64 =
+      StepGroup (StepsUpTo (IsoStop (iso64 - 1))) ("under " <> name iso64)
+  | k < iso100 =
+      StepGroup (StepsFromTo (IsoStop iso64) (IsoStop (iso100 - 1)))
+                (name iso64)
+  | k >= highestIsoGroup =
+      StepGroup (StepsFrom (IsoStop highestIsoGroup))
+                (name highestIsoGroup <> " and higher")
+  | otherwise =
+      let stop = fullStop k
+          (lo, hi) = stopRange stop
+      in StepGroup (StepsFromTo (IsoStop lo) (IsoStop hi)) (name stop)
+  where name = ("ISO " <>) . showIsoStop . IsoStop
+
+-- | The step of ISO 64, the base ISO of some cameras, which has a group
+-- of its own (with ISO 80) below the full stops from ISO 100.
+iso64 :: Int
+iso64 = isoAt 64
+
+-- | The step of ISO 100, the first full stop with a group of its own.
+iso100 :: Int
+iso100 = isoAt 100
+
+-- | The last group of ISO speeds, which holds this one and every
+-- higher one.
+highestIsoGroup :: Int
+highestIsoGroup = isoAt 25600
