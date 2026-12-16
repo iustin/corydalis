@@ -17,6 +17,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 -}
 
+{-# LANGUAGE CPP                #-}
 {-# LANGUAGE DeriveDataTypeable #-}
 {-# LANGUAGE DeriveGeneric      #-}
 {-# LANGUAGE NoImplicitPrelude  #-}
@@ -44,11 +45,16 @@ module Exif.MegapixelCount ( MegapixelCount
                            , queryLowest
                            , queryHighest
                            , megapixelGroup
+#ifdef TEST
+                           , megapixelGroupStarts
+                           , megapixelNotes
+#endif
                            ) where
 
 import           Control.DeepSeq     (rwhnf)
 import           Data.Data           (Data)
 import           Data.List.NonEmpty  (NonEmpty (..))
+import qualified Data.Map.Strict     as Map
 import           Data.Store          (Store)
 import qualified Data.Text           as Text
 
@@ -137,8 +143,9 @@ queryHighest (MegapixelQuery c@(MegapixelCount t) whole)
 -- upper one.
 megapixelGroup :: MegapixelCount -> StepGroup MegapixelCount
 megapixelGroup (MegapixelCount t) =
-  StepGroup (MegapixelCount <$> range) (label range) ""
+  StepGroup (MegapixelCount <$> range) (label range) note
   where range = groupRange megapixelGroupStarts t
+        note = groupNote megapixelNotes range
         label (StepsUpTo end)     = "under " <> name (end + 1) <> " MP"
         label (StepsFromTo lo hi) = name lo <> " to " <> name (hi + 1) <> " MP"
         label (StepsFrom lo)      = name lo <> " MP and more"
@@ -153,3 +160,24 @@ megapixelGroup (MegapixelCount t) =
 megapixelGroupStarts :: NonEmpty Int
 megapixelGroupStarts =
   tenths <$> 1 :| [2.5, 4.5, 7.5, 11, 14, 19, 23, 28, 34, 43, 55, 80]
+
+-- | The cameras that take pictures of the counts of each group, and
+-- when, roughly, from the lowest count of each group: what a count
+-- says of the camera behind a picture.
+megapixelNotes :: Map.Map Int Text
+megapixelNotes = Map.fromList
+  [ (minBound, "web exports, early phones")
+  , (tenths 1, "first compacts, about 1998 to 2001")
+  , (tenths 2.5, "early digital, about 2000 to 2003")
+  , (tenths 4.5, "first DSLRs, about 2002 to 2006")
+  , (tenths 7.5, "8 to 10 MP, about 2004 to 2008")
+  , (tenths 11, "12 MP, phones' default since about 2015")
+  , (tenths 14, "16 MP APS-C and Micro Four Thirds")
+  , (tenths 19, "20 MP")
+  , (tenths 23, "24 MP full frame and APS-C")
+  , (tenths 28, "30 to 33 MP")
+  , (tenths 34, "36 to 42 MP high resolution")
+  , (tenths 43, "45 to 50 MP, phones' full size")
+  , (tenths 55, "60 MP")
+  , (tenths 80, "medium format, 100 MP and up phones")
+  ]

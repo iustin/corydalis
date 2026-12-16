@@ -98,20 +98,28 @@ spec = parallel $ withApp $ do
     htmlCount "#itemlist td[data-sort]" 3
     forM_ (zip [1 :: Int ..] ["1/8000s", "1/1000s", "1/60s"]) $ \(pos, speed) ->
       htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "]") speed
-  it "lists the apertures by their classic markings, each with its search" $ do
+  it "lists the apertures by their classic markings, each with its search and note" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages
       [ exifImage config "lenses" name $ \e -> e { exifAperture = Just n }
-      | (name, n) <- [("a", 2), ("b", 2.2), ("c", 2.5), ("d", 1.2), ("e", 0.95)] ]
+      | (name, n) <- [ ("a", 2), ("b", 2.2), ("c", 2.5), ("d", 1.2), ("e", 0.95)
+                     , ("f", 4) ] ]
     login
     checkRoute $ ListItemsR TFStop
     -- Each row searches for its apertures: from its marking to the
     -- next, or the open range below f/1.
-    htmlCount "#itemlist tbody tr" 3
-    forM_ (zip3 [0 :: Int ..] ["under f/1", "f/1.2", "f/2"]
-                ["%3C%3D0.95", "1.2", "2..2.5"]) $ \(pos, name, search) -> do
+    htmlCount "#itemlist tbody tr" 4
+    forM_ (zip3 [0 :: Int ..] ["under f/1", "f/1.2", "f/2", "f/4"]
+                ["%3C%3D0.95", "1.2", "2..2.5", "4"]) $ \(pos, name, search) -> do
       htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "]") name
       htmlCount ("#itemlist td[data-sort=" ++ tshow pos ++ "] a[href$=?f-stop=" ++ search ++ "]") 2
+    -- The rows' notes, muted after their names; f/4 has none.
+    forM_ (zip [0 :: Int ..] [ "very shallow depth of field (on a camera)"
+                             , "very shallow depth of field (on a camera)"
+                             , "shallow depth of field (on a camera)" ]) $ \(pos, note) ->
+      htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "] span.text-muted") note
+    htmlNoneContain "#itemlist td[data-sort=2]" "very"
+    htmlCount "#itemlist td[data-sort=3] span.text-muted" 0
   it "lists the megapixel counts by their groups, each with its search" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages

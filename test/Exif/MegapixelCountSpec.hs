@@ -107,6 +107,8 @@ spec = parallel $ do
         [ "under 1 MP", "1 to 2.5 MP", "2.5 to 4.5 MP", "4.5 to 7.5 MP", "7.5 to 11 MP"
         , "11 to 14 MP", "14 to 19 MP", "19 to 23 MP", "23 to 28 MP", "28 to 34 MP"
         , "34 to 43 MP", "43 to 55 MP", "55 to 80 MP", "80 MP and more" ]
+    it "changes the notes only where a group starts" $
+      notesStartGroups megapixelGroupStarts megapixelNotes
     it "orders the typed counts by the lowest count that they stand for, then the highest" $
       map (\(a, b) -> (\qa qb -> (querySpan (min qa qb), querySpan (max qa qb)))
                         <$> parseMegapixelQuery a <*> parseMegapixelQuery b)

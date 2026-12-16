@@ -17,6 +17,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 -}
 
+{-# LANGUAGE CPP                #-}
 {-# LANGUAGE DeriveDataTypeable #-}
 {-# LANGUAGE DeriveGeneric      #-}
 {-# LANGUAGE NoImplicitPrelude  #-}
@@ -36,11 +37,16 @@ module Exif.EquivalentFocalLength ( EquivalentFocalLength
                                   , parseEquivalentFocalLength
                                   , showEquivalentFocalLength
                                   , focalLengthGroup
+#ifdef TEST
+                                  , focalLengthGroupStarts
+                                  , focalLengthNotes
+#endif
                                   ) where
 
 import           Control.DeepSeq     (rwhnf)
 import           Data.Data           (Data)
 import           Data.List.NonEmpty  (NonEmpty (..))
+import qualified Data.Map.Strict     as Map
 import           Data.Store          (Store)
 import qualified Data.Text           as Text
 
@@ -83,14 +89,29 @@ showEquivalentFocalLength (EquivalentFocalLength mm) = sformat (int % "mm") mm
 -- lengths up to 49 mm), from under 14 mm to 500 mm and longer.
 focalLengthGroup :: EquivalentFocalLength -> StepGroup EquivalentFocalLength
 focalLengthGroup (EquivalentFocalLength mm) =
-  StepGroup (EquivalentFocalLength <$> range) (label range) ""
+  StepGroup (EquivalentFocalLength <$> range) (label range) note
   where range = groupRange focalLengthGroupStarts mm
+        note = groupNote focalLengthNotes range
         label (StepsUpTo end)     = "under " <> name (end + 1)
         label (StepsFromTo lo hi) = sformat int lo <> " to " <> name (hi + 1)
         label (StepsFrom lo)      = name lo <> " and longer"
         name = showEquivalentFocalLength . EquivalentFocalLength
 
 -- | The primes that start the classes of lenses: ultra-wide below 24
--- mm, wide from 24 to 35, normal from 35 to 85, and longer ones above.
+-- mm, wide from 24 to 35, normal from 35 to 50, and longer ones above
+-- (see 'focalLengthNotes').
 focalLengthGroupStarts :: NonEmpty Int
 focalLengthGroupStarts = 14 :| [24, 35, 50, 85, 135, 200, 300, 500]
+
+-- | The class of the lenses of each group, from the shortest group of
+-- each class.
+focalLengthNotes :: Map.Map Int Text
+focalLengthNotes = Map.fromList
+  [ (minBound, "ultra-wide")
+  , (24, "wide")
+  , (35, "normal")
+  , (50, "normal to short telephoto")
+  , (85, "portrait")
+  , (135, "telephoto")
+  , (300, "super-telephoto")
+  ]

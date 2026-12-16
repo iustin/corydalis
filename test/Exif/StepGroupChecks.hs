@@ -24,7 +24,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Exif.StepGroupChecks ( showGroup
                             , groupsHold
+                            , notesStartGroups
                             ) where
+
+import           Data.List.NonEmpty (NonEmpty)
+import qualified Data.Map.Strict    as Map
 
 import           Exif.StepGroup
 import           TestImport
@@ -52,3 +56,11 @@ groupsHold groupOf s t = do
   -- The groups don't overlap: a step in the range of a group is in
   -- that group.
   when (inRange (sgRange (groupOf s)) t) $ groupOf t `shouldBe` groupOf s
+
+-- | Checks that a table of notes changes its note only at the first
+-- step of a group (past its entry at 'minBound'), so that each note
+-- holds for whole groups: an entry inside a group would leave that
+-- group with the note before it.
+notesStartGroups :: NonEmpty Int -> Map.Map Int Text -> Expectation
+notesStartGroups starts notes =
+  filter (`notElem` starts) (Map.keys (Map.delete minBound notes)) `shouldBe` []

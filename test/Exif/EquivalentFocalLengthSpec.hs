@@ -86,6 +86,8 @@ spec = parallel $ do
         `shouldBe`
         [ "under 14mm", "14 to 24mm", "24 to 35mm", "35 to 50mm", "50 to 85mm"
         , "85 to 135mm", "135 to 200mm", "200 to 300mm", "300 to 500mm", "500mm and longer" ]
+    it "changes the notes only where a group starts" $
+      notesStartGroups focalLengthGroupStarts focalLengthNotes
     prop "puts each length in its group, in the order of the lengths" $
       forAll lengths $ \v -> forAll lengths $ \w ->
         case (equivalentFocalLength v, equivalentFocalLength w) of
