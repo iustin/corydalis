@@ -114,13 +114,13 @@ import           Yesod                       (PathPiece (..))
 
 
 import           AtomTypes
-import           EquivalentFocalLength
 import           Exif
-import           Exposure
-import           MegapixelCount
+import           Exif.EquivalentFocalLength
+import           Exif.Exposure
+import           Exif.MegapixelCount
+import           Exif.StepGroup
 import           Repository
 import           Repository.State
-import           StepGroup
 
 import           Types                       hiding (Event (..))
 import           Types                       (eventName)

@@ -135,10 +135,12 @@ library:
     - AtomTypes
     - Cache
     - Cache.Rename
-    - EquivalentFocalLength
     - Exif
+    - Exif.EquivalentFocalLength
+    - Exif.Exposure
     - Exif.Load
-    - Exposure
+    - Exif.MegapixelCount
+    - Exif.StepGroup
     - Foundation
     - Handler.Browse
     - Handler.Camera
@@ -165,7 +167,6 @@ library:
     - Import
     - Import.NoFoundation
     - Indexer
-    - MegapixelCount
     - Model
     - Pics
     - Repository
@@ -179,7 +180,6 @@ library:
     - Settings.Development
     - Settings.StaticFiles
     - Stats
-    - StepGroup
     - Types
     - Users
     - Utils.Logging

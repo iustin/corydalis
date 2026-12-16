@@ -35,22 +35,22 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- classic markings (full stops for shutter speeds and ISO, the
 -- common marked apertures).
 
-module Exposure ( ShutterStop
-                , ApertureStop
-                , IsoStop
-                , shutterStop
-                , apertureStop
-                , isoStop
-                , parseShutterStop
-                , parseApertureStop
-                , parseIsoStop
-                , showShutterStop
-                , showApertureStop
-                , showIsoStop
-                , shutterGroup
-                , apertureGroup
-                , isoGroup
-                ) where
+module Exif.Exposure ( ShutterStop
+                     , ApertureStop
+                     , IsoStop
+                     , shutterStop
+                     , apertureStop
+                     , isoStop
+                     , parseShutterStop
+                     , parseApertureStop
+                     , parseIsoStop
+                     , showShutterStop
+                     , showApertureStop
+                     , showIsoStop
+                     , shutterGroup
+                     , apertureGroup
+                     , isoGroup
+                     ) where
 
 import           Control.DeepSeq     (rwhnf)
 import           Data.Data           (Data)
@@ -59,8 +59,8 @@ import qualified Data.Map.Strict     as Map
 import           Data.Store          (Store)
 import qualified Data.Text           as Text
 
+import           Exif.StepGroup
 import           Import.NoFoundation
-import           StepGroup
 import           Utils.Parsing       (parseDecimal, parseReal)
 
 -- | A shutter speed, as the number of thirds of a stop from one

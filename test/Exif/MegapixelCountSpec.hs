@@ -20,15 +20,15 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
-module MegapixelCountSpec (spec) where
+module Exif.MegapixelCountSpec (spec) where
 
 import           Data.Either     (isLeft)
 import           Formatting      (fixed, int, sformat)
 import           Test.QuickCheck (Gen, choose, forAll, oneof)
 
-import           MegapixelCount
-import           StepGroup       (StepGroup (..))
-import           StepGroupChecks
+import           Exif.MegapixelCount
+import           Exif.StepGroup  (StepGroup (..))
+import           Exif.StepGroupChecks
 import           TestImport
 
 -- | Megapixel counts, from the smallest pictures to panoramas, with

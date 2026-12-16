@@ -36,16 +36,16 @@ import           ClassyPrelude                  as X hiding (Handler, delete,
 import           Database.Persist               as X hiding (get)
 import           Database.Persist.Sql           (SqlPersistM,
                                                  runSqlPersistMPool)
-import           EquivalentFocalLength          (EquivalentFocalLength,
-                                                 equivalentFocalLength)
 import           Exif                           (EExif, Exif (..),
                                                  ExifTime (..))
-import           Exposure                       (ApertureStop, IsoStop,
+import           Exif.EquivalentFocalLength     (EquivalentFocalLength,
+                                                 equivalentFocalLength)
+import           Exif.Exposure                  (ApertureStop, IsoStop,
                                                  ShutterStop, apertureStop,
                                                  isoStop, shutterStop)
-import           Foundation                     as X
-import           MegapixelCount                 (MegapixelQuery,
+import           Exif.MegapixelCount            (MegapixelQuery,
                                                  parseMegapixelQuery)
+import           Foundation                     as X
 import           Model                          as X
 import           Repository                     (File (..), Image (..),
                                                  InodeInfo (..), MediaType (..),
@@ -1058,7 +1058,7 @@ setTimes :: FilePath -> POSIXTime -> IO ()
 setTimes path t = Files.setFileTimesHiRes path t t
 
 -- | The step of an exposure setting that a test gives, which must have
--- one (see "Exposure").
+-- one (see "Exif.Exposure").
 exposureStep :: (Show v) => String -> (v -> Maybe a) -> v -> a
 exposureStep what step v =
   fromMaybe (error ("no " ++ what ++ " step for " ++ show v)) (step v)

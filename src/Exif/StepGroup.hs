@@ -24,10 +24,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- (thirds of a stop, tenths of a megapixel): one row for each group,
 -- which links to the search for its steps.
 
-module StepGroup ( StepRange(..)
-                 , StepGroup(..)
-                 , groupRange
-                 ) where
+module Exif.StepGroup ( StepRange(..)
+                      , StepGroup(..)
+                      , groupRange
+                      ) where
 
 import           Data.List.NonEmpty  (NonEmpty (..))
 

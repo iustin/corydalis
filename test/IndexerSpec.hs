@@ -46,11 +46,11 @@ import           Test.QuickCheck     (Arbitrary (..), Gen, choose,
                                       withMaxSuccess, (==>))
 
 import           AtomTypes
-import           EquivalentFocalLength
 import           Exif
-import           Exposure
+import           Exif.EquivalentFocalLength
+import           Exif.Exposure
+import           Exif.MegapixelCount
 import           Indexer
-import           MegapixelCount
 import           Repository
 import           Repository.Build    (finishFolder, folderHint, hintMinPics)
 import           TestImport          hiding (Event (Event))
@@ -269,12 +269,12 @@ statsAtomGens values =
                 , OpFuzzy . makeFuzzy <$> svPart values
                 , return OpMissing ]
 
--- | The step of an exposure setting (see "Exposure"), from the values
+-- | The step of an exposure setting (see "Exif.Exposure"), from the values
 -- of a generator that have one.
 genStep :: (v -> Maybe a) -> Gen v -> Gen a
 genStep step genValue = (step <$> genValue) `suchThatMap` id
 
--- | A megapixel count as typed in a search (see "MegapixelCount"): a
+-- | A megapixel count as typed in a search (see "Exif.MegapixelCount"): a
 -- value of a generator, typed as a whole number or with its tenth,
 -- if it is a count.
 genMegapixelQuery :: Gen Double -> Gen MegapixelQuery
