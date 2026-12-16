@@ -381,9 +381,10 @@ The search atoms are:
   without one counts as missing (`no-focal-length`)
 - physical-focal-length (numeric, in millimetres, e.g. `4.3` or
   `4.3mm`): the focal length of the lens as the file gives it,
-  without conversion into the 35 mm equivalent; a quick search tries
-  it only when named (`physical-focal-length:4.3`), as its search
-  reads every picture, which is slower than the others
+  without conversion into the 35 mm equivalent; as the other numbers
+  but the dates, a quick search tries it only when named
+  (`physical-focal-length:4.3`); its search reads every picture, which
+  is slower than the others
 - problem (this is what can be potentially errors; right now limited
   to exif metadata read issues); only available to logged in users, as
   the messages can name paths on the server
@@ -603,8 +604,10 @@ in capability:
   - in case it contains a colon (':'), then it is split in two around
     it, and the prefix is tried as a keyword; if successful, this is
     the search element that will be used for the word
-  - if not, each atom type is tried, except the physical focal length
-    (it reads every picture, so it is tried only when named); if a
+  - if not, each atom type is tried, except those tried only when
+    named: the numbers other than the dates (f-stop, shutter speed,
+    ISO, the focal lengths, megapixels, rating and the counts of people
+    and keywords), so that a number is tried only as a date; if a
     single one matches, that is used, if multiple match, they're
     combined with `or`;
 - the tries mentioned above are fuzzy matches for string atoms, and
