@@ -607,7 +607,9 @@ in capability:
   - if not, each atom type is tried, except those tried only when
     named: the numbers other than the dates (f-stop, shutter speed,
     ISO, the focal lengths, megapixels, rating and the counts of people
-    and keywords), so that a number is tried only as a date; if a
+    and keywords), so that a number is tried only as a date, and the
+    technical ones (problem, type, file name, status, folder class and
+    the flash source and mode), whose values are common words; if a
     single one matches, that is used, if multiple match, they're
     combined with `or`;
 - the tries mentioned above are fuzzy matches for string atoms, and

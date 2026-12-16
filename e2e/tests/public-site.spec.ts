@@ -228,7 +228,7 @@ test.describe('logged in user', () => {
     let r = await get(page.request, '/search/images/list?problem=~jpeg');
     expect(r.status).toBe(200);
     expect(r.body).toContain('IMG_BAD');
-    r = await get(page.request, '/search/quick?q=jpeg');
+    r = await get(page.request, '/search/quick?q=problem:jpeg');
     expect(r.headers['location'] ?? '').toContain('problem=');
   });
 

@@ -305,7 +305,9 @@ data SymbolDef = SymbolDef
     -- whose search reads every picture, rather than the folders'
     -- statistics, and for those that a word would match by chance: the
     -- numbers other than the dates (@2018@ would also be ISO 2000, its
-    -- nearest third of a stop).
+    -- nearest third of a stop), and the technical fields (problems,
+    -- types, file names, status, folder classes, flash), whose values a
+    -- word meant for a place or a keyword would match.
   , sdAtoms      :: !AtomBuilder
     -- ^ How the symbol's atoms are built from the text of a value.
   , sdMissing    :: !(Maybe Atom)
@@ -535,7 +537,7 @@ symbolDef TProblem = SymbolDef
   , sdHeading    = "Problems"
   , sdFindsFiles = True
   , sdOrdered    = False
-  , sdNamedOnly  = False
+  , sdNamedOnly  = True
   , sdAtoms      = TextAtoms Problem
   , sdMissing    = Just (Problem OpMissing)
   }
@@ -546,7 +548,7 @@ symbolDef TType = SymbolDef
   , sdHeading    = "Types"
   , sdFindsFiles = True
   , sdOrdered    = False
-  , sdNamedOnly  = False
+  , sdNamedOnly  = True
   , sdAtoms      = ChoiceAtoms parseType Type
   , sdMissing    = Just (Type MediaUnknown)
   }
@@ -568,7 +570,7 @@ symbolDef TFileName = SymbolDef
   , sdHeading    = "File names"
   , sdFindsFiles = True
   , sdOrdered    = False
-  , sdNamedOnly  = False
+  , sdNamedOnly  = True
   , sdAtoms      = TextAtoms FileName
   , sdMissing    = Nothing
   }
@@ -579,7 +581,7 @@ symbolDef TStatus = SymbolDef
   , sdHeading    = "Image status"
   , sdFindsFiles = True
   , sdOrdered    = False
-  , sdNamedOnly  = False
+  , sdNamedOnly  = True
   , sdAtoms      = ChoiceAtoms parseImageStatus Status
   , sdMissing    = Nothing
   }
@@ -590,7 +592,7 @@ symbolDef TFClass = SymbolDef
   , sdHeading    = "Folder class"
   , sdFindsFiles = False
   , sdOrdered    = False
-  , sdNamedOnly  = False
+  , sdNamedOnly  = True
   , sdAtoms      = ChoiceAtoms parseFolderClass FClass
   , sdMissing    = Nothing
   }
@@ -634,7 +636,7 @@ symbolDef TFlashSrc = SymbolDef
   , sdHeading    = "Flash source"
   , sdFindsFiles = True
   , sdOrdered    = True
-  , sdNamedOnly  = False
+  , sdNamedOnly  = True
   , sdAtoms      = ChoiceAtoms parseFlash FlashSrc
   , sdMissing    = Just (FlashSrc FlashUnknown)
   }
@@ -645,7 +647,7 @@ symbolDef TFlashMode = SymbolDef
   , sdHeading    = "Flash information"
   , sdFindsFiles = True
   , sdOrdered    = False
-  , sdNamedOnly  = False
+  , sdNamedOnly  = True
   , sdAtoms      = TextAtoms FlashMode
   , sdMissing    = Just (FlashMode OpMissing)
   }
