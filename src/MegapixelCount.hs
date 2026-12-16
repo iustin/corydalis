@@ -66,12 +66,13 @@ instance NFData MegapixelCount where
   rnf = rwhnf
 
 -- | The count of a number of megapixels, in its nearest tenth (see
--- 'tenths'); only for a number that isn't negative, and below a
--- billion.
+-- 'tenths'); only for a number that isn't negative, and whose tenth
+-- is below a billion (999999999.95 would round up to it).
 megapixelCount :: Double -> Maybe MegapixelCount
 megapixelCount v
-  | v >= 0 && v < 1e9 = Just . MegapixelCount $ tenths v
+  | v >= 0 && v < 1e9 && t < 10000000000 = Just $ MegapixelCount t
   | otherwise = Nothing
+  where t = tenths v
 
 -- | A number of megapixels in tenths, rounded to the nearest (a number
 -- halfway between two reads as the higher one).
