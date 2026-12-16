@@ -243,10 +243,11 @@ apertureNames = markings apertureAt (sformat shortest)
 
 -- | The names of the ISO speeds (@400@), from ISO 1 to ISO 13107200.
 -- Those below ISO 10 are named in the same series. An ISO speed is a
--- whole number, so it never falls on the steps named 1.2, 1.6 and 2.5.
+-- whole number, so the steps no whole number falls on, between ISO 1,
+-- 2 and 3, have no name.
 isoNames :: Map.Map Int Text
 isoNames = markings isoAt (sformat shortest)
-  [ 1, 1.2, 1.6, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 32, 40, 50
+  [ 1, 2, 3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 32, 40, 50
   , 64, 80, 100, 125, 160, 200, 250, 320, 400, 500, 640, 800, 1000, 1250
   , 1600, 2000, 2500, 3200, 4000, 5000, 6400, 8000, 10000, 12800, 16000
   , 20000, 25600, 32000, 40000, 51200, 64000, 80000, 102400, 128000
@@ -254,9 +255,9 @@ isoNames = markings isoAt (sformat shortest)
   , 1024000, 1280000, 1638400, 2048000, 2560000, 3276800, 4096000
   , 5120000, 6553600, 8192000, 10240000, 13107200 ]
 
--- | The name of a step, from the names of its scale. Every step within
--- the scale has one; a step beyond it, which only a damaged cache could
--- give, gets the name of the nearest end.
+-- | The name of a step, from the names of its scale. Every step a
+-- value can fall on has one; a step beyond the scale, which only a
+-- damaged cache could give, gets the name of the nearest end.
 stepName :: Map.Map Int Text -> Int -> Text
 stepName names k =
   maybe "" snd (Map.lookupLE k names <|> Map.lookupGE k names)
