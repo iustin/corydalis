@@ -87,7 +87,9 @@ spec = parallel $ do
         \num -> not (isNaN num || isInfinite num) ==>
           parseReal (tshow (num :: Double)) `shouldBe` Right num
     it "rejects a number that a Double can't hold" $
-      forM_ ["1e999", "-1e999", "0e999", "1e99999999"] $ \written ->
+      -- The zero has an exponent of 1000, as newer versions of the
+      -- library read a zero with a smaller one as zero.
+      forM_ ["1e999", "-1e999", "0e1000", "1e99999999"] $ \written ->
         parseReal written `shouldBeLeftWithMessage` "out of range"
     it "rejects an exponent that an Int can't hold" $
       -- 2^64 + 1, which would wrap around to 1, then 2^63, with which
