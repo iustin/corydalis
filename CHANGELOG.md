@@ -31,7 +31,8 @@
   the year, the folder or the event, such as `country=Italy`, and as
   pictures when it also says something about the pictures, such as a
   person, a keyword or a rating (see "Folders or pictures" in the user
-  manual).
+  manual). Of filters that are alternatives, those that find nothing
+  in the library don't count for that.
 - A number search can ask for a range of values, both ends included,
   such as `year=2010..2015` or `rating=3..5`.
 - Searches by aperture, shutter speed and ISO read the values as the

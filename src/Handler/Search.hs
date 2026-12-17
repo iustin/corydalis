@@ -106,10 +106,17 @@ getSearchFoldersNoYearR = do
   folders <- getFoldersRoute
   redirect (folders, [(negSymbolName TYear, "")])
 
+-- | Leads to the page of a search: its folders or its pictures, by
+-- its terms (see 'atomShowsPictures'), of which the alternatives that
+-- find nothing in the library don't count (see 'foundAlternatives').
+-- So a plain word, which is searched in many fields, leads to the
+-- folders when only fields about the folder as a whole have it. The
+-- redirect carries the search as it was asked.
 getSearchR :: Handler Html
 getSearchR = do
-  (_, _, params, atom, _, _) <- searchContext
+  (_, _, params, atom, _, pics) <- searchContext
   viewMode <- getLastViewMode
   folders <- getFoldersRoute
-  let handler = getBestHandler viewMode folders (atomShowsPictures atom)
+  let pictures = atomShowsPictures (foundAlternatives pics atom)
+      handler = getBestHandler viewMode folders pictures
   redirect (handler, params)
