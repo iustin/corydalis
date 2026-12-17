@@ -106,7 +106,7 @@ valuePool =
 -- in lower case only; the language reads all of them in any case.
 readsValue :: Symbol -> Text -> Bool
 readsValue symbol value = isJust (parseAtom (symbolName symbol) written)
-  where written | kindOf symbol == OfFixedValues = toLower value
+  where written | kindOf symbol == OfFixedValues = Text.toCaseFold value
                 | otherwise = value
 
 -- | The values of the pool that a field reads; all of them for a text
@@ -179,8 +179,8 @@ addressValue OfNumbers Colon value     = Just value
 addressValue OfNumbers sign value      = Just (signText sign <> value)
 addressValue OfText Colon value        = Just ("~" <> value)
 addressValue OfText Equal value        = Just value
-addressValue OfFixedValues Colon value = Just (toLower value)
-addressValue OfFixedValues Equal value = Just (toLower value)
+addressValue OfFixedValues Colon value = Just (Text.toCaseFold value)
+addressValue OfFixedValues Equal value = Just (Text.toCaseFold value)
 addressValue _ _ _                     = Nothing
 
 -- | A field, one of its comparisons that the stack notation has as
@@ -447,6 +447,10 @@ spec = parallel $ do
       "type:movie" `means` Type MediaMovie
       "type:Movie" `means` Type MediaMovie
       "MONTH=JUNE" `means` Month June
+      -- A letter that has no lower case of its own, but compares as
+      -- one that has: the case is that of the text fields.
+      "season:ſummer" `means` Season Summer
+      "country:ſummer" `means` Country (holding "summer")
 
     it "finds any of several values, and none of them after !=" $ do
       "country:italy,france" `means`
@@ -580,7 +584,7 @@ spec = parallel $ do
                     , genValue ]) $ \value ->
       forAll (elements ["has", "no"]) $ \field ->
         termAtom (TermField field Colon [Single value]) `shouldSatisfy`
-          if toLower value `elem` canBeMissing
+          if Text.toCaseFold value `elem` canBeMissing
             then isRight
             else (== Left (UnreadableValue field value))
 
@@ -658,7 +662,8 @@ spec = parallel $ do
       "is:monday" `misuses` UnreadableValue "is" "monday"
       "is:unknown" `misuses` UnreadableValue "is" "unknown"
       -- The values of the other fields among them.
-      forM_ (filter ((`notElem` isWords) . toLower) valuePool) $ \word ->
+      let otherWords = filter ((`notElem` isWords) . Text.toCaseFold) valuePool
+      forM_ otherWords $ \word ->
         termAtom (TermField "is" Colon [Single word])
           `shouldBe` Left (UnreadableValue "is" word)
 
