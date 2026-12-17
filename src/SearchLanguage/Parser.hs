@@ -156,8 +156,9 @@ mistakeText LoneComma =
 mistakeText RangeWithoutEnds =
   "a range (..) needs a value before it, after it, or both"
 mistakeText UnseparatedValue =
-  "after the values of a field comes a space; several values for one \
-  \field are separated by commas, as in country:italy,france"
+  "nothing follows the values of a field directly: several values are \
+  \separated by commas (country:italy,france), a range has two ends \
+  \(2015..2018), and the next term comes after a space"
 mistakeText EmptyParentheses = "there is nothing between ( and )"
 mistakeText UnclosedParenthesis = "a ( is never closed"
 mistakeText UnopenedParenthesis = "there is a ) without a ( before it"
