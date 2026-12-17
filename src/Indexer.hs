@@ -44,6 +44,10 @@ module Indexer ( Symbol(..)
                , atomDescription
                , parseAtom
                , atomToParams
+               , AtomParts(..)
+               , atomParts
+               , AtomValue(..)
+               , ValueSearch(..)
                , buildMissingAtom
                , folderSearchFunction
                , imageSearchFunction
@@ -1446,8 +1450,12 @@ imageSearchFunction ConstTrue = const True
 data AtomParts where
   -- | A symbol, with the value searched for.
   SymbolValue :: (AtomValue v) => Symbol -> v -> AtomParts
-  -- | Other atoms, with the search parameter that combines them.
-  SubAtoms :: [Atom] -> (Text, Text) -> AtomParts
+  -- | Another atom, negated.
+  Negated :: Atom -> AtomParts
+  -- | Other atoms, all of which must match.
+  AllOf :: [Atom] -> AtomParts
+  -- | Other atoms, any of which may match.
+  AnyOf :: [Atom] -> AtomParts
 
 -- | What each atom is made of, with an equation for every atom and no
 -- catch-all, so that the compiler asks for a new atom's. 'atomSymbols'
@@ -1487,10 +1495,10 @@ atomParts (FlashMode v)            = SymbolValue TFlashMode v
 atomParts (Megapixels v)           = SymbolValue TMegapixels v
 atomParts (Event v)                = SymbolValue TEvent v
 atomParts (EventKind v)            = SymbolValue TEventKind v
-atomParts (Not a)   = SubAtoms [a] ("not", "")
-atomParts (All as)  = SubAtoms as ("all", sformat int $ length as)
-atomParts (Any as)  = SubAtoms as ("any", sformat int $ length as)
-atomParts ConstTrue = atomParts (All [])
+atomParts (Not a)   = Negated a
+atomParts (All as)  = AllOf as
+atomParts (Any as)  = AnyOf as
+atomParts ConstTrue = AllOf []
 
 -- | The symbols that an atom searches by, including those of its
 -- sub-atoms, in order and possibly repeated.
@@ -1498,20 +1506,23 @@ atomSymbols :: Atom -> [Symbol]
 atomSymbols a =
   case atomParts a of
     SymbolValue s _ -> [s]
-    SubAtoms as _   -> concatMap atomSymbols as
+    Negated sub     -> atomSymbols sub
+    AllOf as        -> concatMap atomSymbols as
+    AnyOf as        -> concatMap atomSymbols as
 
 -- | Whether a search by an atom can find pictures, and not only
 -- folders. For an atom of a symbol, the symbol says ('symbolFindsFiles');
--- an atom combining others can if one of them can (for alternatives),
--- or if all of them can (for the rest, also for an atom added later).
+-- alternatives can if one of them can, terms that must all match if
+-- all of them can, and the negation of an atom if the atom can.
 atomFindsFiles :: Atom -> Bool
 -- No picture has an unknown type.
 atomFindsFiles (Type MediaUnknown) = False
-atomFindsFiles (Any as)            = any atomFindsFiles as
 atomFindsFiles a                   =
   case atomParts a of
     SymbolValue s _ -> symbolFindsFiles s
-    SubAtoms as _   -> all atomFindsFiles as
+    Negated sub     -> atomFindsFiles sub
+    AllOf as        -> all atomFindsFiles as
+    AnyOf as        -> any atomFindsFiles as
 
 -- | Whether a search is shown as pictures, and not as folders, where
 -- a page has to choose (the page that a typed search or a link to a
@@ -2044,7 +2055,11 @@ atomToParams :: Atom -> [(Text, Text)]
 atomToParams a =
   case atomParts a of
     SymbolValue s v -> [formatParam s v]
-    SubAtoms as p   -> concatMap atomToParams as ++ [p]
+    Negated sub     -> atomToParams sub ++ [("not", "")]
+    AllOf as        -> listParams as "all"
+    AnyOf as        -> listParams as "any"
+  where listParams as name =
+          concatMap atomToParams as ++ [(name, sformat int (length as))]
 
 earliestImage :: Image -> Image -> Image
 earliestImage a b =
