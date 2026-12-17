@@ -398,6 +398,16 @@ The choices in it:
   a folder without an event is found by `no:event`. Such a name is
   refused with the sentence of any value that a field can't have; a
   sentence of its own is left for when a page shows them.
+- **Some fields have other names**: the word that a person may think
+  of first (`people` for `person`, `tag` for `keyword`, `aperture`
+  for `f-stop`), and short ones for long names (`kw`, `mp`,
+  `shutter`). They are one short list in the module (`otherNames`),
+  each with its symbol; where two symbols would fit, the list says
+  which one it is (`flash` is `flash-source`). The names are read
+  wherever the name of a field is, also after `has:` and `no:`, and
+  suggested for a misspelt name as the symbols' own names are. The
+  list is short on purpose: every name in it is one that a symbol
+  added later can't have.
 - **A name that is no field's gets the fields that it is near**
   (`did you mean "country"?`): those with the fewest slips of typing
   between them and the name. A slip is one character added, dropped
@@ -452,6 +462,12 @@ nothing to say so (see the context of the record).
 **`!=` as the negation of `=` for every field.** Rejected, see the
 choices above.
 
+**The other names in each symbol's definition**, next to its name.
+Rejected for now: only the language reads them, and a field in the
+definition of every symbol, empty for most, is more to read than one
+short list. They can move there when a page (the help, the completion
+of what is typed) needs the names by symbol.
+
 **A value that stands for "none" in every field** (`country:none`,
 `country:*`), instead of `has:` and `no:`. Rejected: that text could
 then not be searched for in a text field, unless quotes changed what
@@ -489,6 +505,9 @@ the count was raised to 20,000 each, with no difference.
   new kind of event is a word of `is:` at once; the tests check both,
   the second by comparing every word with its field, which fails for
   a keyword that another of those fields has as well.
+- No symbol can have one of the other names (a test checks it). An
+  atom has no memory of the name that was written, so the step that
+  writes atoms back as text will write the symbol's own.
 - A new symbol needs values in the list of the tests (a test fails
   until it has two), so that the properties try it with values that
   it reads.

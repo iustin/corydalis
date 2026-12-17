@@ -46,6 +46,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 --   has a value of a field and what has none, and @is:movie@ names a
 --   value without its field.
 --
+-- Some fields can be written with another name as well (@kw@,
+-- @aperture@, see 'otherNames').
+--
 -- Of several values, any one may match (@country:italy,france@);
 -- after @!=@, none of them may.
 --
@@ -57,6 +60,7 @@ module SearchLanguage.Fields
   ( Misuse (..)
   , termAtom
   , misuseText
+  , otherNames
   ) where
 
 import           ClassyPrelude
@@ -141,9 +145,36 @@ termAtom (TermField field comparison choices) = do
   return $ if comparison == NotEqual then allAtom atoms else anyAtom atoms
 
 -- | How the atoms of a field are built: as those of the symbol that
--- has its name, or as one of the 'wordFields' says.
+-- it names, or as one of the 'wordFields' says.
 fieldAtoms :: Text -> Maybe AtomBuilder
-fieldAtoms name = lookup name wordFields <|> (symbolAtoms <$> parseSymbol name)
+fieldAtoms name = lookup name wordFields <|> (symbolAtoms <$> fieldSymbol name)
+
+-- | The symbol that a field names, by the symbol's own name or by
+-- one of the other names.
+fieldSymbol :: Text -> Maybe Symbol
+fieldSymbol name = parseSymbol name <|> lookup name otherNames
+
+-- | The other names that some fields can be written with: the word
+-- that a person may think of first (@people@ for @person@), and short
+-- ones for long names (@mp@ for @megapixels@). A field means the same
+-- under each of its names.
+otherNames :: [(Text, Symbol)]
+otherNames =
+  [ ("people", TPerson)
+  , ("kw", TKeyword)
+  , ("tag", TKeyword)
+  , ("state", TProvince)
+  , ("region", TProvince)
+  , ("place", TLocation)
+  , ("aperture", TFStop)
+  , ("f", TFStop)
+  , ("shutter", TShutterSpeed)
+  , ("focal", TFocalLength)
+  , ("mp", TMegapixels)
+  , ("stars", TRating)
+  , ("file", TFileName)
+  , ("flash", TFlashSrc)
+  ]
 
 -- | The fields that are no symbols, each with fixed values of
 -- its own: @has@ and @no@ take the name of a field (@has:person@,
@@ -156,12 +187,12 @@ wordFields =
   , ("is", ChoiceAtoms whatItIs id)
   ]
 
--- | The atom for what has no value of the field of that name, if the
--- field's symbol has such an atom. A field that nothing is without
--- has none (@folder@), and neither has the kind of an event: a folder
--- without an event is found by @no:event@.
+-- | The atom for what has no value of the field of that name (any of
+-- its names), if the field's symbol has such an atom. A field that
+-- nothing is without has none (@folder@), and neither has the kind of
+-- an event: a folder without an event is found by @no:event@.
 missingAtom :: Text -> Maybe Atom
-missingAtom = parseSymbol >=> buildMissingAtom
+missingAtom = fieldSymbol >=> buildMissingAtom
 
 -- | What a word after @is:@ says that a picture or a folder is: a
 -- value of its type (@movie@), of its status (@processed@), or of the
@@ -186,9 +217,10 @@ fixedAtom symbol value = case symbolAtoms symbol of
   TextAtoms _            -> Nothing
   NumberAtoms _ _        -> Nothing
 
--- | The names of the fields.
+-- | The names of the fields, the other names of some included.
 fieldNames :: [Text]
-fieldNames = map snd symbolNames ++ map fst wordFields
+fieldNames =
+  map snd symbolNames ++ map fst wordFields ++ map fst otherNames
 
 -- | The fields that a name that no field has was probably meant to
 -- be: those that it is nearest to, in the order of the fields, if it
