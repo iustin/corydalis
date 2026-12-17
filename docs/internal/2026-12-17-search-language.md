@@ -5,8 +5,9 @@ record has a part for each. So far: [the text and its
 parser](#part-1-the-text-and-its-parser-2026-12-17), [the
 printer](#part-2-the-printer-2026-12-17), [the
 fields](#part-3-the-fields-2026-12-17), [the atoms back to
-text](#part-4-the-atoms-back-to-text-2026-12-17) and [the plain
-word](#part-5-the-plain-word-2026-12-17).
+text](#part-4-the-atoms-back-to-text-2026-12-17), [the plain
+word](#part-5-the-plain-word-2026-12-17) and [the text in an
+address](#part-6-the-text-in-an-address-2026-12-17).
 
 ## Context
 
@@ -773,3 +774,102 @@ a page, which is the first to run such a search.
   one of four (a test has both). The text of the language has no
   such limit, so the pages of a search of words have to carry the
   text.
+
+## Part 6: the text in an address (2026-12-17)
+
+### Context
+
+Parts 1 to 5 are three modules, each with the functions of its own
+step: the parser reads a text into the tree of what was written, the
+fields say which atoms that tree means and which tree an atom has,
+and the printer writes a tree. Nothing joined them, so nothing in the
+application could take a text and run it.
+
+Nothing limited a search read from a text either. An address in the
+stack notation is refused past 50 search parameters, as a search is
+run on every picture and folder, and the quick search past ten words.
+The text had no such limit.
+
+### Decision
+
+**One function each way.** `SearchLanguage.readSearch` gives the
+search that a text means, or a sentence for the person who wrote the
+text: that of the mistake in it (part 1), or that of the misuse of a
+field (part 3). `writeSearch` gives the text of a search (parts 4 and
+2). The rest of the application uses these two.
+
+**A search has 200 atoms at most.** They are counted on the search
+that was read, and all of them count: its terms, and the atoms that
+join or negate them. A term on a field is one atom for each of its
+values, and a plain word one for each field that it is searched in,
+which is 12 to 15, and one that joins them (part 5). So a search takes
+twelve plain words, whichever they are, and fifteen of most; or the
+ten of the quick search with room for terms on fields; or 199 values
+of one field. A search with more is refused, with a sentence that
+names the limit and says how a word counts. The atoms that are on no
+field count as well (`is:anything`, `is:nothing`, and what joins
+them): a text of those alone, nested, would otherwise be a search of
+any size.
+
+### Alternatives
+
+**A limit on the length of the text**, as the quick search has (200
+characters). Rejected: the work grows with the terms, not with the
+characters, and the text of a search can be longer than the text
+that was typed (several values after one field are written back as
+alternatives, part 4), so a page could be refused the text that
+another page wrote for it.
+
+**Counting what was written**, a word as one. Rejected: a word is a
+dozen terms to run and a value of a field is one, so the limit would
+either allow too many words or too few values.
+
+**Refusing a text by its words and values before its atoms are
+built.** The canonical form compares each term with all the others,
+so a text of thousands of different words takes a while to read
+before it is refused for its size, and the text has no limit on its
+length. Not done: a text of 12,000 characters is read in under 0.1 s
+and one of 48,000 in 1.4 s (below), which a search at the limit can
+also take to run; such a check is a few lines if longer addresses
+turn out to matter.
+
+### Measurements
+
+Measured with a program that is not in the repository, on a
+generated library of 100,000 pictures in 2,000 folders (optimised
+build, GHC 9.10.3, a cloud machine with 4 cores, the median of 5
+runs, nothing cached).
+
+What a search costs to run, as pictures and as folders:
+
+| Search | Atoms | Pictures | Folders |
+|--------|-------|----------|---------|
+| One plain word, of seven tried | 13 or 14 | 71 to 188 ms | 38 to 69 ms |
+| The same word on its fields that find something | 1 to 5 | 0 to 98 ms | 0 to 34 ms |
+| Three words | 41 | 70 ms | 70 ms |
+| Fifteen words that nothing has | 196 | 56 ms | 55 ms |
+| The numbers 1 to 12 as words | 193 | 394 ms | 29 ms |
+| 199 values of the people, which together find every picture | 200 | 262 ms | 2 ms |
+| 199 years, which find every picture | 200 | 2,727 ms | 5 ms |
+| 33 levels of terms that are on no field | 199 | 89 ms | 2 ms |
+
+So a word in every field costs up to 0.2 s where the same word on
+the fields that find something costs up to 0.1 s. More words that
+are not found together cost no more, since a picture that the first
+word doesn't find is not asked about the others. The costly searches
+are the ones that find most pictures through many alternatives.
+
+What reading a text costs, before any search is run: 79 ms for 2,000
+different words (12,000 characters), 1.4 s for 8,000 (48,000
+characters) and 2.9 s for 12,000, all refused for their size; 1.4 s
+for 12,000 values of one field and 44 ms for 2,000 levels of terms
+on no field, refused as well; 88 ms for one word written 12,000
+times, which is read as that word; 29 ms for a word inside 12,000
+parentheses and 7 ms for one after 12,000 minus signs.
+
+### Consequences
+
+- No page calls this yet.
+- A search of more than fifteen plain words is refused (of more than
+  twelve, for the words that the most fields read), where a longer
+  text of terms on fields is read.
