@@ -24,6 +24,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- builds searches.
 module CanonicalSearches
   ( isCanonical
+  , canonicalForm
   ) where
 
 import qualified Data.List  as List
@@ -52,3 +53,12 @@ isCanonical _ = True
 -- | Whether the terms of a list are canonical and all different.
 properList :: [Atom] -> Bool
 properList terms = all isCanonical terms && List.nub terms == terms
+
+-- | The canonical form of a search: the search built from its terms
+-- again, from the inside out, with the functions that build that
+-- form, as a reader of searches builds it.
+canonicalForm :: Atom -> Atom
+canonicalForm (All terms) = allAtom (map canonicalForm terms)
+canonicalForm (Any terms) = anyAtom (map canonicalForm terms)
+canonicalForm (Not term)  = notAtom (canonicalForm term)
+canonicalForm atom        = atom

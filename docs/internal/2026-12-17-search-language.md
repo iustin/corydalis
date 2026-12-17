@@ -3,8 +3,9 @@
 Date: 2026-12-17. Status: accepted; built in steps, of which this
 record has a part for each. So far: [the text and its
 parser](#part-1-the-text-and-its-parser-2026-12-17), [the
-printer](#part-2-the-printer-2026-12-17) and [the
-fields](#part-3-the-fields-2026-12-17).
+printer](#part-2-the-printer-2026-12-17), [the
+fields](#part-3-the-fields-2026-12-17) and [the atoms back to
+text](#part-4-the-atoms-back-to-text-2026-12-17).
 
 ## Context
 
@@ -515,3 +516,145 @@ the count was raised to 20,000 each, with no difference.
   with it go, and the tests need another way to tell which values a
   field reads (`readsValue` asks that notation's reader); the other
   examples stay.
+
+## Part 4: the atoms back to text (2026-12-17)
+
+### Context
+
+Part 3 reads a text into atoms. The pages will also have to show a
+search as text, and to write their links in it, so every atom needs a
+text that means it.
+
+An atom was written in one way only, as the search parameters of an
+address, by a class with an instance for each type of value
+(`OpParam`), which went from the value straight to that notation
+(`~ita`, `>=3200`, `no-country`). And some atoms had no text in the
+language at all: the search for everything where it is a term among
+others, the search for nothing, and a text field's atoms for the
+empty text.
+
+### Decision
+
+`SearchLanguage.Fields.atomTerm` gives the tree of a text that means
+an atom, and the printer of part 2 writes it. A search in canonical
+form reads back as itself, and any other one as its canonical form.
+
+A search has many texts; the tree is of one of them, always the
+same:
+
+| Atom | Text |
+|------|------|
+| A text field's whole value | `country=Italy` |
+| A text field's values that hold a text | `country:ita` |
+| A number, or a fixed value | `year:2018`, `type:movie` |
+| A comparison of numbers | `year!=2018`, `iso>=3200`, `year:2015..2018` |
+| No value of the field | `no:country` |
+| The negation of that | `has:country` |
+| The negation of a whole value, on a field without numbers | `country!=Italy`, `type!=movie` |
+| Any other negation | `-year:2018`, `-(year:2018 type:movie)` |
+| Everything | the empty text; `is:anything` among other terms |
+| Nothing | `is:nothing` |
+
+The choices in it:
+
+- **A field is written under its symbol's name**, and where two
+  signs mean the same, with the colon. The atom doesn't know which
+  name or sign was typed (part 3).
+- **A negation is written as a person would write it** where the
+  language has a text for it: `has:country`, and not `-no:country`;
+  `country!=Italy`, and not `-country=Italy`. These are the texts
+  that part 3 reads as those atoms. A number field's `!=` is an atom
+  of its own, so the negation of its `=` keeps the minus.
+- **The unknown type is written as a value of its field**
+  (`type:unknown`, `type!=unknown`), though `no:type` and `has:type`
+  read as the same atoms: it is one of the type's values, under that
+  name, in the stack notation and in the manual as well.
+- **Several values of one field are not gathered after one name.**
+  `country=Italy,France` is read as two alternatives, and written
+  back as `country=Italy or country=France`. Gathering them is left
+  for when the pages show the text.
+- **`is:` takes two more words**, `anything` and `nothing`, for the
+  search that finds everything and the one that finds nothing. The
+  first is the empty text, which can't be a term among others (empty
+  parentheses are a mistake of part 1, kept as one: typed, they are
+  a slip more often than a wish for everything); the second had no
+  text. Both are terms of searches in canonical form: the negation
+  of everything (`Not ConstTrue`), and an `Any []` among terms that
+  must all match.
+- **An empty text in quotes is a value of a text field**
+  (`country=""`, `country:""`). Part 3 refused it as a missing
+  value, as it refuses a field with nothing after its sign. The
+  atoms for it exist, and the stack notation writes and reads them.
+  Nothing after the sign is still a missing value, and so is an
+  empty text on the other fields and at the end of a range. A quoted
+  value still means what the bare one means: nothing after the sign
+  is no value, not a bare empty one.
+- **The fixed values are read in the case of the text fields**, by
+  folding the text where part 3 lowered it. The two differ for a few
+  letters only, and the plain word of the next part needs both kinds
+  of fields to agree on which texts are one word.
+- **Every atom has a tree**, also the few that no text means, whose
+  text is then refused when it is read: the atom for a missing value
+  of a field that nothing is without (`no:folder`), and one for a
+  value that the field's reader doesn't give (the 32nd day of a
+  month). No reader builds these, and no page does.
+
+In `Indexer`, an atom now says how it searches for its value apart
+from any notation (`ValueSearch`: the value itself, a text that holds
+it, a number below it, no value, and so on; one instance of
+`AtomValue` per type of value, where `OpParam` was). The stack
+notation is written from that by one function (`searchParam`), and
+the language by another (`valueTerm`). What an atom is made of
+(`AtomParts`) names the three ways in which an atom combines others,
+where it had their search parameter, so both writers say what they
+do with each and the compiler asks for a new one.
+
+### Alternatives
+
+**Writing the text from the search parameters of the stack
+notation**, by reading the sign in front of the value again.
+Rejected: it reads again what the atom holds apart, and a value that
+begins with one of those signs would be read as a comparison (the
+same reason as for reading, in part 3).
+
+**A second class next to `OpParam`**, with an instance per type of
+value for the language. Rejected: two statements for each type of
+what its values mean, which could disagree; with `ValueSearch` each
+type says it once.
+
+**A writer that gives no tree for the atoms that no text means.**
+Rejected: every caller would handle a case that doesn't come up, and
+the text that is written for them says what the atom is, which helps
+if one ever shows up.
+
+**A minus for every negation.** It reads back as the same atom, and
+is less code. Rejected: `-no:country` is not what a person writes or
+expects to see for a search typed as `has:country`.
+
+**Reading empty parentheses as the search for everything**, instead
+of a word for it. Rejected: see the choices above.
+
+### Measurements
+
+Properties check that the text of a search reads back as its
+canonical form (and as the search itself if it is canonical), for
+searches of atoms of every symbol joined in any way, with any text as
+the value of a text field; that a search read from any text that
+means something is written as one text, which reads back as the same
+search; and that the text means what the address of the search in the
+stack notation means. The last one leaves out the texts that begin
+with a tilde, which that notation reads as its sign, and the searches
+of more than its 50 parameters. They run on the usual 100 cases each
+in the test suite; for one run (this change, GHC 9.10.3) the count
+was raised to 30,000 each, with no failure.
+
+### Consequences
+
+- No page calls this yet.
+- A new symbol is written without a change here, as it is read.
+- No type, status or kind of event can have the keyword `anything`
+  or `nothing`: `is:` tries those fields first, and a test fails
+  when the two words mean something else.
+- When the stack notation is removed, `searchParam` goes with it, and
+  the property that compares with it; `ValueSearch` stays, for the
+  language.
