@@ -230,6 +230,8 @@ spec = parallel $ do
       parseDay "21st" `shouldBe` Just (MonthDay 21)
       parseDay "31" `shouldBe` Just (MonthDay 31)
       parseDay "32" `shouldBe` Nothing
+      -- 2^64 + 1, which would wrap around to the first day.
+      parseDay "18446744073709551617" `shouldBe` Nothing
       parseDay "11st" `shouldBe` Nothing
       parseDay "unknown" `shouldBe` Nothing
 

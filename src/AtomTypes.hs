@@ -62,7 +62,7 @@ import qualified Data.Text               as Text
 import qualified Data.Text.Read          as Text
 
 import           Import.NoFoundation     hiding (leftover)
-import           Utils.Parsing           (parseDecimal)
+import           Utils.Parsing           (heldNumber, parseDecimal)
 
 data SeasonOp
   = Spring
@@ -207,15 +207,16 @@ showOrdinal n
 -- | Simpler Text to ordinal parsing with error handling.
 --
 -- It accepts usual prefixes such as 'th', 'st', 'nd', 'rd', as long as they're valid.
+-- A number that its type can't hold is refused (see 'heldNumber').
 parseOrdinal :: (Integral a) => Text -> Either Text a
 parseOrdinal w =
-  case Text.decimal w of
-    Right (w', "") -> Right w'
+  case Text.decimal w :: Either String (Integer, Text) of
+    Right (w', "") -> heldNumber w'
     Right (w', suff) | w == showOrdinal w' &&
                        (suff == "th" ||
                         suff == "st" ||
                         suff == "nd" ||
-                        suff == "rd") -> Right w'
+                        suff == "rd") -> heldNumber w'
     Right (w', leftover) ->
       Left $ sformat ("Parsed " % int % " decimal but with leftover text '" %
                       stext % "'") w' leftover

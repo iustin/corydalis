@@ -42,6 +42,29 @@ spec = parallel $ do
   describe "checks parseDecimal" $ do
     prop "parses numbers correctly" $
       \num -> parseDecimal (sformat int (num::Int)) `shouldBe` Right num
+    prop "reads a number of any size as an Integer" $
+      -- Also numbers far beyond an Int.
+      \small times -> do
+        let num = small + times * 2 ^ (64 :: Int) :: Integer
+        parseDecimal (sformat int num) `shouldBe` Right num
+    prop "rejects a number that its type can't hold, instead of wrapping it" $
+      -- A whole number of times the size of the type further on, which
+      -- would wrap around to the number itself.
+      \num (NonZero times) -> do
+        let size = toInteger (maxBound :: Int) - toInteger (minBound :: Int) + 1
+            beyond = toInteger (num :: Int) + (times :: Integer) * size
+        (parseDecimal (sformat int beyond) :: Either Text Int)
+          `shouldBeLeftWithMessage` "out of range"
+    it "reads the two ends of a type, and nothing beyond them" $ do
+      parseDecimal (sformat int (maxBound :: Int))
+        `shouldBe` Right (maxBound :: Int)
+      parseDecimal (sformat int (minBound :: Int))
+        `shouldBe` Right (minBound :: Int)
+      parseDecimal "255" `shouldBe` Right (255 :: Word8)
+      (parseDecimal "256" :: Either Text Word8)
+        `shouldBeLeftWithMessage` "out of range"
+      (parseDecimal "-1" :: Either Text Word8)
+        `shouldBeLeftWithMessage` "out of range"
     prop "rejects leftover chars" $
       \num -> (parseDecimal (sformat (int % char) (num::Int) 'a')::Either Text Int) `shouldBeLeftWithMessage` "leftover"
     prop "rejects non-numbers" $
@@ -63,6 +86,25 @@ spec = parallel $ do
       forAll (oneof [arbitrary, (2 **) <$> choose (-20, 20), (/ 7) . fromIntegral <$> (arbitrary :: Gen Int)]) $
         \num -> not (isNaN num || isInfinite num) ==>
           parseReal (tshow (num :: Double)) `shouldBe` Right num
+    it "rejects a number that a Double can't hold" $
+      forM_ ["1e999", "-1e999", "0e999", "1e99999999"] $ \written ->
+        parseReal written `shouldBeLeftWithMessage` "out of range"
+    it "rejects an exponent that an Int can't hold" $
+      -- 2^64 + 1, which would wrap around to 1, then 2^63, with which
+      -- the number can't be computed, and the longest exponent that
+      -- is read.
+      forM_ [ "1e18446744073709551617", "1e9223372036854775808"
+            , "1e-9223372036854775808", "1e+9223372036854775808"
+            , "1E9223372036854775808", "1e1000000000000000000"
+            , "1e999999999999999999" ] $ \written ->
+        parseReal written `shouldBeLeftWithMessage` "out of range"
+    it "reads an exponent with zeros in front, however many" $ do
+      parseReal "1e0000000000000000000000012" `shouldBe` Right 1e12
+      parseReal "1e-0000000000000000000000002" `shouldBe` Right 0.01
+      parseReal "25e-999999999999999999" `shouldBe` Right 0
+    it "reads the numbers near the ends of a Double" $ do
+      parseReal "1e308" `shouldSatisfy` either (const False) (> 9e307)
+      parseReal "1e-999" `shouldBe` Right 0
     prop "rejects leftover chars" $
       \num ->
         let positiveNum = abs num
