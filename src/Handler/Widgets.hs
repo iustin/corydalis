@@ -161,7 +161,7 @@ searchStepLinks route (Just steps) = [whamlet|
     stepLink which icon (Just step) =
       let label = which <> ": " <> stepLabel step
       in [whamlet|
-        <a href=@?{(route, stepParams step)} .btn .btn-light .btn-sm title=#{label} aria-label=#{label}>
+        <a href=@?{(route, atomToParams (stepSearch step))} .btn .btn-light .btn-sm title=#{label} aria-label=#{label}>
           <span .fa-solid .#{icon} .fa-lg aria-hidden="true">
         |]
     stepLink which icon Nothing = [whamlet|

@@ -24,7 +24,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- symbol, and the atoms that join others.
 --
 -- They are apart from "Indexer", which says what each atom means and
--- how it is matched, so that the modules below it can name a search.
+-- how it is matched, so that the modules below it can name a search:
+-- the cache of the searches (see "Repository.State") keeps, with the
+-- results of a search, the searches one step away from it.
 
 module Indexer.Atom
   ( Atom (..)
