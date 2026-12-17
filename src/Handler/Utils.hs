@@ -33,6 +33,7 @@ import           Repository
 import           Repository.Build      (hintMinPics)
 import           Repository.Scan
 import           Repository.State
+import           SearchLanguage        (readSearch, writeSearch)
 import           Stats                 (Occurrence (..), Trends)
 import           System.Posix.Types    (FileOffset)
 import           Utils.Parsing         (parseDecimal)
@@ -412,11 +413,37 @@ getSymbolAccess = do
   access <- hasAccessToStoragePaths
   return $ \s -> access || s /= TProblem
 
--- | Returns the search in the request's parameters, refusing those
--- using symbols the user can't search by (see 'getSymbolAccess'), and
--- the parameters for the page's own links to keep it: those of the
--- search as it was read (in its canonical form, whatever form the
--- address had), and none for a request without a search.
+-- | The parameter of an address that holds a search as text, in the
+-- search language (see "SearchLanguage").
+searchTextParam :: Text
+searchTextParam = "q"
+
+-- | The parameters that hold a search as text.
+writtenSearchParams :: Atom -> UrlParams
+writtenSearchParams atom = [(searchTextParam, writeSearch atom)]
+
+-- | How the pages of the current request write a search in their own
+-- links: in the notation in which the request has its own. A request
+-- with the text of a search ('searchTextParam') gets links with the
+-- text; any other one, also without a search, gets them in the stack
+-- notation, in which the application's links start a search.
+getSearchWriter :: Handler (Atom -> UrlParams)
+getSearchWriter =
+  maybe atomToParams (const writtenSearchParams) <$>
+    lookupGetParam searchTextParam
+
+-- | Returns the search of the request, refusing those using symbols
+-- the user can't search by (see 'getSymbolAccess'), and the
+-- parameters for the page's own links to keep it: those of the search
+-- as it was read (in its canonical form, whatever form the address
+-- had, and in its notation, see 'getSearchWriter'), and none for a
+-- request without a search.
+--
+-- The search is the text of the request, if it has one
+-- ('searchTextParam'): nothing else in the address is then read as a
+-- search, so that an address can have other parameters. Without the
+-- text, the search is in the parameters themselves, in the stack
+-- notation.
 --
 -- The page also tells which filters the quick search leading to it
 -- skipped, if any (see 'skippedParams'). The parameter that is about
@@ -426,12 +453,15 @@ getAtomParams :: Handler (UrlParams, Atom)
 getAtomParams = do
   (skipped, params) <- partition isSkippedParam .
                        filter ((/= keepViewParam) . fst) <$> getParams
-  atom <- case parseAtomParams params of
-            Right v  -> return v
-            Left msg -> invalidArgs [msg]
+  texts <- lookupGetParams searchTextParam
+  atom <- either (\message -> invalidArgs [message]) return $ case texts of
+    []      -> parseAtomParams params
+    [typed] -> first ("This search can't be run: " <>) (readSearch typed)
+    _       -> Left "The text of the search (q) is given more than once"
   requireSymbolsAccess (atomSymbols atom)
   noticeSkipped skipped
-  return (if null params then [] else atomToParams atom, atom)
+  write <- getSearchWriter
+  return (if null params then [] else write atom, atom)
 
 -- | The prefix of the parameters holding the filters skipped by a quick
 -- search, see 'skippedParams'.
@@ -528,9 +558,10 @@ viewerSearch atom = do
   void getPics
   ctx <- getContext
   images <- liftIO $ searchImages ctx atom
+  write <- getSearchWriter
   if Map.null (fst images)
-    then (atomToParams ConstTrue,) <$> liftIO (searchImages ctx ConstTrue)
-    else return (atomToParams atom, images)
+    then (write ConstTrue,) <$> liftIO (searchImages ctx ConstTrue)
+    else return (write atom, images)
 
 atomAsParam :: Symbol -> Maybe ShortText -> (Text, Text)
 atomAsParam s (Just t) = (symbolName s, TS.toText t)
@@ -744,9 +775,10 @@ searchContext :: Handler (Ctx, Config, [(Text, Text)], Atom, Text, Repository)
 searchContext = do
   ctx <- getContext
   (_, atom) <- getAtomParams
+  write <- getSearchWriter
   let search_string = atomDescription atom
   pics <- getPics
-  return (ctx, ctxConfig ctx, atomToParams atom, atom, search_string, pics)
+  return (ctx, ctxConfig ctx, write atom, atom, search_string, pics)
 
 -- | Gets the top N and the rest of non-"unknown" items from a
 -- NameStats.

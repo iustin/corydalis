@@ -40,6 +40,8 @@ import           Indexer         (Atom (..), StrOp (..), Symbol (TCountry),
 import           Repository       (folderDayKey)
 import           Repository.Scan  (launchScanFileSystem, waitForScan)
 import           Repository.State (SearchEntry (..), getSearchResults)
+import           SearchLanguage        (maxSearchSize)
+import           SearchLanguage.Parser (Mistake (..), mistakeText)
 import           TestImport
 import           Utils.Notices    (Notice (..), NoticeKind (..))
 import           Web.Cookie       (SetCookie (setCookieValue))
@@ -218,6 +220,173 @@ handlerSpec = parallel $ withApp $ do
       quickLeadsTo "ann" "images/grid/0?"
       location <- responseLocation
       liftIO $ location `shouldSatisfy` maybe False ("folder=" `isInfixOf`)
+
+  describe "a search as text" $ do
+    let leadsTo :: Text -> ByteString -> YesodExample App ()
+        leadsTo typed page = do
+          get (SearchR, [("q", typed)])
+          statusIs 303
+          assertHeader "Location" ("http://localhost:3000/search/" <> page)
+        refuses :: [(Text, Text)] -> [Text] -> YesodExample App ()
+        refuses params named =
+          forM_ (SearchR : views) $ \route -> do
+            get (route, params)
+            statusIs 400
+            forM_ named $ bodyContains . unpack
+        views = [ListImagesR, BrowseImagesR 0, ListFoldersR, BrowseFoldersR]
+        -- Every page that reads a search, for the folders and the
+        -- pictures of 'injectYears'.
+        hike = "2021 Hike"
+        searchPages =
+          SearchR : SearchViewR : GridPageR 0 : views ++
+          [ FolderR hike, FolderListR hike, FolderDetailsR hike
+          , ImageR hike "1", ImageMetadataR hike "1", ImageRecordR hike "1"
+          , ViewR hike "1", ImageInfoR hike "1", RandomImageInfoR ]
+        -- Two folders of a person's pictures, two years apart.
+        injectYears = do
+          config <- ctxConfig . appContext <$> getTestYesod
+          injectImages
+            [ exifImage config folder "1" $ \e ->
+                e { exifPeople = Set.fromList [mkSym "Ann"]
+                  , exifCountry = Just (mkSym "Spain")
+                  , exifCreateDate = Just (exifDate year 6 1) }
+            | (folder, year) <- [("2021 Hike", 2021), ("2023 Walk", 2023)] ]
+    it "is read from the address, and kept as text in the page it leads to" $ do
+      login
+      leadsTo "country:spain" "folders/covers?q=country%3Aspain"
+      leadsTo "person=Ann" "images/grid/0?q=person%3DAnn"
+    it "is written again as its one text" $ do
+      login
+      leadsTo "Year=2015   AND  (country=Spain)"
+        "folders/covers?q=year%3A2015%20country%3DSpain"
+      leadsTo "is:movie or -rating:>=4"
+        "images/grid/0?q=type%3Amovie%20or%20-rating%3E%3D4"
+    it "is the search for everything when it is empty" $ do
+      injectYears
+      login
+      leadsTo "" "images/grid/0?q"
+      -- The page it leads to reads it as text too.
+      followRedirectOK
+      bodyContains "/view/2021%20Hike/1?q\""
+      bodyContains "/view/2023%20Walk/1?q\""
+    it "takes more plain words than an address in the stack notation" $ do
+      injectYears
+      login
+      leadsTo "hike ann spain 2021" "images/grid/0?q=hike%20ann%20spain%202021"
+      followRedirectOK
+      bodyContains "/view/2021%20Hike/1?q=hike%20ann%20spain%202021\""
+      bodyNotContains "2023%20Walk"
+    it "takes twelve plain words, also those that the most fields read" $ do
+      injectYears
+      login
+      -- A number up to twelve is a year, a month and a day.
+      forM_ views $ \route -> do
+        get (route, [("q", unwords (map tshow [1 .. 12 :: Int]))])
+        statusIs 200
+    it "is the only search of its address" $ do
+      login
+      get (SearchR, [ ("q", "year:2015"), ("country", "Spain")
+                    , ("anything", "else") ])
+      statusIs 303
+      assertHeader "Location"
+        "http://localhost:3000/search/folders/covers?q=year%3A2015"
+    it "is refused with the sentence of its mistake" $ do
+      login
+      refuses [("q", "(country:spain")] [mistakeText UnclosedParenthesis]
+    it "is refused with the sentence of its misuse of a field" $ do
+      login
+      refuses [("q", "countri:spain")] ["countri", "country"]
+    it "is refused when it is too large, with the largest size" $ do
+      login
+      refuses
+        [("q", "year:" <> intercalate "," (map tshow [1 .. maxSearchSize]))]
+        [tshow maxSearchSize]
+    it "is read by every page that takes a search" $ do
+      injectYears
+      login
+      -- Such a page says what is wrong in a text that is no search,
+      -- where a page that reads the stack notation alone would say
+      -- that it doesn't know the parameter.
+      forM_ searchPages $ \route -> do
+        get (route, [("q", "(country:spain")])
+        statusIs 400
+        bodyContains (unpack (mistakeText UnclosedParenthesis))
+      get (SearchViewR, [("q", "person:ann year:2023")])
+      statusIs 303
+      assertHeader "Location" $
+        "http://localhost:3000/view/2023%20Walk/1"
+        <> "?q=person%3Aann%20year%3A2023"
+      get (ImageInfoR hike "1", [("q", "person:ann")])
+      statusIs 200
+      bodyContains "2023%20Walk/1?q=person%3Aann"
+    it "is refused when given twice" $ do
+      login
+      refuses [("q", "year:2015"), ("q", "year:2016")] ["(q)"]
+    it "is refused with its own words shown as text, not as markup" $ do
+      login
+      forM_ (SearchR : views) $ \route -> do
+        get (route, [("q", "year:\"<b>soon</b>\"")])
+        statusIs 400
+        bodyContains "&lt;b&gt;soon"
+        bodyNotContains "<b>soon"
+    it "is refused to anonymous users for the symbols they can't search by" $ do
+      injectProblemImage
+      forM_ [ "problem:format", "country:spain or -problem:bad"
+            , "no:problem" ] $ \typed -> do
+        r <- runAnonymousHandler [("q", typed)] getListImagesR
+        liftIO $ void r `shouldSatisfy` isPermissionDenied "problem"
+      page <- anonymousPage [("q", "country:spain")] getListImagesR
+      liftIO $ page `shouldSatisfy` ("Listing images" `isInfixOf`)
+    it "is what the links of its pages carry, with no other notation" $ do
+      injectYears
+      login
+      forM_ views $ \route -> do
+        get (route, [("q", "person:ann")])
+        statusIs 200
+        bodyContains "q=person%3Aann"
+        bodyNotContains "person=~ann"
+        bodyNotContains "person=%7Eann"
+    it "is what the steps of a search lead to" $ do
+      injectYears
+      login
+      forM_ views $ \route -> do
+        get (route, [("q", "person:ann year:2021")])
+        statusIs 200
+        htmlCount ".search-steps a" 1
+        bodyContains "?q=person%3Aann%20year%3A2023\" title=\"Next: 2023\""
+        get (route, [("q", "person:ann year:2023")])
+        statusIs 200
+        htmlCount ".search-steps a" 1
+        bodyContains
+          "?q=person%3Aann%20year%3A2021\" title=\"Previous: 2021\""
+      -- And in the stack notation for a search in it.
+      get (ListImagesR, [("person", "~ann"), ("year", "2021"), ("all", "2")])
+      statusIs 200
+      htmlCount ".search-steps a" 1
+      bodyContains "year=2023&amp;all=2\" title=\"Next: 2023\""
+      bodyNotContains "?q="
+    it "is what the viewer and the pages of a folder and a picture go by" $ do
+      injectYears
+      login
+      get (FolderR "2021 Hike", [("q", "person:ann")])
+      statusIs 200
+      bodyContains "/view/2021%20Hike/1?q=person%3Aann\""
+      bodyContains "/folder/2023%20Walk?q=person%3Aann\""
+      get (ViewR "2021 Hike" "1", [("q", "person:ann")])
+      statusIs 200
+      bodyContains "/image/random?q=person%3Aann\""
+      bodyNotContains "person=~ann"
+      bodyNotContains "person=%7Eann"
+      get (ImageR "2021 Hike" "1", [("q", "person:ann")])
+      statusIs 200
+      bodyContains "/folder/2023%20Walk/images/1?q=person%3Aann\""
+    it "gives way to the search for everything in the viewer" $ do
+      injectYears
+      login
+      get (ViewR "2021 Hike" "1", [("q", "person:bob")])
+      statusIs 200
+      bodyNotContains "person%3Abob"
+      bodyContains "/image/random?q\""
 
   describe "QuickSearch" $ do
     it "checks for missing search parameter" $ do

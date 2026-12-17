@@ -65,12 +65,12 @@ The language, in short:
   one.
 
 It is built in small steps, each a change of its own, with nothing
-visible until the search box is switched over: the parser, the
-printer, the step from what was written to atoms (the fields, their
-values, the messages), the atoms back to text, the plain word, a page
-that takes the text, the switch, and the removal of the old quick
-search and of the stack notation. With the last step, addresses in
-the stack notation stop working: they are not carried over.
+visible before the pages take the text: the parser, the printer, the
+step from what was written to atoms (the fields, their values, the
+messages), the atoms back to text, the plain word, the pages that take
+the text, the switch of the search box, and the removal of the old
+quick search and of the stack notation. With the last step, addresses
+in the stack notation stop working: they are not carried over.
 
 ## Alternatives
 
@@ -107,8 +107,11 @@ say, not on numbers. The parts say what was measured for each step.
 
 ## Consequences
 
-- Nothing changes for users until the switch; each step before it
-  adds code that no page calls.
+- Little changes for users until the switch of the search box. The
+  steps up to the plain word add code that no page calls; from the
+  step that takes the text in an address
+  ([part 6](#part-6-the-text-in-an-address-2026-12-17)), a search
+  can be typed into an address.
 - After the last step a search has one written form, in the search
   box, on the pages and in the address, and bookmarks of searches in
   the stack notation no longer open.
@@ -785,6 +788,12 @@ fields say which atoms that tree means and which tree an atom has,
 and the printer writes a tree. Nothing joined them, so nothing in the
 application could take a text and run it.
 
+The pages that take a search (the views of the pictures and of the
+folders, the pages of a folder and of a picture, the viewer, and
+`/search`, which leads to one of them) read it from the parameters of
+their address in the stack notation, where every parameter is a part
+of the search, and write it in their own links in the same way.
+
 Nothing limited a search read from a text either. An address in the
 stack notation is refused past 50 search parameters, as a search is
 run on every picture and folder, and the quick search past ten words.
@@ -818,7 +827,47 @@ text field, and the values that contain `ita`. No address could ask
 for the first, but a text can (`country="~ita"`), and the two would
 have shared their results.
 
+**The pages read the text from one parameter, `q`.** A request that
+has it has its search there, and nothing else in its address is read
+as a search, nor kept in the links of its page: the address is then
+free for parameters that are not about the search, which the stack
+notation has no place for. A request without it is read in the stack
+notation, as before. All pages read their search through one function
+(`getAtomParams`), so all of them take the text. A text that is no
+search gets the error page of a wrong address, with the sentence of
+what is wrong; so does a `q` that is given twice. A page that shows
+the text again, to be corrected, is for the step that shows a search
+as text.
+
+**A page writes its links in the notation of its request**
+(`getSearchWriter`). A search that came as text stays text: the links
+to its other views, to its pictures and folders, to the next page and
+to the searches one step away carry `q`, with the text that is
+written for the search, and no other search parameter. A search that
+came in the stack notation keeps it, and so do the links that start
+a search (the home page, the lists, the place and the camera of a
+picture), until they are written in the language. For the steps, the
+cache of the searches now keeps the search that a step leads to,
+where it kept its address.
+
+**The empty text is the search for everything**, and not the same as
+no search: its pages write `q` in their links, with nothing after it.
+
 ### Alternatives
+
+**Leading a typed search to its address in the stack notation**, so
+that the pages need no change. Rejected: that notation stops at 50
+parameters, which four plain words pass (part 5), and it is to be
+removed.
+
+**Writing every link as text from now on**, also for a search that
+came in the stack notation. Rejected for this step: every address
+that the pages write would change before the search box is switched
+over. It is what the removal of the stack notation does.
+
+**Reading the text together with the other parameters**, as terms
+that must all match. Rejected: an address whose only search is `q`
+is the point, and nothing writes such an address.
 
 **A limit on the length of the text**, as the quick search has (200
 characters). Rejected: the work grows with the terms, not with the
@@ -876,7 +925,16 @@ parentheses and 7 ms for one after 12,000 minus signs.
 
 ### Consequences
 
-- No page calls this yet.
+- This step is visible, where the ones before it were not. A search
+  can be typed into an address: `/search?q=…` leads to its folders
+  or its pictures, and the pages after it keep the text. Nothing
+  links to it yet; the search box still runs the quick search
+  (`/search/quick`, whose parameter is also `q`).
+- A search that both notations can write has two addresses for now,
+  one in each. The cache of the searches has one entry for both.
+- A page reached without a search writes its links in the stack
+  notation, so a search that starts from a link of the application
+  stays in that notation.
 - A search of more than fifteen plain words is refused (of more than
   twelve, for the words that the most fields read), where a longer
   text of terms on fields is read.
