@@ -49,6 +49,7 @@ module Indexer ( Symbol(..)
                , parseAtomListParams
                , allAtom
                , anyAtom
+               , notAtom
                , buildImageMap
                , atomIsAboutFiles
                , imagesShownForAtom
@@ -1811,9 +1812,9 @@ folderDaysMatch ok =
 -- term, and no term is 'ConstTrue'. The result is in the canonical
 -- form if the terms are.
 --
--- The searches read from an address are built with this and with
--- 'anyAtom', from the inside out, so they are canonical, and so are
--- the links written from them.
+-- The searches read from an address are built with this, with
+-- 'anyAtom' and with 'notAtom', from the inside out, so they are
+-- canonical, and so are the links written from them.
 allAtom :: [Atom] -> Atom
 allAtom terms = case nub (concatMap conjuncts terms) of
   []  -> ConstTrue
@@ -1844,6 +1845,12 @@ disjuncts :: Atom -> [Atom]
 disjuncts (Any as) = concatMap disjuncts as
 disjuncts a        = [a]
 
+-- | The negation of a search: that of a negation is the search that
+-- was negated. The result is in the canonical form if the search is.
+notAtom :: Atom -> Atom
+notAtom (Not a) = a
+notAtom a       = Not a
+
 -- | Helper that applies a "pop N from stack and build atom" function
 -- to the stack.
 --
@@ -1863,11 +1870,7 @@ rpnParser :: [Atom] -> (Text, Text) -> Either Text [Atom]
 -- Short forms of @all=2@ and @any=2@.
 rpnParser xs ("and", _) = anyAllParser allAtom xs 2
 rpnParser xs ("or", _) = anyAllParser anyAtom xs 2
-rpnParser (x:xs) ("not", _) =
-  let a = case x of
-            Not y -> y
-            _     -> Not x
-  in Right $ a:xs
+rpnParser (x:xs) ("not", _) = Right $ notAtom x:xs
 rpnParser xs ("all", c) = parseDecimal c >>= anyAllParser allAtom xs
 rpnParser xs ("any", c) = parseDecimal c >>= anyAllParser anyAtom xs
 rpnParser xs (an, av) =
