@@ -78,9 +78,17 @@ data SearchCache = SearchCache
   { scGeneration :: !Int
     -- ^ The generation of the repository's data, increased each time
     -- new data is published (see 'flushSearchCache').
-  , scResults    :: !(LruCache UrlParams SearchEntry)
-    -- ^ The results, by search.
+  , scResults    :: !(LruCache Text SearchEntry)
+    -- ^ The results, by search (see 'searchKey').
   }
+
+-- | The key of a search in the cache: the search itself, as its atoms
+-- are shown. Its address in the stack notation would not do: there,
+-- the search for a whole value that begins with a tilde is written as
+-- the search for the values that contain the rest (@~ita@), so two
+-- searches would share their results.
+searchKey :: Atom -> Text
+searchKey = tshow
 
 -- | What the cache keeps of a search: its results, and where it steps
 -- to. The steps are not evaluated with the results: they are worked
@@ -243,10 +251,13 @@ getSearchResults :: Ctx
                  -> (Repository -> SearchResults)  -- ^ The search.
                  -> (Repository -> Maybe SearchSteps)
                     -- ^ Where it steps to, from the same data.
-                 -> UrlParams                      -- ^ Its key in the cache.
+                 -> Atom
+                    -- ^ The search itself, which the cache keeps the
+                    -- results by (see 'searchKey').
                  -> IO SearchEntry
-getSearchResults ctx search steps key = attempt True
+getSearchResults ctx search steps atom = attempt True
   where
+    key = searchKey atom
     cacheVar = ctxSearchCache ctx
     attempt again = do
       found <- atomically $ do

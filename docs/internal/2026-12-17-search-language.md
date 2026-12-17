@@ -811,6 +811,13 @@ field count as well (`is:anything`, `is:nothing`, and what joins
 them): a text of those alone, nested, would otherwise be a search of
 any size.
 
+**The cache of the searches keeps a search by its atoms**, as they
+are shown, where it kept it by its address in the stack notation.
+That notation writes two searches alike: the whole value `~ita` of a
+text field, and the values that contain `ita`. No address could ask
+for the first, but a text can (`country="~ita"`), and the two would
+have shared their results.
+
 ### Alternatives
 
 **A limit on the length of the text**, as the quick search has (200

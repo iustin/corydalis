@@ -2250,8 +2250,7 @@ imageSearchSteps repo atom = do
 searchImagesAndSteps :: Ctx -> Atom -> IO (SearchResults, Maybe SearchSteps)
 searchImagesAndSteps ctx atom =
   (\e -> (seResults e, seSteps e)) <$>
-    getSearchResults ctx (buildImageMap atom) (`imageSearchSteps` atom)
-                     (atomToParams atom)
+    getSearchResults ctx (buildImageMap atom) (`imageSearchSteps` atom) atom
 
 -- | Searches the current repository (see 'searchImagesAndSteps').
 searchImages :: Ctx -> Atom -> IO SearchResults
