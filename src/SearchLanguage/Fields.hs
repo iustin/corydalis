@@ -44,7 +44,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 --   same, and @!=@ finds what doesn't have that value. Three such
 --   fields are no symbols: @has:person@ and @no:country@ find what
 --   has a value of a field and what has none, and @is:movie@ names a
---   value without its field.
+--   value without its field; @is:anything@ and @is:nothing@ find
+--   everything and nothing.
 --
 -- Some fields can be written with another name as well (@kw@,
 -- @aperture@, see 'otherNames').
@@ -209,10 +210,16 @@ missingAtom = fieldSymbol >=> buildMissingAtom
 -- that it was taken in (@weekday@, @weekend@). So @is:movie@ is
 -- @type:movie@. The value that stands for none (the unknown type) is
 -- no such word: that is @no:type@.
+--
+-- Two words are about no field at all: @anything@ is the search that
+-- finds everything ('ConstTrue'), and @nothing@ the one that finds
+-- nothing (the 'Any' of no alternatives). With them, these two have a
+-- text wherever a term can stand.
 whatItIs :: Text -> Maybe Atom
 whatItIs word =
   asum (map valueOf [TType, TStatus, TEventKind])
   <|> (guard (word `elem` ["weekday", "weekend"]) >> fixedAtom TDay word)
+  <|> lookup word [("anything", ConstTrue), ("nothing", Any [])]
   where valueOf symbol = do
           atom <- fixedAtom symbol word
           guard (Just atom /= buildMissingAtom symbol)

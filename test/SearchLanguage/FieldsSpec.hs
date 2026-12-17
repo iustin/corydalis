@@ -245,8 +245,12 @@ isWordsByField =
   ++ map (("kind",) . kindOpKeyword) kindOps
   ++ map ("day",) ["weekday", "weekend"]
 
+-- | The words after @is:@ that are about no field.
+isWordsOfNoField :: [Text]
+isWordsOfNoField = ["anything", "nothing"]
+
 isWords :: [Text]
-isWords = map snd isWordsByField
+isWords = map snd isWordsByField ++ isWordsOfNoField
 
 isField :: Text -> Bool
 isField = (`elem` fieldNames)
@@ -633,6 +637,22 @@ spec = parallel $ do
         termAtom (TermField "is" Colon [Single word])
           `shouldBe` termAtom (TermField field Colon [Single word])
       isWords `shouldSatisfy` ((> 10) . length)
+
+    it "finds everything by is:anything, and nothing by is:nothing" $ do
+      "is:anything" `means` ConstTrue
+      "is:nothing" `means` Any []
+      "is:Anything" `means` ConstTrue
+      "-is:anything" `means` Not ConstTrue
+      "is!=nothing" `means` Not (Any [])
+      "is:anything year:2018" `means` Year (OpEq 2018)
+      "is:nothing or year:2018" `means` Year (OpEq 2018)
+      "is:nothing year:2018" `means` All [Any [], Year (OpEq 2018)]
+      "is:anything or year:2018" `means` Any [ConstTrue, Year (OpEq 2018)]
+      "(is:anything)" `means` ConstTrue
+      forM_ isWordsOfNoField $ \word ->
+        forM_ (map symbolName fields) $ \field ->
+          termAtom (TermField field Colon [Single word])
+            `shouldNotBe` termAtom (TermField "is" Colon [Single word])
 
     it "takes no other word after is:" $ do
       "is:monday" `misuses` UnreadableValue "is" "monday"
