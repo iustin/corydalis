@@ -229,13 +229,20 @@ fieldNames =
 -- name's characters, and two at most: none in a name of one or two
 -- characters, which is near too many fields, one in a name of three
 -- or four, and two from five on.
+--
+-- A field that is longer or shorter than the name by more than those
+-- slips is at least as many slips away, so it is left out before its
+-- slips are counted: a name of any length then costs little.
 nearestFields :: Text -> [Text]
 nearestFields name =
-  case sortOn fst [(slipsBetween name field, field) | field <- fieldNames] of
+  case sortOn fst [ (slipsBetween name field, field)
+                  | field <- fieldNames
+                  , abs (length field - size) <= allowed ] of
     measured@((nearest, _) : _)
       | nearest <= allowed -> map snd (takeWhile ((== nearest) . fst) measured)
     _ -> []
-  where allowed = min 2 ((length name - 1) `div` 2)
+  where size = length name
+        allowed = min 2 ((size - 1) `div` 2)
 
 -- | The slips of typing between a name and a field: the single
 -- characters added, dropped or replaced ('editDistance'). A name
