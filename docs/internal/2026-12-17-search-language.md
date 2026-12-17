@@ -196,9 +196,10 @@ a word directly after a closing parenthesis is. Rejected, see
 A property checks that every text is a search or one of the named
 mistakes, on texts made of the pieces of the language (operators,
 signs, dots, commas, quotes, parentheses) and of arbitrary text
-(`genSearchText` in `test/SearchLanguage/ParserSpec.hs`). It runs on
-20,000 texts in the test suite; for one run (this change, GHC 9.10.3)
-the count was raised to 600,000, and no text gave another error.
+(`genSearchText` in `test/SearchLanguage/WrittenSearches.hs`). It
+runs on 20,000 texts in the test suite; for one run (this change, GHC
+9.10.3) the count was raised to 600,000, and no text gave another
+error.
 
 The rule about failing where the parser starts came from that
 property: with the single dot taken first, `or>=....` gave megaparsec's
