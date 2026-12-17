@@ -21,7 +21,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE GADTs              #-}
 {-# LANGUAGE OverloadedStrings  #-}
 {-# LANGUAGE StandaloneDeriving #-}
-{-# LANGUAGE TupleSections      #-}
 {-# LANGUAGE ViewPatterns       #-}
 
 module Indexer ( Symbol(..)
@@ -1446,7 +1445,7 @@ imageSearchFunction ConstTrue = const True
 -- | What an atom is made of.
 data AtomParts where
   -- | A symbol, with the value searched for.
-  SymbolValue :: (OpParam v) => Symbol -> v -> AtomParts
+  SymbolValue :: (AtomValue v) => Symbol -> v -> AtomParts
   -- | Other atoms, with the search parameter that combines them.
   SubAtoms :: [Atom] -> (Text, Text) -> AtomParts
 
@@ -1569,7 +1568,7 @@ stepGroupBuilder :: (Ord a, ToText a) => (a -> StepGroup a) -> NameStats a -> At
 stepGroupBuilder groupOf =
   map (\(g, n) -> (rangeParam . sgRange <$> g, sgName <$> g, maybe "" sgNote g, n)) .
   Map.toList . Map.mapKeysWith (+) (fmap groupOf)
-  where rangeParam = snd . opToParam "" . stepRangeOp
+  where rangeParam = snd . searchParam "" . valueSearch . stepRangeOp
 
 -- | The search for the steps of a group.
 stepRangeOp :: (Ord a) => StepRange a -> NumOp a
@@ -1954,58 +1953,90 @@ parseAtomStack params =
   then Left "Too many search parameters. Maximum allowed is 50."
   else foldM rpnParser [] params
 
-formatNo :: Text -> (Text, Text)
-formatNo s = ("no-" <> s, "")
+-- | How an atom of a symbol searches for a value, with the value as
+-- text: what the atom says, apart from any notation that writes it.
+data ValueSearch
+  = ValueIs Text
+    -- ^ The value itself: a whole text, a number, or one of a fixed
+    -- set of values.
+  | ValueHolds Text
+    -- ^ A text that holds this one.
+  | ValueOther Text
+    -- ^ A number other than this one.
+  | ValueBelow Text
+  | ValueAtMost Text
+  | ValueAtLeast Text
+  | ValueAbove Text
+  | ValueWithin Text Text
+    -- ^ A number from the first to the second, both included.
+  | ValueMissing
+    -- ^ No value at all.
+  deriving (Show, Eq)
 
-class OpParam a where
-  opToParam :: Text -> a -> (Text, Text)
+-- | What an atom of a symbol holds next to the symbol: a comparison
+-- with a value, or a value.
+class AtomValue a where
+  valueSearch :: a -> ValueSearch
 
-instance OpParam StrOp where
-  opToParam s (OpEqual v) = (s, TS.toText v)
-  opToParam s (OpFuzzy v) = (s, '~' `Text.cons` TS.toText (unFuzzy v))
-  opToParam s OpMissing   = formatNo s
+instance AtomValue StrOp where
+  valueSearch (OpEqual v) = ValueIs (TS.toText v)
+  valueSearch (OpFuzzy v) = ValueHolds (unFuzzyToText v)
+  valueSearch OpMissing   = ValueMissing
 
-instance (ToText a) => OpParam (NumOp a) where
-  opToParam s (OpEq v) = (s, toText v)
-  opToParam s (OpNe v) = (s, "/=" <> toText v)
-  opToParam s (OpLt v) = (s, '<' `Text.cons` toText v)
-  opToParam s (OpLe v) = (s, "<=" <> toText v)
-  opToParam s (OpGe v) = (s, ">=" <> toText v)
-  opToParam s (OpGt v) = (s, '>' `Text.cons` toText v)
-  opToParam s (OpRange lo hi) = (s, toText lo <> ".." <> toText hi)
-  opToParam s  OpNa    = formatNo s
+instance (ToText a) => AtomValue (NumOp a) where
+  valueSearch (OpEq v)        = ValueIs (toText v)
+  valueSearch (OpNe v)        = ValueOther (toText v)
+  valueSearch (OpLt v)        = ValueBelow (toText v)
+  valueSearch (OpLe v)        = ValueAtMost (toText v)
+  valueSearch (OpGe v)        = ValueAtLeast (toText v)
+  valueSearch (OpGt v)        = ValueAbove (toText v)
+  valueSearch (OpRange lo hi) = ValueWithin (toText lo) (toText hi)
+  valueSearch OpNa            = ValueMissing
 
-instance OpParam MediaType where
-  opToParam s = (s, ) . showMedia
+instance AtomValue MediaType where
+  valueSearch = ValueIs . showMedia
 
-instance OpParam ImageStatus where
-  opToParam s = (s, ) . showImageStatus
+instance AtomValue ImageStatus where
+  valueSearch = ValueIs . showImageStatus
 
-instance OpParam FolderClass where
-  opToParam s = (s, ) . showFolderClass
+instance AtomValue FolderClass where
+  valueSearch = ValueIs . showFolderClass
 
-instance OpParam SeasonOp where
-  opToParam s SeasonUnknown = formatNo s
-  opToParam s v             = (s, showSeason v)
+instance AtomValue SeasonOp where
+  valueSearch SeasonUnknown = ValueMissing
+  valueSearch v             = ValueIs (showSeason v)
 
-instance OpParam MonthOp where
-  opToParam s MonthUnknown = formatNo s
-  opToParam s v            = (s, showMonth v)
+instance AtomValue MonthOp where
+  valueSearch MonthUnknown = ValueMissing
+  valueSearch v            = ValueIs (showMonth v)
 
-instance OpParam DayOp where
-  opToParam s DayUnknown = formatNo s
-  opToParam s v          = (s, showDay v)
+instance AtomValue DayOp where
+  valueSearch DayUnknown = ValueMissing
+  valueSearch v          = ValueIs (showDay v)
 
-instance OpParam FlashOp where
-  -- TODO: is formatNo here correct?
-  opToParam s FlashUnknown = formatNo s
-  opToParam s v            = (s, showFlash v)
+instance AtomValue FlashOp where
+  -- TODO: is a missing value here correct?
+  valueSearch FlashUnknown = ValueMissing
+  valueSearch v            = ValueIs (showFlash v)
 
-instance OpParam KindOp where
-  opToParam s = (s, ) . kindOpKeyword
+instance AtomValue KindOp where
+  valueSearch = ValueIs . kindOpKeyword
 
-formatParam :: (OpParam a) => Symbol -> a -> (Text, Text)
-formatParam s = opToParam (symbolName s)
+-- | The search for a value as a search parameter of the stack
+-- notation, given the name of the symbol.
+searchParam :: Text -> ValueSearch -> (Text, Text)
+searchParam s (ValueIs v)         = (s, v)
+searchParam s (ValueHolds v)      = (s, '~' `Text.cons` v)
+searchParam s (ValueOther v)      = (s, "/=" <> v)
+searchParam s (ValueBelow v)      = (s, '<' `Text.cons` v)
+searchParam s (ValueAtMost v)     = (s, "<=" <> v)
+searchParam s (ValueAtLeast v)    = (s, ">=" <> v)
+searchParam s (ValueAbove v)      = (s, '>' `Text.cons` v)
+searchParam s (ValueWithin lo hi) = (s, lo <> ".." <> hi)
+searchParam s ValueMissing        = ("no-" <> s, "")
+
+formatParam :: (AtomValue a) => Symbol -> a -> (Text, Text)
+formatParam s = searchParam (symbolName s) . valueSearch
 
 -- | The search parameters of an atom: those of its sub-atoms first,
 -- then the one that combines them, as 'parseAtomParams' reads them.

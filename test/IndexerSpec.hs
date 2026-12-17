@@ -656,6 +656,23 @@ spec = parallel $ do
       atomToParams (Year (OpEq 2020)) `shouldBe` [("year", "2020")]
       atomToParams (FStop (OpGt (apertureAt 2.8))) `shouldBe` [("f-stop", ">2.8")]
 
+    it "writes each way of searching for a value in its own form" $ do
+      atomToParams (Country (OpEqual "Spain")) `shouldBe` [("country", "Spain")]
+      atomToParams (Country (OpFuzzy (makeFuzzy "Spa")))
+        `shouldBe` [("country", "~spa")]
+      atomToParams (Country OpMissing) `shouldBe` [("no-country", "")]
+      atomToParams (Year (OpEq 2020)) `shouldBe` [("year", "2020")]
+      atomToParams (Year (OpNe 2020)) `shouldBe` [("year", "/=2020")]
+      atomToParams (Year (OpLt 2020)) `shouldBe` [("year", "<2020")]
+      atomToParams (Year (OpLe 2020)) `shouldBe` [("year", "<=2020")]
+      atomToParams (Year (OpGe 2020)) `shouldBe` [("year", ">=2020")]
+      atomToParams (Year (OpGt 2020)) `shouldBe` [("year", ">2020")]
+      atomToParams (Year (OpRange 2018 2020)) `shouldBe` [("year", "2018..2020")]
+      atomToParams (Year OpNa) `shouldBe` [("no-year", "")]
+      atomToParams (Type MediaUnknown) `shouldBe` [("type", "unknown")]
+      atomToParams (Season SeasonUnknown) `shouldBe` [("no-season", "")]
+      atomToParams (FlashSrc FlashUnknown) `shouldBe` [("no-flash-source", "")]
+
     it "converts combined atoms correctly" $ do
       let atom = All [Country (OpEqual "Spain"), Year (OpEq 2020)]
       atomToParams atom `shouldBe` [("country", "Spain"), ("year", "2020"), ("all", "2")]
