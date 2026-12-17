@@ -26,11 +26,15 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Indexer ( Symbol(..)
                , Atom(..)
+               , StrOp(..)
                , NumOp(..)
+               , AtomBuilder(..)
                , MonthOp(..)
                , DayOp(..)
                , symbolNames
                , symbolName
+               , parseSymbol
+               , symbolAtoms
                , negSymbolName
                , symbolFindsFiles
                , symbolAsFolders
@@ -50,6 +54,8 @@ module Indexer ( Symbol(..)
                , allAtom
                , anyAtom
                , notAtom
+               , makeFuzzy
+               , numRange
                , buildImageMap
                , atomIsAboutFiles
                , imagesShownForAtom
@@ -69,10 +75,8 @@ module Indexer ( Symbol(..)
                , intToWeekDay
                , seasonStats
 #ifdef TEST
-               , StrOp(..)
                , SeasonOp(..)
                , FlashOp(..)
-               , makeFuzzy
                , pictureDay
                , dayYear
                , dayMonth
@@ -88,11 +92,9 @@ module Indexer ( Symbol(..)
                , searchFindsImages
                , searchFindsFolders
                , evalNum
-               , numRange
                , showMedia
                , numParser
                , parseString
-               , parseSymbol
 #endif
                ) where
 
@@ -275,7 +277,8 @@ data AtomBuilder where
   -- | From a text operation: the value itself, or text containing it.
   TextAtoms :: (StrOp -> Atom) -> AtomBuilder
   -- | From a comparison with a number, given the parser of the
-  -- number; the comparison is read by 'numParser'.
+  -- number. The comparison is the caller's to give: 'numParser' reads
+  -- it from the text of the stack notation.
   NumberAtoms :: (Ord a) => (Text -> Either Text a) -> (NumOp a -> Atom)
               -> AtomBuilder
   -- | From one of a fixed set of values, given their parser.
@@ -789,11 +792,15 @@ symbolNamedOnly = sdNamedOnly . symbolDef
 buildMissingAtom :: Symbol -> Maybe Atom
 buildMissingAtom = sdMissing . symbolDef
 
+-- | How the atoms of a symbol are built, see 'sdAtoms'.
+symbolAtoms :: Symbol -> AtomBuilder
+symbolAtoms = sdAtoms . symbolDef
+
 -- | Builds the atom of a symbol for the text of a value; the given
 -- function reads the values of text symbols.
 buildAtom :: (Text -> Maybe StrOp) -> Symbol -> Text -> Maybe Atom
 buildAtom str s v =
-  case sdAtoms (symbolDef s) of
+  case symbolAtoms s of
     TextAtoms atom          -> atom <$> str v
     NumberAtoms number atom -> atom <$> numParser number v
     ChoiceAtoms choice atom -> atom <$> choice v

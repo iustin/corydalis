@@ -41,6 +41,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module SearchLanguage.Printer
   ( printSearch
+  , signText
   ) where
 
 import           ClassyPrelude
@@ -82,6 +83,7 @@ oneTerm (TermField name comparison choices) =
 oneTerm (TermAll terms) = "(" <> sideBySide terms <> ")"
 oneTerm (TermAny terms) = "(" <> orBetween terms <> ")"
 
+-- | The sign of a comparison, as it is written.
 signText :: Comparison -> Text
 signText Colon        = ":"
 signText Equal        = "="
