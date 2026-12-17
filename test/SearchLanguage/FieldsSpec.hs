@@ -196,16 +196,41 @@ genAddressTerm = do
 wordFields :: [Text]
 wordFields = ["has", "no", "is"]
 
--- | The names of all fields: of the symbols, and of the fields that
--- are no symbols.
+-- | The other names of the fields, each with the name of its symbol.
+ownNameOfOthers :: [(Text, Text)]
+ownNameOfOthers =
+  [ ("people", "person")
+  , ("kw", "keyword")
+  , ("tag", "keyword")
+  , ("state", "province")
+  , ("region", "province")
+  , ("place", "location")
+  , ("aperture", "f-stop")
+  , ("f", "f-stop")
+  , ("shutter", "shutter-speed")
+  , ("focal", "focal-length")
+  , ("mp", "megapixels")
+  , ("stars", "rating")
+  , ("file", "filename")
+  , ("flash", "flash-source")
+  ]
+
+-- | The names that a symbol's field can be written with: its own,
+-- and its other names.
+namesOf :: Symbol -> [Text]
+namesOf symbol =
+  own : [other | (other, named) <- ownNameOfOthers, named == own]
+  where own = symbolName symbol
+
+-- | The names of all fields: of the symbols, of the fields that are
+-- no symbols, and the other names.
 fieldNames :: [Text]
-fieldNames = map symbolName fields ++ wordFields
+fieldNames = map symbolName fields ++ wordFields ++ map fst ownNameOfOthers
 
 -- | The names of the fields of which the symbol has an atom for a
 -- missing value.
 canBeMissing :: [Text]
-canBeMissing =
-  [symbolName symbol | symbol <- fields, isJust (buildMissingAtom symbol)]
+canBeMissing = concatMap namesOf (filter (isJust . buildMissingAtom) fields)
 
 -- | The words after @is:@, each with the field that it is a value of:
 -- the types but the unknown one, the statuses, the kinds of events
@@ -282,6 +307,16 @@ firstUnread :: Symbol -> [Text] -> Maybe Misuse
 firstUnread symbol =
   map (UnreadableValue (symbolName symbol)) . find (not . readsValue symbol)
 
+-- | A misuse of a field, for the field under another name.
+underName :: Text -> Misuse -> Misuse
+underName name (MissingValue _)               = MissingValue name
+underName name (UnreadableValue _ value)      = UnreadableValue name value
+underName name (UnfitComparison _ comparison) = UnfitComparison name comparison
+underName name (UnfitRange _)                 = UnfitRange name
+underName name (RangeAfterSign _ comparison)  = RangeAfterSign name comparison
+underName _ misuse@(UnknownField _ _)         = misuse
+underName _ misuse@(WordWithoutField _)       = misuse
+
 -- | A term on a field that means something: a comparison that the
 -- field has, and up to three values that it reads; ranges where the
 -- field has them.
@@ -298,16 +333,18 @@ genWordField = do
   values <- choose (1, 3)
   TermField field comparison <$> vectorOf values (Single <$> elements known)
 
+-- | A term on the field of a symbol, under any of its names.
 genSymbolField :: Gen Term
 genSymbolField = do
   symbol <- elements fields
+  name <- elements (namesOf symbol)
   comparison <- elements (comparisonsOf (kindOf symbol))
   let value = elements (readValues symbol)
       choice | kindOf symbol == OfNumbers && comparison `elem` [Colon, Equal] =
                  genChoice value
              | otherwise = Single <$> value
   values <- choose (1, 3)
-  TermField (symbolName symbol) comparison <$> vectorOf values choice
+  TermField name comparison <$> vectorOf values choice
 
 -- | A search that means something: terms on fields, in lists of up to
 -- three terms and in negations, up to four deep.
@@ -513,9 +550,8 @@ spec = parallel $ do
       filter (isJust . parseSymbol) wordFields `shouldBe` []
 
     it "finds by has: and no: every field whose symbol has a missing value" $
-      forM_ fields $ \symbol -> do
-        let name = symbolName symbol
-            meant field = termAtom (TermField field Colon [Single name])
+      forM_ fields $ \symbol -> forM_ (namesOf symbol) $ \name -> do
+        let meant field = termAtom (TermField field Colon [Single name])
         case buildMissingAtom symbol of
           Just missing -> do
             meant "no" `shouldBe` Right missing
@@ -532,6 +568,49 @@ spec = parallel $ do
           if toLower value `elem` canBeMissing
             then isRight
             else (== Left (UnreadableValue field value))
+
+    it "knows some fields by other names as well" $ do
+      "kw:beach" `means` Keyword (holding "beach")
+      "people=\"Ann Lee\"" `means` Person (OpEqual "Ann Lee")
+      "stars>=4" `means` Rating (OpGe 4)
+      "STARS:3..5" `means` Rating (OpRange 3 5)
+      "has:people" `means` Not (Person OpMissing)
+      "no:tag" `means` Keyword OpMissing
+
+    it "has the other names of the list, and no more" $
+      [(other, symbolName symbol) | (other, symbol) <- otherNames]
+        `shouldBe` ownNameOfOthers
+
+    it "has other names that are all different, and no field's own" $ do
+      let names = map fst ownNameOfOthers
+      List.nub names `shouldBe` names
+      filter (isJust . parseSymbol) names `shouldBe` []
+      filter (`elem` wordFields) names `shouldBe` []
+
+    it "means the same by every other name of a field as by its own" $
+      forM_ ownNameOfOthers $ \(other, own) -> case parseSymbol own of
+        Nothing -> expectationFailure (unpack own <> " is no symbol's name")
+        Just symbol ->
+          forM_ (comparisonsOf (kindOf symbol)) $ \comparison ->
+            forM_ (readValues symbol) $ \value -> do
+              let meant name =
+                    termAtom (TermField name comparison [Single value])
+              meant other `shouldSatisfy` isRight
+              meant other `shouldBe` meant own
+
+    prop "misuses a field alike under every one of its names" $
+      forAll (elements ownNameOfOthers) $ \(other, own) ->
+      forAll (elements comparisons) $ \comparison ->
+      forAll (listOf (genChoice genValue)) $ \choices ->
+        termAtom (TermField other comparison choices)
+          `shouldBe` first (underName other)
+                       (termAtom (TermField own comparison choices))
+
+    it "names a misused field as it was written, in lower case" $ do
+      "kw:" `misuses` MissingValue "kw"
+      "stars:many" `misuses` UnreadableValue "stars" "many"
+      "PEOPLE<ann" `misuses` UnfitComparison "people" Less
+      "has:file" `misuses` UnreadableValue "has" "file"
 
     it "finds by is: a value without its field" $ do
       "is:movie" `means` Type MediaMovie
@@ -619,6 +698,14 @@ spec = parallel $ do
       "iss:movie" `misuses` UnknownField "iss" ["iso", "is"]
       "ios:400" `misuses` UnknownField "ios" ["iso", "is"]
       "hass:person" `misuses` UnknownField "hass" ["has"]
+
+    it "suggests the other names of the fields as well" $ do
+      "aperure:2.8" `misuses` UnknownField "aperure" ["aperture"]
+      -- A symbol's own name, a field that is no symbol, another name.
+      "statu:new" `misuses` UnknownField "statu" ["status", "state"]
+      "hag:person" `misuses` UnknownField "hag" ["has", "tag"]
+      -- One slip from a name of one character.
+      "g:2.8" `misuses` UnknownField "g" []
 
     it "suggests nothing for a name that is near no field" $ do
       "qwxz:1" `misuses` UnknownField "qwxz" []
