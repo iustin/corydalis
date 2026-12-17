@@ -56,10 +56,15 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- Everything else that can be written is a 'Misuse' of the fields,
 -- with a sentence for the person who wrote it. None of this needs the
 -- library: a search means the same whatever the library holds.
+--
+-- The other direction is 'atomTerm': the tree of a text that means
+-- an atom, which the printer writes. For every atom that 'termAtom'
+-- gives, it reads back as that atom.
 
 module SearchLanguage.Fields
   ( Misuse (..)
   , termAtom
+  , atomTerm
   , misuseText
   , otherNames
   ) where
@@ -231,6 +236,98 @@ fixedAtom symbol value = case symbolAtoms symbol of
   ChoiceAtoms fixed atom -> atom <$> fixed value
   TextAtoms _            -> Nothing
   NumberAtoms _ _        -> Nothing
+
+-- | A search as the tree of a text that means it, which
+-- 'SearchLanguage.Printer.printSearch' writes: the other direction of
+-- 'termAtom'. A search in canonical form reads back as itself, and
+-- any other one as its canonical form.
+--
+-- Of the texts that mean a search, the tree is of one, always the
+-- same. A field is written under its symbol's name. A text field has
+-- @=@ for its whole value and a colon for the values that contain a
+-- text; a number or a fixed value follows a colon, a comparison of
+-- numbers has its sign, and a range both its ends. What has no value
+-- of a field is @no:@ with the field's name, and its negation @has:@.
+-- The negation of a whole value of a field without numbers is written
+-- with @!=@, and every other negation with a minus. Several values of
+-- a field are written as alternatives, one term each, and not after
+-- one name with commas.
+--
+-- The search for everything ('ConstTrue') is the empty search, and
+-- @is:anything@ as a term among others.
+--
+-- An atom that no text means gets a tree as well, which 'termAtom'
+-- refuses: an atom for the missing value of a field that nothing is
+-- without (@no:folder@), or for a value that the field's reader
+-- doesn't give.
+atomTerm :: Atom -> Term
+atomTerm ConstTrue = TermAll []
+atomTerm atom      = partTerm atom
+
+-- | An atom as a term among others.
+partTerm :: Atom -> Term
+partTerm atom = case atomParts atom of
+  SymbolValue symbol value -> valueTerm symbol (valueSearch value)
+  Negated other            -> negationTerm other
+  AllOf []                 -> isTerm "anything"
+  AllOf atoms              -> TermAll (map partTerm atoms)
+  AnyOf []                 -> isTerm "nothing"
+  AnyOf atoms              -> TermAny (map partTerm atoms)
+  where isTerm word = TermField "is" Colon [Single word]
+
+-- | The term on a symbol's field for a search for a value. Where a
+-- colon and an equals sign mean the same, it has the colon.
+valueTerm :: Symbol -> ValueSearch -> Term
+valueTerm symbol search = case search of
+  ValueIs text         -> field wholeValue [Single text]
+  ValueHolds text      -> field Colon [Single text]
+  ValueOther text      -> field NotEqual [Single text]
+  ValueBelow text      -> field Less [Single text]
+  ValueAtMost text     -> field LessEqual [Single text]
+  ValueAtLeast text    -> field GreaterEqual [Single text]
+  ValueAbove text      -> field Greater [Single text]
+  ValueWithin low high -> field Colon [Between low high]
+  ValueMissing         -> TermField "no" Colon [Single (symbolName symbol)]
+  where
+    field = TermField (symbolName symbol)
+    wholeValue = case symbolAtoms symbol of
+      TextAtoms _     -> Equal
+      NumberAtoms _ _ -> Colon
+      ChoiceAtoms _ _ -> Colon
+
+-- | The term for the negation of an atom: a term on a field where the
+-- language has one for it ('negatedValueTerm'), and the atom's own
+-- term after a minus otherwise.
+negationTerm :: Atom -> Term
+negationTerm atom = case atomParts atom of
+  SymbolValue symbol value ->
+    fromMaybe minus (negatedValueTerm symbol (valueSearch value))
+  Negated _                -> minus
+  AllOf _                  -> minus
+  AnyOf _                  -> minus
+  where minus = TermNot (partTerm atom)
+
+-- | The term on a symbol's field for the negation of a search for a
+-- value, where the language has one: @has:@ for what has no value of
+-- the field, and @!=@ for a whole value of a field without numbers,
+-- whose @!=@ is that negation. A number field's @!=@ is an atom of
+-- its own ('ValueOther'), so the negation of its @=@ is not written
+-- with it.
+negatedValueTerm :: Symbol -> ValueSearch -> Maybe Term
+negatedValueTerm symbol search = case search of
+  ValueMissing     -> Just (TermField "has" Colon [Single name])
+  ValueIs text     -> case symbolAtoms symbol of
+    TextAtoms _     -> Just (TermField name NotEqual [Single text])
+    ChoiceAtoms _ _ -> Just (TermField name NotEqual [Single text])
+    NumberAtoms _ _ -> Nothing
+  ValueHolds _     -> Nothing
+  ValueOther _     -> Nothing
+  ValueBelow _     -> Nothing
+  ValueAtMost _    -> Nothing
+  ValueAtLeast _   -> Nothing
+  ValueAbove _     -> Nothing
+  ValueWithin _ _  -> Nothing
+  where name = symbolName symbol
 
 -- | The names of the fields, the other names of some included.
 fieldNames :: [Text]

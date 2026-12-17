@@ -28,18 +28,22 @@ import           Data.Either                    (isRight)
 import qualified Data.List                      as List
 import qualified Data.Text                      as Text
 import qualified Data.Text.Short                as TS
+import           Formatting                     (fixed, sformat)
 import           Test.QuickCheck                (Gen, arbitrary, choose,
-                                                 elements, forAll, listOf,
-                                                 oneof, sized, suchThat,
-                                                 vectorOf)
+                                                 conjoin, elements, forAll,
+                                                 frequency, listOf, oneof,
+                                                 sized, suchThat, suchThatMap,
+                                                 vectorOf, (===))
 
-import           AtomTypes                      (kindOpKeyword, kindOps)
+import           AtomTypes                      (kindOpKeyword, kindOps,
+                                                 showDay, showFlash, showMonth,
+                                                 showSeason)
 import           CanonicalSearches
 import           Indexer
 import           Repository                     (MediaType (..))
 import           SearchLanguage.Fields
 import           SearchLanguage.Parser
-import           SearchLanguage.Printer         (signText)
+import           SearchLanguage.Printer         (printSearch, signText)
 import           SearchLanguage.WrittenSearches
 import           TestImport                     hiding (Event (..))
 import           Utils.EditDistance             (editDistance)
@@ -366,6 +370,99 @@ genMeantSearch = sized (go . min 4)
           , TermAny <$> several ]
       where inner = go (depth - 1)
             several = choose (0, 3) >>= flip vectorOf inner
+
+-- | The text that a search is written as.
+textOf :: Atom -> Text
+textOf = printSearch . atomTerm
+
+writtenAs :: HasCallStack => Atom -> Text -> Expectation
+writtenAs atom text = textOf atom `shouldBe` text
+
+-- | A text that may be a number of a field: of the pool, or any
+-- whole or real number, as it is shown, a number with one decimal or
+-- a fraction of one, which the fields read between them.
+genNumberText :: Gen Text
+genNumberText = oneof
+  [ elements valuePool
+  , tshow <$> (arbitrary :: Gen Integer)
+  , tshow <$> (arbitrary :: Gen Double)
+  , tshow <$> choose (0, 100000 :: Integer)
+  , sformat (fixed 1) <$> choose (0, 1000 :: Double)
+  , ("1/" <>) . tshow <$> choose (1, 100000 :: Integer) ]
+
+-- | The fixed values of the fields, as they are shown: every value of
+-- each of their types, also the ones that stand for no value.
+fixedValueTexts :: [Text]
+fixedValueTexts = concat
+  [ map showSeason [minBound .. maxBound]
+  , map showMonth [minBound .. maxBound]
+  , map showDay [ Monday, Tuesday, Wednesday, Thursday, Friday, Saturday
+                , Sunday, Weekday, Weekend, DayUnknown ]
+  , map showFlash [minBound .. maxBound]
+  , map showMedia [MediaImage, MediaMovie, MediaUnknown]
+  , map showImageStatus [minBound .. maxBound]
+  , map showFolderClass [minBound .. maxBound]
+  , map kindOpKeyword kindOps ]
+
+-- | A text that may be one of the fixed values of a field: one of
+-- them, a text of the pool, or a number, as the months and the days
+-- of a month have.
+genFixedText :: Gen Text
+genFixedText = oneof
+  [ elements fixedValueTexts
+  , elements valuePool
+  , tshow <$> choose (0, 40 :: Int)
+  , (<> "th") . tshow <$> choose (0, 40 :: Int) ]
+
+-- | A comparison with numbers of a generator: each one that an atom
+-- has, without the one for a missing number, which is the symbol's to
+-- give ('buildMissingAtom').
+genNumberSearch :: (Ord a) => Gen a -> Gen (NumOp a)
+genNumberSearch number = do
+  one <- number
+  other <- number
+  elements [ OpEq one, OpNe one, OpLt one, OpLe one, OpGe one, OpGt one
+           , numRange one other ]
+
+-- | An atom of a symbol that a search can mean: for a value that the
+-- symbol's own reader gives, a text field's from texts of the given
+-- generator; or for the missing value, if the symbol has that atom.
+genAtomOf :: Gen Text -> Symbol -> Gen Atom
+genAtomOf text symbol =
+  oneof (valued : map pure (maybeToList (buildMissingAtom symbol)))
+  where
+    valued = case symbolAtoms symbol of
+      TextAtoms atom -> atom <$> oneof
+        [OpEqual . TS.fromText <$> text, holding <$> text]
+      NumberAtoms number atom -> atom <$> genNumberSearch
+        ((number <$> genNumberText) `suchThatMap` either (const Nothing) Just)
+      ChoiceAtoms value atom ->
+        atom <$> ((value . Text.toCaseFold <$> genFixedText) `suchThatMap` id)
+
+-- | A search that a text can mean, of atoms of every symbol, joined
+-- in any way: in canonical form or not, with terms that repeat, up to
+-- four deep. The texts of its text fields are of the given generator.
+genAtom :: Gen Text -> Gen Atom
+genAtom text = sized (go . min 4)
+  where
+    go :: Int -> Gen Atom
+    go depth
+      | depth <= 0 = leaf
+      | otherwise = frequency
+          [ (4, leaf), (1, Not <$> inner), (1, All <$> several)
+          , (1, Any <$> several) ]
+      where inner = go (depth - 1)
+            several = do
+              terms <- choose (0, 3) >>= flip vectorOf inner
+              elements [terms, terms, terms ++ terms]
+    leaf = frequency
+      [(9, elements fields >>= genAtomOf text), (1, pure ConstTrue)]
+
+-- | Any text, as the value of a text field.
+genAtomText :: Gen Text
+genAtomText = oneof
+  [ genSearchText, elements valuePool
+  , elements ["", "Italy", "New York", "ann lee", "é", "İ"] ]
 
 genMisuse :: Gen (Misuse, [Text])
 genMisuse = do
@@ -857,6 +954,133 @@ spec = parallel $ do
     prop "refuses a plain word, until the step that says what it searches" $
       forAll genSearchText $ \word ->
         termAtom (TermWord word) `shouldBe` Left (WordWithoutField word)
+
+  describe "atomTerm" $ do
+    it "writes = for a text field's whole value, a colon for what it holds" $ do
+      Country (holding "ita") `writtenAs` "country:ita"
+      Country (OpEqual "Italy") `writtenAs` "country=Italy"
+      Person (OpEqual "Ann Lee") `writtenAs` "person=\"Ann Lee\""
+      Title (holding "wait..what") `writtenAs` "title:\"wait..what\""
+      Country (OpEqual "") `writtenAs` "country=\"\""
+      Country (holding "") `writtenAs` "country:\"\""
+
+    it "writes a colon for a number, or the sign that compares it" $ do
+      Year (OpEq 2018) `writtenAs` "year:2018"
+      Year (OpNe 2018) `writtenAs` "year!=2018"
+      Year (OpLt 2018) `writtenAs` "year<2018"
+      Year (OpLe 2018) `writtenAs` "year<=2018"
+      Year (OpGe 2018) `writtenAs` "year>=2018"
+      Year (OpGt 2018) `writtenAs` "year>2018"
+      Year (OpRange 2015 2018) `writtenAs` "year:2015..2018"
+      Rating (OpGe 4) `writtenAs` "rating>=4"
+
+    it "writes a colon for one of the fixed values of a field" $ do
+      Type MediaMovie `writtenAs` "type:movie"
+      Day Weekend `writtenAs` "day:weekend"
+      FClass FolderProcessed `writtenAs` "folder-class:processed"
+
+    it "writes no: for what has no value of a field, has: for the rest" $ do
+      Country OpMissing `writtenAs` "no:country"
+      Not (Country OpMissing) `writtenAs` "has:country"
+      Year OpNa `writtenAs` "no:year"
+      Not (Year OpNa) `writtenAs` "has:year"
+      Season SeasonUnknown `writtenAs` "no:season"
+      Not (Season SeasonUnknown) `writtenAs` "has:season"
+      -- The atom of every field for a missing value, but for the
+      -- type, whose unknown type is one of its values.
+      forM_ fields $ \symbol -> forM_ (buildMissingAtom symbol) $ \atom ->
+        unless (symbol == TType) $ do
+          atom `writtenAs` ("no:" <> symbolName symbol)
+          Not atom `writtenAs` ("has:" <> symbolName symbol)
+      Type MediaUnknown `writtenAs` "type:unknown"
+      Not (Type MediaUnknown) `writtenAs` "type!=unknown"
+      "no:type" `means` Type MediaUnknown
+
+    it "writes a field under its symbol's name, and one value in a term" $ do
+      let writtenBack text = map (map textOf) (meaning text)
+      writtenBack "kw:beach" `shouldBe` Right (Right "keyword:beach")
+      writtenBack "stars>=4" `shouldBe` Right (Right "rating>=4")
+      writtenBack "country=Italy,France"
+        `shouldBe` Right (Right "country=Italy or country=France")
+      writtenBack "is:movie" `shouldBe` Right (Right "type:movie")
+
+    it "writes != for the negation of a whole value, a minus for others" $ do
+      Not (Country (OpEqual "Italy")) `writtenAs` "country!=Italy"
+      Not (Type MediaMovie) `writtenAs` "type!=movie"
+      Not (Country (holding "ita")) `writtenAs` "-country:ita"
+      -- A number field's != is another atom.
+      Not (Year (OpEq 2018)) `writtenAs` "-year:2018"
+      Not (Year (OpNe 2018)) `writtenAs` "-year!=2018"
+      Not (All [Year (OpEq 2018), Type MediaMovie])
+        `writtenAs` "-(year:2018 type:movie)"
+      Not (Not (Year (OpEq 2018))) `writtenAs` "--year:2018"
+      Not (Not (Country OpMissing)) `writtenAs` "-has:country"
+      All [Not (Country (OpEqual "Italy")), Not (Country (OpEqual "France"))]
+        `writtenAs` "country!=Italy country!=France"
+
+    it "writes the terms of a list in their order" $ do
+      All [Year (OpEq 2018), Type MediaMovie] `writtenAs` "year:2018 type:movie"
+      Any [Year (OpEq 2018), Type MediaMovie]
+        `writtenAs` "year:2018 or type:movie"
+      All [Any [Year (OpEq 2018), Year (OpEq 2019)], Type MediaMovie]
+        `writtenAs` "year:2018 or year:2019 type:movie"
+      Any [All [Year (OpEq 2018), Type MediaMovie], Country OpMissing]
+        `writtenAs` "(year:2018 type:movie) or no:country"
+
+    it "writes the search for everything as no text, or as a word" $ do
+      ConstTrue `writtenAs` ""
+      Not ConstTrue `writtenAs` "-is:anything"
+      Any [ConstTrue, Year (OpEq 2018)] `writtenAs` "is:anything or year:2018"
+      All [ConstTrue, Year (OpEq 2018)] `writtenAs` "is:anything year:2018"
+      All [] `writtenAs` "is:anything"
+
+    it "writes the search for nothing as a word" $ do
+      Any [] `writtenAs` "is:nothing"
+      All [Any [], Year (OpEq 2018)] `writtenAs` "is:nothing year:2018"
+      Not (Any []) `writtenAs` "-is:nothing"
+
+    prop "writes a text that reads back as the canonical form of the search" $
+      forAll (genAtom genAtomText) $ \atom ->
+        meaning (textOf atom) `shouldBe` Right (Right (canonicalForm atom))
+
+    prop "writes a text that reads back as the search, if it is canonical" $
+      forAll (canonicalForm <$> genAtom genAtomText) $ \atom -> do
+        atom `shouldSatisfy` isCanonical
+        meaning (textOf atom) `shouldBe` Right (Right atom)
+
+    prop "writes one text for all the texts that mean a search" $
+      forAll genMeantSearch $ \search ->
+        case termAtom search of
+          Left misuse -> expectationFailure (show misuse)
+          Right atom -> do
+            meaning (textOf atom) `shouldBe` Right (Right atom)
+            map (map textOf) (meaning (textOf atom))
+              `shouldBe` Right (Right (textOf atom))
+
+    prop "writes a text that means what the address of the search means" $
+      -- The stack notation reads a tilde at the start of a text as
+      -- its sign for the values that hold the rest, and takes 50
+      -- parameters at most.
+      forAll (genAtom (genAtomText `suchThat` (not . isPrefixOf "~"))
+              `suchThat` ((<= 50) . length . atomToParams)) $ \atom ->
+        case parseAtomParams (atomToParams atom) of
+          Left unread -> expectationFailure (unpack unread)
+          Right meant -> meaning (textOf atom) `shouldBe` Right (Right meant)
+
+    prop "has atoms to write for every field" $
+      conjoin [ forAll (genAtomOf genAtomText symbol) $ \atom ->
+                  atomSymbols atom === [symbol]
+              | symbol <- fields ]
+
+    it "writes an atom that no text means as a text that is refused" $ do
+      -- Nothing is without a folder, so the field has no such search.
+      Folder OpMissing `writtenAs` "no:folder"
+      "no:folder" `misuses` UnreadableValue "no" "folder"
+      Not (PplCnt OpNa) `writtenAs` "has:people-count"
+      "has:people-count" `misuses` UnreadableValue "has" "people-count"
+      -- No month has such a day.
+      Day (MonthDay 32) `writtenAs` "day:32nd"
+      "day:32nd" `misuses` UnreadableValue "day" "32nd"
 
   describe "misuseText" $
     prop "names what the misuse is about" $
