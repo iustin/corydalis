@@ -83,6 +83,7 @@ dependencies:
   - HsYAML
   - http-conduit
   - lrucaching
+  - megaparsec
   - monad-logger
   - network
   - old-locale
@@ -176,6 +177,7 @@ library:
     - Repository.Scan
     - Repository.Share
     - Repository.State
+    - SearchLanguage.Parser
     - Settings
     - Settings.Development
     - Settings.StaticFiles
