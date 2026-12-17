@@ -178,6 +178,7 @@ library:
     - Repository.Share
     - Repository.State
     - SearchLanguage.Parser
+    - SearchLanguage.Printer
     - Settings
     - Settings.Development
     - Settings.StaticFiles
