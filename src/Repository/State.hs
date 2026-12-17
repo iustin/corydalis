@@ -30,6 +30,8 @@ module Repository.State
   , initContext
   , SearchCache(..)
   , SearchEntry(..)
+  , SearchStep(..)
+  , SearchSteps(..)
   , updateRepo
   , newRepo
   , OwnershipChanged(..)
@@ -56,6 +58,7 @@ import           UnliftIO.Exception
 import           Compat.Orphans          ()
 import           Import.NoFoundation     hiding (fileName, fileSize, path)
 
+import           Indexer.Atom            (Atom)
 import           Repository
 
 type Ctx = Context Repository SearchCache
@@ -86,6 +89,25 @@ data SearchEntry = SearchEntry
   { seResults :: !SearchResults
   , seSteps   :: Maybe SearchSteps
   }
+
+-- | A search one step away from another, by the value of one of its
+-- terms.
+data SearchStep = SearchStep
+  { stepLabel  :: !Text
+    -- ^ The value it steps to, as its link names it.
+  , stepSearch :: !Atom
+    -- ^ The search, with that value in place of the other.
+  } deriving (Show, Eq)
+
+-- | Where a search steps to: the searches with the previous and the
+-- next value of its stepping term that find something.
+data SearchSteps = SearchSteps
+  { stepsWhat :: !Text
+    -- ^ What the stepping term steps through (e.g. "years").
+  , stepsPrev :: Maybe SearchStep
+  , stepsNext :: Maybe SearchStep
+    -- ^ Both lazy: each is only looked for when it is needed.
+  } deriving (Show, Eq)
 
 -- | The number of searches whose results are kept.
 searchCacheSize :: Int

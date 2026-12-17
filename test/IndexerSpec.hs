@@ -2235,7 +2235,7 @@ spec = parallel $ do
                              [[("d_01.nef", 10), ("d_02.nef", 10)]]
                              [[("d_01-02.jpg", 50)]]]
           year = Year . OpEq
-          step y = Just (SearchStep (tshow y) (atomToParams (year y)))
+          step y = Just (SearchStep (tshow y) (year y))
       map imgName (Map.elems . fst $ buildImageMap ConstTrue repo) `shouldBe` ["d_01-02"]
       imageSearchSteps repo (year 2030) `shouldBe` Just (SearchSteps (atomTypeDescriptions TYear) (step (2022 :: Integer)) Nothing)
       imageSearchSteps repo (year 2020) `shouldBe` Just (SearchSteps (atomTypeDescriptions TYear) Nothing (step (2021 :: Integer)))
@@ -2293,7 +2293,7 @@ spec = parallel $ do
         country = Country . OpEqual
         person = Person . OpEqual
         step :: Integer -> Atom -> Maybe SearchStep
-        step y a = Just (SearchStep (tshow y) (atomToParams a))
+        step y a = Just (SearchStep (tshow y) a)
         years prev next = Just (SearchSteps (atomTypeDescriptions TYear) prev next)
         -- The countries' folders, each of the year of its pictures;
         -- the last has no pictures, only a year of its own.
@@ -2369,7 +2369,7 @@ spec = parallel $ do
             search y' = maybe (year y') (\name -> All [year y', country name]) c
             expected finds =
               let found = filter (finds . search) [2007 .. 2018]
-                  stepTo y' = SearchStep (tshow y') (atomToParams (search y'))
+                  stepTo y' = SearchStep (tshow y') (search y')
               in years (stepTo <$> lastMay (filter (< y) found))
                        (stepTo <$> headMay (filter (> y) found))
             findsFolders a = not . null $ buildFolderMap a repo'
@@ -2393,12 +2393,15 @@ spec = parallel $ do
             -- A step, by the year it names and by what its search
             -- finds: its terms come as one list, so it is not the
             -- search above, but it must find the same.
+            -- It is asked as the page writes it in its link, and
+            -- reads it again.
             target s = ( stepLabel s
-                       , (\a -> (folders a, images a)) <$> parseAtomParams (stepParams s) )
+                       , results <$> parseAtomParams (atomToParams (stepSearch s)) )
+            results a = (folders a, images a)
             targets = fmap (\s -> (target <$> stepsPrev s, target <$> stepsNext s))
             expected finds =
               let found = filter (finds . search) [1980 .. 2040]
-                  to y' = (tshow y', Right (folders (search y'), images (search y')))
+                  to y' = (tshow y', Right (results (search y')))
               in Just ( to <$> lastMay (filter (< y) found)
                       , to <$> headMay (filter (> y) found) )
         in ( targets (folderSearchSteps repo' (search y))
@@ -2410,7 +2413,7 @@ spec = parallel $ do
   describe "the steps of a search by event" $ do
     let event = Event . OpEqual
         step :: ShortText -> Atom -> Maybe SearchStep
-        step name a = Just (SearchStep (TS.toText name) (atomToParams a))
+        step name a = Just (SearchStep (TS.toText name) a)
         events prev next = Just (SearchSteps (atomTypeDescriptions TEvent) prev next)
         -- An event of two folders, the later one first by name. By
         -- name, Rome would be the last.
@@ -2516,7 +2519,7 @@ spec = parallel $ do
               [from] ->
                 let found = sortOn place [ n | n <- eventWords
                                              , not . null $ buildFolderMap (search from n) repo' ]
-                    stepTo n = SearchStep (TS.toText n) (atomToParams (search from n))
+                    stepTo n = SearchStep (TS.toText n) (search from n)
                 in events (stepTo <$> lastMay (filter ((< place from) . place) found))
                           (stepTo <$> headMay (filter ((> place from) . place) found))
               -- No event steps, or it is not clear which one.

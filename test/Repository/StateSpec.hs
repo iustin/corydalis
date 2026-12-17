@@ -29,6 +29,7 @@ import           Data.Time        (LocalTime (..), ZonedTime (..),
                                    midnight, utc)
 import           System.IO.Unsafe (unsafePerformIO)
 
+import           Indexer.Atom     (Atom (Year), NumOp (OpEq))
 import           Repository
 import           Repository.Scan
 import           Repository.State
@@ -104,8 +105,8 @@ spec = parallel $ do
         let image = simpleRawImage (ctxConfig ctx)
             m1 = (Map.singleton (keyA, (Nothing, "b")) image,
                   Map.singleton keyA image)
-            steps = Just (SearchSteps "years" Nothing
-                                      (Just (SearchStep "2021" [("year", "2021")])))
+            year = SearchStep "2021" (Year (OpEq 2021))
+            steps = Just (SearchSteps "years" Nothing (Just year))
             -- Counts the times the steps are worked out (from the
             -- repository, so that they can't be shared between calls).
             counted repo = unsafePerformIO $ do

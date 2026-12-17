@@ -65,6 +65,8 @@ module Indexer ( Symbol(..)
                , foldersFoundByDay
                , searchImages
                , searchImagesAndSteps
+               , SearchStep(..)
+               , SearchSteps(..)
                , folderSearchSteps
                , imageSearchSteps
                , genQuickSearchParams
@@ -2218,7 +2220,7 @@ searchSteps finds repo atom =
        , Just found <- [neighbours repo term] ] of
     [((symbol, (before, after)), search)] ->
       let nearest values = listToMaybe
-            [ SearchStep label (atomToParams (search value))
+            [ SearchStep label (search value)
             | (label, value, dirs) <- values
             , finds (search value) dirs ]
       in Just SearchSteps
