@@ -63,12 +63,14 @@ import qualified Data.Text.Short        as TS
 import           Indexer
 import           SearchLanguage.Parser
 import           SearchLanguage.Printer (signText)
+import           Utils.EditDistance     (editDistance)
 
 -- | How a search can misuse the fields, whatever its text was. A
 -- field is named by the name that was written, in lower case.
 data Misuse
-  = UnknownField Text
-    -- ^ No field has this name.
+  = UnknownField Text [Text]
+    -- ^ No field has this name; with the names of the fields that it
+    -- is near, if any (see 'nearestFields').
   | MissingValue Text
     -- ^ Nothing follows the field's sign (@country:@), or an empty
     -- text does, as a value (@country:\"\"@) or as the end of a range
@@ -91,8 +93,10 @@ data Misuse
 
 -- | A misuse in words, for the person who wrote the search.
 misuseText :: Misuse -> Text
-misuseText (UnknownField name) =
-  "there is no field named " <> inQuotes name
+misuseText (UnknownField name near) =
+  "there is no field named " <> inQuotes name <> case near of
+    [] -> ""
+    _  -> "; did you mean " <> intercalate " or " (map inQuotes near) <> "?"
 misuseText (MissingValue field) =
   inQuotes field <> " needs a value after it"
 misuseText (UnreadableValue field value) =
@@ -125,7 +129,8 @@ termAtom (TermAny terms) = anyAtom <$> traverse termAtom terms
 termAtom (TermNot term) = notAtom <$> termAtom term
 termAtom (TermWord word) = Left (WordWithoutField word)
 termAtom (TermField field comparison choices) = do
-  builder <- maybe (Left (UnknownField field)) Right (fieldAtoms field)
+  builder <- maybe (Left (UnknownField field (nearestFields field))) Right
+               (fieldAtoms field)
   when (null choices || any (any Text.null . choiceEnds) choices) $
     Left (MissingValue field)
   atoms <- traverse (choiceAtom field builder comparison) choices
@@ -136,6 +141,42 @@ termAtom (TermField field comparison choices) = do
 -- has its name.
 fieldAtoms :: Text -> Maybe AtomBuilder
 fieldAtoms = map symbolAtoms . parseSymbol
+
+-- | The names of the fields.
+fieldNames :: [Text]
+fieldNames = map snd symbolNames
+
+-- | The fields that a name that no field has was probably meant to
+-- be: those that it is nearest to, in the order of the fields, if it
+-- is near enough. How near is counted in slips of typing (see
+-- 'slipsBetween'), and near enough is fewer slips than half of the
+-- name's characters, and two at most: none in a name of one or two
+-- characters, which is near too many fields, one in a name of three
+-- or four, and two from five on.
+nearestFields :: Text -> [Text]
+nearestFields name =
+  case sortOn fst [(slipsBetween name field, field) | field <- fieldNames] of
+    measured@((nearest, _) : _)
+      | nearest <= allowed -> map snd (takeWhile ((== nearest) . fst) measured)
+    _ -> []
+  where allowed = min 2 ((length name - 1) `div` 2)
+
+-- | The slips of typing between a name and a field: the single
+-- characters added, dropped or replaced ('editDistance'). A name
+-- that is the field with two neighbours swapped, and nothing else,
+-- is one slip from it, not the two replacements that the distance
+-- counts. Swapped neighbours next to another slip stay two.
+slipsBetween :: Text -> Text -> Int
+slipsBetween name field
+  | name `elem` neighboursSwapped field = 1
+  | otherwise = editDistance name field
+
+-- | A text with two of its neighbours swapped, for each two of them.
+neighboursSwapped :: Text -> [Text]
+neighboursSwapped text =
+  [ pack (start ++ next : one : end)
+  | (start, one : next : end) <- zip (inits letters) (tails letters) ]
+  where letters = unpack text
 
 -- | The texts of a choice: its value, or the ends of its range.
 choiceEnds :: Choice -> [Text]

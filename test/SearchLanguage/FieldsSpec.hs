@@ -23,10 +23,12 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module SearchLanguage.FieldsSpec (spec) where
 
+import qualified Data.List                      as List
 import qualified Data.Text                      as Text
 import qualified Data.Text.Short                as TS
-import           Test.QuickCheck                (Gen, choose, elements, forAll,
-                                                 listOf, oneof, sized, suchThat,
+import           Test.QuickCheck                (Gen, arbitrary, choose,
+                                                 elements, forAll, listOf,
+                                                 oneof, sized, suchThat,
                                                  vectorOf)
 
 import           CanonicalSearches
@@ -37,6 +39,7 @@ import           SearchLanguage.Parser
 import           SearchLanguage.Printer         (signText)
 import           SearchLanguage.WrittenSearches
 import           TestImport                     hiding (Event (..))
+import           Utils.EditDistance             (editDistance)
 
 -- | What the text of a search means.
 meaning :: Text -> Either Mistake (Either Misuse Atom)
@@ -186,6 +189,66 @@ genAddressTerm = do
     , Just written <- [addressValue (kindOf symbol) comparison value] ]
   return (symbol, comparison, value, written)
 
+-- | The names of all fields.
+fieldNames :: [Text]
+fieldNames = map symbolName fields
+
+isField :: Text -> Bool
+isField = (`elem` fieldNames)
+
+-- | A text after at most one slip of typing: a character added,
+-- dropped or replaced, or two neighbours swapped, which can leave the
+-- text as it was.
+genSlip :: Text -> Gen Text
+genSlip text = do
+  position <- choose (0, length text)
+  new <- arbitrary
+  let (start, end) = Text.splitAt position text
+  elements
+    [ start <> Text.cons new end
+    , start <> Text.drop 1 end
+    , start <> Text.take 1 (Text.singleton new <> end) <> Text.drop 1 end
+    , start <> Text.reverse (Text.take 2 end) <> Text.drop 2 end ]
+
+-- | The name of a field, and the name after one slip of typing, which
+-- is no field's.
+genMisspeltField :: Gen (Text, Text)
+genMisspeltField = misspelt `suchThat` (not . isField . snd)
+  where misspelt = do
+          field <- elements fieldNames
+          (,) field <$> genSlip field
+
+-- | The slips of typing between a name and a field, counted in
+-- another way than the module does: two texts of one length differ
+-- by two neighbours swapped if the characters in which they differ
+-- are one run of two places, with each other's characters.
+slipsTo :: Text -> Text -> Int
+slipsTo name field
+  | length name == length field
+  , [[(one, other), (next, otherNext)]] <- differing
+  , one == otherNext, next == other = 1
+  | otherwise = editDistance name field
+  where
+    places = zip (unpack name) (unpack field)
+    differing = [ run | run@((own, others) : _) <- runs, own /= others ]
+    runs = List.groupBy ((==) `on` uncurry (==)) places
+
+-- | The slips of typing that a name of so many characters can have
+-- and still be near a field.
+allowedSlips :: Int -> Int
+allowedSlips characters
+  | characters <= 2 = 0
+  | characters <= 4 = 1
+  | otherwise = 2
+
+-- | The fields suggested for a term on a field, if it is refused for
+-- its name, which is no field's.
+nearTo :: Term -> Maybe [Text]
+nearTo term@(TermField name _ _) = case termAtom term of
+  Left (UnknownField unknown near) | unknown == name -> Just near
+  _                                                  -> Nothing
+nearTo _ = Nothing
+
 -- | The first of the texts that a field doesn't read, as the misuse
 -- that it is.
 firstUnread :: Symbol -> [Text] -> Maybe Misuse
@@ -229,7 +292,8 @@ genMisuse = do
   text <- genValue
   let name = symbolName symbol
   elements
-    [ (UnknownField text, [text])
+    [ (UnknownField text [], [text])
+    , (UnknownField text [name, "iso"], [text, name, "iso"])
     , (MissingValue name, [name])
     , (UnreadableValue name text, [name, text])
     , (UnfitComparison name comparison, [name, signText comparison])
@@ -393,7 +457,7 @@ spec = parallel $ do
         meant NotEqual `shouldBe` Not <$> meant Equal
 
     it "gives the first misuse of a search" $ do
-      "contry:italy year:soon" `misuses` UnknownField "contry"
+      "contry:italy year:soon" `misuses` UnknownField "contry" ["country"]
       "year:soon contry:italy" `misuses` UnreadableValue "year" "soon"
       "year:2018,soon,later" `misuses` UnreadableValue "year" "soon"
       "-(year:2018 or beach)" `misuses` WordWithoutField "beach"
@@ -421,11 +485,63 @@ spec = parallel $ do
           `shouldBe` listToMaybe (lefts (map (meant . singleton) choices))
 
     prop "refuses, as an unknown field, every name that is no field's" $
-      forAll (genValue `suchThat` (isNothing . parseSymbol)) $ \name ->
+      forAll (genValue `suchThat` (not . isField)) $ \name ->
       forAll (elements comparisons) $ \comparison ->
       forAll (listOf (genChoice genValue)) $ \choices ->
-        termAtom (TermField name comparison choices)
-          `shouldBe` Left (UnknownField name)
+        nearTo (TermField name comparison choices) `shouldSatisfy` isJust
+
+    it "suggests the field that an unknown name is near" $ do
+      "contry:italy" `misuses` UnknownField "contry" ["country"]
+      "keywords:beach" `misuses` UnknownField "keywords" ["keyword"]
+      "isoo>=3200" `misuses` UnknownField "isoo" ["iso"]
+      "yea:2018" `misuses` UnknownField "yea" ["year"]
+      -- Two neighbours swapped, also in a short name.
+      "coutnry:italy" `misuses` UnknownField "coutnry" ["country"]
+      "yaer:2018" `misuses` UnknownField "yaer" ["year"]
+      -- Two slips, in a name of five characters and in a longer one.
+      "titxx:beach" `misuses` UnknownField "titxx" ["title"]
+      "contri:italy" `misuses` UnknownField "contri" ["country"]
+
+    it "suggests the nearest field only, and every field that is as near" $ do
+      -- One slip from a person and two from a season, then one from
+      -- both.
+      "peson:ann" `misuses` UnknownField "peson" ["person"]
+      "peason:ann" `misuses` UnknownField "peason" ["person", "season"]
+
+    it "suggests nothing for a name that is near no field" $ do
+      "qwxz:1" `misuses` UnknownField "qwxz" []
+      -- One slip is too many in two characters, two in three or
+      -- four, and three in any name.
+      "da:5" `misuses` UnknownField "da" []
+      "dxx:5" `misuses` UnknownField "dxx" []
+      "lezz:50mm" `misuses` UnknownField "lezz" []
+      "tixxx:beach" `misuses` UnknownField "tixxx" []
+      "keywordxyz:beach" `misuses` UnknownField "keywordxyz" []
+      -- Two neighbours swapped next to another slip are three.
+      "yaers:2018" `misuses` UnknownField "yaers" []
+
+    prop "suggests the field of a name with one slip of typing" $
+      forAll (genMisspeltField `suchThat` ((>= 3) . length . snd)) $
+        \(field, name) ->
+          nearTo (TermField name Colon [Single "1"])
+            `shouldSatisfy` maybe False (field `elem`)
+
+    prop "suggests the nearest fields, all of them, if they are near" $
+      forAll (oneof [ snd <$> genMisspeltField
+                    , genMisspeltField >>= genSlip . snd
+                    , genMisspeltField >>= genSlip . snd >>= genSlip
+                    , genValue ] `suchThat` (not . isField)) $ \name ->
+        case nearTo (TermField name Colon [Single "1"]) of
+          Nothing -> expectationFailure "not refused for its name"
+          Just near -> do
+            let slips = slipsTo name
+                allowed = allowedSlips (length name)
+                nearest = maybe allowed slips (listToMaybe near)
+            near `shouldSatisfy` all (`elem` fieldNames)
+            nearest `shouldSatisfy` (<= allowed)
+            forM_ near $ \field -> slips field `shouldBe` nearest
+            forM_ (filter (`notElem` near) fieldNames) $ \other ->
+              slips other `shouldSatisfy` (> nearest)
 
     it "refuses a field without a value" $ do
       "country:" `misuses` MissingValue "country"
