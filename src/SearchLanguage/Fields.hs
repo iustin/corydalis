@@ -293,7 +293,9 @@ choiceAtom field builder comparison choice =
             (Right (atom (OpEqual (TS.fromText text))))
     ChoiceAtoms fixed atom -> do
       text <- single
-      let value = maybe (unreadable text) (Right . atom) (fixed (toLower text))
+      -- In any case, as a text field compares its values.
+      let value = maybe (unreadable text) (Right . atom)
+                    (fixed (Text.toCaseFold text))
       named value value
     NumberAtoms number atom ->
       let numberOf text = either (const (unreadable text)) Right (number text)
