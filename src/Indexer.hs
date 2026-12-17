@@ -33,6 +33,7 @@ module Indexer ( Symbol(..)
                , symbolName
                , negSymbolName
                , symbolFindsFiles
+               , symbolAsFolders
                , symbolOrdered
                , symbolNamedOnly
                , atomTypeDescriptions
@@ -61,6 +62,7 @@ module Indexer ( Symbol(..)
                , maxQuickSearchLength
                , maxQuickSearchWords
                , atomFindsFiles
+               , atomShowsPictures
                , atomSymbols
                , intToMonth
                , intToWeekDay
@@ -295,6 +297,15 @@ data SymbolDef = SymbolDef
   , sdFindsFiles :: !Bool
     -- ^ Whether a search by the symbol can find pictures, and not only
     -- folders.
+  , sdAsFolders  :: !Bool
+    -- ^ Whether a search by the symbol alone is shown as folders: the
+    -- symbol is about the folder as a whole, about what its pictures
+    -- mostly share (where and in which year it was, the event, the
+    -- folder itself and its class), and not about the single shot
+    -- (who is in it, its keywords and rating, the season, the month
+    -- and the day, the camera and its settings, the file). A search
+    -- with a term about the shot is shown as pictures, see
+    -- 'atomShowsPictures'.
   , sdOrdered    :: !Bool
     -- ^ Whether the symbol's values have an order of their own (as
     -- numbers do), in which the list of its values stays; the list of
@@ -325,6 +336,7 @@ symbolDef TCountry = SymbolDef
   , sdPlural     = "countries"
   , sdHeading    = "Countries"
   , sdFindsFiles = True
+  , sdAsFolders  = True
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Country
@@ -336,6 +348,7 @@ symbolDef TProvince = SymbolDef
   , sdPlural     = "provinces"
   , sdHeading    = "Provinces"
   , sdFindsFiles = True
+  , sdAsFolders  = True
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Province
@@ -347,6 +360,7 @@ symbolDef TCity = SymbolDef
   , sdPlural     = "cities"
   , sdHeading    = "Cities"
   , sdFindsFiles = True
+  , sdAsFolders  = True
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms City
@@ -358,6 +372,7 @@ symbolDef TLocation = SymbolDef
   , sdPlural     = "locations"
   , sdHeading    = "Locations"
   , sdFindsFiles = True
+  , sdAsFolders  = True
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Location
@@ -369,6 +384,7 @@ symbolDef TPerson = SymbolDef
   , sdPlural     = "people"
   , sdHeading    = "People"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Person
@@ -380,6 +396,7 @@ symbolDef TKeyword = SymbolDef
   , sdPlural     = "keywords"
   , sdHeading    = "Keywords"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Keyword
@@ -391,6 +408,7 @@ symbolDef TTitle = SymbolDef
   , sdPlural     = "image titles"
   , sdHeading    = "Image titles"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Title
@@ -402,6 +420,7 @@ symbolDef TCaption = SymbolDef
   , sdPlural     = "image captions"
   , sdHeading    = "Image captions"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Caption
@@ -413,6 +432,7 @@ symbolDef TYear = SymbolDef
   , sdPlural     = "years"
   , sdHeading    = "Years"
   , sdFindsFiles = True
+  , sdAsFolders  = True
   , sdOrdered    = True
   , sdNamedOnly  = False
   , sdAtoms      = NumberAtoms parseDecimal Year
@@ -424,6 +444,7 @@ symbolDef TSeason = SymbolDef
   , sdPlural     = "seasons"
   , sdHeading    = "Seasons"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = False
   , sdAtoms      = ChoiceAtoms parseSeason Season
@@ -435,6 +456,7 @@ symbolDef TMonth = SymbolDef
   , sdPlural     = "months"
   , sdHeading    = "Months"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = False
   , sdAtoms      = ChoiceAtoms parseMonth Month
@@ -446,6 +468,7 @@ symbolDef TDay = SymbolDef
   , sdPlural     = "days"
   , sdHeading    = "Days"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = False
   , sdAtoms      = ChoiceAtoms parseDay Day
@@ -457,6 +480,7 @@ symbolDef TCamera = SymbolDef
   , sdPlural     = "cameras"
   , sdHeading    = "Cameras"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Camera
@@ -468,6 +492,7 @@ symbolDef TLens = SymbolDef
   , sdPlural     = "lenses"
   , sdHeading    = "Lenses"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Lens
@@ -479,6 +504,7 @@ symbolDef TFStop = SymbolDef
   , sdPlural     = "f-stops"
   , sdHeading    = "F-stops"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseApertureStop FStop
@@ -490,6 +516,7 @@ symbolDef TShutterSpeed = SymbolDef
   , sdPlural     = "shutter speeds"
   , sdHeading    = "Shutter speeds"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseShutterStop ShutterSpeed
@@ -501,6 +528,7 @@ symbolDef TIso = SymbolDef
   , sdPlural     = "ISO values"
   , sdHeading    = "ISO values"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseIsoStop Iso
@@ -512,6 +540,7 @@ symbolDef TFocalLength = SymbolDef
   , sdPlural     = "focal lengths (35 mm equivalent)"
   , sdHeading    = "Focal lengths (35 mm equivalent)"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseEquivalentFocalLength FocalLength
@@ -523,6 +552,7 @@ symbolDef TPhysicalFocalLength = SymbolDef
   , sdPlural     = "physical focal lengths"
   , sdHeading    = "Physical focal lengths"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = True
     -- The folders keep no statistics of it, so its search reads every
     -- picture.
@@ -536,6 +566,7 @@ symbolDef TProblem = SymbolDef
   , sdPlural     = "problems"
   , sdHeading    = "Problems"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = True
   , sdAtoms      = TextAtoms Problem
@@ -547,6 +578,7 @@ symbolDef TType = SymbolDef
   , sdPlural     = "types"
   , sdHeading    = "Types"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = True
   , sdAtoms      = ChoiceAtoms parseType Type
@@ -558,6 +590,7 @@ symbolDef TFolder = SymbolDef
   , sdPlural     = "folders"
   , sdHeading    = "Folders"
   , sdFindsFiles = True
+  , sdAsFolders  = True
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Folder
@@ -569,6 +602,7 @@ symbolDef TFileName = SymbolDef
   , sdPlural     = "filenames"
   , sdHeading    = "File names"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = True
   , sdAtoms      = TextAtoms FileName
@@ -580,6 +614,7 @@ symbolDef TStatus = SymbolDef
   , sdPlural     = "image statuses"
   , sdHeading    = "Image status"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = True
   , sdAtoms      = ChoiceAtoms parseImageStatus Status
@@ -591,6 +626,7 @@ symbolDef TFClass = SymbolDef
   , sdPlural     = "folder classes"
   , sdHeading    = "Folder class"
   , sdFindsFiles = False
+  , sdAsFolders  = True
   , sdOrdered    = False
   , sdNamedOnly  = True
   , sdAtoms      = ChoiceAtoms parseFolderClass FClass
@@ -602,6 +638,7 @@ symbolDef TRating = SymbolDef
   , sdPlural     = "ratings"
   , sdHeading    = "Image ratings"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseDecimal Rating
@@ -613,6 +650,7 @@ symbolDef TPplCnt = SymbolDef
   , sdPlural     = "people count"
   , sdHeading    = "People count"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseDecimal PplCnt
@@ -624,6 +662,7 @@ symbolDef TKwdCnt = SymbolDef
   , sdPlural     = "keyword count"
   , sdHeading    = "Keyword count"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseDecimal KwdCnt
@@ -635,6 +674,7 @@ symbolDef TFlashSrc = SymbolDef
   , sdPlural     = "flash source"
   , sdHeading    = "Flash source"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
   , sdAtoms      = ChoiceAtoms parseFlash FlashSrc
@@ -646,6 +686,7 @@ symbolDef TFlashMode = SymbolDef
   , sdPlural     = "flash mode"
   , sdHeading    = "Flash information"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = True
   , sdAtoms      = TextAtoms FlashMode
@@ -657,6 +698,7 @@ symbolDef TMegapixels = SymbolDef
   , sdPlural     = "image megapixels"
   , sdHeading    = "Megapixels"
   , sdFindsFiles = True
+  , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseMegapixelQuery Megapixels
@@ -668,6 +710,7 @@ symbolDef TEvent = SymbolDef
   , sdPlural     = "events"
   , sdHeading    = "Events"
   , sdFindsFiles = False
+  , sdAsFolders  = True
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Event
@@ -680,6 +723,7 @@ symbolDef TEventKind = SymbolDef
   , sdPlural     = "event kinds"
   , sdHeading    = "Event kinds"
   , sdFindsFiles = False
+  , sdAsFolders  = True
   , sdOrdered    = True
   , sdNamedOnly  = False
   , sdAtoms      = ChoiceAtoms readKindOp EventKind
@@ -721,6 +765,11 @@ parseSymbol = (`Map.lookup` nameToSymbol)
 -- folders (see 'atomFindsFiles' for a whole search).
 symbolFindsFiles :: Symbol -> Bool
 symbolFindsFiles = sdFindsFiles . symbolDef
+
+-- | Whether a symbol is about the folder as a whole, and not about
+-- the single shot, see 'sdAsFolders'.
+symbolAsFolders :: Symbol -> Bool
+symbolAsFolders = sdAsFolders . symbolDef
 
 -- | Whether the list of a symbol's values keeps them in their own
 -- order, see 'sdOrdered'.
@@ -1456,6 +1505,24 @@ atomFindsFiles a                   =
   case atomParts a of
     SymbolValue s _ -> symbolFindsFiles s
     SubAtoms as _   -> all atomFindsFiles as
+
+-- | Whether a search is shown as pictures, and not as folders, where
+-- a page has to choose (the page that a typed search or a link to a
+-- search leads to). It is shown as pictures if it can find some (see
+-- 'atomFindsFiles') and one of its terms is about the single shot
+-- (see 'sdAsFolders'), wherever in the search the term is: a search
+-- for a person in a country is about pictures of that person. The
+-- search for everything, which has no terms, is shown as pictures
+-- too.
+--
+-- A search by terms about the folder as a whole alone (a year, a
+-- country, a kind of event) is shown as folders: it asks for trips
+-- and events, and its pictures are mostly those of the folders it
+-- finds.
+atomShowsPictures :: Atom -> Bool
+atomShowsPictures atom = atomFindsFiles atom && not ofFoldersAlone
+  where symbols = atomSymbols atom
+        ofFoldersAlone = not (null symbols) && all symbolAsFolders symbols
 
 -- Actual key value, representation for display, a note on what the
 -- value means (empty for none), and count.
