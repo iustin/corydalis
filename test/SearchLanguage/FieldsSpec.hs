@@ -98,7 +98,7 @@ valuePool =
   , "any", "vacation", "trip", "orphaned", "processed", "raw", "mixed"
   , "Movie", "None", "JUNE", "Processed", " 2018", "2018 "
   , "F/5.6", "24MM", "30S", "12Mp", "1E3", " june", "movie "
-  , "0", "-1", "1/0", "f/0", "0mm", "1e999", "0e999", "1e-999", "NaN"
+  , "0", "-1", "1/0", "f/0", "0mm", "1e999", "0e1000", "1e-999", "NaN"
   , "Infinity", "99999999999999999999", "18446744073709551621" ]
 
 -- | Whether a field reads a text as a value, asked of the reader of
@@ -779,8 +779,8 @@ spec = parallel $ do
         UnreadableValue "physical-focal-length" "1e18446744073709551617"
       "physical-focal-length:1e999" `misuses`
         UnreadableValue "physical-focal-length" "1e999"
-      "physical-focal-length:0e999" `misuses`
-        UnreadableValue "physical-focal-length" "0e999"
+      "physical-focal-length:0e1000" `misuses`
+        UnreadableValue "physical-focal-length" "0e1000"
 
     it "refuses a comparison of numbers on a field that takes none" $ do
       "country<italy" `misuses` UnfitComparison "country" Less
