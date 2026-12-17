@@ -186,6 +186,7 @@ library:
     - Stats
     - Types
     - Users
+    - Utils.EditDistance
     - Utils.Logging
     - Utils.Notices
     - Utils.Parsing
