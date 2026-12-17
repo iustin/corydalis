@@ -24,9 +24,11 @@ module Handler.HomeSpec (spec) where
 
 import           TestImport
 
+import qualified Data.Set         as Set
 import qualified Data.Text        as T
 import           Network.Wai.Test (simpleBody)
 
+import           Exif         (Exif (..))
 import           Handler.Home (getHomeR)
 import           Repository   (PicDir (..))
 
@@ -63,6 +65,16 @@ spec = parallel $ withApp $ do
       login
       checkRoute HomeR
       htmlCount "a[href*=/search?month=][href*=&day=][href$=&all=2]" 1
+    it "links the values of its cards to their searches, which choose the page" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages
+        [ exifImage config "Cake" "1" $ \e ->
+            e { exifCountry = Just (mkSym "Spain")
+              , exifPeople = Set.fromList [mkSym "Ann"] } ]
+      login
+      checkRoute HomeR
+      htmlCount "a[href$=/search?country=Spain]" 1
+      htmlCount "a[href$=/search?person=Ann]" 1
     it "lists the kinds of the declared events, and nothing for the other folders" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages

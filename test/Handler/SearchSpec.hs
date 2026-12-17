@@ -23,7 +23,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module Handler.SearchSpec (spec) where
 
 import qualified Data.Map        as Map
+import qualified Data.Set        as Set
 import qualified Data.Text       as Text
+import           Exif             (Exif (..))
 import           Formatting
 import           Handler.Browse   (getBrowseImagesR, getGridPageR)
 import           Handler.Cookies
@@ -157,6 +159,66 @@ handlerSpec = parallel $ withApp $ do
         checkRoute route
         bodyContains "/search/folders/list"
         bodyNotContains "/search/folders/covers"
+  describe "what a search is shown as" $ do
+    let leadsTo :: [(Text, Text)] -> ByteString -> YesodExample App ()
+        leadsTo params page = do
+          get (SearchR, params)
+          statusIs 303
+          assertHeader "Location" ("http://localhost:3000/search/" <> page)
+        quickLeadsTo :: Text -> ByteString -> YesodExample App ()
+        quickLeadsTo q page = do
+          get (QuickSearchR, [("q", q)])
+          statusIs 303
+          location <- responseLocation
+          liftIO $ location `shouldSatisfy`
+            maybe False (("http://localhost:3000/search/" <> page) `isPrefixOf`)
+    it "is folders for a search about the folder as a whole alone" $ do
+      login
+      leadsTo [("country", "Spain")] "folders/covers?country=Spain"
+      leadsTo [("year", "2015")] "folders/covers?year=2015"
+      leadsTo [("year", "2015"), ("country", "Spain"), ("all", "2")]
+        "folders/covers?year=2015&country=Spain&all=2"
+    it "is pictures for a search with a term about the shot" $ do
+      login
+      leadsTo [("person", "Ann")] "images/grid/0?person=Ann"
+      leadsTo [("country", "Spain"), ("rating", "5"), ("all", "2")]
+        "images/grid/0?country=Spain&rating=5&all=2"
+      leadsTo [("month", "June"), ("day", "15th"), ("all", "2")]
+        "images/grid/0?month=June&day=15th&all=2"
+    it "is pictures for the search for everything" $ do
+      login
+      leadsTo [] "images/grid/0?all=0"
+    it "is pictures in the view shown last, and folders in theirs" $ do
+      login
+      checkRoute ListImagesR
+      checkRoute ListFoldersR
+      leadsTo [("person", "Ann")] "images/list?person=Ann"
+      leadsTo [("country", "Spain")] "folders/list?country=Spain"
+    it "is pictures also with the folders value of an old cookie" $ do
+      login
+      testSetCookie $
+        (lastViewCookie False ViewImagesList) { setCookieValue = "folders-list" }
+      leadsTo [("person", "Ann")] "images/grid/0?person=Ann"
+    it "is the same for a quick search" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages
+        [ exifImage config "2024-03-02 Hike" "1" $ \e ->
+            e { exifCountry = Just (mkSym "Spain")
+              , exifPeople = Set.fromList [mkSym "Ann"] } ]
+      login
+      quickLeadsTo "country:spain" "folders/covers?country="
+      quickLeadsTo "person:ann" "images/grid/0?person="
+      quickLeadsTo "country:spain person:ann" "images/grid/0?"
+      -- A word that only the folder's name has.
+      quickLeadsTo "hike" "folders/covers?folder="
+      -- A word that a person's name has too.
+      injectImages
+        [ exifImage config "2024-03-03 Ann" "1" $ \e ->
+            e { exifPeople = Set.fromList [mkSym "Ann"] } ]
+      quickLeadsTo "ann" "images/grid/0?"
+      location <- responseLocation
+      liftIO $ location `shouldSatisfy` maybe False ("folder=" `isInfixOf`)
+
   describe "QuickSearch" $ do
     it "checks for missing search parameter" $ do
       login
@@ -187,27 +249,34 @@ handlerSpec = parallel $ withApp $ do
           [ Notice NoticeWarning $ skippedMessage (atoms 5) 2 ]
         bodyNotContains "country is c6"
     describe "tells the page it leads to about the skipped filters" $ do
-      let quickSearch = do
+      let quickSearch q = do
             injectProblemImage
             login
-            -- Found as the name of its folder, so searching by other
-            -- symbols is skipped.
-            get (QuickSearchR, [("q", "test")])
+            -- The word "test" is found as the name of its folder, so
+            -- searching by other symbols is skipped.
+            get (QuickSearchR, [("q", q)])
             statusIs 303
             location <- responseLocation
             liftIO $ location `shouldSatisfy`
               maybe False ("skipped-" `isInfixOf`)
       it "in its address and notices, but not its links" $ do
-        quickSearch
+        quickSearch "test"
         followRedirectOK
         bodyNotContains "Nothing found"
         bodyContains "had no results so they were skipped"
         bodyContains "country contains test"
         -- Only the notice tells about them: no links keep them.
         bodyNotContains "skipped-"
+      it "also on the pictures' page" $ do
+        -- With a term about the picture, so that the search is shown
+        -- as pictures.
+        quickSearch "test type:image"
+        followRedirectOK
+        bodyContains "had no results so they were skipped"
+        bodyNotContains "skipped-"
       it "also in the viewer" $ do
         testSetCookie $ lastViewCookie False ViewSingleImage
-        quickSearch
+        quickSearch "test type:image"
         -- The viewer's search first redirects to its first image.
         get . decodeUtf8 . fromMaybe "" =<< responseLocation
         statusIs 303

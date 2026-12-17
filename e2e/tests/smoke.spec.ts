@@ -36,7 +36,6 @@ const PAGES = [
   '/search/folders/no-year',
   '/search/images/list',
   '/search/images/grid/0',
-  '/search?country=Japan',
   `${FOLDER_URL}`,
   `${FOLDER_URL}/list`,
   `${FOLDER_URL}/details`,
@@ -80,10 +79,15 @@ for (const url of PAGES) {
   });
 }
 
-// These redirect to the first matching image or result.
+// These redirect to the first matching image or result. A search shows
+// folders when it is only about the folder as a whole (a place), and
+// pictures when it says something about the picture (a person).
 for (const [url, to] of [
   ['/search/images/view', /^\/view\//],
-  ['/search/quick?q=Zurich', /^\/search\/images\/grid\//],
+  ['/search/quick?q=Zurich', /^\/search\/folders\//],
+  ['/search/quick?q=Alice', /^\/search\/images\/grid\//],
+  ['/search?country=Japan', /^\/search\/folders\//],
+  ['/search?person=Alice', /^\/search\/images\/grid\//],
 ] as const) {
   test(`${url} redirects and loads`, async ({ page }) => {
     await loads(page, url);

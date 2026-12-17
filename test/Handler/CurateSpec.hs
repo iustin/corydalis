@@ -99,6 +99,8 @@ pageSpec = do
     login
     checkRoute CurateR
     bodyContains problemWarning
+    -- Each problem links to its search, which chooses the page.
+    htmlCount "a[href*=/search?problem=]" 1
   it "doesn't show the problems to anonymous users" $ do
     injectProblemImage
     page <- anonymousPage [] getCurateR

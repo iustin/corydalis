@@ -15,12 +15,13 @@ there's not much to it:
   2017
 - or, browse by folder type (on the Curate page)
 
-Once you select a search (or category), you're by default in image
-browse mode (or, if the search you chose doesn't apply to images, you're
-shown [the folders](#the-folders) it found). You can now scroll up and
-down, and clicking on a picture takes you to the dedicated image viewer,
-where you can then navigate back and forth in the same virtual image
-list as the browse mode was showing.
+Once you select a search (or category), you're shown its pictures, by
+default in image browse mode, or [the folders](#the-folders) it found,
+depending on what the search asks (see [Folders or
+pictures](#folders-or-pictures)). In the image browse mode you can
+scroll up and down, and clicking on a picture takes you to the
+dedicated image viewer, where you can then navigate back and forth in
+the same virtual image list as the browse mode was showing.
 
 This "browse mode" is one of the three available modes for looking at
 things. The other two are:
@@ -325,6 +326,33 @@ tagged with keyword "flowers" and taken in a given year.
 The search is image-based; i.e. all the search atoms operate on a
 picture level, and if the filter is applied to a folder, if means
 "does this folder contain any pictures that match the criteria?".
+
+#### Folders or pictures
+
+A search opens as folders or as pictures depending on what it asks,
+wherever it comes from: the quick search, a card of the home page, or
+a link on a folder's or an image's page.
+
+- A search that is only about what the pictures of a folder mostly
+  share opens as [folders](#the-folders): one by place (country,
+  province, city, location), year, folder name, folder class, or event
+  (name or kind), alone or combined. So `country=Italy`, or
+  `year=2015&country=Italy`, shows the folders it finds.
+- A search with at least one filter about the pictures themselves
+  opens as pictures: a person, a keyword, a rating, a month or a day,
+  a camera or lens, and so on. So `country=Italy&person=Ann` shows the
+  pictures of Ann taken in Italy. A search with no filter shows all
+  the pictures.
+- A search that can't find pictures, such as one by events, opens as
+  folders whatever else it asks.
+
+The pictures open in the view used last: the grid, the list, or one
+by one. The other answer is one step away: the folders' pages have a
+"Pictures" menu (for a search that can find pictures), and the
+pictures' grid and list have a link to the folders, both for the same
+search.
+
+#### Previous and next within a search
 
 A search by one year (`year=2015`, alone or together with other
 filters that must all match) has previous and next buttons at the top
@@ -638,8 +666,12 @@ be directly tried as:
 in effect skipping the discovery of which atoms would match for
 "Zürich" and directly using the province keyword.
 
-If the resulting filters can't find pictures (e.g. events), the
-search shows the matching [folders](#the-folders).
+Whether the search then shows folders or pictures follows from its
+resulting filters, as for any search (see [Folders or
+pictures](#folders-or-pictures)). In the first example, _Switzerland_
+also matched a keyword, which is about the pictures, so the search
+shows pictures; had it matched only the country, it would show the
+folders.
 
 Quick searches are limited to 200 characters and 10 (distinct) words,
 as each word is checked against the whole repository. For anonymous
