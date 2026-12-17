@@ -157,14 +157,17 @@ genChoice :: Gen Text -> Gen Choice
 genChoice value = oneof [Single <$> value, genRange value]
 
 -- | The choices of a term that lacks a value: none at all, or
--- choices of which one is empty, or has an empty end.
-genChoicesWithoutValue :: Gen [Choice]
-genChoicesWithoutValue = oneof [pure [], amongOthers]
+-- choices of which one has an empty end, or is empty, for a field
+-- that is not a text field.
+genChoicesWithoutValue :: FieldKind -> Gen [Choice]
+genChoicesWithoutValue kind = oneof [pure [], amongOthers]
   where
     others = listOf (genChoice genValue)
     amongOthers = do
-      hollow <- elements [ Single "", From "", UpTo "", Between "" "1"
-                         , Between "1" "", Between "" "" ]
+      hollow <- elements $
+        [Single "" | kind /= OfText]
+        ++ [ From "", UpTo "", Between "" "1", Between "1" ""
+           , Between "" "" ]
       (\earlier later -> earlier ++ [hollow] ++ later) <$> others <*> others
 
 -- | A term on a field as the stack notation writes its value, where
@@ -392,6 +395,14 @@ spec = parallel $ do
       "country=italy" `means` Country (OpEqual "italy")
       "country!=Italy" `means` Not (Country (OpEqual "Italy"))
 
+    it "takes an empty text in quotes as a value of a text field" $ do
+      "country=\"\"" `means` Country (OpEqual "")
+      "country:\"\"" `means` Country (holding "")
+      "country!=\"\"" `means` Not (Country (OpEqual ""))
+      "country=Italy,\"\"" `means`
+        Any [Country (OpEqual "Italy"), Country (OpEqual "")]
+      "country<\"\"" `misuses` UnfitComparison "country" Less
+
     it "compares the numbers of a number field" $ do
       "year:2018" `means` Year (OpEq 2018)
       "year=2018" `means` Year (OpEq 2018)
@@ -507,9 +518,9 @@ spec = parallel $ do
       "year:\"<3\"" `misuses` UnreadableValue "year" "<3"
       "year:\"2015..2018\"" `misuses` UnreadableValue "year" "2015..2018"
 
-    prop "takes any text as the value of a text field" $
+    prop "takes any text as the value of a text field, also the empty one" $
       forAll (elements (fieldsOf [OfText])) $ \symbol ->
-      forAll (oneof [genValue, genNotationValue symbol]) $ \value -> do
+      forAll (oneof [genValue, genNotationValue symbol, pure ""]) $ \value -> do
         let meant comparison =
               termAtom (TermField (symbolName symbol) comparison [Single value])
         case symbolAtoms symbol of
@@ -745,15 +756,17 @@ spec = parallel $ do
 
     it "refuses a field without a value" $ do
       "country:" `misuses` MissingValue "country"
-      "country:\"\"" `misuses` MissingValue "country"
+      "country:\"\"..b" `misuses` MissingValue "country"
       "year>=" `misuses` MissingValue "year"
+      "year:\"\"" `misuses` MissingValue "year"
+      "month:\"\"" `misuses` MissingValue "month"
       "year:2018,\"\"" `misuses` MissingValue "year"
       "year:\"\"..2018" `misuses` MissingValue "year"
 
     prop "refuses every field without a value, or with an empty one" $
       forAll (elements fields) $ \symbol ->
       forAll (elements comparisons) $ \comparison ->
-      forAll genChoicesWithoutValue $ \choices ->
+      forAll (genChoicesWithoutValue (kindOf symbol)) $ \choices ->
         termAtom (TermField (symbolName symbol) comparison choices)
           `shouldBe` Left (MissingValue (symbolName symbol))
 

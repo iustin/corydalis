@@ -80,8 +80,8 @@ data Misuse
     -- is near, if any (see 'nearestFields').
   | MissingValue Text
     -- ^ Nothing follows the field's sign (@country:@), or an empty
-    -- text does, as a value (@country:\"\"@) or as the end of a range
-    -- (@year:\"\"..2018@).
+    -- text does, as the end of a range (@year:\"\"..2018@) or as a
+    -- value of a field that is not a text field (@year:\"\"@).
   | UnreadableValue Text Text
     -- ^ The text is no value of the field: no number that the field
     -- reads (@year:soon@), or none of its fixed values (@month:13@).
@@ -138,11 +138,19 @@ termAtom (TermWord word) = Left (WordWithoutField word)
 termAtom (TermField field comparison choices) = do
   builder <- maybe (Left (UnknownField field (nearestFields field))) Right
                (fieldAtoms field)
-  when (null choices || any (any Text.null . choiceEnds) choices) $
+  when (null choices || any (lacksValue builder) choices) $
     Left (MissingValue field)
   atoms <- traverse (choiceAtom field builder comparison) choices
   -- Any of the values; after !=, none of them.
   return $ if comparison == NotEqual then allAtom atoms else anyAtom atoms
+
+-- | Whether a choice of a term lacks a value, or an end: an empty
+-- text is none. Only a text field has it as a value, written in
+-- quotes: @country=\"\"@ finds the country that is the empty text, as
+-- the atom for it does.
+lacksValue :: AtomBuilder -> Choice -> Bool
+lacksValue (TextAtoms _) (Single _) = False
+lacksValue _ choice                 = any Text.null (choiceEnds choice)
 
 -- | How the atoms of a field are built: as those of the symbol that
 -- it names, or as one of the 'wordFields' says.
