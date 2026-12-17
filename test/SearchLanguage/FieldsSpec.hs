@@ -24,7 +24,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module SearchLanguage.FieldsSpec (spec) where
 
-import           Data.Either                    (isRight)
+import           Data.Either                    (isLeft, isRight)
 import qualified Data.List                      as List
 import qualified Data.Text                      as Text
 import qualified Data.Text.Short                as TS
@@ -32,12 +32,13 @@ import           Formatting                     (fixed, sformat)
 import           Test.QuickCheck                (Gen, arbitrary, choose,
                                                  conjoin, elements, forAll,
                                                  frequency, listOf, oneof,
-                                                 sized, suchThat, suchThatMap,
+                                                 shuffle, sized, sublistOf,
+                                                 suchThat, suchThatMap,
                                                  vectorOf, (===))
 
-import           AtomTypes                      (kindOpKeyword, kindOps,
-                                                 showDay, showFlash, showMonth,
-                                                 showSeason)
+import           AtomTypes                      (KindOp (..), kindOpKeyword,
+                                                 kindOps, showDay, showFlash,
+                                                 showMonth, showSeason)
 import           CanonicalSearches
 import           Indexer
 import           Repository                     (MediaType (..))
@@ -326,7 +327,6 @@ underName name (UnfitComparison _ comparison) = UnfitComparison name comparison
 underName name (UnfitRange _)                 = UnfitRange name
 underName name (RangeAfterSign _ comparison)  = RangeAfterSign name comparison
 underName _ misuse@(UnknownField _ _)         = misuse
-underName _ misuse@(WordWithoutField _)       = misuse
 
 -- | A term on a field that means something: a comparison that the
 -- field has, and up to three values that it reads; ranges where the
@@ -357,19 +357,64 @@ genSymbolField = do
   values <- choose (1, 3)
   TermField name comparison <$> vectorOf values choice
 
--- | A search that means something: terms on fields, in lists of up to
--- three terms and in negations, up to four deep.
+-- | A search that means something: terms on fields and plain words,
+-- in lists of up to three terms and in negations, up to four deep.
 genMeantSearch :: Gen Term
 genMeantSearch = sized (go . min 4)
   where
     go :: Int -> Gen Term
     go depth
-      | depth <= 0 = genMeantField
+      | depth <= 0 = leaf
       | otherwise = oneof
-          [ genMeantField, TermNot <$> inner, TermAll <$> several
+          [ leaf, TermNot <$> inner, TermAll <$> several
           , TermAny <$> several ]
       where inner = go (depth - 1)
             several = choose (0, 3) >>= flip vectorOf inner
+    leaf = frequency [(4, genMeantField), (1, TermWord <$> genAtomText)]
+
+-- | The text fields that a plain word is searched in, each with its
+-- atom for a text operation: those before the fields of a date, in
+-- the order of the symbols, and those after them.
+searchedTextsBeforeDate, searchedTextsAfterDate :: [(Text, StrOp -> Atom)]
+searchedTextsBeforeDate =
+  [ ("country", Country), ("province", Province), ("city", City)
+  , ("location", Location), ("person", Person), ("keyword", Keyword)
+  , ("title", Title), ("caption", Caption) ]
+searchedTextsAfterDate =
+  [("camera", Camera), ("lens", Lens), ("folder", Folder), ("event", Event)]
+
+-- | The fields of a date that a plain word is searched in.
+searchedDateFields :: [Text]
+searchedDateFields = ["year", "season", "month", "day"]
+
+-- | The fields that a plain word is searched in, in their order.
+searchedByWord :: [Text]
+searchedByWord =
+  map fst searchedTextsBeforeDate ++ searchedDateFields
+  ++ map fst searchedTextsAfterDate ++ ["kind"]
+
+-- | What a plain word means that is no kind of event: the atoms of
+-- the text fields for it, and between them the given ones, which are
+-- those of the fields of a date that read the word.
+wordInTexts :: Text -> [Atom] -> Atom
+wordInTexts word dated =
+  Any (texts searchedTextsBeforeDate ++ dated ++ texts searchedTextsAfterDate)
+  where texts named = [atom (holding word) | (_, atom) <- named]
+
+-- | A term on a field with a colon and one value.
+colon :: Text -> Text -> Term
+colon field value = TermField field Colon [Single value]
+
+-- | The alternatives that a plain word means: for each field of the
+-- list that reads it, the atom of the word after a colon.
+wordAlternatives :: Text -> [Atom]
+wordAlternatives word =
+  [ atom | field <- searchedByWord
+         , Right atom <- [termAtom (colon field word)] ]
+
+-- | What a plain word means.
+plainWord :: Text -> Atom
+plainWord = Any . wordAlternatives
 
 -- | The text that a search is written as.
 textOf :: Atom -> Text
@@ -439,9 +484,10 @@ genAtomOf text symbol =
       ChoiceAtoms value atom ->
         atom <$> ((value . Text.toCaseFold <$> genFixedText) `suchThatMap` id)
 
--- | A search that a text can mean, of atoms of every symbol, joined
--- in any way: in canonical form or not, with terms that repeat, up to
--- four deep. The texts of its text fields are of the given generator.
+-- | A search that a text can mean, of atoms of every symbol and of
+-- what plain words mean, joined in any way: in canonical form or not,
+-- with terms that repeat, up to four deep. The texts of its text
+-- fields and its words are of the given generator.
 genAtom :: Gen Text -> Gen Atom
 genAtom text = sized (go . min 4)
   where
@@ -456,13 +502,41 @@ genAtom text = sized (go . min 4)
               terms <- choose (0, 3) >>= flip vectorOf inner
               elements [terms, terms, terms ++ terms]
     leaf = frequency
-      [(9, elements fields >>= genAtomOf text), (1, pure ConstTrue)]
+      [ (9, elements fields >>= genAtomOf text), (1, pure ConstTrue)
+      , (2, plainWord <$> text), (1, genNearWord text) ]
+
+-- | Alternatives that are nearly what a plain word means: some of
+-- its atoms, in their order, or all of them in another order.
+genNearWord :: Gen Text -> Gen Atom
+genNearWord text = do
+  atoms <- wordAlternatives <$> text
+  Any <$> oneof [sublistOf atoms, shuffle atoms]
 
 -- | Any text, as the value of a text field.
 genAtomText :: Gen Text
 genAtomText = oneof
   [ genSearchText, elements valuePool
   , elements ["", "Italy", "New York", "ann lee", "é", "İ"] ]
+
+-- | The texts of the atoms among alternatives that find the values
+-- containing a text.
+containedTexts :: Atom -> [Text]
+containedTexts (Any atoms) =
+  [ text | atom <- atoms, (_, ValueHolds text) <- valuesOf atom ]
+  where valuesOf atom = case atomParts atom of
+          SymbolValue symbol value -> [(symbol, valueSearch value)]
+          Negated _                -> []
+          AllOf _                  -> []
+          AnyOf _                  -> []
+containedTexts _ = []
+
+-- | Whether a tree has no plain word in it.
+hasNoWord :: Term -> Bool
+hasNoWord (TermAll terms)   = all hasNoWord terms
+hasNoWord (TermAny terms)   = all hasNoWord terms
+hasNoWord (TermNot term)    = hasNoWord term
+hasNoWord (TermWord _)      = False
+hasNoWord TermField {}      = True
 
 genMisuse :: Gen (Misuse, [Text])
 genMisuse = do
@@ -479,8 +553,7 @@ genMisuse = do
     , (UnreadableValue name text, [name, text])
     , (UnfitComparison name comparison, [name, signText comparison])
     , (UnfitRange name, [name])
-    , (RangeAfterSign name comparison, [name, signText comparison])
-    , (WordWithoutField text, [text]) ]
+    , (RangeAfterSign name comparison, [name, signText comparison]) ]
 
 spec :: Spec
 spec = parallel $ do
@@ -779,7 +852,7 @@ spec = parallel $ do
       "contry:italy year:soon" `misuses` UnknownField "contry" ["country"]
       "year:soon contry:italy" `misuses` UnreadableValue "year" "soon"
       "year:2018,soon,later" `misuses` UnreadableValue "year" "soon"
-      "-(year:2018 or beach)" `misuses` WordWithoutField "beach"
+      "-(beach or year:soon)" `misuses` UnreadableValue "year" "soon"
       -- A missing value before the values, a range before the sign,
       -- the sign before the value.
       "year:soon,\"\"" `misuses` MissingValue "year"
@@ -951,9 +1024,52 @@ spec = parallel $ do
         termAtom (TermField (symbolName symbol) comparison [range])
           `shouldBe` Left (RangeAfterSign (symbolName symbol) comparison)
 
-    prop "refuses a plain word, until the step that says what it searches" $
-      forAll genSearchText $ \word ->
-        termAtom (TermWord word) `shouldBe` Left (WordWithoutField word)
+    it "searches a plain word in the text fields that need no name" $ do
+      "beach" `means` wordInTexts "beach" []
+      "Beach" `means` wordInTexts "beach" []
+      "\"New York\"" `means` wordInTexts "new york" []
+      "\"country:italy\"" `means` wordInTexts "country:italy" []
+
+    it "searches a word as a year, a date or a kind too, where it is one" $ do
+      "2018" `means` wordInTexts "2018" [Year (OpEq 2018)]
+      "winter" `means` wordInTexts "winter" [Season Winter]
+      "June" `means` wordInTexts "june" [Month June]
+      "monday" `means` wordInTexts "monday" [Day Monday]
+      "15th" `means` wordInTexts "15th" [Day (MonthDay 15)]
+      "7" `means`
+        wordInTexts "7" [Year (OpEq 7), Month July, Day (MonthDay 7)]
+      "vacation" `means`
+        anyAtom [ wordInTexts "vacation" []
+                , EventKind (KindIs VacationEvent) ]
+      -- No comparison and no range: these are for a named field.
+      ">2018" `means` wordInTexts ">2018" []
+      "2015..2018" `means` wordInTexts "2015..2018" []
+
+    it "joins plain words as any other terms" $ do
+      let word text = wordInTexts text []
+      "beach sunset" `means` All [word "beach", word "sunset"]
+      "beach or sunset" `means` anyAtom [word "beach", word "sunset"]
+      "-beach" `means` Not (word "beach")
+      "beach type:movie" `means` All [word "beach", Type MediaMovie]
+      "beach beach" `means` word "beach"
+
+    prop "searches a plain word in the fields of the list, as after a colon" $
+      forAll genAtomText $ \word ->
+        termAtom (TermWord word) `shouldBe` Right (plainWord word)
+
+    it "shows a search with a plain word as pictures" $ do
+      -- Some of a word's fields are about the single shot.
+      atomShowsPictures (Year (OpEq 2018)) `shouldBe` False
+      atomShowsPictures (plainWord "2018") `shouldBe` True
+
+    it "has an address in the stack notation for three words, not for four" $ do
+      let address = parseAtomParams . atomToParams . All . map plainWord
+      address ["beach", "sunset", "2018"] `shouldSatisfy` isRight
+      address ["beach", "sunset", "ann", "rome"] `shouldSatisfy` isLeft
+
+    it "searches a plain word in the fields that a search need not name" $
+      searchedByWord
+        `shouldBe` map symbolName (filter (not . symbolNamedOnly) fields)
 
   describe "atomTerm" $ do
     it "writes = for a text field's whole value, a colon for what it holds" $ do
@@ -1071,6 +1187,44 @@ spec = parallel $ do
       conjoin [ forAll (genAtomOf genAtomText symbol) $ \atom ->
                   atomSymbols atom === [symbol]
               | symbol <- fields ]
+
+    it "writes what a plain word means as the word" $ do
+      plainWord "beach" `writtenAs` "beach"
+      plainWord "2018" `writtenAs` "2018"
+      plainWord "new york" `writtenAs` "\"new york\""
+      plainWord "or" `writtenAs` "\"or\""
+      plainWord "country:italy" `writtenAs` "\"country:italy\""
+      plainWord "" `writtenAs` "\"\""
+      Not (plainWord "beach") `writtenAs` "-beach"
+      All [plainWord "beach", Year (OpEq 2018)] `writtenAs` "beach year:2018"
+      -- In the case that the text fields compare in.
+      map (map textOf) (meaning "Beach") `shouldBe` Right (Right "beach")
+
+    it "writes a word among other alternatives, where its atoms stand" $ do
+      Any (wordAlternatives "beach" ++ wordAlternatives "sunset")
+        `writtenAs` "beach or sunset"
+      Any (Year (OpEq 2018) : wordAlternatives "beach" ++ [Type MediaMovie])
+        `writtenAs` "year:2018 or beach or type:movie"
+
+    it "writes a term on each field for what is not all of a word" $ do
+      Any [Country (holding "beach"), Province (holding "beach")]
+        `writtenAs` "country:beach or province:beach"
+      let onTextFields = map ((<> ":2018") . fst)
+            (searchedTextsBeforeDate ++ searchedTextsAfterDate)
+      -- The text fields without the year, which the word is as well.
+      wordInTexts "2018" [] `writtenAs` intercalate " or " onTextFields
+      -- The fields in another order.
+      anyAtom [Year (OpEq 2018), wordInTexts "2018" []]
+        `writtenAs` intercalate " or " ("year:2018" : onTextFields)
+
+    prop "writes every word as the word, in the case of the text fields" $
+      forAll genAtomText $ \word ->
+        atomTerm (plainWord word) `shouldBe` TermWord (Text.toCaseFold word)
+
+    prop "writes no word for some of its atoms, or all in another order" $
+      forAll (genNearWord genAtomText) $ \atom ->
+        unless (atom `elem` map plainWord (containedTexts atom)) $
+          atomTerm atom `shouldSatisfy` hasNoWord
 
     it "writes an atom that no text means as a text that is refused" $ do
       -- Nothing is without a folder, so the field has no such search.

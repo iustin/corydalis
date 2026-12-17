@@ -53,6 +53,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- Of several values, any one may match (@country:italy,france@);
 -- after @!=@, none of them may.
 --
+-- A plain word, or a phrase in quotes, names no field (@beach@). It
+-- is searched in every field that a search doesn't have to name (see
+-- 'plainWordAtoms'), as after a colon, and any one of them may match.
+--
 -- Everything else that can be written is a 'Misuse' of the fields,
 -- with a sentence for the person who wrote it. None of this needs the
 -- library: a search means the same whatever the library holds.
@@ -99,9 +103,6 @@ data Misuse
   | RangeAfterSign Text Comparison
     -- ^ A range after a sign that is not a colon or an equals sign
     -- (@year>2015..2018@).
-  | WordWithoutField Text
-    -- ^ A plain word. It is refused until the step that says what a
-    -- plain word searches.
   deriving (Show, Eq)
 
 -- | A misuse in words, for the person who wrote the search.
@@ -123,9 +124,6 @@ misuseText (UnfitRange field) =
 misuseText (RangeAfterSign field comparison) =
   "a range (..) of " <> inQuotes field <> " goes after : or =, not after "
   <> signText comparison
-misuseText (WordWithoutField word) =
-  "the word " <> inQuotes word <> " has no field before it; a word alone \
-  \is not searched yet"
 
 inQuotes :: Text -> Text
 inQuotes text = "\"" <> text <> "\""
@@ -140,7 +138,7 @@ termAtom :: Term -> Either Misuse Atom
 termAtom (TermAll terms) = allAtom <$> traverse termAtom terms
 termAtom (TermAny terms) = anyAtom <$> traverse termAtom terms
 termAtom (TermNot term) = notAtom <$> termAtom term
-termAtom (TermWord word) = Left (WordWithoutField word)
+termAtom (TermWord word) = Right (anyAtom (plainWordAtoms word))
 termAtom (TermField field comparison choices) = do
   builder <- maybe (Left (UnknownField field (nearestFields field))) Right
                (fieldAtoms field)
@@ -149,6 +147,27 @@ termAtom (TermField field comparison choices) = do
   atoms <- traverse (choiceAtom field builder comparison) choices
   -- Any of the values; after !=, none of them.
   return $ if comparison == NotEqual then allAtom atoms else anyAtom atoms
+
+-- | What a plain word may mean: for every field that a search
+-- doesn't have to name ('symbolNamedOnly'), in the order of the
+-- symbols, the atom of the field for the word after a colon, if the
+-- field reads it. A text field reads every word, and finds the
+-- values that contain it, in any case; a year reads a number, and a
+-- month, a season, a day or a kind of event one of its values. So
+-- @2018@ is the year, and also a title or a folder with 2018 in it.
+-- The empty phrase (@\"\"@) is a word as any other: every text has
+-- it, so it finds what has a value in one of the text fields.
+--
+-- The library is not asked which of them find something: a word
+-- means the same whatever the library holds.
+plainWordAtoms :: Text -> [Atom]
+plainWordAtoms word = mapMaybe reading [minBound .. maxBound]
+  where
+    reading symbol
+      | symbolNamedOnly symbol = Nothing
+      | otherwise = either (const Nothing) Just $
+          choiceAtom (symbolName symbol) (symbolAtoms symbol) Colon
+            (Single word)
 
 -- | Whether a choice of a term lacks a value, or an end: an empty
 -- text is none. Only a text field has it as a value, written in
@@ -254,7 +273,9 @@ fixedAtom symbol value = case symbolAtoms symbol of
 -- one name with commas.
 --
 -- The search for everything ('ConstTrue') is the empty search, and
--- @is:anything@ as a term among others.
+-- @is:anything@ as a term among others. Alternatives that are all
+-- that a plain word may mean, in their order, are written as the word
+-- (see 'alternativeTerms').
 --
 -- An atom that no text means gets a tree as well, which 'termAtom'
 -- refuses: an atom for the missing value of a field that nothing is
@@ -272,8 +293,40 @@ partTerm atom = case atomParts atom of
   AllOf []                 -> isTerm "anything"
   AllOf atoms              -> TermAll (map partTerm atoms)
   AnyOf []                 -> isTerm "nothing"
-  AnyOf atoms              -> TermAny (map partTerm atoms)
+  AnyOf atoms              -> case alternativeTerms atoms of
+    [term] -> term
+    terms  -> TermAny terms
   where isTerm word = TermField "is" Colon [Single word]
+
+-- | The terms of alternatives, in their order. Where the next ones
+-- are all that a plain word may mean ('plainWordAtoms'), in that
+-- order, they are written as the word, and not as a term on each of
+-- its fields. The word to try is the text of the first of them, if
+-- that one finds the values that contain a text ('containedText'): it
+-- is the word in the case that the fields compare in, so @Beach@ is
+-- written back as @beach@.
+alternativeTerms :: [Atom] -> [Term]
+alternativeTerms [] = []
+alternativeTerms atoms@(atom : others) =
+  case wordAhead of
+    Just (word, rest) -> TermWord word : alternativeTerms rest
+    Nothing           -> partTerm atom : alternativeTerms others
+  where
+    wordAhead = do
+      word <- containedText atom
+      rest <- stripPrefix (plainWordAtoms word) atoms
+      return (word, rest)
+
+-- | The text of an atom that finds the values containing a text;
+-- nothing for any other atom.
+containedText :: Atom -> Maybe Text
+containedText atom = case atomParts atom of
+  SymbolValue _ value -> case valueSearch value of
+    ValueHolds text -> Just text
+    _               -> Nothing
+  Negated _           -> Nothing
+  AllOf _             -> Nothing
+  AnyOf _             -> Nothing
 
 -- | The term on a symbol's field for a search for a value. Where a
 -- colon and an equals sign mean the same, it has the colon.

@@ -4,8 +4,9 @@ Date: 2026-12-17. Status: accepted; built in steps, of which this
 record has a part for each. So far: [the text and its
 parser](#part-1-the-text-and-its-parser-2026-12-17), [the
 printer](#part-2-the-printer-2026-12-17), [the
-fields](#part-3-the-fields-2026-12-17) and [the atoms back to
-text](#part-4-the-atoms-back-to-text-2026-12-17).
+fields](#part-3-the-fields-2026-12-17), [the atoms back to
+text](#part-4-the-atoms-back-to-text-2026-12-17) and [the plain
+word](#part-5-the-plain-word-2026-12-17).
 
 ## Context
 
@@ -658,3 +659,117 @@ was raised to 30,000 each, with no failure.
 - When the stack notation is removed, `searchParam` goes with it, and
   the property that compares with it; `ValueSearch` stays, for the
   language.
+
+## Part 5: the plain word (2026-12-17)
+
+### Context
+
+Most searches are typed as words, without a field: `beach`, `2018`,
+`ann`. The quick search tries a word on every symbol that a search
+doesn't have to name (`sdNamedOnly`, see [One definition per search
+symbol](2026-12-03-search-symbol-definitions.md)), and keeps the ones
+that find something in the library. Part 3 refused a plain word, and
+the tree of part 1 keeps that one was written.
+
+### Decision
+
+A plain word, or a phrase in quotes, is searched in every field that
+a search doesn't have to name, as the word after a colon would be in
+that field, and any one of them may match. Today these are `country`,
+`province`, `city`, `location`, `person`, `keyword`, `title`,
+`caption`, `year`, `season`, `month`, `day`, `camera`, `lens`,
+`folder`, `event` and `kind`.
+
+The choices in it:
+
+- **As after a colon.** A text field finds the values that contain
+  the word, in any case, and every word is a text. The other fields
+  take part if they read the word: a year reads a number, and a
+  season, a month, a day or a kind of event one of its values. So
+  `june` is the month and also a title with "june" in it, and `2018`
+  is the year and also a folder with 2018 in its name. A comparison
+  or a range needs a named field: as words, `>2018` and `2015..2018`
+  are searched as texts.
+- **The library is not asked.** The quick search keeps the fields
+  that find something, so what a word means there depends on what
+  the library holds. Here a word means the same everywhere, which is
+  what lets a search be written back as text, a link be written in
+  the language, and a page say what was searched when nothing is
+  found.
+- **A word is written back as a word.** What a word means is a
+  list of alternatives, and the writer of part 4 would write a term
+  on each field. So where alternatives are all that a word may mean,
+  in that order, it writes the word instead, also among other
+  alternatives (`beach or year:2018`). The word is written in the
+  case that the fields compare in (`Beach` comes back as `beach`),
+  since that is the text that the atoms have. Some of a word's
+  alternatives, or all of them in another order, are written as terms
+  on their fields: as the word, they would read back as another
+  search.
+- **A phrase is a word**, as in part 1: `"new york"` is searched as
+  one text, and `"country:italy"` as that text, not as a term on the
+  field. The empty phrase (`""`) is a word as any other: every text
+  contains it, so it finds what has a value in one of the text
+  fields.
+
+`termAtom` now has an atom for every tree whose fields are used as
+they can be; the misuse for a word without a field is gone.
+
+### Alternatives
+
+**Keeping only the fields that find something**, as the quick search
+does. Rejected: see the choices above. A page can still say which of
+a word's fields found something, without the search meaning less.
+
+**An atom of its own for a word.** Rejected: the atoms, and how they
+are matched, stay as they are (the decision of this record), and the
+list of alternatives says the same; only the writer has to know what
+a word looks like.
+
+**Recognising a word's alternatives in any order, or among others
+that lie between them.** Rejected: the canonical form keeps the order
+of the terms, so the word would read back as another search than the
+one that was written.
+
+**Another list of fields for the language than the quick search
+has.** Rejected for now: one statement per symbol of whether a search
+has to name it serves both, and the two would otherwise find
+different pictures for the same word until the quick search is
+removed.
+
+### Measurements
+
+Properties check that a word means the alternatives of the fields of
+a list in the tests, each as after a colon, for any text; that what
+a word means is written as that word in the case of the fields; and
+that some of its alternatives, or all of them in another order, are
+written without a word. The properties of part 4 now have words
+among their searches as well, so they check that a word among other
+terms reads back as the same search. They run on the usual 100 cases
+each in the test suite; for one run (this change, GHC 9.10.3) the
+count was raised to 30,000 each, with no failure.
+
+Not measured: what a search of words costs. A word is tried on 17
+fields, of which the 12 text fields always read it, so it is 12
+alternatives or more, each tried on a picture until one matches. The
+quick search keeps the few that find something, after trying each on
+the whole library once. That is for the step that gives the language
+a page, which is the first to run such a search.
+
+### Consequences
+
+- No page calls this yet; the quick search is as it was.
+- A search with a plain word is shown as pictures (see [Folders or
+  pictures](2026-12-17-folders-or-pictures.md)): some of a word's
+  fields are about the single shot. The quick search drops the fields
+  that find nothing before its page chooses, so today a word that
+  only a year or a country matches opens the folders. The step that
+  gives the language a page has to say how its page chooses.
+- A symbol that a search doesn't have to name joins the fields of a
+  word; a test has their list, and fails until the symbol is in it.
+- The stack notation takes 50 search parameters at most, and a word
+  is 13 or more (its alternatives, and the one that joins them): an
+  address in that notation holds a search of three words, and not
+  one of four (a test has both). The text of the language has no
+  such limit, so the pages of a search of words have to carry the
+  text.
