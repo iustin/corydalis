@@ -53,7 +53,6 @@ getBestHandler :: Maybe ViewMode  -- ^ View mode, if already selected
 getBestHandler _ folders False                = folders
 getBestHandler Nothing _ True                 = handlerImages
 getBestHandler (Just ViewSingleImage) _ True  = SearchViewR
-getBestHandler (Just ViewFoldersList) folders True = folders
 getBestHandler (Just ViewImagesList) _ True   = ListImagesR
 getBestHandler (Just ViewImagesGrid) _ True   = handlerImages
 

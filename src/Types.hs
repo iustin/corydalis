@@ -742,11 +742,11 @@ newContext config logfn renderTools scanTools a b = do
                    , ctxScanToolLimits = scanTools
                    }
 
--- | View mode type.
+-- | The views of a search's pictures, as kept in the last-view
+-- cookie: one by one, the grid or the list.
 data ViewMode = ViewSingleImage
               | ViewImagesGrid
               | ViewImagesList
-              | ViewFoldersList
   deriving (Eq, Show, Enum, Bounded)
 
 -- | Poor man's view mode encoding.
@@ -754,14 +754,12 @@ formatViewMode :: ViewMode -> ByteString
 formatViewMode ViewSingleImage = "images-view"
 formatViewMode ViewImagesGrid  = "images-grid"
 formatViewMode ViewImagesList  = "images-list"
-formatViewMode ViewFoldersList = "folders-list"
 
 -- | Poor man's view mode decoding.
 parseViewMode :: Text -> Maybe ViewMode
 parseViewMode "images-view"  = Just ViewSingleImage
 parseViewMode "images-grid"  = Just ViewImagesGrid
 parseViewMode "images-list"  = Just ViewImagesList
-parseViewMode "folders-list" = Just ViewFoldersList
 parseViewMode _              = Nothing
 
 -- | The views of the folders list: the folders as covers, grouped by

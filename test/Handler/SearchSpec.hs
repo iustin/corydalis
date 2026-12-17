@@ -64,7 +64,6 @@ bestHandlerSpec = describe "getBestHandler" $ do
     getBestHandler (Just ViewImagesGrid) ListFoldersR True `shouldBe` BrowseImagesR 0
     getBestHandler (Just ViewImagesList) ListFoldersR True `shouldBe` ListImagesR
     getBestHandler (Just ViewSingleImage) ListFoldersR True `shouldBe` SearchViewR
-    getBestHandler (Just ViewFoldersList) BrowseFoldersR True `shouldBe` BrowseFoldersR
 
 handlerSpec :: Spec
 handlerSpec = parallel $ withApp $ do
@@ -75,8 +74,6 @@ handlerSpec = parallel $ withApp $ do
       checkRedirAndHeader
     it "loads empty folder=1900 page and checks it looks right" $ do
       login
-      -- Force mode so that we dont' rely on defaults.
-      testSetCookie $ lastViewCookie False ViewFoldersList
       get $ SearchFoldersByYearR "1900"
       checkRedirAndHeader
       htmlAnyContain "div.card-header" "Nothing found"

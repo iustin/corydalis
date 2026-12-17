@@ -66,22 +66,19 @@ fileKeywords =
 readDecl :: Text -> Either String EventDecl
 readDecl = either (Left . show) Right . HSY.decode1Strict . encodeUtf8
 
-allViewModes :: [ViewMode]
-allViewModes = [ ViewImagesGrid
-               , ViewImagesList
-               , ViewFoldersList
-               ]
-
 spec :: Spec
 spec = parallel $ do
   describe "checks view mode encoding/decoding" $ do
-    forM_ allViewModes $ \symbol ->
+    forM_ [minBound .. maxBound :: ViewMode] $ \symbol ->
       it ("validates symbol " ++ show symbol) $ do
          let parsed = parseViewMode . decodeUtf8 . formatViewMode $ symbol
          parsed `shouldBe` Just symbol
     it "checks invalid value decoding" $ do
       parseViewMode "foobar" `shouldBe` Nothing
       parseViewMode "" `shouldBe` Nothing
+    -- A value of older versions, which a browser may still hold.
+    it "doesn't read the folders list as a view mode" $
+      parseViewMode "folders-list" `shouldBe` Nothing
   describe "checks image sizes config parsing" $ withContext $ do
     it "checks duplicates between auto and on-demand" $ \ctx -> do
       let c = ctxConfig ctx
