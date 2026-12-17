@@ -54,6 +54,7 @@ import           Exif.MegapixelCount
 import           Indexer
 import           Repository
 import           Repository.Build    (finishFolder, folderHint, hintMinPics)
+import           SearchLanguage      (readSearch, writeSearch)
 import           TestImport          hiding (Event (Event))
 import           Utils.Parsing       (parseDecimal, parseReal)
 
@@ -2394,14 +2395,16 @@ spec = parallel $ do
             -- finds: its terms come as one list, so it is not the
             -- search above, but it must find the same.
             -- It is asked as the page writes it in its link, and
-            -- reads it again.
+            -- reads it again, in each notation.
             target s = ( stepLabel s
-                       , results <$> parseAtomParams (atomToParams (stepSearch s)) )
+                       , results <$> parseAtomParams (atomToParams (stepSearch s))
+                       , results <$> readSearch (writeSearch (stepSearch s)) )
             results a = (folders a, images a)
             targets = fmap (\s -> (target <$> stepsPrev s, target <$> stepsNext s))
             expected finds =
               let found = filter (finds . search) [1980 .. 2040]
-                  to y' = (tshow y', Right (results (search y')))
+                  to y' = ( tshow y', Right (results (search y'))
+                          , Right (results (search y')) )
               in Just ( to <$> lastMay (filter (< y) found)
                       , to <$> headMay (filter (> y) found) )
         in ( targets (folderSearchSteps repo' (search y))
@@ -2454,6 +2457,13 @@ spec = parallel $ do
         events (step "Arch" (event "Arch")) (step "Lake" (event "Lake"))
       folderSearchSteps repo' (event "Lake") `shouldBe`
         events (step "Hill" (event "Hill")) (step "Zoo" (event "Zoo"))
+    it "leads to searches that are read back from their text" $
+      -- The names of these events have to be quoted.
+      forM_ ["Rome", "Ann's birthday", "Bob's birthday", "Picnic"] $ \name ->
+        forM_ (folderSearchSteps repo (event name)) $ \steps ->
+          forM_ (catMaybes [stepsPrev steps, stepsNext steps]) $ \s ->
+            readSearch (writeSearch (stepSearch s))
+              `shouldBe` Right (stepSearch s)
     it "keeps the other terms, such as the kind" $ do
       let birthday name = All [EventKind (KindIs BirthdayEvent), event name]
       folderSearchSteps repo (birthday "Ann's birthday") `shouldBe`

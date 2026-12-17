@@ -148,23 +148,27 @@ prevNextLinks params prevRoute nextRoute = $(widgetFile "prevnext")
 
 -- | The links of a search page to the given page (the first page of
 -- a grid) of the searches one step away (see 'searchSteps'), if the
--- search steps.
+-- search steps. They write those searches as the request has its own
+-- (see 'getSearchWriter').
 searchStepLinks :: Route App -> Maybe SearchSteps -> Widget
 searchStepLinks _ Nothing = return ()
-searchStepLinks route (Just steps) = [whamlet|
-  <div .btn-group .search-steps role="group" aria-label="Step through the #{stepsWhat steps}">
-    ^{stepLink "Previous" "fa-caret-left" (stepsPrev steps)}
-    ^{stepLink "Next" "fa-caret-right" (stepsNext steps)}
-  |]
+searchStepLinks route (Just steps) = do
+  write <- handlerToWidget getSearchWriter
+  [whamlet|
+    <div .btn-group .search-steps role="group" aria-label="Step through the #{stepsWhat steps}">
+      ^{stepLink write "Previous" "fa-caret-left" (stepsPrev steps)}
+      ^{stepLink write "Next" "fa-caret-right" (stepsNext steps)}
+    |]
   where
-    stepLink :: Text -> Text -> Maybe SearchStep -> Widget
-    stepLink which icon (Just step) =
+    stepLink :: (Atom -> UrlParams) -> Text -> Text -> Maybe SearchStep
+             -> Widget
+    stepLink write which icon (Just step) =
       let label = which <> ": " <> stepLabel step
       in [whamlet|
-        <a href=@?{(route, atomToParams (stepSearch step))} .btn .btn-light .btn-sm title=#{label} aria-label=#{label}>
+        <a href=@?{(route, write (stepSearch step))} .btn .btn-light .btn-sm title=#{label} aria-label=#{label}>
           <span .fa-solid .#{icon} .fa-lg aria-hidden="true">
         |]
-    stepLink which icon Nothing = [whamlet|
+    stepLink _ which icon Nothing = [whamlet|
       <button .btn .btn-light .btn-sm disabled=disabled aria-label="#{which}: none">
         <span .fa-solid .#{icon} .fa-lg aria-hidden="true">
       |]
