@@ -1,0 +1,204 @@
+{-
+
+Copyright (C) 2013 Iustin Pop
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+-}
+
+
+{-# LANGUAGE NoImplicitPrelude #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+-- | The fields of the search language: what a search that was written
+-- means, as atoms.
+--
+-- The parser gives the tree of what was written ('Term'), in which a
+-- field is a name and its values are text. Every symbol is a field,
+-- under its name, and the symbol says how its values are read and
+-- compared ('AtomBuilder'):
+--
+-- * A text field (@country@, @person@, @title@). A colon finds the
+--   values that contain the text, in any case (@country:ita@). An
+--   equals sign finds the value that is the text, capital letters
+--   included (@country=Italy@), and @!=@ finds what doesn't have that
+--   value.
+-- * A number field (@year@, @iso@, @rating@). A colon and an equals
+--   sign mean the same, @!=@ finds the other numbers, and the other
+--   signs compare. A range holds both its ends (@year:2015..2018@),
+--   and one with a single end has no limit on the other side
+--   (@iso:3200..@ is @iso>=3200@).
+-- * A field with a fixed set of values (@month@, @type@, @kind@),
+--   which are read in any case. A colon and an equals sign mean the
+--   same, and @!=@ finds what doesn't have that value.
+--
+-- Of several values, any one may match (@country:italy,france@);
+-- after @!=@, none of them may.
+--
+-- Everything else that can be written is a 'Misuse' of the fields,
+-- with a sentence for the person who wrote it. None of this needs the
+-- library: a search means the same whatever the library holds.
+
+module SearchLanguage.Fields
+  ( Misuse (..)
+  , termAtom
+  , misuseText
+  ) where
+
+import           ClassyPrelude
+import qualified Data.Text              as Text
+import qualified Data.Text.Short        as TS
+
+import           Indexer
+import           SearchLanguage.Parser
+import           SearchLanguage.Printer (signText)
+
+-- | How a search can misuse the fields, whatever its text was. A
+-- field is named by the name that was written, in lower case.
+data Misuse
+  = UnknownField Text
+    -- ^ No field has this name.
+  | MissingValue Text
+    -- ^ Nothing follows the field's sign (@country:@), or an empty
+    -- text does, as a value (@country:\"\"@) or as the end of a range
+    -- (@year:\"\"..2018@).
+  | UnreadableValue Text Text
+    -- ^ The text is no value of the field: no number that the field
+    -- reads (@year:soon@), or none of its fixed values (@month:13@).
+  | UnfitComparison Text Comparison
+    -- ^ A comparison of numbers on a field that takes none
+    -- (@country<italy@).
+  | UnfitRange Text
+    -- ^ A range on a field that takes none (@country:a..b@).
+  | RangeAfterSign Text Comparison
+    -- ^ A range after a sign that is not a colon or an equals sign
+    -- (@year>2015..2018@).
+  | WordWithoutField Text
+    -- ^ A plain word. It is refused until the step that says what a
+    -- plain word searches.
+  deriving (Show, Eq)
+
+-- | A misuse in words, for the person who wrote the search.
+misuseText :: Misuse -> Text
+misuseText (UnknownField name) =
+  "there is no field named " <> inQuotes name
+misuseText (MissingValue field) =
+  inQuotes field <> " needs a value after it"
+misuseText (UnreadableValue field value) =
+  inQuotes value <> " is not a value that " <> inQuotes field <> " can have"
+misuseText (UnfitComparison field comparison) =
+  inQuotes field <> " can't be compared with " <> signText comparison
+  <> ", only with : = and !="
+misuseText (UnfitRange field) =
+  inQuotes field <> " takes no range (..); a value with two dots in it \
+  \goes in quotes"
+misuseText (RangeAfterSign field comparison) =
+  "a range (..) of " <> inQuotes field <> " goes after : or =, not after "
+  <> signText comparison
+misuseText (WordWithoutField word) =
+  "the word " <> inQuotes word <> " has no field before it; a word alone \
+  \is not searched yet"
+
+inQuotes :: Text -> Text
+inQuotes text = "\"" <> text <> "\""
+
+-- | The atom that a search means, in canonical form, or the first
+-- misuse of the fields in it. The terms are looked at in their order.
+-- In a term on a field, the name comes first, then whether a value is
+-- missing, then the values in their order; for one value, a range
+-- that the field doesn't take comes before the sign, and the sign
+-- before the value itself.
+termAtom :: Term -> Either Misuse Atom
+termAtom (TermAll terms) = allAtom <$> traverse termAtom terms
+termAtom (TermAny terms) = anyAtom <$> traverse termAtom terms
+termAtom (TermNot term) = notAtom <$> termAtom term
+termAtom (TermWord word) = Left (WordWithoutField word)
+termAtom (TermField field comparison choices) = do
+  builder <- maybe (Left (UnknownField field)) Right (fieldAtoms field)
+  when (null choices || any (any Text.null . choiceEnds) choices) $
+    Left (MissingValue field)
+  atoms <- traverse (choiceAtom field builder comparison) choices
+  -- Any of the values; after !=, none of them.
+  return $ if comparison == NotEqual then allAtom atoms else anyAtom atoms
+
+-- | How the atoms of a field are built: as those of the symbol that
+-- has its name.
+fieldAtoms :: Text -> Maybe AtomBuilder
+fieldAtoms = map symbolAtoms . parseSymbol
+
+-- | The texts of a choice: its value, or the ends of its range.
+choiceEnds :: Choice -> [Text]
+choiceEnds (Single value)     = [value]
+choiceEnds (From low)         = [low]
+choiceEnds (UpTo high)        = [high]
+choiceEnds (Between low high) = [low, high]
+
+-- | The atom of a field for one of the choices of a term.
+choiceAtom :: Text -> AtomBuilder -> Comparison -> Choice -> Either Misuse Atom
+choiceAtom field builder comparison choice =
+  case builder of
+    TextAtoms atom -> do
+      text <- single
+      named (Right (atom (OpFuzzy (makeFuzzy text))))
+            (Right (atom (OpEqual (TS.fromText text))))
+    ChoiceAtoms fixed atom -> do
+      text <- single
+      let value = maybe (unreadable text) (Right . atom) (fixed (toLower text))
+      named value value
+    NumberAtoms number atom ->
+      let numberOf text = either (const (unreadable text)) Right (number text)
+      in atom <$> case choice of
+        Single value     -> numberSearch <$> numberOf value
+        From low         -> ranged $ OpGe <$> numberOf low
+        UpTo high        -> ranged $ OpLe <$> numberOf high
+        Between low high -> ranged $ numRange <$> numberOf low <*> numberOf high
+  where
+    unreadable :: Text -> Either Misuse a
+    unreadable = Left . UnreadableValue field
+    -- The value of a field that takes no ranges.
+    single = case choice of
+      Single value -> Right value
+      From _       -> Left (UnfitRange field)
+      UpTo _       -> Left (UnfitRange field)
+      Between _ _  -> Left (UnfitRange field)
+    -- The atom of a field without numbers, given the one for values
+    -- that hold the text and the one for the whole value. The sign is
+    -- looked at before the value is read.
+    named holding whole = case comparison of
+      Colon        -> holding
+      Equal        -> whole
+      NotEqual     -> Not <$> whole
+      Less         -> Left (UnfitComparison field comparison)
+      LessEqual    -> Left (UnfitComparison field comparison)
+      Greater      -> Left (UnfitComparison field comparison)
+      GreaterEqual -> Left (UnfitComparison field comparison)
+    numberSearch :: (Ord a) => a -> NumOp a
+    numberSearch = case comparison of
+      Colon        -> OpEq
+      Equal        -> OpEq
+      NotEqual     -> OpNe
+      Less         -> OpLt
+      LessEqual    -> OpLe
+      Greater      -> OpGt
+      GreaterEqual -> OpGe
+    -- A range, which only a colon and an equals sign take. The sign
+    -- is looked at before the ends are read.
+    ranged range = case comparison of
+      Colon        -> range
+      Equal        -> range
+      NotEqual     -> Left (RangeAfterSign field comparison)
+      Less         -> Left (RangeAfterSign field comparison)
+      LessEqual    -> Left (RangeAfterSign field comparison)
+      Greater      -> Left (RangeAfterSign field comparison)
+      GreaterEqual -> Left (RangeAfterSign field comparison)

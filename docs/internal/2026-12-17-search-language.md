@@ -2,8 +2,9 @@
 
 Date: 2026-12-17. Status: accepted; built in steps, of which this
 record has a part for each. So far: [the text and its
-parser](#part-1-the-text-and-its-parser-2026-12-17) and [the
-printer](#part-2-the-printer-2026-12-17).
+parser](#part-1-the-text-and-its-parser-2026-12-17), [the
+printer](#part-2-the-printer-2026-12-17) and [the
+fields](#part-3-the-fields-2026-12-17).
 
 ## Context
 
@@ -54,7 +55,8 @@ The language, in short:
   `>`, `>=` follow the field's name directly (`iso>=3200`), or a colon
   (`iso:>=3200`).
 - `a..b` is a range, of which one end may be left out; a comma
-  separates the values of one field, any of which may match.
+  separates the values of one field, any of which may match (after
+  `!=`, none of them may).
 - What is inside double quotes is always text: no operator, field,
   comma or range. A quoted word or value means the same as the bare
   one.
@@ -310,3 +312,143 @@ take any.
 - The steps that follow can compare searches by their text: two trees
   as the parser gives them have the same text only if they are the
   same tree.
+
+## Part 3: the fields (2026-12-17)
+
+### Context
+
+The tree of part 1 holds what was written: for a term on a field, a
+name, a comparison and values, all text. The atoms are built from a
+symbol and one text, in which the value carries its comparison
+(`>=3200`, `~ita`, `2015..2018`): that is how an address in the stack
+notation writes them, and `numParser` and `parseString` read them.
+Each symbol says how its atoms are built (`AtomBuilder`): from a text
+operation, from a comparison with a number that its own parser reads,
+or from one of a fixed set of values.
+
+### Decision
+
+`SearchLanguage.Fields.termAtom` gives the atom that a tree means, in
+canonical form, or the first misuse of the fields in it (`Misuse`).
+It needs no library: a search means the same whatever the library
+holds.
+
+**Every symbol is a field**, under its name, and the kind of a field
+is what its symbol already says with its builder. So a new symbol is
+a field without a change here.
+
+| Field | `:` | `=` | `!=` | `<` `<=` `>` `>=` | `a..b` |
+|-------|-----|-----|------|-------------------|--------|
+| Text (`country`, `person`, `title`) | holds the text, in any case | is the text, capital letters included | not `=` | refused | refused |
+| Number (`year`, `iso`, `rating`) | equal | equal | has another number | compared | both ends included |
+| Fixed values (`month`, `type`, `kind`) | is the value | is the value | not `=` | refused | refused |
+
+The choices in it:
+
+- **A colon is the lenient comparison of the field, an equals sign the
+  exact one.** For text, both exist as atoms (`OpFuzzy`, `OpEqual`),
+  and the exact one compares the capital letters as well, because that
+  is what the atom does and what the links of the pages ask for. An
+  equality that ignores the case would be a new atom, not a new
+  spelling. For the other fields the two signs mean the same.
+- **`!=` is what the atoms have.** A number field has an atom for it
+  (`OpNe`), which finds the pictures with another number, and not
+  those without one. The other fields have none, so their `!=` is the
+  negation of `=`, which also finds what has no value. Reading
+  `iso!=100` as the negation of `iso=100` would leave `OpNe` without
+  a text.
+- **Of several values, any one may match; after `!=`, none of them
+  may.** With "any" after `!=`, `year!=2015,2016` would find every
+  picture that has a year.
+- **A range follows a colon or an equals sign**, its ends in either
+  order (as `numRange` takes them), and a range with one end is the
+  comparison with that end (`iso:3200..` is `iso>=3200`). After
+  another sign it is refused: `year>2015..2018` could be read in more
+  than one way, and no atom finds the numbers outside of a range
+  (`year!=2015..2018`).
+- **A value is read by the symbol's own parser**, so a number can be
+  written in every form that the stack notation reads: `f-stop:f/2.8`,
+  `shutter-speed<1/1000`, `focal-length:24mm`. All of the value is
+  the value: a sign or two dots inside it (which only quotes, or a
+  second sign, can put there) are not read again, as that notation
+  would.
+- **The fixed values are read in any case** (`type:Movie`), as the
+  names of the fields are. Some of the symbols' parsers do so and
+  some don't; here the value is lowered for all of them.
+- **What the field can't do is refused, not read as something near
+  it**: a comparison or a range on a field without numbers, a value
+  that the field can't have, no value at all, a field that doesn't
+  exist. A text is not compared by the alphabet, and a range on a
+  text field is not read back as a text with two dots (a value with
+  two dots goes in quotes, where all is text). Each misuse has a
+  sentence of its own (`misuseText`), which names the field by the
+  name that was written, not by the symbol's own.
+- **A plain word is refused**, until the step that says what a plain
+  word searches; the tree keeps that a word was written.
+
+The first misuse is the one returned. The terms are looked at in
+their order; in a term, the name comes first, then whether a value is
+missing, then the values in their order, and for one value a range
+that the field doesn't take, then the sign, then the value itself.
+
+The lists and the negations are built with the functions that build
+the canonical form (`allAtom`, `anyAtom`, and `notAtom`, which the
+reader of the stack notation uses as well), so `--country:italy`
+means what `country:italy` means, and a term written twice counts
+once.
+
+`Misuse` is a type of its own, next to the `Mistake` of part 1: a
+mistake is in the text, whatever the fields are, and a misuse is in
+what a readable text asks of the fields. A page shows the one or the
+other.
+
+Two readers of numbers that the symbols share were made stricter for
+this, as the language puts typed text in front of them: a whole
+number that its type can't hold was read as another number (2^64 + 5
+as 5), and a real number too large for its type as an infinity. Both
+are refused now, in the stack notation as well.
+
+### Alternatives
+
+**Giving the sign and the value back to `buildAtom` as one text**
+(`">=" <> value`), to reuse `numParser`. Rejected: it reads again
+what the tree already holds apart, and a value that begins with a
+sign (a quoted `"<3"`) would be read as a comparison.
+
+**A field of its own in each symbol's definition** for the
+comparisons that it takes. Rejected: the builder says it already, and
+a second statement of the same could disagree with it.
+
+**Dropping a term that can't be read, or searching it as text**, as
+the quick search does with a name that is no symbol's. Rejected: the
+result would be that of another search than the one written, with
+nothing to say so (see the context of the record).
+
+**`!=` as the negation of `=` for every field.** Rejected, see the
+choices above.
+
+### Measurements
+
+A property compares the atom of a term on a field with the atom that
+the stack notation gives for the same field, comparison and value,
+for every field and every comparison that both have, with values that
+the field reads (from a list in the tests), values of other fields
+and arbitrary text; a second one does the same for ranges. Both leave
+out the values that the two notations read differently on purpose
+(those that begin with a sign of the stack notation, or hold two
+dots), which have properties of their own. They run on the usual 100
+cases each in the test suite; for one run (this change, GHC 9.10.3)
+the count was raised to 20,000 each, with no difference.
+
+### Consequences
+
+- No page calls this yet. One thing changes for users, in the stack
+  notation: an address with a number that its type can't hold is
+  refused, where it found the pictures of another number.
+- A new symbol needs values in the list of the tests (a test fails
+  until it has two), so that the properties try it with values that
+  it reads.
+- When the stack notation is removed, the properties that compare
+  with it go, and the tests need another way to tell which values a
+  field reads (`readsValue` asks that notation's reader); the other
+  examples stay.
