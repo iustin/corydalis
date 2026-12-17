@@ -46,6 +46,7 @@ import           Test.QuickCheck     (Arbitrary (..), Gen, choose,
                                       withMaxSuccess, (==>))
 
 import           AtomTypes
+import           CanonicalSearches
 import           Exif
 import           Exif.EquivalentFocalLength
 import           Exif.Exposure
@@ -77,28 +78,6 @@ symbolValues = [ "x", "1", "2..3", "f/2.8", "winter", "movie", "processed", "raw
 roundTripAtom :: HasCallStack => Atom -> Expectation
 roundTripAtom atom =
   parseAtomParams (atomToParams atom) `shouldBe` Right atom
-
--- | Whether a search is in its canonical form: no 'All' directly in
--- an 'All' nor 'Any' in an 'Any', no 'ConstTrue' in an 'All' (it is
--- the 'All' of no terms, which is never written @All []@), no list of
--- one term, no term twice in a list, and no 'Not' of a 'Not'.
-isCanonical :: Atom -> Bool
-isCanonical (All terms) =
-  length terms >= 2 && properList terms && not (any allList terms)
-  where allList (All _)   = True
-        allList ConstTrue = True
-        allList _         = False
-isCanonical (Any terms) =
-  length terms /= 1 && properList terms && not (any anyList terms)
-  where anyList (Any _) = True
-        anyList _       = False
-isCanonical (Not (Not _)) = False
-isCanonical (Not term) = isCanonical term
-isCanonical _ = True
-
--- | Whether the terms of a list are canonical and all different.
-properList :: [Atom] -> Bool
-properList terms = all isCanonical terms && List.nub terms == terms
 
 withDate :: Integer -> Int -> Int -> Exif -> Exif
 withDate y m d exif =
