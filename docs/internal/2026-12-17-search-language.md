@@ -1,0 +1,219 @@
+# A search language written as text
+
+Date: 2026-12-17. Status: accepted; built in steps, of which this
+record has a part for each. So far: [the text and its
+parser](#part-1-the-text-and-its-parser-2026-12-17).
+
+## Context
+
+A search is a tree of atoms (see [One definition per search
+symbol](2026-12-03-search-symbol-definitions.md)): a term for each
+symbol, joined by "all of", "any of" and "not". The tree can say a lot,
+but a person has only two ways to write one:
+
+- The address of a search page, which lists the atoms in the order of
+  a stack machine: `country=Italy&country=France&any=2&year=2018&all=2`
+  (see [The canonical form of a
+  search](2026-12-12-canonical-search-form.md)). The manual describes
+  it, and it can be typed, but the operators come after their terms,
+  and no page offers a place to write it: a search is refined by
+  editing the address.
+- The quick search of the navigation bar and of the home page, which
+  takes words. Each word is tried on many symbols, and the ones that
+  find something are kept. A word can name its symbol
+  (`country:italy`), and a number can be compared or be a range
+  (`iso:>=3200`, `year:2015..2018`). But it has no "or", no "not" and
+  no grouping: the same symbol twice means both (so two countries find
+  nothing), quotes and parentheses are searched as text, a symbol's
+  name with a typing mistake silently becomes a text search, and what
+  a word means depends on what the library holds.
+
+So most of what the tree can say can only be written in the address, a
+search made of words can't be refined where it was typed, and a search
+that finds nothing doesn't say why.
+
+## Decision
+
+One text language that is the written form of the atom tree, in both
+directions: a parser reads a text into a tree, and a printer writes
+every tree as one text. The search box takes it, the pages show the
+search in it, and the address carries it as one parameter. The atoms,
+and how they are matched against pictures and folders, stay as they
+are.
+
+The language, in short:
+
+- Terms side by side must all hold; `and` between them changes
+  nothing.
+- `or` joins alternatives, and binds tighter than side by side:
+  `italy or france 2018` is `(italy or france) 2018`.
+- `-` directly in front of a term, or `not`, negates it. Parentheses
+  group.
+- `field:value` restricts a term to a field. `=`, `!=`, `<`, `<=`,
+  `>`, `>=` follow the field's name directly (`iso>=3200`), or a colon
+  (`iso:>=3200`).
+- `a..b` is a range, of which one end may be left out; a comma
+  separates the values of one field, any of which may match.
+- What is inside double quotes is always text: no operator, field,
+  comma or range. A quoted word or value means the same as the bare
+  one.
+
+It is built in small steps, each a change of its own, with nothing
+visible until the search box is switched over: the parser, the
+printer, the step from what was written to atoms (the fields, their
+values, the messages), the atoms back to text, the plain word, a page
+that takes the text, the switch, and the removal of the old quick
+search and of the stack notation. With the last step, addresses in
+the stack notation stop working: they are not carried over.
+
+## Alternatives
+
+**Extending the quick search** with `or` and `-`. Rejected: its
+meaning depends on the library (a word is whatever it matches), so a
+search couldn't be printed back, and links couldn't be written in it.
+
+**A library for an existing query language** (the syntax of a search
+engine or of a mail client). Rejected: the generic part (terms, `or`,
+negation, parentheses) is the small part; the fields, their values and
+units, and the messages are ours either way, and a foreign grammar
+brings rules (wildcards, boosts, required terms) that mean nothing
+here.
+
+**An external search engine, or a query language like SQL.** Rejected:
+the first replaces the atoms, which work, to gain a syntax; the second
+is longer to type than the address it replaces.
+
+**`or` binding looser than side by side**, as in programming
+languages: `italy or france 2018` would be "Italy, or France in 2018".
+Rejected: a search is mostly a list of terms that narrow each other,
+with now and then a choice of values for one of them. With the tighter
+`or`, adding a term always narrows, and the choice needs no
+parentheses.
+
+**Reading addresses in the stack notation for ever**, next to the
+text. Rejected: two written forms of one tree, of which one is used
+by nobody once the pages write the other.
+
+## Measurements
+
+None: the decision rests on what the two written forms can and can't
+say, not on numbers. The parts say what was measured for each step.
+
+## Consequences
+
+- Nothing changes for users until the switch; each step before it
+  adds code that no page calls.
+- After the last step a search has one written form, in the search
+  box, on the pages and in the address, and bookmarks of searches in
+  the stack notation no longer open.
+- The fields, their names and the messages become part of what users
+  type, so renaming a symbol becomes a visible change.
+
+## Part 1: the text and its parser (2026-12-17)
+
+### Context
+
+The first step, with nothing above it yet: no code reads a search
+from one text. The quick search splits its text at white space and
+each word at its first colon, and the address is read parameter by
+parameter.
+
+### Decision
+
+`SearchLanguage.Parser` reads a text into a tree of what was written
+(`Term`): the terms and how they are joined, and for a term on a
+field, the name, the comparison and the values, all still text. It
+doesn't know which fields exist, nor anything of the library; that is
+the next steps', which can then say "there is no field named contry"
+with the whole search at hand. What a plain word searches, and what a
+colon alone compares, are theirs to say as well: the tree only keeps
+that a word, or a colon, was written.
+
+The grammar is in the module's header. Its choices:
+
+- **Lenient where nothing is lost**: a phrase that is never closed
+  runs to the end, a backslash at the very end is a backslash, and
+  the comparisons are also read in the other spellings of today's
+  addresses (`/=`, `≠`, `≤`, `≥`). A person typing in a search box is
+  helped more by a result than by a message about a quote.
+- **Strict where the text has no one reading**: `spain or`, `()`,
+  `country:italy,`. Dropping the operator would give a result, but
+  not that of the search the person was writing. The same goes for
+  text directly after a field's values (`year:2015..2018..2020`,
+  `country:(italy or france)`, `city:"new"york`): read as a term of
+  its own, it would search for something the person didn't ask for.
+- **A field without values is read, not refused** (`country:`): the
+  next step knows the field, and can say what to write instead.
+- **The field's name is lowered, the values are not**: names are
+  compared as written by us, values are the next step's to read. The
+  name is lowered letter by letter, so that it is still a name and
+  reads as itself (the lower case of a whole text can have other
+  characters: that of `İ` is an `i` and a combining dot).
+
+Every text is either a search or has one of a few named mistakes
+(`Mistake`): an operator without its terms, a comma without its
+values, a range without ends, text directly after a field's values,
+parentheses that don't match or hold nothing. Each has a sentence of
+its own (`mistakeText`). Where the grammar can't go on, the parser
+fails with the mistake that this is (`orMistake`, megaparsec's
+`customFailure`).
+
+One rule keeps those mistakes from being hidden. Of two failures,
+megaparsec reports the one further on in the text, and a mistake of
+ours wins over an error of its own only at the same place. So a
+parser given to `orMistake` has to fail where it starts, without
+having read further: a value's single dot is checked by looking ahead
+before the dot is taken, not by taking it and looking after it. The
+two parsers that do fail further on and go back (`try`: the minus,
+which looks at the character after it, and the words `and`, `or` and
+`not`, which look at what ends them) are safe, because the same text
+is then read as a word, which goes at least as far.
+
+### Alternatives
+
+**A hand-written parser** without a library. Rejected: megaparsec was
+already built, as a dependency of the database library, and the
+grammar reads closer to its description with it.
+
+**A separate tokenizer.** Rejected: what a comma or two dots mean
+depends on where they are (in a field's values, or in a plain word),
+which a grammar over the text says more simply than a list of tokens.
+
+**The parser's own error reports**, shortened. Rejected: they name
+what the grammar expected ("unexpected end of input, expecting white
+space or word"), not what the person did.
+
+**Positions in the tree and in the mistakes**, to underline the place
+in the search box. Left out until a page needs them: a search is one
+line, and a mistake names its operator.
+
+**Reading text directly after a field's values as the next term**, as
+a word directly after a closing parenthesis is. Rejected, see
+"strict" above.
+
+### Measurements
+
+A property checks that every text is a search or one of the named
+mistakes, on texts made of the pieces of the language (operators,
+signs, dots, commas, quotes, parentheses) and of arbitrary text
+(`genSearchText` in `test/SearchLanguage/ParserSpec.hs`). It runs on
+20,000 texts in the test suite; for one run (this change, GHC 9.10.3)
+the count was raised to 600,000, and no text gave another error.
+
+The rule about failing where the parser starts came from that
+property: with the single dot taken first, `or>=....` gave megaparsec's
+own error, and the property found it after about 17,000 texts. The
+generator had no piece of several dots then (it has one now), so the
+text was found late; a piece that the generator doesn't make is a
+part of the grammar that the property doesn't check.
+
+### Consequences
+
+- Nothing changes for users yet: no page calls the parser.
+- megaparsec is a direct dependency; the build has no new package.
+- The next steps build on `Term`: the printer writes it, and the step
+  to atoms reads it. A change of the grammar is a change in one
+  module, of its header and of this record.
+- A new way for the grammar to fail must fail with a `Mistake`, and
+  new syntax must add its pieces to the generators of the tests; the
+  property can only fail for texts that it makes.
