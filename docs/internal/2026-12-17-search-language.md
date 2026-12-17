@@ -383,6 +383,16 @@ The choices in it:
   two dots goes in quotes, where all is text). Each misuse has a
   sentence of its own (`misuseText`), which names the field by the
   name that was written, not by the symbol's own.
+- **A name that is no field's gets the fields that it is near**
+  (`did you mean "country"?`): those with the fewest slips of typing
+  between them and the name. A slip is one character added, dropped
+  or replaced (`Utils.EditDistance`). A name that is a field with two
+  neighbours swapped, and nothing else, is one slip from it as well
+  (`coutnry`); next to another slip, the swap counts as the two
+  replacements that it is. Near is fewer slips than half of the
+  name's characters, and two at most: one slip in a name of three or
+  four characters, two from five on, and none in a shorter name,
+  which is one slip from too many fields.
 - **A plain word is refused**, until the step that says what a plain
   word searches; the tree keeps that a word was written.
 
@@ -426,6 +436,15 @@ nothing to say so (see the context of the record).
 
 **`!=` as the negation of `=` for every field.** Rejected, see the
 choices above.
+
+**A library for the distance between two texts.** Rejected: it is
+one short function, and the build would get a package for it.
+
+**The distance that counts two swapped neighbours as one change
+itself** (Damerau's), which would also find a swap next to another
+slip. Rejected: its rows need the row before the last one as well,
+for a case that is rare; the swaps of a field are a short list to
+look the name up in.
 
 ### Measurements
 
