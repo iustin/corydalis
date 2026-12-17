@@ -59,6 +59,11 @@ record holds:
   dates, as a bare `2018` would also be ISO 2000, its nearest third of
   a stop, and the technical fields (problem, type, file name, status,
   folder class, flash), whose values are common words (2026-12-16).
+- `sdAsFolders`, whether the symbol is about the folder as a whole
+  (the place, the year, the folder, the event) and not about the
+  single shot: a search by such symbols alone is shown as folders
+  (2026-12-17, see
+  [Folders or pictures](2026-12-17-folders-or-pictures.md)).
 
 The functions above keep their names and types, and read their answer
 from the definition. The lookups by name and by path piece go through

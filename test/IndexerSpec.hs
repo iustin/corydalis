@@ -789,6 +789,61 @@ spec = parallel $ do
       atomFindsFiles (All [Country (OpEqual "Spain"), FClass FolderStandalone]) `shouldBe` False
       atomFindsFiles (Any [FClass FolderMixed, Year (OpEq 2020)]) `shouldBe` True
 
+  describe "atomShowsPictures" $ do
+    let spain = Country (OpEqual "Spain")
+        ann = Person (OpEqual "Ann")
+        vacation = EventKind (KindIs VacationEvent)
+        ofFolders = all symbolAsFolders . atomSymbols
+    it "shows a search about the folder as a whole alone as folders" $ do
+      atomShowsPictures (Year (OpEq 2015)) `shouldBe` False
+      atomShowsPictures spain `shouldBe` False
+      -- Alternatives, of which one can find pictures.
+      atomShowsPictures (Any [vacation, spain]) `shouldBe` False
+      atomShowsPictures (All [Year (OpEq 2015), Folder (OpFuzzy (makeFuzzy "hike"))])
+        `shouldBe` False
+      atomShowsPictures (Any [spain, City (OpEqual "Rome")]) `shouldBe` False
+      atomShowsPictures (Not spain) `shouldBe` False
+
+    it "shows a search with a term about the shot as pictures" $ do
+      atomShowsPictures ann `shouldBe` True
+      -- A day of the year: a month and a day.
+      atomShowsPictures (All [Month June, Day (MonthDay 15)]) `shouldBe` True
+      atomShowsPictures (All [spain, Rating (OpEq 5)]) `shouldBe` True
+      atomShowsPictures (All [ann, Year (OpEq 2015)]) `shouldBe` True
+      atomShowsPictures (Any [spain, Keyword (OpEqual "Spain")]) `shouldBe` True
+      atomShowsPictures (All [spain, Not ann]) `shouldBe` True
+      -- Wherever the term is: also next to one that can't find
+      -- pictures, among alternatives of which another can.
+      atomShowsPictures (Any [vacation, ann]) `shouldBe` True
+      atomShowsPictures (Any [All [vacation, ann], spain]) `shouldBe` True
+
+    it "shows the search for everything as pictures" $ do
+      atomShowsPictures ConstTrue `shouldBe` True
+      atomShowsPictures (All []) `shouldBe` True
+
+    it "shows a search that can't find pictures as folders" $ do
+      atomShowsPictures (All [vacation, ann]) `shouldBe` False
+      atomShowsPictures (Type MediaUnknown) `shouldBe` False
+
+    it "counts the symbols that can't find pictures as about the folder" $
+      forM_ [minBound .. maxBound] $ \s ->
+        (s, symbolFindsFiles s || symbolAsFolders s) `shouldBe` (s, True)
+
+    prop "shows as pictures only what can find pictures" $
+      forAll genSearchAtom $ \atom ->
+        atomShowsPictures atom ==> atomFindsFiles atom
+
+    prop "shows no search of terms about the folder as a whole as pictures" $
+      forAll (genSearchOf (genSearchTerm `suchThat` ofFolders)) $ \atom ->
+        not (null (atomSymbols atom)) ==> not (atomShowsPictures atom)
+
+    prop "shows as pictures a search that finds pictures, with a term about the shot" $
+      forAll genSearchAtom $ \atom ->
+      forAll (genSearchTerm `suchThat` (\t -> atomFindsFiles t && not (ofFolders t))) $ \shot ->
+        atomFindsFiles atom ==>
+          map atomShowsPictures [All [atom, shot], All [shot, atom]]
+            `shouldBe` [True, True]
+
   describe "parseAtomParams" $ do
     it "parses simple atom params" $ do
       parseAtomParams [("country", "Spain")] `shouldBe` Right (Country (OpEqual "Spain"))
@@ -1236,12 +1291,15 @@ spec = parallel $ do
             in (found <$> readBack atom) `shouldBe` Right (found atom)
 
   describe "atom metadata" $ do
-    it "has names, descriptions and file-finding and order flags for every symbol" $ do
+    it "has names, descriptions and file-finding, folder-showing and order flags for every symbol" $ do
       let symbols = [minBound .. maxBound] :: [Symbol]
       symbolNames `shouldBe` map (\t -> (t, symbolName t)) symbols
       map atomTypeDescriptions symbols `shouldSatisfy` (not . any Text.null)
       filter (not . symbolFindsFiles) symbols `shouldBe`
         [ TFClass, TEvent, TEventKind ]
+      filter symbolAsFolders symbols `shouldBe`
+        [ TCountry, TProvince, TCity, TLocation, TYear, TFolder, TFClass
+        , TEvent, TEventKind ]
       filter symbolOrdered symbols `shouldBe`
         [ TYear, TSeason, TMonth, TDay, TFStop, TShutterSpeed, TIso
         , TFocalLength, TPhysicalFocalLength, TRating, TPplCnt, TKwdCnt, TFlashSrc
