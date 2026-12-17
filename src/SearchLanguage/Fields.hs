@@ -41,7 +41,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 --   (@iso:3200..@ is @iso>=3200@).
 -- * A field with a fixed set of values (@month@, @type@, @kind@),
 --   which are read in any case. A colon and an equals sign mean the
---   same, and @!=@ finds what doesn't have that value.
+--   same, and @!=@ finds what doesn't have that value. Three such
+--   fields are no symbols: @has:person@ and @no:country@ find what
+--   has a value of a field and what has none, and @is:movie@ names a
+--   value without its field.
 --
 -- Of several values, any one may match (@country:italy,france@);
 -- after @!=@, none of them may.
@@ -138,13 +141,54 @@ termAtom (TermField field comparison choices) = do
   return $ if comparison == NotEqual then allAtom atoms else anyAtom atoms
 
 -- | How the atoms of a field are built: as those of the symbol that
--- has its name.
+-- has its name, or as one of the 'wordFields' says.
 fieldAtoms :: Text -> Maybe AtomBuilder
-fieldAtoms = map symbolAtoms . parseSymbol
+fieldAtoms name = lookup name wordFields <|> (symbolAtoms <$> parseSymbol name)
+
+-- | The fields that are no symbols, each with fixed values of
+-- its own: @has@ and @no@ take the name of a field (@has:person@,
+-- @no:country@, see 'missingAtom'), and @is@ takes a word (see
+-- 'whatItIs').
+wordFields :: [(Text, AtomBuilder)]
+wordFields =
+  [ ("has", ChoiceAtoms missingAtom Not)
+  , ("no", ChoiceAtoms missingAtom id)
+  , ("is", ChoiceAtoms whatItIs id)
+  ]
+
+-- | The atom for what has no value of the field of that name, if the
+-- field's symbol has such an atom. A field that nothing is without
+-- has none (@folder@), and neither has the kind of an event: a folder
+-- without an event is found by @no:event@.
+missingAtom :: Text -> Maybe Atom
+missingAtom = parseSymbol >=> buildMissingAtom
+
+-- | What a word after @is:@ says that a picture or a folder is: a
+-- value of its type (@movie@), of its status (@processed@), or of the
+-- kind of its event, which is a kind or a category of kinds
+-- (@vacation@, @trip@), tried in that order; or the part of the week
+-- that it was taken in (@weekday@, @weekend@). So @is:movie@ is
+-- @type:movie@. The value that stands for none (the unknown type) is
+-- no such word: that is @no:type@.
+whatItIs :: Text -> Maybe Atom
+whatItIs word =
+  asum (map valueOf [TType, TStatus, TEventKind])
+  <|> (guard (word `elem` ["weekday", "weekend"]) >> fixedAtom TDay word)
+  where valueOf symbol = do
+          atom <- fixedAtom symbol word
+          guard (Just atom /= buildMissingAtom symbol)
+          return atom
+
+-- | The atom of a symbol with fixed values for one of them.
+fixedAtom :: Symbol -> Text -> Maybe Atom
+fixedAtom symbol value = case symbolAtoms symbol of
+  ChoiceAtoms fixed atom -> atom <$> fixed value
+  TextAtoms _            -> Nothing
+  NumberAtoms _ _        -> Nothing
 
 -- | The names of the fields.
 fieldNames :: [Text]
-fieldNames = map snd symbolNames
+fieldNames = map snd symbolNames ++ map fst wordFields
 
 -- | The fields that a name that no field has was probably meant to
 -- be: those that it is nearest to, in the order of the fields, if it
@@ -219,7 +263,7 @@ choiceAtom field builder comparison choice =
     named holding whole = case comparison of
       Colon        -> holding
       Equal        -> whole
-      NotEqual     -> Not <$> whole
+      NotEqual     -> notAtom <$> whole
       Less         -> Left (UnfitComparison field comparison)
       LessEqual    -> Left (UnfitComparison field comparison)
       Greater      -> Left (UnfitComparison field comparison)

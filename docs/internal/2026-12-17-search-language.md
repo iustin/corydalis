@@ -383,6 +383,21 @@ The choices in it:
   two dots goes in quotes, where all is text). Each misuse has a
   sentence of its own (`misuseText`), which names the field by the
   name that was written, not by the symbol's own.
+- **Three fields are no symbols**: `has:` and `no:` take the name of
+  a field, and find what has a value of it and what has none
+  (`has:person`, `no:country`); `is:` takes a word that is the value
+  of a field with fixed values, without the field (`is:movie` is
+  `type:movie`). The words are the types but the unknown one, the
+  statuses, the kinds of events with their categories, and `weekday`
+  and `weekend`. All three are built as fields with fixed values, so
+  their signs, their lists of values and their misuses are those of
+  any such field: `is!=movie`, and `no:country,city` for what is
+  without a country or without a city. `has:` and `no:` take the
+  fields whose symbol has an atom for a missing value. A field that
+  nothing is without (`folder`) has none, and neither has `kind`:
+  a folder without an event is found by `no:event`. Such a name is
+  refused with the sentence of any value that a field can't have; a
+  sentence of its own is left for when a page shows them.
 - **A name that is no field's gets the fields that it is near**
   (`did you mean "country"?`): those with the fewest slips of typing
   between them and the name. A slip is one character added, dropped
@@ -437,6 +452,12 @@ nothing to say so (see the context of the record).
 **`!=` as the negation of `=` for every field.** Rejected, see the
 choices above.
 
+**A value that stands for "none" in every field** (`country:none`,
+`country:*`), instead of `has:` and `no:`. Rejected: that text could
+then not be searched for in a text field, unless quotes changed what
+a value means, and a quoted value means the same as the bare one;
+"none" is also a value of its own for the flash.
+
 **A library for the distance between two texts.** Rejected: it is
 one short function, and the build would get a package for it.
 
@@ -464,6 +485,10 @@ the count was raised to 20,000 each, with no difference.
 - No page calls this yet. One thing changes for users, in the stack
   notation: an address with a number that its type can't hold is
   refused, where it found the pictures of another number.
+- No symbol can be named `has`, `no` or `is`, and the keyword of a
+  new kind of event is a word of `is:` at once; the tests check both,
+  the second by comparing every word with its field, which fails for
+  a keyword that another of those fields has as well.
 - A new symbol needs values in the list of the tests (a test fails
   until it has two), so that the properties try it with values that
   it reads.

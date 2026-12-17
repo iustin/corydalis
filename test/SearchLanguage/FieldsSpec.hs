@@ -20,9 +20,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE TupleSections     #-}
 
 module SearchLanguage.FieldsSpec (spec) where
 
+import           Data.Either                    (isRight)
 import qualified Data.List                      as List
 import qualified Data.Text                      as Text
 import qualified Data.Text.Short                as TS
@@ -31,6 +33,7 @@ import           Test.QuickCheck                (Gen, arbitrary, choose,
                                                  oneof, sized, suchThat,
                                                  vectorOf)
 
+import           AtomTypes                      (kindOpKeyword, kindOps)
 import           CanonicalSearches
 import           Indexer
 import           Repository                     (MediaType (..))
@@ -189,9 +192,33 @@ genAddressTerm = do
     , Just written <- [addressValue (kindOf symbol) comparison value] ]
   return (symbol, comparison, value, written)
 
--- | The names of all fields.
+-- | The fields that are no symbols.
+wordFields :: [Text]
+wordFields = ["has", "no", "is"]
+
+-- | The names of all fields: of the symbols, and of the fields that
+-- are no symbols.
 fieldNames :: [Text]
-fieldNames = map symbolName fields
+fieldNames = map symbolName fields ++ wordFields
+
+-- | The names of the fields of which the symbol has an atom for a
+-- missing value.
+canBeMissing :: [Text]
+canBeMissing =
+  [symbolName symbol | symbol <- fields, isJust (buildMissingAtom symbol)]
+
+-- | The words after @is:@, each with the field that it is a value of:
+-- the types but the unknown one, the statuses, the kinds of events
+-- and their categories, and the two parts of the week.
+isWordsByField :: [(Text, Text)]
+isWordsByField =
+  map ("type",) ["image", "movie"]
+  ++ map (("status",) . showImageStatus) [minBound .. maxBound]
+  ++ map (("kind",) . kindOpKeyword) kindOps
+  ++ map ("day",) ["weekday", "weekend"]
+
+isWords :: [Text]
+isWords = map snd isWordsByField
 
 isField :: Text -> Bool
 isField = (`elem` fieldNames)
@@ -259,7 +286,20 @@ firstUnread symbol =
 -- field has, and up to three values that it reads; ranges where the
 -- field has them.
 genMeantField :: Gen Term
-genMeantField = do
+genMeantField = oneof [genSymbolField, genSymbolField, genWordField]
+
+-- | A term on one of the fields that are no symbols: a comparison
+-- that it has, and up to three of its values.
+genWordField :: Gen Term
+genWordField = do
+  (field, known) <- elements
+    [("has", canBeMissing), ("no", canBeMissing), ("is", isWords)]
+  comparison <- elements (comparisonsOf OfFixedValues)
+  values <- choose (1, 3)
+  TermField field comparison <$> vectorOf values (Single <$> elements known)
+
+genSymbolField :: Gen Term
+genSymbolField = do
   symbol <- elements fields
   comparison <- elements (comparisonsOf (kindOf symbol))
   let value = elements (readValues symbol)
@@ -456,6 +496,73 @@ spec = parallel $ do
               termAtom (TermField (symbolName symbol) comparison [Single value])
         meant NotEqual `shouldBe` Not <$> meant Equal
 
+    it "finds what has a value of a field, and what has none" $ do
+      "no:country" `means` Country OpMissing
+      "has:country" `means` Not (Country OpMissing)
+      "NO:Country" `means` Country OpMissing
+      "has:Person" `means` Not (Person OpMissing)
+      "has=year" `means` Not (Year OpNa)
+      -- Without a person, or without a keyword.
+      "no:person,keyword" `means` Any [Person OpMissing, Keyword OpMissing]
+      "-has:person" `means` Person OpMissing
+      "has!=person" `means` Person OpMissing
+      "no!=person" `means` Not (Person OpMissing)
+      "has!=person,keyword" `means` All [Person OpMissing, Keyword OpMissing]
+
+    it "has no symbol named has, no or is" $
+      filter (isJust . parseSymbol) wordFields `shouldBe` []
+
+    it "finds by has: and no: every field whose symbol has a missing value" $
+      forM_ fields $ \symbol -> do
+        let name = symbolName symbol
+            meant field = termAtom (TermField field Colon [Single name])
+        case buildMissingAtom symbol of
+          Just missing -> do
+            meant "no" `shouldBe` Right missing
+            meant "has" `shouldBe` Right (Not missing)
+          Nothing -> do
+            meant "no" `shouldBe` Left (UnreadableValue "no" name)
+            meant "has" `shouldBe` Left (UnreadableValue "has" name)
+
+    prop "takes after has: and no: the names of those fields only" $
+      forAll (oneof [ elements fieldNames, toUpper <$> elements fieldNames
+                    , genValue ]) $ \value ->
+      forAll (elements ["has", "no"]) $ \field ->
+        termAtom (TermField field Colon [Single value]) `shouldSatisfy`
+          if toLower value `elem` canBeMissing
+            then isRight
+            else (== Left (UnreadableValue field value))
+
+    it "finds by is: a value without its field" $ do
+      "is:movie" `means` Type MediaMovie
+      "is:Movie" `means` Type MediaMovie
+      "is:weekend" `means` Day Weekend
+      "is!=movie" `means` Not (Type MediaMovie)
+      "is:movie,weekend" `means` Any [Type MediaMovie, Day Weekend]
+      forM_ isWordsByField $ \(field, word) ->
+        termAtom (TermField "is" Colon [Single word])
+          `shouldBe` termAtom (TermField field Colon [Single word])
+      isWords `shouldSatisfy` ((> 10) . length)
+
+    it "takes no other word after is:" $ do
+      "is:monday" `misuses` UnreadableValue "is" "monday"
+      "is:unknown" `misuses` UnreadableValue "is" "unknown"
+      -- The values of the other fields among them.
+      forM_ (filter ((`notElem` isWords) . toLower) valuePool) $ \word ->
+        termAtom (TermField "is" Colon [Single word])
+          `shouldBe` Left (UnreadableValue "is" word)
+
+    it "refuses what any field with fixed values refuses" $ do
+      "has:folder" `misuses` UnreadableValue "has" "folder"
+      "no:kind" `misuses` UnreadableValue "no" "kind"
+      "no:contry" `misuses` UnreadableValue "no" "contry"
+      "has:person,folder" `misuses` UnreadableValue "has" "folder"
+      "has:\" person\"" `misuses` UnreadableValue "has" " person"
+      "is:\"movie \"" `misuses` UnreadableValue "is" "movie "
+      "has:" `misuses` MissingValue "has"
+      "is>movie" `misuses` UnfitComparison "is" Greater
+      "no:country..city" `misuses` UnfitRange "no"
+
     it "gives the first misuse of a search" $ do
       "contry:italy year:soon" `misuses` UnknownField "contry" ["country"]
       "year:soon contry:italy" `misuses` UnreadableValue "year" "soon"
@@ -508,11 +615,17 @@ spec = parallel $ do
       "peson:ann" `misuses` UnknownField "peson" ["person"]
       "peason:ann" `misuses` UnknownField "peason" ["person", "season"]
 
+    it "suggests the fields that are no symbols as well" $ do
+      "iss:movie" `misuses` UnknownField "iss" ["iso", "is"]
+      "ios:400" `misuses` UnknownField "ios" ["iso", "is"]
+      "hass:person" `misuses` UnknownField "hass" ["has"]
+
     it "suggests nothing for a name that is near no field" $ do
       "qwxz:1" `misuses` UnknownField "qwxz" []
       -- One slip is too many in two characters, two in three or
       -- four, and three in any name.
       "da:5" `misuses` UnknownField "da" []
+      "iz:movie" `misuses` UnknownField "iz" []
       "dxx:5" `misuses` UnknownField "dxx" []
       "lezz:50mm" `misuses` UnknownField "lezz" []
       "tixxx:beach" `misuses` UnknownField "tixxx" []
