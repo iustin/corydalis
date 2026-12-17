@@ -2,7 +2,8 @@
 
 Date: 2026-12-17. Status: accepted; built in steps, of which this
 record has a part for each. So far: [the text and its
-parser](#part-1-the-text-and-its-parser-2026-12-17).
+parser](#part-1-the-text-and-its-parser-2026-12-17) and [the
+printer](#part-2-the-printer-2026-12-17).
 
 ## Context
 
@@ -218,3 +219,94 @@ part of the grammar that the property doesn't check.
 - A new way for the grammar to fail must fail with a `Mistake`, and
   new syntax must add its pieces to the generators of the tests; the
   property can only fail for texts that it makes.
+
+## Part 2: the printer (2026-12-17)
+
+### Context
+
+The other direction of part 1: the pages will show a search in the
+language and write their links in it, so a tree needs a text. A tree
+has many: `not beach` and `-beach`, `iso:>=3200` and `iso>=3200`,
+`"spain"` and `spain`, any number of spaces and parentheses.
+
+### Decision
+
+`SearchLanguage.Printer` writes a tree of what was written (`Term`)
+as one text, which reads back as that tree. Of the texts of a tree it
+writes always the same one, and a short one: one space between terms
+and no `and`, `or` in lower case, a minus for a negation, the sign of
+a comparison directly after the name, parentheses only where the tree
+has a list inside another term, and quotes only where they are needed.
+
+Whether a word or a value needs quotes is asked of the parser: it is
+written bare if that reads back as itself. The grammar's rules for
+what a plain word is (no operator, no negation, no term on a field,
+no white space or parentheses) are thus in one place. A value is
+tried where the most can go wrong, as the low end of a range after a
+colon: a sign first would be read with the field's comparison, and a
+dot last with the two dots of the range. So some values get quotes
+that they would not need where they stand (`title="=3"`); one rule
+for all places is worth more than those few quotes.
+
+The printer keeps the tree as it is: it doesn't merge a list into the
+list around it, drop a double negation or order the terms. Those are
+changes of the search, which belong to the atoms (see [The canonical
+form of a search](2026-12-12-canonical-search-form.md)); here, two
+trees as the parser gives them that differ have texts that differ.
+
+The parser never gives a list of one term, nor an empty list inside a
+search, and such trees have no text that reads back as them. The
+printer still writes something for each: a list of one term reads
+back as the term, and an empty list is written as `()`, which reads
+back as the mistake of empty parentheses, not as a search that finds
+everything.
+
+### Alternatives
+
+**Rules of its own for the quotes** (a list of the characters and
+words that need them). Rejected: a second copy of the grammar, which
+would be wrong the first time the grammar changes, and wrong in a way
+that only shows for rare words.
+
+**Always quoting** words and values. Rejected: `country:"italy"
+"2018"` is not what a person would write, and the pages show this
+text.
+
+**Lists that can't be empty or of one term in the type** (`Term`
+with non-empty lists of two). Rejected for now: it makes every use of
+the tree heavier to rule out two cases that only the step from atoms
+could produce, and that step will have to build its lists from
+atoms that are in canonical form already.
+
+**Keeping how the person wrote it** (their `not`, their spaces), by
+recording it in the tree. Rejected: the links of the pages are
+written from atoms, which have no such record, and one text for one
+tree is what makes two links to the same search equal.
+
+### Measurements
+
+Three properties check that what is written reads back as the same
+tree: for trees made directly, with any text as words and values
+(`genTree` in `test/SearchLanguage/PrinterSpec.hs`), for the trees
+that the parser gives for the texts of part 1's generator, and for
+those of every form of the grammar. They run on the usual 100 cases
+each in the test suite; for one run (this change, GHC 9.10.3) the
+count was raised to 20,000 each, with no failure. A fourth property
+checks the quotes: the text written for a search of the grammar's
+generator has no more of them than the text that was read.
+
+The first of these runs found nothing, and a review then found a tree
+of the parser that didn't read back: the name of a field with a
+letter whose lower case, taken of the whole text, is no letter (see
+part 1). The generators made names from a few letters only; they now
+take any.
+
+### Consequences
+
+- Nothing changes for users yet: no page calls the printer.
+- A change of the grammar that makes a bare word mean something else
+  changes what the printer quotes with no change here; the properties
+  check that it still reads back.
+- The steps that follow can compare searches by their text: two trees
+  as the parser gives them have the same text only if they are the
+  same tree.
