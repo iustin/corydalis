@@ -680,6 +680,11 @@ spec = parallel $ do
       let atom2 = Any [Month January, Month February]
       atomToParams atom2 `shouldBe` [("month", "January"), ("month", "February"), ("any", "2")]
 
+      atomToParams (Not (Year (OpEq 2020)))
+        `shouldBe` [("year", "2020"), ("not", "")]
+      atomToParams ConstTrue `shouldBe` [("all", "0")]
+      atomToParams (Any []) `shouldBe` [("any", "0")]
+
   describe "atomDescription" $ do
     it "describes country atoms" $ do
       atomDescContains (Country (OpEqual "Spain")) "country is Spain"
@@ -784,6 +789,12 @@ spec = parallel $ do
       atomFindsFiles (All [Country (OpEqual "Spain"), Year (OpEq 2020)]) `shouldBe` True
       atomFindsFiles (All [Country (OpEqual "Spain"), FClass FolderStandalone]) `shouldBe` False
       atomFindsFiles (Any [FClass FolderMixed, Year (OpEq 2020)]) `shouldBe` True
+      atomFindsFiles (Any [FClass FolderMixed, FClass FolderEmpty]) `shouldBe` False
+      atomFindsFiles (Not (Year (OpEq 2020))) `shouldBe` True
+      atomFindsFiles (Not (FClass FolderMixed)) `shouldBe` False
+      atomFindsFiles ConstTrue `shouldBe` True
+      -- No alternative can find pictures, as there is none.
+      atomFindsFiles (Any []) `shouldBe` False
 
   describe "atomShowsPictures" $ do
     let spain = Country (OpEqual "Spain")
