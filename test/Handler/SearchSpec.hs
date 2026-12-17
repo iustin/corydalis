@@ -409,7 +409,8 @@ handlerSpec = parallel $ withApp $ do
           folder = folderDayKey (createTestPicDir "a")
           results = (Map.singleton (folder, (Nothing, "b")) image, Map.singleton folder image)
           allparams = ("all", "0")
-      liftIO $ (seResults <$> getSearchResults ctx (const results) (const Nothing) [allparams])
+      liftIO $ (seResults <$> getSearchResults ctx (const results)
+                                (const Nothing) ConstTrue)
         `shouldReturn` results
       login
       request $ do
