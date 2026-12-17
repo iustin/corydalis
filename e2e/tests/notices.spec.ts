@@ -25,11 +25,11 @@ test('a quick search tells on its results which filters it skipped', async ({
 }) => {
   // Searches for images go to the last image view used: the grid.
   await page.goto('/search/images/grid/0');
-  // Found as a city (and in folder names): the other symbols that can
-  // hold the word are skipped. As it finds images, it leads to the image
-  // grid, the page with only Bootstrap's toasts.
+  // Found as a person: the other symbols that can hold the word are
+  // skipped. A person is about the picture, so the search leads to the
+  // image grid, the page with only Bootstrap's toasts.
   const entry = page.locator('nav #entry');
-  await entry.fill('Zurich');
+  await entry.fill('Alice');
   await Promise.all([
     page.waitForURL(/\/search\/images\/grid\/0\?.*skipped-/),
     entry.press('Enter'),

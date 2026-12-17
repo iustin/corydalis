@@ -58,8 +58,11 @@ The view used last is kept in a cookie of its own
 (`corydalis.folders-view`), set by the layout when one of the two
 views is rendered, like the cookie of the image views. Everything
 that leads to "the folders" without naming a view (searches that
-can't find pictures, the links of other pages, the viewer's key) asks
-`getFoldersRoute`, which reads it; the covers are the default. The
+can't find pictures, and since 2026-12-17 those about the folder as a
+whole alone, see [Folders or
+pictures](2026-12-17-folders-or-pictures.md); the links of other
+pages; the viewer's key) asks `getFoldersRoute`, which reads it; the
+covers are the default. The
 cookie is separate from the image views' because the folders are on
 the way to the pictures: sharing it would make a visit to the folders
 change how the next search shows pictures.

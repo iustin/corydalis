@@ -15,7 +15,7 @@
          <div .card-body>
            $forall p <- items
             $with searchParams <- [(atom, p)]
-             <a .btn .btn-light .py-1 .my-1 href="@?{(route,searchParams)}">#{formatter symbol p}
+             <a .btn .btn-light .py-1 .my-1 href="@?{(SearchR,searchParams)}">#{formatter symbol p}
 
            $if rcount > 0
              <a .btn .btn-light .float-end href="@{ListItemsR symbol}">
@@ -25,7 +25,7 @@
             $forall p <- items
              $with searchParams <- [(atom, p)]
               <li .list-group-item>
-               <a .link-body-emphasis href="@?{(route,searchParams)}">#{formatter symbol p}
+               <a .link-body-emphasis href="@?{(SearchR,searchParams)}">#{formatter symbol p}
 
             $if rcount > 0
              <li .list-group-item>

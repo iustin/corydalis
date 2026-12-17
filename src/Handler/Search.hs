@@ -44,11 +44,11 @@ handlerImages :: Route App
 handlerImages = BrowseImagesR 0
 
 -- | Computes the best handler, given a potential view mode, the route
--- showing folders (see 'getFoldersRoute') and the presence of files
--- in the results.
+-- showing folders (see 'getFoldersRoute') and what the search is
+-- shown as (see 'atomShowsPictures').
 getBestHandler :: Maybe ViewMode  -- ^ View mode, if already selected
                -> Route App       -- ^ Where folders are shown
-               -> Bool            -- ^ Whether images (True) or folders are desired
+               -> Bool            -- ^ Whether pictures (True) or folders are shown
                -> Route App       -- ^ Best handler
 getBestHandler _ folders False                = folders
 getBestHandler Nothing _ True                 = handlerImages
@@ -92,7 +92,7 @@ getQuickSearchR = do
     Just atom' -> do
       viewMode <- getLastViewMode
       folders <- getFoldersRoute
-      let handler = getBestHandler viewMode folders (atomFindsFiles atom')
+      let handler = getBestHandler viewMode folders (atomShowsPictures atom')
       -- The page tells about the skipped filters, see 'getAtomParams'.
       redirect (handler, atomToParams atom' ++ skippedParams skipped)
 
@@ -111,6 +111,5 @@ getSearchR = do
   (_, _, params, atom, _, _) <- searchContext
   viewMode <- getLastViewMode
   folders <- getFoldersRoute
-  let findsImages = atomFindsFiles atom
-      handler = getBestHandler viewMode folders findsImages
+  let handler = getBestHandler viewMode folders (atomShowsPictures atom)
   redirect (handler, params)

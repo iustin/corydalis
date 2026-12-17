@@ -26,6 +26,12 @@
 - A folder's event page (under Curate) also gives a shell command that
   writes the folder's `corydalis.yaml`, ready to paste in a shell on
   the server.
+- A search opens as folders or as pictures depending on what it asks,
+  wherever it comes from: as folders when it is only about the place,
+  the year, the folder or the event, such as `country=Italy`, and as
+  pictures when it also says something about the pictures, such as a
+  person, a keyword or a rating (see "Folders or pictures" in the user
+  manual).
 - A number search can ask for a range of values, both ends included,
   such as `year=2010..2015` or `rating=3..5`.
 - Searches by aperture, shutter speed and ISO read the values as the
@@ -45,7 +51,7 @@
 - A word of a quick search without a field name no longer tries the
   numbers other than the dates, such as the ISO, nor the technical
   fields, such as the file name, the type or the flash, so that `2018`
-  finds the pictures of that year only. Name the field to search by
+  is read as that year only. Name the field to search by
   one, as in `iso:400` or `filename:img_1234`.
 - The lists of the focal lengths, apertures, megapixels, shutter
   speeds and ISO speeds say what each group means, such as the class

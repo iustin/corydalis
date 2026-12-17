@@ -74,18 +74,10 @@ itemHeader symbol =
 
 itemDiv :: Symbol -> Bool -> ([Text], [Text]) -> Widget
 itemDiv symbol buttons (items, length -> rcount) = do
-  foldersR <- handlerToWidget getFoldersRoute
   let dclass = if null items
                then divClassForNoAtom
                else divClassForAtom
       atom = symbolName symbol
-      route = case symbol of
-        TYear     -> foldersR
-        TCountry  -> foldersR
-        TProvince -> foldersR
-        TCity     -> foldersR
-        TLocation -> foldersR
-        _         -> SearchR
   $(widgetFile "itemdiv")
 
 -- | The card of the folder events: a search for each of the given
