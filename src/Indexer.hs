@@ -20,7 +20,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE CPP                #-}
 {-# LANGUAGE GADTs              #-}
 {-# LANGUAGE OverloadedStrings  #-}
-{-# LANGUAGE StandaloneDeriving #-}
 {-# LANGUAGE ViewPatterns       #-}
 
 module Indexer ( Symbol(..)
@@ -127,6 +126,7 @@ import           Exif.EquivalentFocalLength
 import           Exif.Exposure
 import           Exif.MegapixelCount
 import           Exif.StepGroup
+import           Indexer.Atom
 import           Repository
 import           Repository.State
 
@@ -169,37 +169,6 @@ data Symbol = TCountry
             | TEventKind
             deriving (Enum, Bounded, Show, Read, Eq)
 
--- TODO: Replace this with Data.CaseInsensitive from case-insensitive
--- package, once the actual image metadata uses it too.
-newtype FuzzyText = FuzzyText { unFuzzy :: ShortText }
-  deriving (Show, Eq)
-
-makeFuzzy :: Text -> FuzzyText
-makeFuzzy = FuzzyText . TS.fromText . Text.toCaseFold
-
-unFuzzyToText :: FuzzyText -> Text
-unFuzzyToText = TS.toText . unFuzzy
-
-data StrOp = OpEqual ShortText
-           | OpFuzzy FuzzyText
-           | OpMissing
-           deriving (Show, Eq)
-
-data NumOp a where
-  OpEq :: (Eq a) => a -> NumOp a
-  OpNe :: (Eq a) => a -> NumOp a
-  OpNa :: NumOp a
-  OpLt :: (Ord a) => a -> NumOp a
-  OpLe :: (Ord a) => a -> NumOp a
-  OpGe :: (Ord a) => a -> NumOp a
-  OpGt :: (Ord a) => a -> NumOp a
-  -- | A value from the first to the second, both included; the first
-  -- is below the second (see 'numRange', which builds it).
-  OpRange :: (Ord a) => a -> a -> NumOp a
-
-deriving instance Show a => Show (NumOp a)
-deriving instance Eq   a => Eq   (NumOp a)
-
 fuzzyMatch :: FuzzyText -> ShortText -> Bool
 fuzzyMatch fz =
   (TS.toText (unFuzzy fz) `Text.isInfixOf`) . Text.toCaseFold . TS.toText
@@ -234,46 +203,6 @@ numRange :: (Ord a) => a -> a -> NumOp a
 numRange a b
   | a == b    = OpEq a
   | otherwise = OpRange (min a b) (max a b)
-
-data Atom = Country  StrOp
-          | Province StrOp
-          | City     StrOp
-          | Location StrOp
-          | Person   StrOp
-          | Keyword  StrOp
-          | Title    StrOp
-          | Caption  StrOp
-          | Year     (NumOp Integer)
-          | Season   SeasonOp
-          | Month    MonthOp
-          | Day      DayOp
-          | Camera   StrOp
-          | Lens     StrOp
-          | FStop    (NumOp ApertureStop)
-          | ShutterSpeed (NumOp ShutterStop)
-          | Iso      (NumOp IsoStop)
-          | FocalLength (NumOp EquivalentFocalLength)
-          | PhysicalFocalLength (NumOp Double)
-          | Problem  StrOp
-          | Type     MediaType
-          | Folder   StrOp
-          | FileName StrOp
-          | Status   ImageStatus
-          | FClass   FolderClass
-          | Rating   (NumOp Int)
-          | PplCnt   (NumOp Int)
-          | KwdCnt   (NumOp Int)
-          | FlashSrc FlashOp
-          | FlashMode StrOp
-          | Megapixels (NumOp MegapixelQuery)
-          | Event StrOp       -- ^ Matches the name of the declared event
-          | EventKind KindOp  -- ^ Matches the declared event's kind, or its category
-          -- Meta atoms below
-          | Not Atom
-          | All [Atom]
-          | Any [Atom]
-          | ConstTrue
-          deriving (Show, Eq)
 
 -- | How the atoms of a symbol are built from the text of a value.
 data AtomBuilder where
