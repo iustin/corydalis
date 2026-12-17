@@ -94,9 +94,9 @@ data Term
     -- ^ A plain word, or a phrase without its quotes.
   | TermField Text Comparison [Choice]
     -- ^ A term on a field: the field's name in lower case, how its
-    -- values are compared, and the values, separated by commas, of
-    -- which one has to match. There are none when nothing follows
-    -- the comparison (@country:@).
+    -- values are compared, and the values, which commas separate.
+    -- There are none when nothing follows the comparison
+    -- (@country:@).
   deriving (Show, Eq)
 
 -- | How a term on a field compares its values, named by what is

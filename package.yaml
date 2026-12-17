@@ -177,6 +177,7 @@ library:
     - Repository.Scan
     - Repository.Share
     - Repository.State
+    - SearchLanguage.Fields
     - SearchLanguage.Parser
     - SearchLanguage.Printer
     - Settings

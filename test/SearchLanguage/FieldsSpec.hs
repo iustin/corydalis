@@ -1,0 +1,511 @@
+{-
+
+Copyright (C) 2013 Iustin Pop
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+-}
+
+
+{-# LANGUAGE NoImplicitPrelude #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+module SearchLanguage.FieldsSpec (spec) where
+
+import qualified Data.Text                      as Text
+import qualified Data.Text.Short                as TS
+import           Test.QuickCheck                (Gen, choose, elements, forAll,
+                                                 listOf, oneof, sized, suchThat,
+                                                 vectorOf)
+
+import           CanonicalSearches
+import           Indexer
+import           Repository                     (MediaType (..))
+import           SearchLanguage.Fields
+import           SearchLanguage.Parser
+import           SearchLanguage.Printer         (signText)
+import           SearchLanguage.WrittenSearches
+import           TestImport                     hiding (Event (..))
+
+-- | What the text of a search means.
+meaning :: Text -> Either Mistake (Either Misuse Atom)
+meaning = map termAtom . parseSearch
+
+means :: HasCallStack => Text -> Atom -> Expectation
+means text atom = meaning text `shouldBe` Right (Right atom)
+
+misuses :: HasCallStack => Text -> Misuse -> Expectation
+misuses text misuse = meaning text `shouldBe` Right (Left misuse)
+
+holding :: Text -> StrOp
+holding = OpFuzzy . makeFuzzy
+
+-- | How the values of a field are read and compared.
+data FieldKind = OfText | OfNumbers | OfFixedValues
+  deriving (Show, Eq)
+
+kindOf :: Symbol -> FieldKind
+kindOf symbol = case symbolAtoms symbol of
+  TextAtoms _     -> OfText
+  NumberAtoms _ _ -> OfNumbers
+  ChoiceAtoms _ _ -> OfFixedValues
+
+fields :: [Symbol]
+fields = [minBound .. maxBound]
+
+fieldsOf :: [FieldKind] -> [Symbol]
+fieldsOf kinds = filter ((`elem` kinds) . kindOf) fields
+
+comparisons :: [Comparison]
+comparisons = [Colon, Equal, NotEqual, Less, LessEqual, Greater, GreaterEqual]
+
+numberComparisons :: [Comparison]
+numberComparisons = [Less, LessEqual, Greater, GreaterEqual]
+
+-- | The comparisons that the fields of a kind have.
+comparisonsOf :: FieldKind -> [Comparison]
+comparisonsOf OfText        = [Colon, Equal, NotEqual]
+comparisonsOf OfNumbers     = comparisons
+comparisonsOf OfFixedValues = [Colon, Equal, NotEqual]
+
+-- | Values of the fields that read their values: numbers in the
+-- forms that the fields read, the fixed values of some fields, both
+-- also in other cases and with a blank, and numbers at the edges
+-- (zero, negative, divided by zero, too large), which some fields
+-- read and others refuse.
+valuePool :: [Text]
+valuePool =
+  [ "1", "3", "5", "12", "24", "100", "400", "2018", "2.8", "f/5.6", "12.5"
+  , "1/250", "30s", "24mm", "12MP", "june", "7", "monday", "15th", "weekend"
+  , "winter", "summer", "movie", "image", "unknown", "none", "internal"
+  , "any", "vacation", "trip", "orphaned", "processed", "raw", "mixed"
+  , "Movie", "None", "JUNE", "Processed", " 2018", "2018 "
+  , "F/5.6", "24MM", "30S", "12Mp", "1E3", " june", "movie "
+  , "0", "-1", "1/0", "f/0", "0mm", "1e999", "0e999", "1e-999", "NaN"
+  , "Infinity", "99999999999999999999", "18446744073709551621" ]
+
+-- | Whether a field reads a text as a value, asked of the reader of
+-- the stack notation, which reads the fixed values of some fields
+-- in lower case only; the language reads all of them in any case.
+readsValue :: Symbol -> Text -> Bool
+readsValue symbol value = isJust (parseAtom (symbolName symbol) written)
+  where written | kindOf symbol == OfFixedValues = toLower value
+                | otherwise = value
+
+-- | The values of the pool that a field reads; all of them for a text
+-- field.
+readValues :: Symbol -> [Text]
+readValues symbol = filter (readsValue symbol) valuePool
+
+-- | The signs that the stack notation reads in front of a value.
+notationSigns :: [Text]
+notationSigns =
+  ["=", "/=", "!=", "≠", "<", "<=", "≤", ">=", "≥", ">", "~"]
+
+-- | Whether a value means the same alone, after a sign and at the end
+-- of a range, in the language and in the stack notation: it is not
+-- empty, has no sign of that notation first, and no two dots.
+isPlainValue :: Text -> Bool
+isPlainValue value =
+  not (null value) && not (".." `Text.isInfixOf` value)
+  && not (any (`Text.isPrefixOf` value) notationSigns)
+
+-- | Any text that is a value: not empty.
+genValue :: Gen Text
+genValue = oneof [elements valuePool, genSearchText] `suchThat` (not . null)
+
+-- | A value to try on a field: one that it reads, any of the pool,
+-- or any text.
+genValueFor :: Symbol -> Gen Text
+genValueFor symbol = oneof [elements (readValues symbol), genValue]
+
+-- | A value to try on a field in both notations.
+genPlainValue :: Symbol -> Gen Text
+genPlainValue symbol = genValueFor symbol `suchThat` isPlainValue
+
+-- | A value that the stack notation would read as something else: a
+-- value for the field after one of that notation's signs, or two with
+-- two dots between them.
+genNotationValue :: Symbol -> Gen Text
+genNotationValue symbol = oneof
+  [ (<>) <$> elements notationSigns <*> value
+  , (\low high -> low <> ".." <> high) <$> value <*> value ]
+  where value = genValueFor symbol
+
+genRange :: Gen Text -> Gen Choice
+genRange value =
+  oneof [From <$> value, UpTo <$> value, Between <$> value <*> value]
+
+genChoice :: Gen Text -> Gen Choice
+genChoice value = oneof [Single <$> value, genRange value]
+
+-- | The choices of a term that lacks a value: none at all, or
+-- choices of which one is empty, or has an empty end.
+genChoicesWithoutValue :: Gen [Choice]
+genChoicesWithoutValue = oneof [pure [], amongOthers]
+  where
+    others = listOf (genChoice genValue)
+    amongOthers = do
+      hollow <- elements [ Single "", From "", UpTo "", Between "" "1"
+                         , Between "1" "", Between "" "" ]
+      (\earlier later -> earlier ++ [hollow] ++ later) <$> others <*> others
+
+-- | A term on a field as the stack notation writes its value, where
+-- it has a form for the comparison: a number after the sign (none for
+-- a colon), a text after a tilde if it is to be held and alone if it
+-- is the whole value, a fixed value alone, in lower case.
+addressValue :: FieldKind -> Comparison -> Text -> Maybe Text
+addressValue OfNumbers Colon value     = Just value
+addressValue OfNumbers sign value      = Just (signText sign <> value)
+addressValue OfText Colon value        = Just ("~" <> value)
+addressValue OfText Equal value        = Just value
+addressValue OfFixedValues Colon value = Just (toLower value)
+addressValue OfFixedValues Equal value = Just (toLower value)
+addressValue _ _ _                     = Nothing
+
+-- | A field, one of its comparisons that the stack notation has as
+-- well, a value, and the value in that notation.
+genAddressTerm :: Gen (Symbol, Comparison, Text, Text)
+genAddressTerm = do
+  symbol <- elements fields
+  value <- genPlainValue symbol
+  (comparison, written) <- elements
+    [ (comparison, written)
+    | comparison <- comparisons
+    , Just written <- [addressValue (kindOf symbol) comparison value] ]
+  return (symbol, comparison, value, written)
+
+-- | The first of the texts that a field doesn't read, as the misuse
+-- that it is.
+firstUnread :: Symbol -> [Text] -> Maybe Misuse
+firstUnread symbol =
+  map (UnreadableValue (symbolName symbol)) . find (not . readsValue symbol)
+
+-- | A term on a field that means something: a comparison that the
+-- field has, and up to three values that it reads; ranges where the
+-- field has them.
+genMeantField :: Gen Term
+genMeantField = do
+  symbol <- elements fields
+  comparison <- elements (comparisonsOf (kindOf symbol))
+  let value = elements (readValues symbol)
+      choice | kindOf symbol == OfNumbers && comparison `elem` [Colon, Equal] =
+                 genChoice value
+             | otherwise = Single <$> value
+  values <- choose (1, 3)
+  TermField (symbolName symbol) comparison <$> vectorOf values choice
+
+-- | A search that means something: terms on fields, in lists of up to
+-- three terms and in negations, up to four deep.
+genMeantSearch :: Gen Term
+genMeantSearch = sized (go . min 4)
+  where
+    go :: Int -> Gen Term
+    go depth
+      | depth <= 0 = genMeantField
+      | otherwise = oneof
+          [ genMeantField, TermNot <$> inner, TermAll <$> several
+          , TermAny <$> several ]
+      where inner = go (depth - 1)
+            several = choose (0, 3) >>= flip vectorOf inner
+
+genMisuse :: Gen (Misuse, [Text])
+genMisuse = do
+  symbol <- elements fields
+  -- Signs that both misuses of a sign can have, and which are not in
+  -- the words of their sentences.
+  comparison <- elements numberComparisons
+  text <- genValue
+  let name = symbolName symbol
+  elements
+    [ (UnknownField text, [text])
+    , (MissingValue name, [name])
+    , (UnreadableValue name text, [name, text])
+    , (UnfitComparison name comparison, [name, signText comparison])
+    , (UnfitRange name, [name])
+    , (RangeAfterSign name comparison, [name, signText comparison])
+    , (WordWithoutField text, [text]) ]
+
+spec :: Spec
+spec = parallel $ do
+  describe "termAtom" $ do
+    it "finds the values of a text field that hold the text, in any case" $ do
+      "country:ita" `means` Country (holding "ita")
+      "country:ITA" `means` Country (holding "ita")
+      "Person:\"Ann Lee\"" `means` Person (holding "ann lee")
+      "title:\"wait..what\"" `means` Title (holding "wait..what")
+
+    it "finds the whole value of a text field after an equals sign" $ do
+      "country=Italy" `means` Country (OpEqual "Italy")
+      "country=italy" `means` Country (OpEqual "italy")
+      "country!=Italy" `means` Not (Country (OpEqual "Italy"))
+
+    it "compares the numbers of a number field" $ do
+      "year:2018" `means` Year (OpEq 2018)
+      "year=2018" `means` Year (OpEq 2018)
+      "year!=2018" `means` Year (OpNe 2018)
+      "-year:2018" `means` Not (Year (OpEq 2018))
+      "year<2018" `means` Year (OpLt 2018)
+      "year<=2018" `means` Year (OpLe 2018)
+      "year>2018" `means` Year (OpGt 2018)
+      "year>=2018" `means` Year (OpGe 2018)
+      "year:18446744073709551621" `means` Year (OpEq 18446744073709551621)
+      "rating:>=4" `means` Rating (OpGe 4)
+
+    it "finds the numbers of a range, both ends included" $ do
+      "year:2015..2018" `means` Year (OpRange 2015 2018)
+      "year=2015..2018" `means` Year (OpRange 2015 2018)
+      "year:2018..2015" `means` Year (OpRange 2015 2018)
+      "year:2018..2018" `means` Year (OpEq 2018)
+      "year:2018.." `means` Year (OpGe 2018)
+      "year:..2018" `means` Year (OpLe 2018)
+
+    it "reads a number in the forms that its field reads" $
+      -- Each with the field and the value of the stack notation.
+      forM_ [ ("f-stop:f/2.8", "f-stop", "f/2.8")
+            , ("shutter-speed<1/1000", "shutter-speed", "<1/1000")
+            , ("focal-length:24mm", "focal-length", "24mm")
+            , ("megapixels>=12MP", "megapixels", ">=12MP")
+            , ("f-stop:1.4..2.8", "f-stop", "1.4..2.8")
+            ] $ \(text, name, written) -> do
+        let inAddress = parseAtom name written
+        inAddress `shouldSatisfy` isJust
+        map (either (const Nothing) Just) (meaning text)
+          `shouldBe` Right inAddress
+
+    it "finds one of the fixed values of a field, read in any case" $ do
+      "month:june" `means` Month June
+      "month=6" `means` Month June
+      "month!=june" `means` Not (Month June)
+      "type:movie" `means` Type MediaMovie
+      "type:Movie" `means` Type MediaMovie
+      "MONTH=JUNE" `means` Month June
+
+    it "finds any of several values, and none of them after !=" $ do
+      "country:italy,france" `means`
+        Any [Country (holding "italy"), Country (holding "france")]
+      "year:2015,2018..2020,2022.." `means`
+        Any [Year (OpEq 2015), Year (OpRange 2018 2020), Year (OpGe 2022)]
+      "rating<2,4" `means` Any [Rating (OpLt 2), Rating (OpLt 4)]
+      "country!=Italy,France" `means`
+        All [Not (Country (OpEqual "Italy")), Not (Country (OpEqual "France"))]
+      "year!=2015,2016" `means` All [Year (OpNe 2015), Year (OpNe 2016)]
+      "month!=june,july" `means` All [Not (Month June), Not (Month July)]
+
+    it "joins the terms as they are written" $ do
+      "" `means` ConstTrue
+      "country:italy year:2018" `means`
+        All [Country (holding "italy"), Year (OpEq 2018)]
+      "country:italy or country:france year:2018" `means`
+        All [ Any [Country (holding "italy"), Country (holding "france")]
+            , Year (OpEq 2018) ]
+      "-country:italy" `means` Not (Country (holding "italy"))
+      "not (year:2018 month:june)" `means`
+        Not (All [Year (OpEq 2018), Month June])
+
+    it "gives the canonical form of a search" $ do
+      "(year:2018 month:june) type:movie" `means`
+        All [Year (OpEq 2018), Month June, Type MediaMovie]
+      "year:2018 or (month:june or type:movie)" `means`
+        Any [Year (OpEq 2018), Month June, Type MediaMovie]
+      "year:2018 year=2018" `means` Year (OpEq 2018)
+      "month:june,6" `means` Month June
+      "--country:italy" `means` Country (holding "italy")
+      "-country!=Italy" `means` Country (OpEqual "Italy")
+
+    prop "gives the canonical form of every search that means something" $
+      forAll genMeantSearch $ \search ->
+        termAtom search `shouldSatisfy` either (const False) isCanonical
+
+    it "has values to try for every field" $
+      forM_ fields $ \symbol ->
+        (symbol, length (readValues symbol)) `shouldSatisfy` ((>= 2) . snd)
+
+    prop "means what the stack notation of an address means" $
+      forAll genAddressTerm $ \(symbol, comparison, value, written) -> do
+        let name = symbolName symbol
+        termAtom (TermField name comparison [Single value])
+          `shouldBe` maybe (Left (UnreadableValue name value)) Right
+                       (parseAtom name written)
+
+    prop "means by a range what the stack notation means" $
+      forAll (elements (fieldsOf [OfNumbers])) $ \symbol ->
+      forAll (elements [Colon, Equal]) $ \comparison ->
+      forAll (genPlainValue symbol) $ \low ->
+      forAll (genPlainValue symbol) $ \high -> do
+        let name = symbolName symbol
+            -- The atom is that of the notation, and without one, the
+            -- misuse is the first value that the field doesn't read.
+            agrees choice values written = do
+              let meant = termAtom (TermField name comparison [choice])
+              either (const Nothing) Just meant
+                `shouldBe` parseAtom name written
+              either Just (const Nothing) meant
+                `shouldBe` firstUnread symbol values
+        agrees (Between low high) [low, high] (low <> ".." <> high)
+        agrees (From low) [low] (">=" <> low)
+        agrees (UpTo high) [high] ("<=" <> high)
+
+    it "takes a value as it is, where the stack notation reads more" $ do
+      "country:~ita" `means` Country (holding "~ita")
+      "country=~ita" `means` Country (OpEqual "~ita")
+      "title=\">3\"" `means` Title (OpEqual ">3")
+      "year==2018" `misuses` UnreadableValue "year" "=2018"
+      "year=>2018" `misuses` UnreadableValue "year" ">2018"
+      "year:\"<3\"" `misuses` UnreadableValue "year" "<3"
+      "year:\"2015..2018\"" `misuses` UnreadableValue "year" "2015..2018"
+
+    prop "takes any text as the value of a text field" $
+      forAll (elements (fieldsOf [OfText])) $ \symbol ->
+      forAll (oneof [genValue, genNotationValue symbol]) $ \value -> do
+        let meant comparison =
+              termAtom (TermField (symbolName symbol) comparison [Single value])
+        case symbolAtoms symbol of
+          TextAtoms atom -> do
+            meant Colon `shouldBe` Right (atom (holding value))
+            meant Equal `shouldBe` Right (atom (OpEqual (TS.fromText value)))
+          _ -> expectationFailure "not a text field"
+
+    prop "reads no sign and no range inside a value of a number field" $
+      forAll (elements (fieldsOf [OfNumbers])) $ \symbol ->
+      forAll (elements comparisons) $ \comparison ->
+      forAll (genNotationValue symbol) $ \value -> do
+        let name = symbolName symbol
+        termAtom (TermField name comparison [Single value])
+          `shouldBe` Left (UnreadableValue name value)
+
+    prop "negates the whole value after != on a field without numbers" $
+      forAll (elements (fieldsOf [OfText, OfFixedValues])) $ \symbol ->
+      forAll (genValueFor symbol) $ \value -> do
+        let meant comparison =
+              termAtom (TermField (symbolName symbol) comparison [Single value])
+        meant NotEqual `shouldBe` Not <$> meant Equal
+
+    it "gives the first misuse of a search" $ do
+      "contry:italy year:soon" `misuses` UnknownField "contry"
+      "year:soon contry:italy" `misuses` UnreadableValue "year" "soon"
+      "year:2018,soon,later" `misuses` UnreadableValue "year" "soon"
+      "-(year:2018 or beach)" `misuses` WordWithoutField "beach"
+      -- A missing value before the values, a range before the sign,
+      -- the sign before the value.
+      "year:soon,\"\"" `misuses` MissingValue "year"
+      "country<a..b" `misuses` UnfitRange "country"
+      "month<soon" `misuses` UnfitComparison "month" Less
+      "year<soon..later" `misuses` RangeAfterSign "year" Less
+      -- The first of the values that has a misuse, whatever the
+      -- misuses of the later ones are.
+      "country<a,b..c" `misuses` UnfitComparison "country" Less
+      "country<a..b,c" `misuses` UnfitRange "country"
+      "year>soon,1..2" `misuses` UnreadableValue "year" "soon"
+      "year>1..2,soon" `misuses` RangeAfterSign "year" Greater
+      "year:soon or month:13" `misuses` UnreadableValue "year" "soon"
+
+    prop "gives, of several values, the misuse of the first that has one" $
+      forAll (elements fields) $ \symbol ->
+      forAll (elements comparisons) $ \comparison ->
+      forAll (listOf (genChoice (genValueFor symbol))
+                `suchThat` (not . null)) $ \choices -> do
+        let meant = termAtom . TermField (symbolName symbol) comparison
+        either Just (const Nothing) (meant choices)
+          `shouldBe` listToMaybe (lefts (map (meant . singleton) choices))
+
+    prop "refuses, as an unknown field, every name that is no field's" $
+      forAll (genValue `suchThat` (isNothing . parseSymbol)) $ \name ->
+      forAll (elements comparisons) $ \comparison ->
+      forAll (listOf (genChoice genValue)) $ \choices ->
+        termAtom (TermField name comparison choices)
+          `shouldBe` Left (UnknownField name)
+
+    it "refuses a field without a value" $ do
+      "country:" `misuses` MissingValue "country"
+      "country:\"\"" `misuses` MissingValue "country"
+      "year>=" `misuses` MissingValue "year"
+      "year:2018,\"\"" `misuses` MissingValue "year"
+      "year:\"\"..2018" `misuses` MissingValue "year"
+
+    prop "refuses every field without a value, or with an empty one" $
+      forAll (elements fields) $ \symbol ->
+      forAll (elements comparisons) $ \comparison ->
+      forAll genChoicesWithoutValue $ \choices ->
+        termAtom (TermField (symbolName symbol) comparison choices)
+          `shouldBe` Left (MissingValue (symbolName symbol))
+
+    it "refuses a value that the field can't have" $ do
+      "year:soon" `misuses` UnreadableValue "year" "soon"
+      "year:2015..soon" `misuses` UnreadableValue "year" "soon"
+      "year:\" 2018\"" `misuses` UnreadableValue "year" " 2018"
+      "year:\"2018 \"" `misuses` UnreadableValue "year" "2018 "
+      "month:\" june\"" `misuses` UnreadableValue "month" " june"
+      "type:\"movie \"" `misuses` UnreadableValue "type" "movie "
+      "month:13" `misuses` UnreadableValue "month" "13"
+      "month!=13" `misuses` UnreadableValue "month" "13"
+
+    it "refuses a number that the field can't hold" $ do
+      -- 2^64 + 5 and 2^64 + 6, which would wrap around to 5 and to 6.
+      forM_ ["rating", "people-count", "keyword-count", "day"] $ \field ->
+        termAtom (TermField field Colon [Single "18446744073709551621"])
+          `shouldBe` Left (UnreadableValue field "18446744073709551621")
+      "month:18446744073709551622" `misuses`
+        UnreadableValue "month" "18446744073709551622"
+      -- An exponent of 2^64 + 1, which would wrap around to 1.
+      "physical-focal-length:1e18446744073709551617" `misuses`
+        UnreadableValue "physical-focal-length" "1e18446744073709551617"
+      "physical-focal-length:1e999" `misuses`
+        UnreadableValue "physical-focal-length" "1e999"
+      "physical-focal-length:0e999" `misuses`
+        UnreadableValue "physical-focal-length" "0e999"
+
+    it "refuses a comparison of numbers on a field that takes none" $ do
+      "country<italy" `misuses` UnfitComparison "country" Less
+      "month>6" `misuses` UnfitComparison "month" Greater
+
+    prop "refuses a comparison of numbers on every field that takes none" $
+      forAll (elements (fieldsOf [OfText, OfFixedValues])) $ \symbol ->
+      forAll (elements numberComparisons) $ \comparison ->
+      forAll (genValueFor symbol) $ \value ->
+        termAtom (TermField (symbolName symbol) comparison [Single value])
+          `shouldBe` Left (UnfitComparison (symbolName symbol) comparison)
+
+    it "refuses a range on a field that takes none" $ do
+      "country:a..b" `misuses` UnfitRange "country"
+      "month:1..3" `misuses` UnfitRange "month"
+
+    prop "refuses a range on every field that takes none" $
+      forAll (elements (fieldsOf [OfText, OfFixedValues])) $ \symbol ->
+      forAll (elements comparisons) $ \comparison ->
+      forAll (genRange (genValueFor symbol)) $ \range ->
+        termAtom (TermField (symbolName symbol) comparison [range])
+          `shouldBe` Left (UnfitRange (symbolName symbol))
+
+    it "refuses a range after a sign other than a colon or an equals sign" $ do
+      "year>2015..2018" `misuses` RangeAfterSign "year" Greater
+      "year!=2015..2018" `misuses` RangeAfterSign "year" NotEqual
+      "iso>=3200.." `misuses` RangeAfterSign "iso" GreaterEqual
+
+    prop "refuses a range after every such sign" $
+      forAll (elements (fieldsOf [OfNumbers])) $ \symbol ->
+      forAll (elements (NotEqual : numberComparisons)) $ \comparison ->
+      forAll (genRange (genValueFor symbol)) $ \range ->
+        termAtom (TermField (symbolName symbol) comparison [range])
+          `shouldBe` Left (RangeAfterSign (symbolName symbol) comparison)
+
+    prop "refuses a plain word, until the step that says what it searches" $
+      forAll genSearchText $ \word ->
+        termAtom (TermWord word) `shouldBe` Left (WordWithoutField word)
+
+  describe "misuseText" $
+    prop "names what the misuse is about" $
+      forAll genMisuse $ \(misuse, named) ->
+        forM_ named $ \piece ->
+          misuseText misuse `shouldSatisfy` (piece `Text.isInfixOf`)
