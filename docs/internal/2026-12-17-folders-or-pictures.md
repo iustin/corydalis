@@ -1,6 +1,8 @@
 # Folders or pictures: what a search is shown as
 
-Date: 2026-12-17. Status: accepted.
+Date: 2026-12-17. Status: accepted. Extended on 2026-12-17 with [the
+alternatives that find
+nothing](#the-alternatives-that-find-nothing-2026-12-17).
 
 ## Context
 
@@ -138,3 +140,124 @@ library.
   definition, and a test lists the symbols that are, so moving one is
   a small, visible change. A new symbol has to say it.
 - What a search finds, as folders or as pictures, is unchanged.
+
+## The alternatives that find nothing (2026-12-17)
+
+### Context
+
+The rule reads the terms of a search, and one term about the shot
+anywhere in it gives pictures. That suits a search whose terms were
+chosen one by one. A plain word of the search language is not such a
+search: it is a list of alternatives, one for each field that reads
+the word of those that a search doesn't have to name, a dozen or
+more (see [the plain
+word](2026-12-17-search-language.md#part-5-the-plain-word-2026-12-17)),
+and some of those are about the shot. By the rule, every search with
+a plain word would be shown as pictures, also the name of a country
+or a year, where the quick search shows the folders: it drops the
+fields that find nothing before the rule is asked.
+
+### Decision
+
+Where `/search` chooses, the alternatives that find nothing in the
+library don't count. `foundAlternatives` gives the search without
+them: of each list of alternatives in it, those that match a picture
+or a folder, each asked on its own, whatever the other terms of the
+search are; where none does, they all stay. `atomShowsPictures` is
+asked about that search. The redirect carries the search as it was
+asked, which means what it meant.
+
+The lists are those among the terms that must all match, and those
+under a negation: that is where the words of a search are. A list
+inside an alternative (`(spain ann) or hike`) is left as it is, so
+each part of a search is tried on the library once at most, however
+the search is nested.
+
+So a word that only countries and names of folders have leads to the
+folders, and a word that a person or a keyword has as well leads to
+the pictures, as with the quick search. A word that nothing has
+keeps all its fields, and leads to the pictures, with nothing found.
+
+The rule is for every list of alternatives, not for plain words
+alone, and for both notations of a search: `country:spain or
+person:bob` leads to the folders when no picture has that person.
+
+With it, where a search with alternatives leads depends on the
+library, which the rule avoided when counting the results was
+rejected above: the same address leads to the folders until a
+picture gets that word as a keyword, and to the pictures after. That
+is accepted for alternatives, since the other answer is wrong for
+most typed words, and since what the search finds doesn't change with
+it. A search without alternatives, as the links of the application
+write them, is still chosen for by its terms alone.
+
+### Alternatives
+
+**A plain word always shown as pictures**, by the rule as it was.
+Rejected: a year or a country typed as a word is a usual search for
+folders.
+
+**Recognising the plain words of a search**, and dropping the fields
+of those only. Rejected: a word is nothing but its alternatives once
+it is read, and the same reason holds for any list of which one
+alternative finds nothing.
+
+**Asking each alternative together with the other terms** of the
+search (the person in that country, not the person). Rejected: it is
+a search of the library for every alternative and every combination,
+and what a word is about doesn't depend on the other words.
+
+**Looking inside the alternatives as well**, for the lists that they
+have. Rejected: a list inside a list would be tried once for each
+list around it, so a search nested on purpose could ask for many
+times the work of running it, and the words of a search are never
+inside an alternative unless they are written so.
+
+**Keeping only the found alternatives in the search that the
+redirect carries**, as the quick search does. Rejected: the search
+would mean what the library held on the day it was typed, and its
+address could not be written back as the words that were typed.
+
+### Measurements
+
+On the generated library and with the program of [the text in an
+address](2026-12-17-search-language.md#part-6-the-text-in-an-address-2026-12-17)
+(100,000 pictures in 2,000 folders, the median of 5 runs), what
+choosing costs, next to what the quick search takes to choose for
+the same words:
+
+| Search | Choosing | The quick search |
+|--------|----------|------------------|
+| One plain word, of seven tried | 99 to 188 ms | 415 to 522 ms |
+| Two words | 315 ms | 947 ms |
+| Three words | 426 ms | 1,378 ms |
+| Five words | 718 ms | 2,220 ms |
+| Ten words of one letter | 1,085 ms | 3,954 ms |
+| Eleven words | 1,328 to 1,431 ms | refused |
+| Fifteen words that nothing has | 1,939 ms | refused |
+| The numbers 1 to 12 as words | 65 ms | refused |
+| 199 values of the people, of which 45 find nothing | 2,637 ms | refused |
+| 199 years | 17 ms | refused |
+| 33 levels of terms that are on no field | 101 ms | refused |
+
+An alternative that finds something stops at the first picture or
+folder found. One that finds nothing is asked of every folder, and of
+the pictures where the folders can't answer for them (a negation, a
+type, a status, a file name), which is most of the cost. So the most
+that choosing costs is for a search at the limit of its size with
+alternatives that find nothing: about 2 s for fifteen words, and
+2.6 s for the values of a field. The page that the search leads to
+then runs the whole search once (see the measurements of the search
+language), and keeps its results.
+
+### Consequences
+
+- A search without alternatives is chosen for without looking at the
+  library, as before: the links of the application cost what they
+  did.
+- A typed word costs a look at the library for each of its fields
+  before its page is chosen, about a third of what the quick search
+  takes for the same; the pages of the search after that don't choose
+  again.
+- Where a search with alternatives leads can change as the library
+  does. What it finds doesn't depend on that.

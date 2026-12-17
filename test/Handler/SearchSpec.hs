@@ -283,6 +283,35 @@ handlerSpec = parallel $ withApp $ do
       forM_ views $ \route -> do
         get (route, [("q", unwords (map tshow [1 .. 12 :: Int]))])
         statusIs 200
+    it "is shown by the fields in which a plain word finds something" $ do
+      injectYears
+      login
+      -- A country and a year, and the name of a folder, are about
+      -- the folder as a whole.
+      leadsTo "spain" "folders/covers?q=spain"
+      leadsTo "2021" "folders/covers?q=2021"
+      leadsTo "hike" "folders/covers?q=hike"
+      leadsTo "spain 2021" "folders/covers?q=spain%202021"
+      -- A person is about the shot.
+      leadsTo "ann" "images/grid/0?q=ann"
+      leadsTo "spain ann" "images/grid/0?q=spain%20ann"
+    it "is shown as pictures for a plain word that nothing has" $ do
+      injectYears
+      login
+      leadsTo "nowhere" "images/grid/0?q=nowhere"
+    it "is shown without counting the alternatives that find nothing" $ do
+      injectYears
+      login
+      leadsTo "country:spain or person:bob"
+        "folders/covers?q=country%3Aspain%20or%20person%3Abob"
+      leadsTo "country:spain or person:ann"
+        "images/grid/0?q=country%3Aspain%20or%20person%3Aann"
+      -- Also in the stack notation.
+      get (SearchR, [("country", "Spain"), ("person", "Bob"), ("any", "2")])
+      statusIs 303
+      assertHeader "Location" $
+        "http://localhost:3000/search/folders/covers"
+        <> "?country=Spain&person=Bob&any=2"
     it "is the only search of its address" $ do
       login
       get (SearchR, [ ("q", "year:2015"), ("country", "Spain")

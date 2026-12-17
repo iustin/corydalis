@@ -74,6 +74,7 @@ module Indexer ( Symbol(..)
                , maxQuickSearchWords
                , atomFindsFiles
                , atomShowsPictures
+               , foundAlternatives
                , atomSymbols
                , intToMonth
                , intToWeekDay
@@ -2140,6 +2141,43 @@ foldersFoundByDay atom =
 -- first.
 searchFindsFolders :: Atom -> [PicDir] -> Bool
 searchFindsFolders atom = any (folderSearchFunction atom)
+
+-- | A search without the alternatives that find nothing in the
+-- library. Of each list of alternatives in it, those stay that match
+-- a picture or a folder, each asked on its own, whatever the other
+-- terms of the search are; where none of them does, they all stay.
+-- The result is in the canonical form if the search is.
+--
+-- The lists are those among the terms that must all match, and those
+-- under a negation. An alternative is asked as it is, and a list
+-- inside it is left as it is: each part of the search is then tried
+-- on the library once at most, however the search is nested. A search
+-- with no such list is returned without looking at the library.
+--
+-- The result matches the same pictures and folders as the search, as
+-- an alternative that matches nothing adds nothing to its list. It
+-- is not for running in its place, though: it is for what depends on
+-- the terms of a search and not on its results (see
+-- 'atomShowsPictures'), where a plain word is a list of all the
+-- fields that it is searched in, of which the library has it in a
+-- few.
+foundAlternatives :: Repository -> Atom -> Atom
+foundAlternatives repo = found
+  where
+    dirs = Map.elems (repoDirs repo)
+    finds atom =
+      let picture = imageSearchFunction atom
+          mayMatch = folderMayMatch atom
+      in any (folderSearchFunction atom) dirs ||
+         any (\dir -> mayMatch dir && any picture (pdImages dir)) dirs
+    found atom =
+      case atomParts atom of
+        SymbolValue _ _ -> atom
+        Negated sub     -> notAtom (found sub)
+        AllOf subs      -> allAtom (map found subs)
+        AnyOf subs      -> case filter finds subs of
+                             []      -> atom
+                             finding -> anyAtom finding
 
 -- | A value that a search can step to: its label, the atom that
 -- searches for it, and its folders, which are all those in which a

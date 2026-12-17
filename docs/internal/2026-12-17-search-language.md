@@ -853,6 +853,16 @@ where it kept its address.
 **The empty text is the search for everything**, and not the same as
 no search: its pages write `q` in their links, with nothing after it.
 
+**`/search` leaves out the alternatives that find nothing when it
+chooses folders or pictures.** A plain word is a list of
+alternatives, one for each of many fields, of which some are about
+the single shot, so by its terms alone it would always be shown as
+pictures (part 5). The alternatives that find nothing in the library
+now don't count for that choice, as in the quick search; the redirect
+carries the search as it was asked. That rule, its alternatives and
+what it costs are in [Folders or
+pictures](2026-12-17-folders-or-pictures.md#the-alternatives-that-find-nothing-2026-12-17).
+
 ### Alternatives
 
 **Leading a typed search to its address in the stack notation**, so
@@ -930,6 +940,8 @@ parentheses and 7 ms for one after 12,000 minus signs.
   or its pictures, and the pages after it keep the text. Nothing
   links to it yet; the search box still runs the quick search
   (`/search/quick`, whose parameter is also `q`).
+- A search with alternatives can now open as folders where it opened
+  as pictures, in the stack notation as well.
 - A search that both notations can write has two addresses for now,
   one in each. The cache of the searches has one entry for both.
 - A page reached without a search writes its links in the stack

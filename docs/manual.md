@@ -345,6 +345,10 @@ a link on a folder's or an image's page.
   the pictures.
 - A search that can't find pictures, such as one by events, opens as
   folders whatever else it asks.
+- Of filters that are alternatives (any of them may match), those
+  that find nothing in the library don't count: Italy or the person
+  Bob (`country=Italy&person=Bob&any=2`) opens as folders as long as
+  no picture has Bob. If none of them finds anything, they all count.
 
 The pictures open in the view used last: the grid, the list, or one
 by one. The other answer is one step away: the folders' pages have a

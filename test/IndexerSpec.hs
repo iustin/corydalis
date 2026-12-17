@@ -39,11 +39,11 @@ import           Yesod.Core          (fromPathPiece, toPathPiece)
 
 import           GHC.Stack           ()
 import           Test.QuickCheck     (Arbitrary (..), Gen, choose,
-                                      chooseEnum, elements, forAll, frequency,
-                                      listOf, oneof, resize, sized,
-                                      sublistOf, suchThat, suchThatMap,
-                                      vectorOf,
-                                      withMaxSuccess, (==>))
+                                      chooseEnum, conjoin, counterexample,
+                                      elements, forAll, frequency, listOf,
+                                      oneof, resize, sized, sublistOf,
+                                      suchThat, suchThatMap, vectorOf,
+                                      withMaxSuccess, (===), (==>))
 
 import           AtomTypes
 import           CanonicalSearches
@@ -851,6 +851,118 @@ spec = parallel $ do
         atomFindsFiles atom ==>
           map atomShowsPictures [All [atom, shot], All [shot, atom]]
             `shouldBe` [True, True]
+
+  describe "foundAlternatives" $ do
+    let chile = Country (OpEqual "Chile")
+        peru = Country (OpEqual "Peru")
+        laos = Country (OpEqual "Laos")
+        year = Year . OpEq
+        -- Folders of the year of their pictures, each in a country.
+        repo = yearsRepo [ (2014, [(2014, "Chile")]), (2015, [(2015, "Chile")])
+                         , (2017, [(2017, "Peru")]) ]
+        folders r a = Map.keys (buildFolderMap a r)
+        images r a = Map.keys . fst $ buildImageMap a r
+        -- The folders and the pictures of a library that a search
+        -- matches, each asked by itself.
+        matched r a =
+          ( [ pdName dir | dir <- Map.elems (repoDirs r)
+                         , folderSearchFunction a dir ]
+          , [ (pdName dir, imgName img)
+            | dir <- Map.elems (repoDirs r), img <- Map.elems (pdImages dir)
+            , imageSearchFunction a img ] )
+        finds r a = matched r a /= ([], [])
+        genLibrary = testRepo <$> mapM genSearchFolder ["a", "b"]
+        -- A list of alternatives, of any searches.
+        genList = anyAtom <$> listOf genCanonical
+        withAlternatives a = case atomParts a of
+          AnyOf alternatives -> Just (a, alternatives)
+          _                  -> Nothing
+        genCanonical = canonicalForm <$> genSearchAtom
+    it "drops the alternatives that find nothing" $ do
+      foundAlternatives repo (Any [chile, laos, peru])
+        `shouldBe` Any [chile, peru]
+      foundAlternatives repo (Any [year 2014, year 2016, year 2030])
+        `shouldBe` year 2014
+    it "keeps all the alternatives when none finds anything" $
+      foundAlternatives repo (Any [laos, year 2030])
+        `shouldBe` Any [laos, year 2030]
+    it "asks each alternative on its own, whatever the other terms are" $
+      -- Peru is not found in 2014, but it is found.
+      foundAlternatives repo (All [year 2014, Any [peru, laos]])
+        `shouldBe` All [year 2014, peru]
+    it "looks into the terms that must all match, and into a negation" $ do
+      foundAlternatives repo
+        (All [Not (Any [laos, chile]), Any [year 2017, laos]])
+        `shouldBe` All [Not chile, year 2017]
+      foundAlternatives repo
+        (Not (All [chile, Any [laos, year 2014]]))
+        `shouldBe` Not (All [chile, year 2014])
+    it "leaves a list of alternatives inside an alternative as it is" $ do
+      foundAlternatives repo
+        (Any [All [chile, Any [year 2014, year 2016]], laos])
+        `shouldBe` All [chile, Any [year 2014, year 2016]]
+      foundAlternatives repo
+        (Any [Not (Any [laos, year 2030]), All [laos, peru]])
+        `shouldBe` Not (Any [laos, year 2030])
+    it "keeps an alternative that finds folders alone" $ do
+      let hike = Event (OpEqual "hike")
+          walk = Event (OpEqual "walk")
+          events = testRepo
+            [eventDir "d" (2021, 5, 1) Types.GenericEvent "hike"]
+      folders events hike `shouldBe` ["d"]
+      images events hike `shouldBe` []
+      foundAlternatives events (Any [walk, hike, chile]) `shouldBe` hike
+    it "keeps an alternative that finds pictures alone" $ do
+      -- No folder is without Chile, but a picture is.
+      let mixed = yearsRepo [(2014, [(2014, "Chile"), (2014, "Peru")])]
+      folders mixed (Not chile) `shouldBe` []
+      images mixed (Not chile) `shouldSatisfy` (not . null)
+      foundAlternatives mixed (Any [Not chile, laos]) `shouldBe` Not chile
+    it "keeps a search without alternatives, whatever it finds" $
+      forM_ [ConstTrue, laos, Not laos, All [laos, year 2030], Any []] $
+        \atom -> foundAlternatives repo atom `shouldBe` atom
+    it "doesn't look at the library for a search without alternatives" $
+      forM_ [ConstTrue, laos, All [laos, Not chile], Any []] $ \atom ->
+        foundAlternatives (error "the library was read") atom
+          `shouldBe` atom
+    prop "matches the same pictures and folders as the search" $
+      forAll genLibrary $ \library ->
+      forAll genCanonical $ \atom ->
+        matched library (foundAlternatives library atom)
+          === matched library atom
+    prop "leaves of a list the alternatives that find something, or all" $
+      forAll genLibrary $ \library ->
+      forAll (genList `suchThatMap` withAlternatives) $
+        \(atom, alternatives) ->
+          foundAlternatives library atom ===
+            case filter (finds library) alternatives of
+              []      -> atom
+              finding -> anyAtom finding
+    prop "does the same to a list under a negation and among other terms" $
+      forAll genLibrary $ \library ->
+      forAll (genList `suchThatMap` withAlternatives) $ \(list, _) ->
+      forAll genSearchTerm $ \term ->
+        let left = foundAlternatives library list
+        in conjoin
+             [ foundAlternatives library (allAtom [term, notAtom list])
+                 === allAtom [term, notAtom left]
+             , foundAlternatives library (notAtom (allAtom [term, list]))
+                 === notAtom (allAtom [term, left]) ]
+    prop "drops alternatives from searches of countries and years" $
+      -- With few values, so that some are found and some are not.
+      forAll genPicturesDirs $ \dirs ->
+      forAll (canonicalForm <$> genRest 3) $ \atom ->
+        let library = picturesRepo dirs
+            left = foundAlternatives library atom
+        in conjoin [ matched library left === matched library atom
+                   , (folders library left, images library left)
+                       === (folders library atom, images library atom)
+                   , counterexample "not canonical" (isCanonical left) ]
+    prop "gives a search in the canonical form" $
+      forAll genLibrary $ \library ->
+      forAll genCanonical $ \atom ->
+        foundAlternatives library atom `shouldSatisfy` isCanonical
+
 
   describe "parseAtomParams" $ do
     it "parses simple atom params" $ do
