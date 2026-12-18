@@ -37,7 +37,8 @@ export const TOAST_DELAY = 3000;
 
 /**
  * How long warnings stay visible, in milliseconds: longer, as they can
- * take a while to read (e.g. the filters a quick search skipped).
+ * take a while to read (e.g. that the login has expired, and what to
+ * do).
  */
 export const WARNING_TOAST_DELAY = 6000;
 

@@ -32,16 +32,14 @@ import           Handler.List     (getBrowseFoldersR, getListFoldersR,
                                    getListImagesR)
 import           Handler.Search   (getSearchR, getSearchViewR,
                                    getBestHandler)
-import           Handler.Utils    (skippedMessage, skippedParams)
 import           Handler.View     (getRandomImageInfoR)
-import           Indexer         (Atom (..), StrOp (..), Symbol (TCountry))
+import           Indexer         (Atom (..), Symbol (TCountry))
 import           Repository       (folderDayKey)
 import           Repository.Scan  (launchScanFileSystem, waitForScan)
 import           Repository.State (SearchEntry (..), getSearchResults)
 import           SearchLanguage        (maxSearchSize)
 import           SearchLanguage.Parser (Mistake (..), mistakeText)
 import           TestImport
-import           Utils.Notices    (Notice (..), NoticeKind (..))
 import           Web.Cookie       (SetCookie (setCookieValue))
 
 checkRedirAndHeader :: YesodExample App ()
@@ -424,45 +422,6 @@ handlerSpec = parallel $ withApp $ do
       bodyNotContains "person%3Abob"
       bodyContains "/image/random?q\""
 
-  describe "the filters that a quick search skipped" $ do
-    describe "lists at most five skipped filters" $ do
-      let atoms n = [ Country (OpEqual (fromString ('c' : show i))) | i <- [1..n :: Int] ]
-      it "in the parameters" $ (liftIO :: IO () -> YesodExample App ()) $ do
-        skippedParams (atoms 5) `shouldBe`
-          [ ("skipped-country", "c" <> tshow i) | i <- [1..5 :: Int] ]
-        skippedParams (atoms 7) `shouldBe`
-          skippedParams (atoms 5) ++ [("skipped-more", "2")]
-      it "in the message" $ (liftIO :: IO () -> YesodExample App ()) $ do
-        skippedMessage (atoms 5) 0 `shouldSatisfy` ("c5." `isSuffixOf`)
-        skippedMessage (atoms 5) 2 `shouldSatisfy` ("c5 and 2 more." `isSuffixOf`)
-      it "in the page" $ do
-        login
-        get (ListImagesR, skippedParams (atoms 7))
-        statusIs 200
-        checkPageNotices
-          [ Notice NoticeWarning $ skippedMessage (atoms 5) 2 ]
-        bodyNotContains "country is c6"
-    it "ignores invalid skipped filters" $ do
-      login
-      forM_ [ [("skipped-year", "x")]
-            -- No filters, only how many others.
-            , [("skipped-more", "2")]
-            -- Too many.
-            , replicate 51 ("skipped-country", "x")
-            ] $ \params -> do
-        get (ListImagesR, params)
-        statusIs 200
-        checkPageNotices []
-    it "describes the skipped filters" $ do
-      login
-      get (ListImagesR, skippedParams [ Country (OpEqual "Atlantis")
-                                      , Country (OpEqual "Mu")
-                                      ])
-      statusIs 200
-      checkPageNotices
-        [ Notice NoticeWarning "The following filters had no results so \
-                               \they were skipped: country is Atlantis, \
-                               \country is Mu." ]
   describe "problems" $ do
     it "searches by them for logged in users" $ do
       injectProblemImage

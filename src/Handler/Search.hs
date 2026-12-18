@@ -59,11 +59,8 @@ getSearchViewR = do
     (ctx, _, search_params, atom, search_string, _) <- searchContext
     images <- fst <$> liftIO (searchImages ctx atom)
     case Map.minView images of
-      Just (i, _) -> do
-        -- Redirects to the viewer, which then tells about the skipped
-        -- filters, so they are passed on.
-        skipped <- requestSkippedParams
-        redirect (ViewR (imgParent i) (imgName i), search_params ++ skipped)
+      Just (i, _) ->
+        redirect (ViewR (imgParent i) (imgName i), search_params)
       Nothing     -> defaultLayout $ do
         setHtmlTitle "Searching images"
         [whamlet|

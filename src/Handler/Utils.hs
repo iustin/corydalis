@@ -445,88 +445,20 @@ getSearchWriter =
 -- text, the search is in the parameters themselves, in the stack
 -- notation.
 --
--- The page also tells which filters the quick search leading to it
--- skipped, if any (see 'skippedParams'). The parameter that is about
--- the view and not the search ('keepViewParam') is not among the
--- parameters returned, so the page's own links don't have it.
+-- The parameter that is about the view and not the search
+-- ('keepViewParam') is not among the parameters returned, so the
+-- page's own links don't have it.
 getAtomParams :: Handler (UrlParams, Atom)
 getAtomParams = do
-  (skipped, params) <- partition isSkippedParam .
-                       filter ((/= keepViewParam) . fst) <$> getParams
+  params <- filter ((/= keepViewParam) . fst) <$> getParams
   texts <- lookupGetParams searchTextParam
   atom <- either (\message -> invalidArgs [message]) return $ case texts of
     []      -> parseAtomParams params
     [typed] -> first ("This search can't be run: " <>) (readSearch typed)
     _       -> Left "The text of the search (q) is given more than once"
   requireSymbolsAccess (atomSymbols atom)
-  noticeSkipped skipped
   write <- getSearchWriter
   return (if null params then [] else write atom, atom)
-
--- | The prefix of the parameters holding the filters skipped by a quick
--- search, see 'skippedParams'.
-skippedParamPrefix :: Text
-skippedParamPrefix = "skipped-"
-
--- | The parameter holding the number of skipped filters not listed, see
--- 'skippedParams'.
-skippedMoreParam :: Text
-skippedMoreParam = skippedParamPrefix <> "more"
-
--- | Whether a parameter is about the filters skipped by a quick search.
-isSkippedParam :: (Text, Text) -> Bool
-isSkippedParam = (skippedParamPrefix `isPrefixOf`) . fst
-
--- | How many skipped filters are listed, see 'skippedParams'.
-maxSkippedShown :: Int
-maxSkippedShown = 5
-
--- | The parameters telling the page following a quick search which of
--- its filters it skipped (as they had no results): the first few
--- filters' own parameters, with a prefix, and how many others there
--- are. A word found by some symbols skips all others (e.g. "Spain",
--- found as a country, skips the city, the folder, etc.), so there can
--- be many, and only the first few are shown anyway.
---
--- They are part of that page's address, as they describe its contents,
--- but not of its links (e.g. to other pages of the results), which then
--- no longer tell about them.
-skippedParams :: [Atom] -> UrlParams
-skippedParams skipped =
-  let (listed, rest) = splitAt maxSkippedShown skipped
-      more = [ (skippedMoreParam, tshow (length rest)) | not (null rest) ]
-  in map (first (skippedParamPrefix <>)) (concatMap atomToParams listed) ++
-     more
-
--- | The request's parameters about the filters skipped by a quick
--- search, as they are, for passing them on to another page.
-requestSkippedParams :: Handler UrlParams
-requestSkippedParams = filter isSkippedParam <$> getParams
-
--- | Tells the user about the filters skipped by a quick search, given
--- their parameters (see 'skippedParams'), if any. Invalid ones are
--- ignored, as they only make for a notice.
-noticeSkipped :: UrlParams -> Handler ()
-noticeSkipped params =
-  let (moreParams, atomParams) = partition ((== skippedMoreParam) . fst) params
-      more = fromMaybe 0 $ do
-        (_, v) <- headMay moreParams
-        either (const Nothing) Just (parseDecimal v)
-  in case parseAtomListParams (mapMaybe unprefix atomParams) of
-       Right listed@(_:_) ->
-         addNotice NoticeWarning $ skippedMessage listed (max 0 more)
-       _ -> return ()
-  where unprefix (k, v) = (, v) <$> stripPrefix skippedParamPrefix k
-
--- | The message listing the filters skipped by a quick search, given
--- those to list, and the number of others.
-skippedMessage :: [Atom] -> Int -> Text
-skippedMessage listed more =
-  let others = if more == 0
-                 then ""
-                 else sformat (" and " % int % " more") more
-  in "The following filters had no results so they were skipped: " <>
-     ", " `Text.intercalate` map atomDescription listed <> others <> "."
 
 -- | Refuses the request if the user can't search by all the given
 -- symbols (see 'getSymbolAccess').

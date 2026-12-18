@@ -299,6 +299,7 @@ loginAgeSpec = describe "login age" $ do
       -- Once.
       checkRoute $ AuthR LoginR
       bodyNotContains "Your login has expired"
+      checkPageNotices []
   withAppSettings (\settings -> settings { appSessionMaxAge = 0 }) $
     it "logs out an expired login found by a JSON request" $ do
       userEntity <- createUser "foo"

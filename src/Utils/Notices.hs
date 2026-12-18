@@ -26,9 +26,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- Notices only live for the request: the page layout passes those of
 -- the page being rendered to its scripts, and JSON replies carry their
 -- own. Nothing is kept in the session (and so in its cookie) for a
--- later page; a notice that must outlive a redirect is told to the next
--- page by its URL, as part of what the page is about (e.g. the filters
--- skipped by a quick search).
+-- later page; a notice that must outlive a redirect would be told to
+-- the next page by its URL, as part of what the page is about (none is
+-- today).
 module Utils.Notices ( NoticeKind(..)
                      , Notice(..)
                      , addNotice
