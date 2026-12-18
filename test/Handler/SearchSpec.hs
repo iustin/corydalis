@@ -24,19 +24,17 @@ module Handler.SearchSpec (spec) where
 
 import qualified Data.Map        as Map
 import qualified Data.Set        as Set
-import qualified Data.Text       as Text
 import           Exif             (Exif (..))
 import           Formatting
 import           Handler.Browse   (getBrowseImagesR, getGridPageR)
 import           Handler.Cookies
 import           Handler.List     (getBrowseFoldersR, getListFoldersR,
                                    getListImagesR)
-import           Handler.Search   (getQuickSearchR, getSearchR,
-                                   getSearchViewR, getBestHandler)
+import           Handler.Search   (getSearchR, getSearchViewR,
+                                   getBestHandler)
 import           Handler.Utils    (skippedMessage, skippedParams)
 import           Handler.View     (getRandomImageInfoR)
-import           Indexer         (Atom (..), StrOp (..), Symbol (TCountry),
-                                  maxQuickSearchLength)
+import           Indexer         (Atom (..), StrOp (..), Symbol (TCountry))
 import           Repository       (folderDayKey)
 import           Repository.Scan  (launchScanFileSystem, waitForScan)
 import           Repository.State (SearchEntry (..), getSearchResults)
@@ -129,17 +127,16 @@ handlerSpec = parallel $ withApp $ do
       leads "covers"
       checkRoute ListFoldersR
       leads "list"
-    it "is where a quick search that finds only folders leads" $ do
+    it "is where a typed word that only a folder has leads" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [exifImage config "2024-03-02 Hike" "1" id]
       login
       let leads :: ByteString -> YesodExample App ()
           leads view = do
-            get (QuickSearchR, [("q", "kind:occasion")])
+            get (SearchR, [("q", "hike")])
             statusIs 303
-            location <- responseLocation
-            liftIO $ location `shouldSatisfy` maybe False
-              (("http://localhost:3000/search/folders/" <> view <> "?") `isPrefixOf`)
+            assertHeader "Location" $
+              "http://localhost:3000/search/folders/" <> view <> "?q=hike"
       leads "covers"
       checkRoute ListFoldersR
       leads "list"
@@ -167,13 +164,6 @@ handlerSpec = parallel $ withApp $ do
           get (SearchR, params)
           statusIs 303
           assertHeader "Location" ("http://localhost:3000/search/" <> page)
-        quickLeadsTo :: Text -> ByteString -> YesodExample App ()
-        quickLeadsTo q page = do
-          get (QuickSearchR, [("q", q)])
-          statusIs 303
-          location <- responseLocation
-          liftIO $ location `shouldSatisfy`
-            maybe False (("http://localhost:3000/search/" <> page) `isPrefixOf`)
     it "is folders for a search about the folder as a whole alone" $ do
       login
       leadsTo [("country", "Spain")] "folders/covers?country=Spain"
@@ -201,26 +191,6 @@ handlerSpec = parallel $ withApp $ do
       testSetCookie $
         (lastViewCookie False ViewImagesList) { setCookieValue = "folders-list" }
       leadsTo [("person", "Ann")] "images/grid/0?person=Ann"
-    it "is the same for a quick search" $ do
-      config <- ctxConfig . appContext <$> getTestYesod
-      injectImages
-        [ exifImage config "2024-03-02 Hike" "1" $ \e ->
-            e { exifCountry = Just (mkSym "Spain")
-              , exifPeople = Set.fromList [mkSym "Ann"] } ]
-      login
-      quickLeadsTo "country:spain" "folders/covers?country="
-      quickLeadsTo "person:ann" "images/grid/0?person="
-      quickLeadsTo "country:spain person:ann" "images/grid/0?"
-      -- A word that only the folder's name has.
-      quickLeadsTo "hike" "folders/covers?folder="
-      -- A word that a person's name has too.
-      injectImages
-        [ exifImage config "2024-03-03 Ann" "1" $ \e ->
-            e { exifPeople = Set.fromList [mkSym "Ann"] } ]
-      quickLeadsTo "ann" "images/grid/0?"
-      location <- responseLocation
-      liftIO $ location `shouldSatisfy` maybe False ("folder=" `isInfixOf`)
-
   describe "a search as text" $ do
     let leadsTo :: Text -> ByteString -> YesodExample App ()
         leadsTo typed page = do
@@ -454,18 +424,7 @@ handlerSpec = parallel $ withApp $ do
       bodyNotContains "person%3Abob"
       bodyContains "/image/random?q\""
 
-  describe "QuickSearch" $ do
-    it "checks for missing search parameter" $ do
-      login
-      checkRouteIs QuickSearchR 400
-    it "checks for invalid search parameter" $ do
-      login
-      get (QuickSearchR, [("q", "")])
-      statusIs 400
-    it "rejects a too long search" $ do
-      login
-      get (QuickSearchR, [("q", Text.replicate (maxQuickSearchLength + 1) "x")])
-      statusIs 400
+  describe "the filters that a quick search skipped" $ do
     describe "lists at most five skipped filters" $ do
       let atoms n = [ Country (OpEqual (fromString ('c' : show i))) | i <- [1..n :: Int] ]
       it "in the parameters" $ (liftIO :: IO () -> YesodExample App ()) $ do
@@ -483,52 +442,6 @@ handlerSpec = parallel $ withApp $ do
         checkPageNotices
           [ Notice NoticeWarning $ skippedMessage (atoms 5) 2 ]
         bodyNotContains "country is c6"
-    describe "tells the page it leads to about the skipped filters" $ do
-      let quickSearch q = do
-            injectProblemImage
-            login
-            -- The word "test" is found as the name of its folder, so
-            -- searching by other symbols is skipped.
-            get (QuickSearchR, [("q", q)])
-            statusIs 303
-            location <- responseLocation
-            liftIO $ location `shouldSatisfy`
-              maybe False ("skipped-" `isInfixOf`)
-      it "in its address and notices, but not its links" $ do
-        quickSearch "test"
-        followRedirectOK
-        bodyNotContains "Nothing found"
-        bodyContains "had no results so they were skipped"
-        bodyContains "country contains test"
-        -- Only the notice tells about them: no links keep them.
-        bodyNotContains "skipped-"
-      it "also on the pictures' page" $ do
-        -- With a term about the picture, so that the search is shown
-        -- as pictures.
-        quickSearch "test type:image"
-        followRedirectOK
-        bodyContains "had no results so they were skipped"
-        bodyNotContains "skipped-"
-      it "also in the viewer" $ do
-        testSetCookie $ lastViewCookie False ViewSingleImage
-        quickSearch "test type:image"
-        -- The viewer's search first redirects to its first image.
-        get . decodeUtf8 . fromMaybe "" =<< responseLocation
-        statusIs 303
-        location <- responseLocation
-        liftIO $ location `shouldSatisfy` maybe False ("skipped-" `isInfixOf`)
-        followRedirectOK
-        bodyContains "had no results so they were skipped"
-      it "without a notice when nothing was skipped" $ do
-        injectProblemImage
-        login
-        get (QuickSearchR, [("q", "problem:format")])
-        location <- responseLocation
-        liftIO $ location `shouldSatisfy`
-          maybe False (not . ("skipped-" `isInfixOf`))
-        followRedirectOK
-        bodyNotContains "Nothing found"
-        bodyContains "data-notices=\"[]\""
     it "ignores invalid skipped filters" $ do
       login
       forM_ [ [("skipped-year", "x")]
@@ -550,10 +463,6 @@ handlerSpec = parallel $ withApp $ do
         [ Notice NoticeWarning "The following filters had no results so \
                                \they were skipped: country is Atlantis, \
                                \country is Mu." ]
-    it "checks for fruitless search" $ do
-      login
-      get (QuickSearchR, [("q", "1900")])
-      checkRedirect
   describe "problems" $ do
     it "searches by them for logged in users" $ do
       injectProblemImage
@@ -586,29 +495,17 @@ handlerSpec = parallel $ withApp $ do
         , void <$> runAnonymousHandler params getRandomImageInfoR
         ]
       liftIO $ forM_ results (`shouldSatisfy` isPermissionDenied "problem")
-    it "quick searches by them for logged in users" $ do
+    it "searches by them in a typed search for logged in users" $ do
       injectProblemImage
       login
-      get (QuickSearchR, [("q", "problem:format")])
+      get (SearchR, [("q", "problem:format")])
       statusIs 303
       location <- responseLocation
-      liftIO $ location `shouldSatisfy` maybe False ("problem=" `isInfixOf`)
+      liftIO $ location `shouldSatisfy`
+        maybe False ("q=problem%3Aformat" `isInfixOf`)
       -- And it finds the picture.
       followRedirectOK
       bodyNotContains "Nothing found"
-    it "doesn't quick search by them for anonymous users" $ do
-      injectProblemImage
-      forM_ ["format", "problem:format"] $ \q -> do
-        r <- runAnonymousHandler [("q", q)] getQuickSearchR
-        liftIO $ do
-          redirectTarget r `shouldSatisfy`
-            maybe False (not . ("problem=" `isInfixOf`))
-          -- The other symbols are still searched.
-          redirectTarget r `shouldSatisfy` maybe False ("folder=" `isInfixOf`)
-      -- And the allowed ones as prefixes.
-      r <- runAnonymousHandler [("q", "country:Spain")] getQuickSearchR
-      liftIO $ redirectTarget r `shouldSatisfy`
-        maybe False (\l -> "country=" `isInfixOf` l && not ("folder=" `isInfixOf` l))
 
   describe "Search" $ do
     forM_ [ListFoldersR, BrowseFoldersR, ListImagesR, BrowseImagesR 0] $ \route -> do

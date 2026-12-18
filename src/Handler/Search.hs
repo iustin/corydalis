@@ -20,11 +20,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE QuasiQuotes       #-}
-{-# LANGUAGE TemplateHaskell   #-}
 
 
-module Handler.Search ( getQuickSearchR
-                      , getSearchFoldersByYearR
+module Handler.Search ( getSearchFoldersByYearR
                       , getSearchFoldersNoYearR
                       , getSearchR
                       , getSearchViewR
@@ -72,29 +70,6 @@ getSearchViewR = do
           <h1>Image search failed
           ^{noItemsFound search_string True}
          |]
-
-getQuickSearchR :: Handler Html
-getQuickSearchR = do
-  q <- lookupGetParam "q"
-  search <- case q of
-    Nothing -> invalidArgs ["Missing search parameter ('q')"]
-    Just "" -> invalidArgs ["Empty search parameter"]
-    Just q' -> return q'
-  pics <- getPics
-  allowed <- getSymbolAccess
-  (skipped, atom) <- case genQuickSearchParams allowed pics search of
-    Left err -> invalidArgs [err]
-    Right p' -> return p'
-  case atom of
-    Nothing -> defaultLayout $ do
-      setHtmlTitle "quick search"
-      $(widgetFile "quicksearchfail")
-    Just atom' -> do
-      viewMode <- getLastViewMode
-      folders <- getFoldersRoute
-      let handler = getBestHandler viewMode folders (atomShowsPictures atom')
-      -- The page tells about the skipped filters, see 'getAtomParams'.
-      redirect (handler, atomToParams atom' ++ skippedParams skipped)
 
 getSearchFoldersByYearR :: Text -> Handler Html
 getSearchFoldersByYearR year = do

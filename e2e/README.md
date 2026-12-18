@@ -61,8 +61,7 @@ cases belong in a unit test.
     and copying it, and its path (also selected alone by a triple
     click);
   - `notices.spec.ts`: messages to the user, shown as toasts: the
-    filters a quick search skipped, the rescan button (with a faked
-    rescan), and a failed login;
+    rescan button (with a faked rescan), and a failed login;
   - `search-box.spec.ts`: the search boxes of the navigation bar and
     of the home page: a typed search leading to its folders or its
     pictures, which tell it and keep it as text, and one that can't

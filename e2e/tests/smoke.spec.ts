@@ -84,8 +84,6 @@ for (const url of PAGES) {
 // pictures when it says something about the picture (a person).
 for (const [url, to] of [
   ['/search/images/view', /^\/view\//],
-  ['/search/quick?q=Zurich', /^\/search\/folders\//],
-  ['/search/quick?q=Alice', /^\/search\/images\/grid\//],
   ['/search?country=Japan', /^\/search\/folders\//],
   ['/search?person=Alice', /^\/search\/images\/grid\//],
   ['/search?q=Zurich', /^\/search\/folders\//],

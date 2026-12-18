@@ -43,5 +43,4 @@
 /status/live StatusLiveR GET
 /status/rescan StatusRescanR GET
 /list/#Symbol ListItemsR GET
-/search/quick QuickSearchR GET
 /about AboutR GET
