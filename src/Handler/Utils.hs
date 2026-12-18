@@ -20,6 +20,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 {-# LANGUAGE RecordWildCards   #-}
+{-# LANGUAGE TemplateHaskell   #-}
 {-# LANGUAGE TupleSections     #-}
 {-# LANGUAGE ViewPatterns      #-}
 
@@ -447,13 +448,39 @@ getAtomParams :: Handler (UrlParams, Atom)
 getAtomParams = do
   params <- filter ((/= keepViewParam) . fst) <$> getParams
   texts <- lookupGetParams searchTextParam
-  atom <- either (\message -> invalidArgs [message]) return $ case texts of
-    []      -> parseAtomParams params
-    [typed] -> first ("This search can't be run: " <>) (readSearch typed)
-    _       -> Left "The text of the search (q) is given more than once"
+  atom <- case texts of
+    []      -> either (invalidArgs . singleton) return (parseAtomParams params)
+    [typed] -> either (searchMistake typed) return (readSearch typed)
+    _       -> invalidArgs ["The text of the search (q) is given more than once"]
   requireSymbolsAccess (atomSymbols atom)
   write <- getSearchWriter
   return (if null params then [] else write atom, atom)
+
+-- | Answers a search as text that can't be read, given the text and
+-- what is wrong with it (see 'readSearch'): a page that says so and
+-- has the text in a search box, to be corrected and sent again. A
+-- request that asks for JSON is answered as any invalid one is.
+searchMistake :: Text -> Text -> Handler a
+searchMistake typed wrong = do
+  answer <- selectRep $ do
+    provideRep $ defaultLayout $ do
+      setHtmlTitle "This search can't be run"
+      $(widgetFile "searchmistake")
+    provideRep $ return $ object
+      [ "message" .= ("Invalid Arguments" :: Text)
+      , "errors" .= ["This search can't be run: " <> wrong] ]
+  sendResponseStatus badRequest400 answer
+
+-- | Makes a sentence of a page from a text that starts in lower case
+-- and has no full stop, which is how the sentences of what is wrong
+-- with a search are written: the first letter becomes a capital, and
+-- a full stop is added unless the text already ends as a sentence
+-- does (also with a question or an exclamation mark).
+asSentence :: Text -> Text
+asSentence phrase =
+  let (start, others) = Text.splitAt 1 phrase
+      end = if any (`Text.isSuffixOf` phrase) [".", "?", "!"] then "" else "."
+  in Text.toUpper start <> others <> end
 
 -- | Refuses the request if the user can't search by all the given
 -- symbols (see 'getSymbolAccess').

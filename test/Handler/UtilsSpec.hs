@@ -102,6 +102,27 @@ spec = do
           hidden = Map.adjust (\d -> d { pdImages = Map.delete "d_01-02" (pdImages d) }) "f" .
                    Map.delete "g" $ repoDirs library
       randomShownImage randomBelow (mkRepository hidden) `shouldReturn` Nothing
+  describe "asSentence" $ do
+    it "starts with a capital letter and ends with a full stop" $
+      asSentence "a comma needs a value" `shouldBe` "A comma needs a value."
+    it "keeps the end of a question" $
+      asSentence "did you mean \"country\"?" `shouldBe` "Did you mean \"country\"?"
+    it "keeps the end of an exclamation" $
+      asSentence "stop!" `shouldBe` "Stop!"
+    it "keeps a start that is no letter" $
+      asSentence "\"or\" needs a term" `shouldBe` "\"or\" needs a term."
+    prop "starts with the capital of the first letter" $ \letters ->
+      let phrase = pack letters
+      in asSentence phrase `shouldSatisfy`
+           (Text.toUpper (Text.take 1 phrase) `Text.isPrefixOf`)
+    prop "ends as a sentence does" $ \letters ->
+      Text.takeEnd 1 (asSentence (pack letters)) `shouldSatisfy`
+        (`elem` [".", "?", "!"])
+    prop "changes nothing after the first letter but the end" $ \letters ->
+      let phrase = pack letters
+          others = Text.drop 1 phrase
+      in asSentence phrase `shouldSatisfy` \sentence ->
+           any ((`Text.isSuffixOf` sentence) . (others <>)) ["", "."]
   describe "hintDescription" $
     it "says the kind of event that a folder looks like, and why" $ do
       hintDescription SeveralDays `shouldBe`

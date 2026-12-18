@@ -18,7 +18,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // The search boxes (the navigation bar's, and the home page's): a
 // search typed into one, in the search language, leads to its folders
 // or its pictures, whose page tells it and whose links keep it as
-// text; one that can't be read is answered with what is wrong.
+// text; one that can't be read is answered with what is wrong, in a
+// page that has it ready to be corrected.
 
 import { test, expect } from './fixtures';
 
@@ -63,7 +64,7 @@ test('a search typed on the home page leads to its results', async ({
   );
 });
 
-test('a search that can not be read is answered with what is wrong', async ({
+test('a search that can not be read is corrected in the page that says so', async ({
   page,
   consoleErrors,
 }) => {
@@ -77,6 +78,17 @@ test('a search that can not be read is answered with what is wrong', async ({
   ]);
   expect(answer.status()).toBe(400);
   // The page names the field that was typed, and the one that exists.
-  await expect(page.locator('#main')).toContainText('countri');
-  await expect(page.locator('#main')).toContainText('"country"');
+  const wrong = page.locator('#search-mistake-what');
+  await expect(wrong).toContainText('countri');
+  await expect(wrong).toContainText('"country"');
+  // It has what was typed, ready to be corrected and sent again.
+  const again = page.locator('#search-again');
+  await expect(again).toHaveValue('countri:italy');
+  await expect(again).toBeFocused();
+  await again.fill('country:switzerland');
+  await Promise.all([
+    page.waitForURL(/\/search\/folders\/(covers|list)\?q=/),
+    again.press('Enter'),
+  ]);
+  expect(new URL(page.url()).searchParams.get('q')).toBe('country:switzerland');
 });
