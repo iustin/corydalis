@@ -249,8 +249,9 @@ getLastFoldersView = do
 -- last: for the links that lead to a view because of what it has,
 -- such as the item of a month's folded folders, which are in the
 -- list, or the warning for a folder's untracked files, which are in
--- its details. It is not part of a search (see @getAtomParams@ in
--- "Handler.Utils").
+-- its details. As every parameter but the text of the search, it is
+-- not read as a search, nor kept by a page's own links (see
+-- @getAtomParams@ in "Handler.Utils").
 keepViewParam :: Text
 keepViewParam = "keep-view"
 

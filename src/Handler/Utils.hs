@@ -403,9 +403,6 @@ countItems =
   Map.toList .
   foldl' (\m c -> Map.insertWith (+) c 1 m) Map.empty
 
-getParams :: Handler [(Text, Text)]
-getParams = reqGetParams <$> getRequest
-
 -- | Returns the function telling whether the current user can search
 -- by a symbol, and see its values.
 --
@@ -417,38 +414,33 @@ getSymbolAccess = do
   access <- hasAccessToStoragePaths
   return $ \s -> access || s /= TProblem
 
--- | The parameters that hold a search as text, which is how the pages
--- write a search in their links, whatever notation the address of
--- the request has its own in.
+-- | The parameters that hold a search as text ('searchTextParam'),
+-- which is how every link of the application writes a search.
 writtenSearchParams :: Atom -> UrlParams
 writtenSearchParams atom = [(searchTextParam, writeSearch atom)]
 
 -- | Returns the search of the request, refusing those using symbols
 -- the user can't search by (see 'getSymbolAccess'), and the
 -- parameters for the page's own links to keep it: those of the search
--- as it was read (as text in its canonical form, whatever form and
--- notation the address had, see 'writtenSearchParams'), and none for
--- a request without a search.
+-- as it was read (in its canonical form, whatever form the address
+-- had, see 'writtenSearchParams'), and none for a request without a
+-- search.
 --
--- The search is the text of the request, if it has one
--- ('searchTextParam'): nothing else in the address is then read as a
--- search, so that an address can have other parameters. Without the
--- text, the search is in the parameters themselves, in the stack
--- notation.
---
--- The parameter that is about the view and not the search
--- ('keepViewParam') is not among the parameters returned, so the
--- page's own links don't have it.
+-- The search is the text of the request ('searchTextParam'), and a
+-- request without one has no search, which the pages take as the
+-- search for everything. Nothing else in the address is read as a
+-- search, so an address can have other parameters, which the page's
+-- own links don't keep.
 getAtomParams :: Handler (UrlParams, Atom)
 getAtomParams = do
-  params <- filter ((/= keepViewParam) . fst) <$> getParams
   texts <- lookupGetParams searchTextParam
-  atom <- case texts of
-    []      -> either (invalidArgs . singleton) return (parseAtomParams params)
-    [typed] -> either (searchMistake typed) return (readSearch typed)
-    _       -> invalidArgs ["The text of the search (q) is given more than once"]
-  requireSymbolsAccess (atomSymbols atom)
-  return (if null params then [] else writtenSearchParams atom, atom)
+  case texts of
+    [] -> return ([], ConstTrue)
+    [typed] -> do
+      atom <- either (searchMistake typed) return (readSearch typed)
+      requireSymbolsAccess (atomSymbols atom)
+      return (writtenSearchParams atom, atom)
+    _ -> invalidArgs ["The text of the search (q) is given more than once"]
 
 -- | Answers a search as text that can't be read, given the text and
 -- what is wrong with it (see 'readSearch'): a page that says so and
@@ -746,31 +738,29 @@ formatPeriod start end =
               ]
   in TL.intercalate " and " $ take 2 $ catMaybes elems
 
--- | How the pages of the current request tell the person which search
--- they show: a search that came as text ('searchTextParam') by its
--- text, as the language writes it, and any other one by a description
--- of its filters. A word of the language is many filters, one for
--- each field that it is searched in, so describing them all would
--- bury the word that was typed. The search for everything has no
--- text, and is described.
-getSearchDescriber :: Handler (Atom -> Text)
-getSearchDescriber = do
-  typed <- lookupGetParam searchTextParam
-  return $ \atom ->
-    let written = writeSearch atom
-    in if isNothing typed || null written
-         then atomDescription atom
-         else written
+-- | How the pages tell the person which search they show: by its
+-- text, as the language writes it. A word of the language is many
+-- filters, one for each field that it is searched in, so describing
+-- them all in words would bury the word that was typed. The search
+-- for everything has no text, and is described in words.
+searchDescription :: Atom -> Text
+searchDescription atom =
+  let written = writeSearch atom
+  in if null written then atomDescription atom else written
 
--- | Parses the parameters to the (real) handler and build search-related
--- attributes.
+-- | Reads the search of the request ('getAtomParams') and gives what
+-- the pages of a search need: the context and its configuration, the
+-- parameters that write the search for the page's links (those of
+-- the search for everything for a request without one), the search,
+-- how it is told to the person ('searchDescription'), and the
+-- repository.
 searchContext :: Handler (Ctx, Config, [(Text, Text)], Atom, Text, Repository)
 searchContext = do
   ctx <- getContext
   (_, atom) <- getAtomParams
-  describe <- getSearchDescriber
   pics <- getPics
-  return (ctx, ctxConfig ctx, writtenSearchParams atom, atom, describe atom, pics)
+  return ( ctx, ctxConfig ctx, writtenSearchParams atom, atom
+         , searchDescription atom, pics )
 
 -- | Gets the top N and the rest of non-"unknown" items from a
 -- NameStats.
