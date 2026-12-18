@@ -518,6 +518,14 @@ checkPageNotices expected = do
     found     -> liftIO $ E.throwIO $ userError $
                    "Expected one toast container, got: " ++ show found
 
+-- | Checks what the search boxes of the last page are filled with:
+-- the text of each box that has one, the empty text included.
+checkSearchBoxes :: HasCallStack => [Text] -> YesodExample App ()
+checkSearchBoxes expected = do
+  boxes <- htmlQuery "form[action$=/search] input[name=q]"
+  liftIO $ concatMap (attribute "value" . fromDocument . parseLBS) boxes
+    `shouldBe` expected
+
 -- | Sends the CSRF token as a header, as the frontend code does.
 addCsrfHeader :: Text -> RequestBuilder App ()
 addCsrfHeader = addRequestHeader . (,) "X-XSRF-TOKEN" . encodeUtf8

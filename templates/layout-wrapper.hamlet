@@ -46,7 +46,9 @@ $doctype 5
 
         <form action=@{SearchR} .form-inline>
           <div .input-group>
-            <input type="text" .form-control placeholder="Search" aria-label="Search" name="q" #entry>
+            $# Filled with the search of the page, when it came as text,
+            $# so that it can be changed in place.
+            <input type="text" .form-control placeholder="Search" aria-label="Search" name="q" value=#{searchText} #entry>
             <div .d-none .d-sm-flex>
               <button .btn .input-group-text type="submit" .btn-secondary>
                 <span .fa-solid .fa-magnifying-glass>
