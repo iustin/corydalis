@@ -745,7 +745,7 @@ formatPeriod start end =
 searchDescription :: Atom -> Text
 searchDescription atom =
   let written = writeSearch atom
-  in if null written then atomDescription atom else written
+  in if null written then "any and all pictures" else written
 
 -- | Reads the search of the request ('getAtomParams') and gives what
 -- the pages of a search need: the context and its configuration, the

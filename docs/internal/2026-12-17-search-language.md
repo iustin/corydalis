@@ -1290,9 +1290,11 @@ address.
   value alone (`buildAtom`), which the tests also ask which values a
   field reads. The property of part 4 that compared with the
   notation's writer is gone.
-- The descriptions of a search in words (`atomDescription`) are now
-  used for two things only: the search for everything, and the row
-  of a list for what has no value ("has no country information").
-  Most of them are no longer reached.
+- The descriptions of a search in words (`atomDescription`) are
+  gone, as no page shows them any more. Two of their wordings stay:
+  that of the search for everything ("any and all pictures", in
+  `searchDescription`), and that of the row of a list for what has no
+  value ("has no country information"), which is now in the symbol's
+  definition, next to the atom of the missing value (`sdMissing`).
 - The manual describes one notation; the list of the filters is the
   list of the fields.
