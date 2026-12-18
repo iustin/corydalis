@@ -201,7 +201,6 @@ routeStyle ListFoldersR           = PageBasic
 routeStyle ListImagesR            = PageBasic
 routeStyle ListItemsR{}           = PageBasic
 routeStyle MovieBytesR{}          = PageBasic
-routeStyle QuickSearchR           = PageBasic
 routeStyle RandomImageInfoR       = PageBasic
 routeStyle ReloadR                = PageBasic
 routeStyle RobotsR                = PageBasic
@@ -492,7 +491,6 @@ instance YesodBreadcrumbs App where
   breadcrumb ListImagesR  = return ("Listing images", Nothing)
   breadcrumb (BrowseImagesR _)   = return ("Search images",     Nothing)
   breadcrumb (GridPageR _)       = return ("Search images",     Nothing)
-  breadcrumb QuickSearchR        = return ("Quick search",      Nothing)
   breadcrumb SearchR             = return ("Search",            Nothing)
   breadcrumb SearchViewR         = return ("View images by search", Nothing)
   breadcrumb SettingsR           = return ("Settings",          Nothing)

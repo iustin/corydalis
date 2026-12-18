@@ -20,24 +20,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 import { test, expect, anonymous } from './fixtures';
 
-test('a quick search tells on its results which filters it skipped', async ({
-  page,
-}) => {
-  // The search boxes run the search language, which skips nothing, so
-  // the quick search is reached by its address. Its word is found as a
-  // person: the other symbols that can have the word are skipped. A
-  // person is about the picture, so the search leads to the image
-  // grid (where pictures open when no view was used yet), the page
-  // with only Bootstrap's toasts.
-  await page.goto('/search/quick?q=Alice');
-  await expect(page).toHaveURL(/\/search\/images\/grid\/0\?.*skipped-/);
-  await expect(
-    page.locator('.toast-body', { hasText: 'were skipped' }),
-  ).toContainText('had no results so they were skipped');
-  // Only that page: its links don't keep them.
-  await expect(page.locator('a[href*="skipped-"]')).toHaveCount(0);
-});
-
 test('the rescan button starts a rescan without leaving the page', async ({
   page,
 }) => {

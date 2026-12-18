@@ -18,10 +18,11 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // The public-site build (the "public" project): anonymous visitors can
 // browse the public pages, but don't see the pictures' problems, the
 // storage paths or the tools' error output (in failed previews);
-// searches by problem and the problems list are refused; quick searches
-// don't use problems; the settings, status and flagged images pages
-// need a login. A logged in user still sees all these. Uses the library
-// made by setup.sh plus add-problem.sh.
+// searches by problem and the problems list are refused (a typed plain
+// word is not, as it is not searched in the problems); the settings,
+// status and flagged images pages need a login. A logged in user still
+// sees all these.
+// Uses the library made by setup.sh plus add-problem.sh.
 
 import fs from 'node:fs';
 import { request, type APIRequestContext } from '@playwright/test';
@@ -156,14 +157,6 @@ test.describe('anonymous visitor', () => {
     expect(r.status).toBe(303);
   });
 
-  test('quick searches redirect without problems', async () => {
-    for (const q of ['jpeg', 'problem:jpeg', 'Kyoto']) {
-      const r = await get(ctx, '/search/quick?q=' + encodeURIComponent(q));
-      expect(r.status, q).toBe(303);
-      expect(r.headers['location'] ?? '', q).not.toContain('problem=');
-    }
-  });
-
   test('settings, status, flagged images and folder events need a login', async () => {
     const events = FURL.replace('/folder/', '/curate/events/');
     for (const p of [
@@ -236,8 +229,8 @@ test.describe('logged in user', () => {
     let r = await get(page.request, '/search/images/list?problem=~jpeg');
     expect(r.status).toBe(200);
     expect(r.body).toContain('IMG_BAD');
-    r = await get(page.request, '/search/quick?q=problem:jpeg');
-    expect(r.headers['location'] ?? '').toContain('problem=');
+    r = await get(page.request, '/search?q=problem:jpeg');
+    expect(r.headers['location'] ?? '').toContain('q=problem');
   });
 
   test('can see the settings', async ({ page }) => {

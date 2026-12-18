@@ -175,12 +175,6 @@ isPermissionDenied txt (Left (HCError (PermissionDenied msg))) =
   txt `isInfixOf` msg
 isPermissionDenied _ _ = False
 
--- | Where a handler run by 'runAnonymousHandler' redirected to, if it
--- did.
-redirectTarget :: Either HandlerContents a -> Maybe Text
-redirectTarget (Left (HCRedirect _ location)) = Just location
-redirectTarget _                              = Nothing
-
 -- | The page rendered by a handler run by 'runAnonymousHandler',
 -- failing if it stopped early.
 anonymousPage :: (ToContent c) => [(Text, Text)] -> Handler c

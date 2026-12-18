@@ -1,9 +1,0 @@
-<h1>No results
-
-<div .card .border-warning>
-  <div .card-header>No results ☹
-  <div .card-body>
-     No results were found. All of the following searches were attempted and failed:
-     <ul>
-       $forall atom <- skipped
-         <li>#{atomDescription atom}
