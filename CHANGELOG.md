@@ -12,9 +12,21 @@
 - The `focal-length` search filter compares the 35 mm equivalent
   focal length: change a saved search by the lens's own focal length
   to `physical-focal-length`.
+- In the search box, `and`, `or`, `not`, a minus before a word,
+  parentheses and double quotes now have a meaning, and a colon after
+  a name that is no field is refused: to search for such a text as it
+  is, put it in double quotes, such as `"and"` or
+  `"http://example.org"`.
 
 ### Improvements
 
+- The search box takes a search language. Plain words and named
+  fields (`country:italy`, `rating:>=4`) work as before, and a search
+  can now also give alternatives (`italy or france`), exclude
+  (`-snow`), group with parentheses and ask for a whole value
+  (`country=Italy`). Such a search keeps its text in the address of
+  its pages (`?q=…`), and a text that can't be read is answered with
+  what is wrong in it (see "Searching by text" in the user manual).
 - Searches, the home page, and the lists of dates, camera settings and
   ratings are much faster: each folder now keeps these values of its
   pictures, a search for pictures skips the folders that can't have
@@ -49,10 +61,10 @@
   field of view, and the list groups the lengths by the classic
   classes of lenses. The lens's own focal length has a search of its
   own, `physical-focal-length`.
-- A word of a quick search without a field name no longer tries the
-  numbers other than the dates, such as the ISO, nor the technical
-  fields, such as the file name, the type or the flash, so that `2018`
-  is read as that year only. Name the field to search by
+- A plain word in the search box is no longer searched in the numbers
+  other than the dates, such as the ISO, nor in the technical fields,
+  such as the file name, the type or the flash, so that `2018` is a
+  year and no longer also an ISO speed. Name the field to search by
   one, as in `iso:400` or `filename:img_1234`.
 - The lists of the focal lengths, apertures, megapixels, shutter
   speeds and ISO speeds say what each group means, such as the class

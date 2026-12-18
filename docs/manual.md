@@ -327,28 +327,125 @@ The search is image-based; i.e. all the search atoms operate on a
 picture level, and if the filter is applied to a folder, if means
 "does this folder contain any pictures that match the criteria?".
 
+#### Searching by text
+
+The search box, in the navigation bar and on the home page, takes a
+search written as text. A few words are a search already:
+`switzerland 2018` finds what has both.
+
+A plain word is searched in the places (country, province, city,
+location), the people, the keywords, the title and the caption, the
+camera and the lens, the folder's name and the event's name. It finds
+the values that contain it, in any case. A word that is a year, a month,
+a season, a day of the week or of the month, or a kind of event is read
+as that as well. So `2018` finds the pictures of that year, and also a
+folder with 2018 in its name, and `12` finds December and every 12th.
+Any one of these may match. Several words must all match, each
+wherever it is found. Words in double quotes are searched as one
+text: `"new york"`. An empty search finds everything.
+
+A term can name the field to search in, with a colon: `country:italy`,
+`person:ann`, `keyword:beach`. The fields are the filters listed
+under [Full search API](#full-search-api), under the same names, in
+any case. Some have other names too: `people` (person), `kw` and
+`tag` (keyword), `state` and `region` (province), `place` (location),
+`aperture` and `f` (f-stop), `shutter` (shutter-speed), `focal`
+(focal-length), `mp` (megapixels), `stars` (rating), `file`
+(filename) and `flash` (flash-source). What follows the name depends
+on the kind of field:
+
+- A text field (a place, a person, a keyword, a title, a camera and
+  so on) finds the values that contain the text after a colon, in any
+  case: `city:york`. An equals sign asks for the whole value, capital
+  letters included (`country=Italy`), and `!=` for what doesn't have
+  that value. A value with spaces goes in double quotes:
+  `city="New York"`.
+- A number field (year, rating, ISO, f-stop and so on) finds a number
+  after a colon or an equals sign, `!=` finds the other numbers, and
+  `<`, `<=`, `>` and `>=` compare: `rating>=4`, `f<=2`. A range has
+  two dots between its ends, which are both included
+  (`year:2015..2018`), and one end can be left out: `iso:3200..` is
+  `iso>=3200`. The numbers are written as in the list of filters:
+  `shutter:1/250`, `focal:200mm`.
+- A field with a fixed set of values (month, season, day, type,
+  status, kind and so on) takes one of them, in any case:
+  `month:june`, `day:monday`, `type:movie`.
+
+Several values after one name, with commas and no spaces, are
+alternatives: `country:italy,france` finds either. After `!=`, none
+of them may match.
+
+Three words work like fields. `has:` and `no:` take the name of a field,
+and find what has a value of it and what has none: `has:person`,
+`no:country`. They are the `no-` forms of the list of filters
+(`no-event` there is `no:event` here), and a field that nothing is
+without can't follow them: the folder, the file name, the status, the
+folder class, the counts of people and of keywords, and the kind of
+event. `is:` takes a value without its field: a type (`is:movie`), a
+status (`is:processed`), a kind of event or a category of kinds
+(`is:birthday`, `is:trip`), or `is:weekday` and `is:weekend`.
+
+Terms are joined in these ways:
+
+- side by side, or with `and` between them, they must all match;
+- with `or` between them, any one may match; `or` joins more tightly
+  than a space, so `italy or france 2018` is either country, in 2018;
+- a minus directly before a term, or `not`, excludes what it finds:
+  `-snow`, `-person:bob`;
+- parentheses group terms: `-(italy or france)`,
+  `(italy 2018) or (france 2019)`.
+
+The words `and`, `or` and `not` can be written in any case. To search
+for one of them as a word, or for a text that starts with a minus or has
+parentheses, put it in double quotes: `"and"`. The same goes for a text
+in which a name is directly followed by a colon or by a comparison sign,
+which is read as a field and refused when there is no such field:
+`"http://example.org"`. Inside the quotes, a backslash keeps the
+character after it, so `\"` is a quote.
+
+A text that can't be read is not searched. The page says what is
+wrong instead: a field that doesn't exist, with the nearest name that
+does (`countri:italy`), a value that the field can't have
+(`rating:high`), a name without a value, an `or` without a term on
+each side, or a parenthesis that is never closed. A search can have
+at most 200 parts: each value of a field is one, what joins or
+negates terms is one more each, and a plain word is about fifteen.
+That is a dozen plain words, or 199 values of one field.
+
+The search is kept as text in the address of its pages
+(`/search/folders/covers?q=switzerland%202018`), so such an address
+can be bookmarked, and `/search?q=…` runs any search. The pages show
+the search as the language writes it, which may differ from what was
+typed: `Year=2015 AND (country=Spain)` is shown as
+`year:2015 country=Spain`. On a public site, searching by problem
+needs a login.
+
 #### Folders or pictures
 
 A search opens as folders or as pictures depending on what it asks,
-wherever it comes from: the quick search, a card of the home page, or
+wherever it comes from: the search box, a card of the home page, or
 a link on a folder's or an image's page.
 
 - A search that is only about what the pictures of a folder mostly
   share opens as [folders](#the-folders): one by place (country,
   province, city, location), year, folder name, folder class, or event
-  (name or kind), alone or combined. So `country=Italy`, or
-  `year=2015&country=Italy`, shows the folders it finds.
+  (name or kind), alone or combined. So `country:italy`, or
+  `year:2015 country:italy`, shows the folders it finds.
 - A search with at least one filter about the pictures themselves
   opens as pictures: a person, a keyword, a rating, a month or a day,
-  a camera or lens, and so on. So `country=Italy&person=Ann` shows the
+  a camera or lens, and so on. So `country:italy person:ann` shows the
   pictures of Ann taken in Italy. A search with no filter shows all
   the pictures.
 - A search that can't find pictures, such as one by events, opens as
   folders whatever else it asks.
 - Of filters that are alternatives (any of them may match), those
   that find nothing in the library don't count: Italy or the person
-  Bob (`country=Italy&person=Bob&any=2`) opens as folders as long as
-  no picture has Bob. If none of them finds anything, they all count.
+  Bob (`country:italy or person:bob`) opens as folders as long as no
+  picture has Bob. If none of them finds anything, they all count. A
+  plain word is such alternatives, one for each field that it is
+  searched in. So `italy` opens as folders while only places and
+  names of folders have it, and as pictures once a keyword or a
+  person has it too.
 
 The pictures open in the view used last: the grid, the list, or one
 by one. The other answer is one step away: the folders' pages have a
@@ -359,18 +456,19 @@ search.
 #### Previous and next within a search
 
 A search by one year (`year=2015`, alone or together with other
-filters that must all match) has previous and next buttons at the top
-of its pages, the folders and the pictures. They lead to the same
-search, with the other filters kept, in the nearest earlier or later
-year in which it finds something: on the folders' pages, a year with
-folders; on the pictures' pages, a year with pictures.
+filters that must all match; the examples here are as typed in the
+search box) has previous and next buttons at the top of its pages, the
+folders and the pictures. They lead to the same search, with the other
+filters kept, in the nearest earlier or later year in which it finds
+something: on the folders' pages, a year with folders; on the
+pictures' pages, a year with pictures.
 
 A search by the whole name of one event (`event=Rome`) has the same
 buttons on the folders' pages. They lead to the nearest event before
 and after it for which the search finds folders, with the events in
 the order in which they start (each with its earliest folder). With a
 kind added (`kind=birthday`), they step through the birthdays. A
-search by a part of a name (`event=~rome`), or by a name that no
+search by a part of a name (`event:rome`), or by a name that no
 folder declares, doesn't step.
 
 There are no such buttons when a search has two filters that step (two
@@ -379,8 +477,14 @@ the event is inside an `any`, an `or` or a `not`.
 
 #### Full search API
 
-The full search capability is not yet exposed in the UI, but is
-available by manipulating the URL directly.
+The filters of a search (its atoms) are listed here: they are the fields
+of a search written as text (see [Searching by
+text](#searching-by-text)). The links that start a search (the cards of
+the home page, the lists, a folder's page) write it in another notation,
+as parameters of the address, which this section describes as well.
+Every search can be written in either, but not with the same text:
+`country=Italy&person=~ann` in an address is `country=Italy person:ann`
+in the search box.
 
 The search atoms are:
 
@@ -412,9 +516,9 @@ The search atoms are:
   with different sensors compare by their field of view; a picture
   without one counts as missing (`no-focal-length`)
 - physical-focal-length (numeric, in millimetres, e.g. `4.3` or
-  `4.3mm`): the focal length of the lens as the file gives it,
-  without conversion into the 35 mm equivalent; as the other numbers
-  but the dates, a quick search tries it only when named
+  `4.3mm`): the focal length of the lens as the file gives it, without
+  conversion into the 35 mm equivalent; as the other numbers but the
+  dates, a plain word is not searched in it, so it has to be named
   (`physical-focal-length:4.3`); its search reads every picture, which
   is slower than the others
 - problem (this is what can be potentially errors; right now limited
@@ -444,15 +548,15 @@ The search atoms are:
 - kind (set): the kind of the folder's declared event, i.e. occasion,
   anniversary, birthday, work-trip, getaway or vacation, as in the
   folder's file (and read as leniently as there, so `worktrip` works
-  too, but in a quick search not `work trip`, which is two words
-  there; the names of before, `generic` and `grand vacation`, are read
+  too, and in the search box `kind:"work trip"`, quoted because of its
+  space; the names of before, `generic` and `grand vacation`, are read
   in a file only); or a category of kinds, which finds the events of
   any of its kinds: `yearly` (an anniversary or a birthday) or `trip`
   (a work trip, a getaway or a vacation). `vacation` finds the real
   vacations only, where the former `vacation` atom also found the
   getaways; `kind=trip` is the wider search. Together with event, kind
   finds the events of a kind by name, e.g. `kind=birthday&event=~ann`
-  (in a quick search, `kind:birthday event:ann`), and
+  (in the search box, `kind:birthday event:ann`), and
   `kind=trip&event=~ann` finds the trips of any kind. It has no `no-`
   form: a folder without a declared event (a day-to-day folder
   included) has no kind, and `no-event` finds it
@@ -625,64 +729,6 @@ mitigated by the fact that image searches, in both list and view mode,
 act as "virtual folders". A proper fix would be to expand the search
 language with more specific atoms, which is not a good solution
 either.
-
-#### Quick search
-
-The quick search interface, available from the navigation bar,
-provides a much simplified interface, with an accompanying reduction
-in capability:
-
-- the given string is split in words; for each word:
-  - in case it contains a colon (':'), then it is split in two around
-    it, and the prefix is tried as a keyword; if successful, this is
-    the search element that will be used for the word
-  - if not, each atom type is tried, except those tried only when
-    named: the numbers other than the dates (f-stop, shutter speed,
-    ISO, the focal lengths, megapixels, rating and the counts of people
-    and keywords), so that a number is tried only as a date, and the
-    technical ones (problem, type, file name, status, folder class and
-    the flash source and mode), whose values are common words; if a
-    single one matches, that is used, if multiple match, they're
-    combined with `or`;
-- the tries mentioned above are fuzzy matches for string atoms, and
-  equality matches for numerical atoms
-- the matches for words are combined with `and`, thus ensuring that
-  each word will be required to match.
-
-As an example, the search _Switzerland 2018_ will be transformed into:
-
-    (person Switzerland or country Switzerland or location Switzerland
-    or …) and (person 2018 or country 2018 or location 2018 or … or
-    year 2018)
-
-Assuming the usual case that _Switzerland_ matches only a country and a
-keyword, and that 2018 is only a year, the resulting simplified filter
-will actually be:
-
-    (country switzerland or keyword switzerland) and year 2018
-
-In case the input is given as `province:Zürich 2018`, then this will
-be directly tried as:
-
-    (province Zürich and (year 2018 or country 2018 or location 2018
-    or …))
-
-in effect skipping the discovery of which atoms would match for
-"Zürich" and directly using the province keyword.
-
-Whether the search then shows folders or pictures follows from its
-resulting filters, as for any search (see [Folders or
-pictures](#folders-or-pictures)). In the first example, _Switzerland_
-also matched a keyword, which is about the pictures, so the search
-shows pictures; had it matched only the country, it would show the
-folders.
-
-Quick searches are limited to 200 characters and 10 (distinct) words,
-as each word is checked against the whole repository. For anonymous
-visitors of a public site, quick searches don't look at problems.
-
-Further tweaks to the search parameters can be done by modifying the
-URL directly, per the previous section.
 
 ### Image status
 
