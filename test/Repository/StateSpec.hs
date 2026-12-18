@@ -224,6 +224,56 @@ spec = parallel $ do
         launchScanFileSystem ctx
         _ <- waitForScan ctx
         cached ctx (const m2) ConstTrue `shouldReturn` m2
+      -- A context like the given one, with a search cache of the given
+      -- size.
+      let sized ctx size = atomically $
+            initContext (ctxConfig ctx) (ctxLogger ctx)
+              (ctxRenderToolLimits ctx) (ctxScanToolLimits ctx) size
+          -- Results with the given number of pictures, all in one
+          -- folder.
+          pictures ctx n =
+            let image = simpleRawImage (ctxConfig ctx)
+                names = take n ["b", "c", "d", "e"]
+            in (Map.fromList [ ((keyA, (Nothing, name)), image) | name <- names ],
+                if n > 0 then Map.singleton keyA image else Map.empty)
+          y2020 = Year (OpEq 2020)
+          y2021 = Year (OpEq 2021)
+          y2022 = Year (OpEq 2022)
+          y2023 = Year (OpEq 2023)
+          y2024 = Year (OpEq 2024)
+      it "weighs each search by its pictures" $ \ctx0 -> do
+        ctx <- sized ctx0 4
+        let none = pictures ctx 0
+            one = pictures ctx 1
+            two = pictures ctx 2
+        -- Four searches finding nothing, weighing one each, fit.
+        forM_ [y2020, y2021, y2022, y2023] $ \y ->
+          cached ctx (const none) y `shouldReturn` none
+        forM_ [y2020, y2021, y2022, y2023] $ \y ->
+          cached ctx (error "Not cached") y `shouldReturn` none
+        -- One of two pictures, weighing three, drops the three
+        -- least recently used.
+        cached ctx (const two) y2024 `shouldReturn` two
+        cached ctx (error "Not cached") y2023 `shouldReturn` none
+        cached ctx (error "Not cached") y2024 `shouldReturn` two
+        cached ctx (const one) y2022 `shouldReturn` one
+      it "keeps a search larger than the cache, alone" $ \ctx0 -> do
+        ctx <- sized ctx0 0
+        let one = pictures ctx 1
+            none = pictures ctx 0
+        cached ctx (const one) y2020 `shouldReturn` one
+        cached ctx (error "Not cached") y2020 `shouldReturn` one
+        cached ctx (const none) y2021 `shouldReturn` none
+        cached ctx (const none) y2020 `shouldReturn` none
+      it "keeps its size when new data empties it" $ \ctx0 -> do
+        ctx <- sized ctx0 1
+        let none = pictures ctx 0
+            one = pictures ctx 1
+        getRepo ctx >>= updateRepo ctx >>= (`shouldBe` True)
+        cached ctx (const none) y2020 `shouldReturn` none
+        cached ctx (const none) y2021 `shouldReturn` none
+        -- Only room for one.
+        cached ctx (const one) y2020 `shouldReturn` one
 
 -- | The given image as the first of each folder of a repository, as
 -- search results key them (see 'SearchResults').

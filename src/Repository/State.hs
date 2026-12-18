@@ -69,9 +69,12 @@ type Ctx = Context Repository SearchCache
 initContext :: Config -> LogFn
             -> ToolLimits  -- ^ The limits of the tools building previews.
             -> ToolLimits  -- ^ The limits of the scan's exiftool runs.
+            -> Int         -- ^ The size of the search cache (see
+                           -- 'emptySearchCache').
             -> STM Ctx
-initContext config logfn renderTools scanTools =
-  newContext config logfn renderTools scanTools startupRepository emptySearchCache
+initContext config logfn renderTools scanTools cacheSize =
+  newContext config logfn renderTools scanTools startupRepository
+             (emptySearchCache cacheSize)
 
 -- | The search cache: the results of the latest searches, computed
 -- from the current data of the repository (see 'getSearchResults').
@@ -116,14 +119,6 @@ data SearchSteps = SearchSteps
     -- ^ Both lazy: each is only looked for when it is needed.
   } deriving (Show, Eq)
 
--- | How much the cached results may weigh, all searches together (see
--- 'entryWeight'): about how many pictures they hold. The least recently
--- used searches are dropped to make room. A search weighing more than
--- this (as many pictures or more) is still kept, alone, dropping all
--- the others, so that its pages don't search again.
-searchCacheSize :: Int
-searchCacheSize = 500000
-
 -- | What a search weighs in the cache: its number of pictures, which
 -- is what its results' memory grows with, plus one for the entry
 -- itself, so that searches finding nothing count too. The first
@@ -132,8 +127,14 @@ searchCacheSize = 500000
 entryWeight :: SearchEntry -> Int
 entryWeight = (+ 1) . Map.size . fst . seResults
 
-emptySearchCache :: SearchCache
-emptySearchCache = SearchCache 0 (LRU.empty LRU.KeepAlone searchCacheSize)
+-- | An empty search cache, whose results may weigh the given size, all
+-- searches together (see 'entryWeight'): about how many pictures they
+-- hold. The least recently used searches are dropped to make room. A
+-- search weighing more than this (as many pictures or more) is still
+-- kept, alone, dropping all the others, so that its pages don't search
+-- again. The size must not be negative.
+emptySearchCache :: Int -> SearchCache
+emptySearchCache = SearchCache 0 . LRU.empty LRU.KeepAlone
 
 updateRepo :: Ctx -> Repository -> IO Bool
 updateRepo ctx new = atomically $ do

@@ -274,7 +274,7 @@ newTestContext :: AppSettings -> Config -> LogFn -> STM Ctx
 newTestContext settings config logfn = do
   renderTools <- newRenderToolLimits settings
   scanTools <- newScanToolLimits settings
-  initContext config logfn renderTools scanTools
+  initContext config logfn renderTools scanTools (appSearchCacheSize settings)
 
 -- | Builds and returns a valid context.
 openTempContext :: AppSettings -> LogFn -> IO (FilePath, Ctx)

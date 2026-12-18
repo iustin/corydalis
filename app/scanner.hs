@@ -36,7 +36,7 @@ benchmark config logger = do
     ctx <- atomically $ do
       renderTools <- newToolLimits defaultToolSlots defaultRenderToolTimeout
       scanTools <- newToolLimits defaultToolSlots defaultScanToolTimeout
-      initContext config logfn renderTools scanTools
+      initContext config logfn renderTools scanTools defaultSearchCacheSize
     -- Scan repository
     t1m <- getTime Monotonic
     t1p <- getTime ProcessCPUTime

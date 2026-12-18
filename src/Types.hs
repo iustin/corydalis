@@ -82,6 +82,7 @@ module Types ( Config(..)
              , defaultScanToolTimeout
              , defaultToolSlots
              , newToolLimits
+             , defaultSearchCacheSize
              , ViewMode(..)
              , FoldersView(..)
              , formatFoldersView
@@ -680,6 +681,12 @@ defaultRenderToolTimeout = 300 * 1000000
 -- can be large, on a possibly slow (e.g. network) filesystem.
 defaultScanToolTimeout :: Int
 defaultScanToolTimeout = 600 * 1000000
+
+-- | The default number of pictures the search cache may hold (see the
+-- search-cache-size setting): at up to about 150 bytes a picture
+-- (measured on generated libraries), up to some 75 MB.
+defaultSearchCacheSize :: Int
+defaultSearchCacheSize = 500000
 
 -- | Creates the tool limits.
 --
