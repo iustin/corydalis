@@ -375,6 +375,33 @@ handlerSpec = parallel $ withApp $ do
         bodyContains "q=person%3Aann"
         bodyNotContains "person=~ann"
         bodyNotContains "person=%7Eann"
+    it "is told to the person as its text, not as its many filters" $ do
+      injectYears
+      login
+      forM_ views $ \route -> do
+        get (route, [("q", "ann   AND 2021")])
+        statusIs 200
+        bodyContains "<i>ann 2021</i>"
+        -- Not every field that the two words are searched in.
+        bodyNotContains "country contains"
+      -- Also when it finds nothing, and as text, not as markup.
+      forM_ views $ \route -> do
+        get (route, [("q", "title:\"<b>soon</b>\"")])
+        statusIs 200
+        bodyContains "<i>title:&quot;&lt;b&gt;soon&lt;/b&gt;&quot;</i>"
+        bodyNotContains "<b>soon"
+    it "is described by its filters when it has no text to show" $ do
+      injectYears
+      login
+      -- The search for everything is the empty text.
+      get (ListImagesR, [("q", "")])
+      statusIs 200
+      bodyContains "<i>any and all pictures</i>"
+      -- A search in the stack notation was not written as text.
+      get (ListImagesR, [("person", "~ann")])
+      statusIs 200
+      bodyContains "a person named like ann</i>"
+      bodyNotContains "<i>person:ann</i>"
     it "is what the steps of a search lead to" $ do
       injectYears
       login

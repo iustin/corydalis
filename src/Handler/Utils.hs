@@ -769,6 +769,22 @@ formatPeriod start end =
               ]
   in TL.intercalate " and " $ take 2 $ catMaybes elems
 
+-- | How the pages of the current request tell the person which search
+-- they show: a search that came as text ('searchTextParam') by its
+-- text, as the language writes it, and any other one by a description
+-- of its filters. A word of the language is many filters, one for
+-- each field that it is searched in, so describing them all would
+-- bury the word that was typed. The search for everything has no
+-- text, and is described.
+getSearchDescriber :: Handler (Atom -> Text)
+getSearchDescriber = do
+  typed <- lookupGetParam searchTextParam
+  return $ \atom ->
+    let written = writeSearch atom
+    in if isNothing typed || null written
+         then atomDescription atom
+         else written
+
 -- | Parses the parameters to the (real) handler and build search-related
 -- attributes.
 searchContext :: Handler (Ctx, Config, [(Text, Text)], Atom, Text, Repository)
@@ -776,9 +792,9 @@ searchContext = do
   ctx <- getContext
   (_, atom) <- getAtomParams
   write <- getSearchWriter
-  let search_string = atomDescription atom
+  describe <- getSearchDescriber
   pics <- getPics
-  return (ctx, ctxConfig ctx, write atom, atom, search_string, pics)
+  return (ctx, ctxConfig ctx, write atom, atom, describe atom, pics)
 
 -- | Gets the top N and the rest of non-"unknown" items from a
 -- NameStats.
