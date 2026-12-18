@@ -166,30 +166,30 @@ spec = parallel $ withApp $ do
       login
       checkRouteIsWithParams (ImageR "trip" "h1") [("person", "Rudolf")] 200
       -- The preview and the button.
-      htmlCount "a[href$=/view/trip/h1?person=Rudolf]" 2
+      htmlCount "a[href$=/view/trip/h1?q=person%3DRudolf]" 2
       htmlCount "a[href*=/view/trip/h1]" 2
       -- So do the other views.
-      htmlCount "a[href$=/image-metadata/h1?person=Rudolf]" 1
+      htmlCount "a[href$=/image-metadata/h1?q=person%3DRudolf]" 1
       -- The tab, and the note under the files.
-      htmlCount "a[href$=/image-record/h1?person=Rudolf]" 2
+      htmlCount "a[href$=/image-record/h1?q=person%3DRudolf]" 2
       checkRouteIsWithParams (ViewR "trip" "h1") [("person", "Rudolf")] 200
       checkRouteIsWithParams (ImageR "trip" "h2") [("person", "Rudolf")] 200
       -- The links keep the search: those to the viewer, the button to
       -- the previous picture (which the search finds), the link to the
       -- folder, and those to the other views.
-      htmlCount "a[href$=/view/trip/h2?person=Rudolf]" 2
+      htmlCount "a[href$=/view/trip/h2?q=person%3DRudolf]" 2
       htmlCount "a[href*=/view/trip/h2]" 2
-      htmlCount ".page-head .btn-group a[href$=/folder/trip/images/h1?person=Rudolf]" 1
-      htmlCount ".summary a[href$=/folder/trip?person=Rudolf]" 1
-      htmlCount "a[href$=/image-metadata/h2?person=Rudolf]" 1
-      htmlCount "a[href$=/image-record/h2?person=Rudolf]" 2
+      htmlCount ".page-head .btn-group a[href$=/folder/trip/images/h1?q=person%3DRudolf]" 1
+      htmlCount ".summary a[href$=/folder/trip?q=person%3DRudolf]" 1
+      htmlCount "a[href$=/image-metadata/h2?q=person%3DRudolf]" 1
+      htmlCount "a[href$=/image-record/h2?q=person%3DRudolf]" 2
       -- The viewer shows it too.
       checkRouteIsWithParams (ViewR "trip" "h2") [("person", "Rudolf")] 200
       -- The link has the search as it was read, not as the address
       -- had it: here, for Rudolf and for Rudolf again.
       checkRouteIsWithParams (ImageR "trip" "h1")
         [("and", ""), ("person", "Rudolf"), ("person", "Rudolf")] 200
-      htmlCount "a[href$=/view/trip/h1?person=Rudolf]" 2
+      htmlCount "a[href$=/view/trip/h1?q=person%3DRudolf]" 2
     it "keeps the search for a hidden component of a composite image" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       let dir = compositeFolder config
@@ -198,7 +198,7 @@ spec = parallel $ withApp $ do
       injectImages (toList (pdImages dir))
       login
       checkRouteIsWithParams (ImageR "f" "d_01") [("folder", "f")] 200
-      htmlCount "a[href$=/view/f/d_01?folder=f]" 2
+      htmlCount "a[href$=/view/f/d_01?q=folder%3Df]" 2
       checkRouteIsWithParams (ViewR "f" "d_01") [("folder", "f")] 200
     describe "the previous and next buttons" $ do
       -- Ann is in all the pictures but "a2" and "b0". The pictures of
@@ -232,47 +232,47 @@ spec = parallel $ withApp $ do
         let withAnn route = checkRouteIsWithParams route [("person", "Ann")] 200
         -- On into the next folder, by day, as the viewer goes.
         withAnn (ImageR "b" "b1")
-        leadTo Nothing (Just "/folder/a/images/a3?person=Ann")
+        leadTo Nothing (Just "/folder/a/images/a3?q=person%3DAnn")
         withAnn (ImageR "a" "a3")
-        leadTo (Just "/folder/b/images/b1?person=Ann")
-               (Just "/folder/a/images/a1?person=Ann")
+        leadTo (Just "/folder/b/images/b1?q=person%3DAnn")
+               (Just "/folder/a/images/a1?q=person%3DAnn")
         withAnn (ImageR "a" "a1")
-        leadTo (Just "/folder/a/images/a3?person=Ann") Nothing
+        leadTo (Just "/folder/a/images/a3?q=person%3DAnn") Nothing
         -- From a picture that the search doesn't find, to its
         -- neighbours.
         withAnn (ImageR "a" "a2")
-        leadTo (Just "/folder/a/images/a3?person=Ann")
-               (Just "/folder/a/images/a1?person=Ann")
+        leadTo (Just "/folder/a/images/a3?q=person%3DAnn")
+               (Just "/folder/a/images/a1?q=person%3DAnn")
         -- Also from the first picture of its folder, which has none
         -- before it there.
         withAnn (ImageR "b" "b0")
-        leadTo Nothing (Just "/folder/b/images/b1?person=Ann")
+        leadTo Nothing (Just "/folder/b/images/b1?q=person%3DAnn")
         -- The search for everything is a search too: on into the
         -- folder before.
         checkRouteIsWithParams (ImageR "a" "a3") [("all", "0")] 200
-        leadTo (Just "/folder/b/images/b1?all=0")
-               (Just "/folder/a/images/a2?all=0")
+        leadTo (Just "/folder/b/images/b1?q")
+               (Just "/folder/a/images/a2?q")
         -- A search that finds no pictures at all, such as one for
         -- folders, steps as the search for everything does, which the
         -- page's links then have, as the viewer's do.
         forM_ [("kind", "vacation"), ("person", "Bob")] $ \search -> do
           checkRouteIsWithParams (ImageR "a" "a3") [search] 200
-          leadTo (Just "/folder/b/images/b1?all=0")
-                 (Just "/folder/a/images/a2?all=0")
-          htmlCount "a[href$=/view/a/a3?all=0]" 2
-          htmlCount ".summary a[href$=/folder/a?all=0]" 1
-          htmlCount ".toolbar .nav-link[href$=/folder/a/image-metadata/a3?all=0]" 1
+          leadTo (Just "/folder/b/images/b1?q")
+                 (Just "/folder/a/images/a2?q")
+          htmlCount "a[href$=/view/a/a3?q]" 2
+          htmlCount ".summary a[href$=/folder/a?q]" 1
+          htmlCount ".toolbar .nav-link[href$=/folder/a/image-metadata/a3?q]" 1
       it "step the same way in the other views, which the tabs lead to with the search" $ do
         addImages
         login
         -- Also for a picture that the search doesn't find.
         checkRouteIsWithParams (ImageR "a" "a2") [("person", "Ann")] 200
-        htmlCount ".toolbar .nav-link[href$=/folder/a/image-metadata/a2?person=Ann]" 1
-        htmlCount ".toolbar .nav-link[href$=/folder/a/image-record/a2?person=Ann]" 1
+        htmlCount ".toolbar .nav-link[href$=/folder/a/image-metadata/a2?q=person%3DAnn]" 1
+        htmlCount ".toolbar .nav-link[href$=/folder/a/image-record/a2?q=person%3DAnn]" 1
         checkRouteIsWithParams (ImageMetadataR "a" "a2") [("person", "Ann")] 200
-        htmlCount ".toolbar .nav-link[href$=/folder/a/images/a2?person=Ann]" 1
-        leadTo (Just "/folder/a/image-metadata/a3?person=Ann")
-               (Just "/folder/a/image-metadata/a1?person=Ann")
+        htmlCount ".toolbar .nav-link[href$=/folder/a/images/a2?q=person%3DAnn]" 1
+        leadTo (Just "/folder/a/image-metadata/a3?q=person%3DAnn")
+               (Just "/folder/a/image-metadata/a1?q=person%3DAnn")
         -- Without a search, the other views stay in the folder too.
         checkRoute $ ImageRecordR "a" "a1"
         leadTo (Just "/folder/a/image-record/a2") Nothing
@@ -290,9 +290,9 @@ spec = parallel $ withApp $ do
         leadTo Nothing Nothing
         -- From a hidden component, to the shown pictures around it.
         checkRouteIsWithParams (ImageR "f" "d_01") [("all", "0")] 200
-        leadTo Nothing (Just "/folder/f/images/d_01-02?all=0")
+        leadTo Nothing (Just "/folder/f/images/d_01-02?q")
         checkRouteIsWithParams (ImageR "f" "d_02") [("all", "0")] 200
-        leadTo (Just "/folder/f/images/d_01-02?all=0") Nothing
+        leadTo (Just "/folder/f/images/d_01-02?q") Nothing
     it "refuses a search that is not valid, and problems for anonymous users" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [exifImage config "trip" "h1" id]

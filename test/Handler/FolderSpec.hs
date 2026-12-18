@@ -325,45 +325,45 @@ pageSpec = do
       -- Without a search, the views link a folder with the search for
       -- everything, which its page's links keep.
       checkRoute BrowseFoldersR
-      htmlCount "a.tile-link[href$=/folder/b?all=0]" 1
+      htmlCount "a.tile-link[href$=/folder/b?q]" 1
       checkRouteIsWithParams (FolderR "b") [("all", "0")] 200
-      leadTo (Just "/folder/x-2024-07-12?all=0") (Just "/folder/y?all=0")
+      leadTo (Just "/folder/x-2024-07-12?q") (Just "/folder/y?q")
     it "step through the folders that the search finds, by date, keeping the search" $ do
       addFolders
       login
       let withAnn route = checkRouteIsWithParams route [("person", "Ann")] 200
       withAnn (FolderR "c")
-      leadTo Nothing (Just "/folder/a?person=Ann")
+      leadTo Nothing (Just "/folder/a?q=person%3DAnn")
       -- Past "d", which the search doesn't find, to the folder of the
       -- same day that it finds.
       withAnn (FolderR "a")
-      leadTo (Just "/folder/c?person=Ann") (Just "/folder/x-2024-07-12?person=Ann")
+      leadTo (Just "/folder/c?q=person%3DAnn") (Just "/folder/x-2024-07-12?q=person%3DAnn")
       -- The same view of the others.
       withAnn (FolderListR "b")
-      leadTo (Just "/folder/x-2024-07-12/list?person=Ann")
-             (Just "/folder/y/list?person=Ann")
+      leadTo (Just "/folder/x-2024-07-12/list?q=person%3DAnn")
+             (Just "/folder/y/list?q=person%3DAnn")
       -- Folders of the same day by name, as in the views of the
       -- folders.
       withAnn (FolderR "y")
-      leadTo (Just "/folder/b?person=Ann") (Just "/folder/z?person=Ann")
+      leadTo (Just "/folder/b?q=person%3DAnn") (Just "/folder/z?q=person%3DAnn")
       withAnn (FolderR "z")
-      leadTo (Just "/folder/y?person=Ann") Nothing
+      leadTo (Just "/folder/y?q=person%3DAnn") Nothing
       -- The folder dated by its name comes at its day.
       withAnn (FolderR "x-2024-07-12")
-      leadTo (Just "/folder/a?person=Ann") (Just "/folder/b?person=Ann")
+      leadTo (Just "/folder/a?q=person%3DAnn") (Just "/folder/b?q=person%3DAnn")
       -- From a folder that the search doesn't find, to its neighbours.
       withAnn (FolderDetailsR "d")
-      leadTo (Just "/folder/a/details?person=Ann")
-             (Just "/folder/x-2024-07-12/details?person=Ann")
+      leadTo (Just "/folder/a/details?q=person%3DAnn")
+             (Just "/folder/x-2024-07-12/details?q=person%3DAnn")
     it "step through the folders of a search that finds folders, not pictures" $ do
       addFolders
       forM_ ["c", "b"] $ \name ->
         changeFolder name $ \dir -> dir { pdEvent = declaredEvent VacationEvent }
       login
       checkRouteIsWithParams (FolderR "c") [("kind", "vacation")] 200
-      leadTo Nothing (Just "/folder/b?kind=vacation")
+      leadTo Nothing (Just "/folder/b?q=kind%3Avacation")
       checkRouteIsWithParams (FolderR "b") [("kind", "vacation")] 200
-      leadTo (Just "/folder/c?kind=vacation") Nothing
+      leadTo (Just "/folder/c?q=kind%3Avacation") Nothing
   forM_ folderViews $ \(view, route) ->
     it ("doesn't find the " <> view <> " of a folder that doesn't exist") $ do
       login
@@ -635,13 +635,13 @@ pageSpec = do
       login
       checkRouteIsWithParams (FolderR "trip") [("person", "Rudolf")] 200
       htmlCount "#folder-grid a.grid-item" 6
-      htmlCount "a.grid-item[href$=/view/trip/hills/h1?person=Rudolf]" 1
-      htmlCount "a.grid-item[href$=/view/trip/hills/h2?person=Rudolf]" 1
-      htmlCount "a.grid-item[href$=?person=Rudolf]" 6
+      htmlCount "a.grid-item[href$=/view/trip/hills/h1?q=person%3DRudolf]" 1
+      htmlCount "a.grid-item[href$=/view/trip/hills/h2?q=person%3DRudolf]" 1
+      htmlCount "a.grid-item[href$=?q=person%3DRudolf]" 6
       -- The slideshow starts at a picture that the search doesn't find.
-      htmlCount "a.slideshow[href$=/view/trip/arrival?person=Rudolf]" 1
+      htmlCount "a.slideshow[href$=/view/trip/arrival?q=person%3DRudolf]" 1
       -- The tabs keep it.
-      htmlCount ".toolbar .nav-link[href$=/folder/trip/list?person=Rudolf]" 1
+      htmlCount ".toolbar .nav-link[href$=/folder/trip/list?q=person%3DRudolf]" 1
       -- The viewer shows a picture that the search doesn't find too.
       checkRouteIsWithParams (ViewR "trip" "hills/h1") [("person", "Rudolf")] 200
       checkRouteIsWithParams (ViewR "trip" "hills/h2") [("person", "Rudolf")] 200
@@ -651,19 +651,19 @@ pageSpec = do
       -- The search for Rudolf, and for Rudolf again.
       checkRouteIsWithParams (FolderR "trip")
         [("and", ""), ("person", "Rudolf"), ("person", "Rudolf")] 200
-      htmlCount "a.grid-item[href$=/view/trip/hills/h1?person=Rudolf]" 1
-      htmlCount ".toolbar .nav-link[href$=/folder/trip/list?person=Rudolf]" 1
+      htmlCount "a.grid-item[href$=/view/trip/hills/h1?q=person%3DRudolf]" 1
+      htmlCount ".toolbar .nav-link[href$=/folder/trip/list?q=person%3DRudolf]" 1
     it "does the same in the list" $ do
       addTrip
       login
       checkRouteIsWithParams (FolderListR "trip") [("person", "Rudolf")] 200
       htmlCount "table#imagelist tbody tr" 6
-      htmlCount "table#imagelist a[href$=/view/trip/hills/h1?person=Rudolf]" 1
-      htmlCount "table#imagelist a[href$=/view/trip/hills/h2?person=Rudolf]" 1
+      htmlCount "table#imagelist a[href$=/view/trip/hills/h1?q=person%3DRudolf]" 1
+      htmlCount "table#imagelist a[href$=/view/trip/hills/h2?q=person%3DRudolf]" 1
       -- The name of a picture leads to its page the same way.
-      htmlCount "table#imagelist a[href$=/folder/trip/images/hills/h1?person=Rudolf]" 1
-      htmlCount "table#imagelist a[href$=/folder/trip/images/hills/h2?person=Rudolf]" 1
-      htmlCount "table#imagelist a[href$=?person=Rudolf]" 12
+      htmlCount "table#imagelist a[href$=/folder/trip/images/hills/h1?q=person%3DRudolf]" 1
+      htmlCount "table#imagelist a[href$=/folder/trip/images/hills/h2?q=person%3DRudolf]" 1
+      htmlCount "table#imagelist a[href$=?q=person%3DRudolf]" 12
     it "keeps the search for a hidden component of a composite image" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       let dir = compositeFolder config
@@ -672,7 +672,7 @@ pageSpec = do
       injectImages (toList (pdImages dir))
       login
       checkRouteIsWithParams (FolderListR "f") [("folder", "f")] 200
-      htmlCount "table#imagelist a[href$=/view/f/d_01?folder=f]" 1
+      htmlCount "table#imagelist a[href$=/view/f/d_01?q=folder%3Df]" 1
       checkRouteIsWithParams (ViewR "f" "d_01") [("folder", "f")] 200
     it "refuses a search that is not valid" $ do
       addTrip
@@ -762,7 +762,7 @@ pageSpec = do
         leads :: Route App -> Text -> Int -> YesodExample App ()
         leads route view number = do
           checkRoute route
-          htmlCount ("a[href*=/folder/trip" <> view <> "?all=0]") number
+          htmlCount ("a[href*=/folder/trip" <> view <> "?q]") number
         linkingPages = [BrowseFoldersR, ListFoldersR]
     it "is the grid at first" $ do
       addTrip
@@ -793,7 +793,7 @@ pageSpec = do
       -- the pictures, which its links keep), the page of an image (in
       -- its text and in the path at the top), and the viewer.
       checkRoute ListImagesR
-      htmlCount "table#imagelist a[href$=/folder/trip/list?all=0]" 6
+      htmlCount "table#imagelist a[href$=/folder/trip/list?q]" 6
       checkRoute $ ImageR "trip" "hills/h1"
       htmlCount "a[href$=/folder/trip/list]" 2
       htmlCount "a[href$=/folder/trip]" 0

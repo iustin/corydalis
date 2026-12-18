@@ -261,8 +261,8 @@ spec = parallel $ do
           addGetParam "folder" "nav-a"
         statusIs 200
         v <- responseJson
-        jsonShouldBe v ["current", "view"] "http://localhost:3000/view/nav-b/1?folder=nav-a"
-        jsonShouldBe v ["prev", "info"] "http://localhost:3000/image/info/nav-a/1?folder=nav-a"
+        jsonShouldBe v ["current", "view"] "http://localhost:3000/view/nav-b/1?q=folder%3Dnav-a"
+        jsonShouldBe v ["prev", "info"] "http://localhost:3000/image/info/nav-a/1?q=folder%3Dnav-a"
         jsonShouldBe v ["next"] Null
       it "views a hidden component whose composite the search doesn't find, within the search" $ do
         addCompositeImages
@@ -276,7 +276,7 @@ spec = parallel $ do
         jsonShouldBe v ["current", "name"] "d_02"
         -- Not the composite image, which comes before it in its folder.
         jsonShouldBe v ["prev"] Null
-        jsonShouldBe v ["next", "info"] "http://localhost:3000/image/info/nav-a/1?folder=nav-a"
+        jsonShouldBe v ["next", "info"] "http://localhost:3000/image/info/nav-a/1?q=folder%3Dnav-a"
       it "goes by the search for everything when the search finds no pictures" $ do
         addNavigationImages
         login
@@ -287,21 +287,21 @@ spec = parallel $ do
             addGetParam name value
           statusIs 200
           v <- responseJson
-          jsonShouldBe v ["current", "view"] "http://localhost:3000/view/nav-b/1?all=0"
-          jsonShouldBe v ["prev", "info"] "http://localhost:3000/image/info/nav-a/1?all=0"
-          jsonShouldBe v ["next", "info"] "http://localhost:3000/image/info/nav-b/2?all=0"
+          jsonShouldBe v ["current", "view"] "http://localhost:3000/view/nav-b/1?q"
+          jsonShouldBe v ["prev", "info"] "http://localhost:3000/image/info/nav-a/1?q"
+          jsonShouldBe v ["next", "info"] "http://localhost:3000/image/info/nav-b/2?q"
           -- The page of the viewer has the same.
           request $ do
             setUrl $ ViewR "nav-b" "1"
             addGetParam name value
           statusIs 200
-          bodyContains "/image/info/nav-b/2?all=0"
+          bodyContains "/image/info/nav-b/2?q"
           bodyNotContains (unpack (name <> "=" <> value))
           request $ do
             setUrl RandomImageInfoR
             addGetParam name value
           statusIs 200
-          bodyContains "?all=0"
+          bodyContains "?q"
           bodyNotContains (unpack (name <> "=" <> value))
       it "picks a random picture among those that the search finds" $ do
         addNavigationImages
@@ -313,7 +313,7 @@ spec = parallel $ do
             addGetParam "folder" "nav-a"
           statusIs 200
           v <- responseJson
-          jsonShouldBe v ["current", "info"] "http://localhost:3000/image/info/nav-a/1?folder=nav-a"
+          jsonShouldBe v ["current", "info"] "http://localhost:3000/image/info/nav-a/1?q=folder%3Dnav-a"
       it "doesn't find a picture that its folder doesn't have, with or without a search" $ do
         addNavigationImages
         login
@@ -341,15 +341,15 @@ spec = parallel $ do
         jsonShouldBe v ["year"] "1970"
         jsonShouldBe v ["yearurl"] "http://localhost:3000/search/folders/by-year/1970"
         jsonShouldBe v ["current", "name"] "1"
-        jsonShouldBe v ["current", "info"] "http://localhost:3000/image/info/nav-b/1?all=0"
-        jsonShouldBe v ["current", "view"] "http://localhost:3000/view/nav-b/1?all=0"
+        jsonShouldBe v ["current", "info"] "http://localhost:3000/image/info/nav-b/1?q"
+        jsonShouldBe v ["current", "view"] "http://localhost:3000/view/nav-b/1?q"
         jsonShouldBe v ["current", "bytes"] "http://localhost:3000/image/bytes/nav-b/1"
         jsonShouldBe v ["current", "movie"] Null
-        jsonShouldBe v ["first", "info"] "http://localhost:3000/image/info/nav-a/1?all=0"
-        jsonShouldBe v ["prev", "info"] "http://localhost:3000/image/info/nav-a/1?all=0"
-        jsonShouldBe v ["next", "info"] "http://localhost:3000/image/info/nav-b/2?all=0"
-        jsonShouldBe v ["last", "info"] "http://localhost:3000/image/info/nav-b/2?all=0"
-        jsonShouldBe v ["prevfolder", "info"] "http://localhost:3000/image/info/nav-a/1?all=0"
+        jsonShouldBe v ["first", "info"] "http://localhost:3000/image/info/nav-a/1?q"
+        jsonShouldBe v ["prev", "info"] "http://localhost:3000/image/info/nav-a/1?q"
+        jsonShouldBe v ["next", "info"] "http://localhost:3000/image/info/nav-b/2?q"
+        jsonShouldBe v ["last", "info"] "http://localhost:3000/image/info/nav-b/2?q"
+        jsonShouldBe v ["prevfolder", "info"] "http://localhost:3000/image/info/nav-a/1?q"
         jsonShouldBe v ["nextfolder"] Null
       it "carries the rescan button, for a rescan started after loading" $ do
         addNavigationImages
@@ -398,7 +398,7 @@ spec = parallel $ do
           other -> liftIO $ expectationFailure $ "Unexpected exifhtml: " ++ show other
         jsonShouldBe v ["prev"] Null
         jsonShouldBe v ["prevfolder"] Null
-        jsonShouldBe v ["nextfolder", "info"] "http://localhost:3000/image/info/nav-b/1?all=0"
+        jsonShouldBe v ["nextfolder", "info"] "http://localhost:3000/image/info/nav-b/1?q"
       it "steps from a composite image over its hidden components" $ do
         addCompositeImages
         login
@@ -414,7 +414,7 @@ spec = parallel $ do
         jsonShouldBe v' ["image"] "d_02"
         let neighbours = mapMaybe (\k -> jsonAt [k, "info"] v') ["prev", "next"]
         liftIO $ neighbours `shouldBe`
-          [String "http://localhost:3000/image/info/f/d_01-03?all=0"]
+          [String "http://localhost:3000/image/info/f/d_01-03?q"]
       it "steps over the hidden components found by a file name search" $ do
         addCompositeImages
         login
@@ -425,8 +425,8 @@ spec = parallel $ do
         v <- responseJson
         -- All four images match, and are sorted by name (none has a
         -- date).
-        jsonShouldBe v ["prev", "info"] "http://localhost:3000/image/info/f/d_01-03?filename=~d_0"
-        jsonShouldBe v ["next", "info"] "http://localhost:3000/image/info/f/d_03?filename=~d_0"
+        jsonShouldBe v ["prev", "info"] "http://localhost:3000/image/info/f/d_01-03?q=filename%3Ad_0"
+        jsonShouldBe v ["next", "info"] "http://localhost:3000/image/info/f/d_03?q=filename%3Ad_0"
       it "keeps the search parameters in the navigation links" $ do
         addNavigationImages
         login
@@ -437,14 +437,14 @@ spec = parallel $ do
         v <- responseJson
         -- The search limits the images to the folder.
         jsonShouldBe v ["first", "info"]
-          "http://localhost:3000/image/info/nav-b/1?folder=nav-b"
+          "http://localhost:3000/image/info/nav-b/1?q=folder%3Dnav-b"
         jsonShouldBe v ["prev", "info"]
-          "http://localhost:3000/image/info/nav-b/1?folder=nav-b"
+          "http://localhost:3000/image/info/nav-b/1?q=folder%3Dnav-b"
         jsonShouldBe v ["prevfolder"] Null
         jsonShouldBe v ["next"] Null
         jsonShouldBe v ["nextfolder"] Null
         jsonShouldBe v ["current", "info"]
-          "http://localhost:3000/image/info/nav-b/2?folder=nav-b"
+          "http://localhost:3000/image/info/nav-b/2?q=folder%3Dnav-b"
         -- Raw contents don't depend on the search.
         jsonShouldBe v ["current", "bytes"] "http://localhost:3000/image/bytes/nav-b/2"
       it "returns the information of a random image" $ do
@@ -456,7 +456,7 @@ spec = parallel $ do
         v <- responseJson
         -- The random image is linked within all images.
         jsonShouldBe v ["current", "info"]
-          "http://localhost:3000/image/info/nav-a/1?all=0"
+          "http://localhost:3000/image/info/nav-a/1?q"
     describe "returns correct error on non-viewable items" $
       forM_ [("ImageBytesR", ImageBytesR), ("MovieBytesR", MovieBytesR)] $ \(routeName, route) ->
         it ("checks route" ++ routeName) $ do

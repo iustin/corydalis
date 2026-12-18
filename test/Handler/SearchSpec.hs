@@ -117,7 +117,7 @@ handlerSpec = parallel $ withApp $ do
             get (SearchR, [("kind", "occasion")])
             statusIs 303
             assertHeader "Location" $
-              "http://localhost:3000/search/folders/" <> view <> "?kind=occasion"
+              "http://localhost:3000/search/folders/" <> view <> "?q=kind%3Aoccasion"
       leads "covers"
       checkRoute ListFoldersR
       leads "list"
@@ -125,7 +125,7 @@ handlerSpec = parallel $ withApp $ do
       login
       get (SearchR, [("kind", "Trip")])
       statusIs 303
-      assertHeader "Location" "http://localhost:3000/search/folders/covers?kind=trip"
+      assertHeader "Location" "http://localhost:3000/search/folders/covers?q=kind%3Atrip"
     it "is where the folders without a year are shown" $ do
       login
       let leads :: ByteString -> YesodExample App ()
@@ -176,31 +176,31 @@ handlerSpec = parallel $ withApp $ do
           assertHeader "Location" ("http://localhost:3000/search/" <> page)
     it "is folders for a search about the folder as a whole alone" $ do
       login
-      leadsTo [("country", "Spain")] "folders/covers?country=Spain"
-      leadsTo [("year", "2015")] "folders/covers?year=2015"
+      leadsTo [("country", "Spain")] "folders/covers?q=country%3DSpain"
+      leadsTo [("year", "2015")] "folders/covers?q=year%3A2015"
       leadsTo [("year", "2015"), ("country", "Spain"), ("all", "2")]
-        "folders/covers?year=2015&country=Spain&all=2"
+        "folders/covers?q=year%3A2015%20country%3DSpain"
     it "is pictures for a search with a term about the shot" $ do
       login
-      leadsTo [("person", "Ann")] "images/grid/0?person=Ann"
+      leadsTo [("person", "Ann")] "images/grid/0?q=person%3DAnn"
       leadsTo [("country", "Spain"), ("rating", "5"), ("all", "2")]
-        "images/grid/0?country=Spain&rating=5&all=2"
+        "images/grid/0?q=country%3DSpain%20rating%3A5"
       leadsTo [("month", "June"), ("day", "15th"), ("all", "2")]
-        "images/grid/0?month=June&day=15th&all=2"
+        "images/grid/0?q=month%3AJune%20day%3A15th"
     it "is pictures for the search for everything" $ do
       login
-      leadsTo [] "images/grid/0?all=0"
+      leadsTo [] "images/grid/0?q"
     it "is pictures in the view shown last, and folders in theirs" $ do
       login
       checkRoute ListImagesR
       checkRoute ListFoldersR
-      leadsTo [("person", "Ann")] "images/list?person=Ann"
-      leadsTo [("country", "Spain")] "folders/list?country=Spain"
+      leadsTo [("person", "Ann")] "images/list?q=person%3DAnn"
+      leadsTo [("country", "Spain")] "folders/list?q=country%3DSpain"
     it "is pictures also with the folders value of an old cookie" $ do
       login
       testSetCookie $
         (lastViewCookie False ViewImagesList) { setCookieValue = "folders-list" }
-      leadsTo [("person", "Ann")] "images/grid/0?person=Ann"
+      leadsTo [("person", "Ann")] "images/grid/0?q=person%3DAnn"
   describe "a search as text" $ do
     let leadsTo :: Text -> ByteString -> YesodExample App ()
         leadsTo typed page = do
@@ -293,7 +293,7 @@ handlerSpec = parallel $ withApp $ do
       statusIs 303
       assertHeader "Location" $
         "http://localhost:3000/search/folders/covers"
-        <> "?country=Spain&person=Bob&any=2"
+        <> "?q=country%3DSpain%20or%20person%3DBob"
     it "is the only search of its address" $ do
       login
       get (SearchR, [ ("q", "year:2015"), ("country", "Spain")
@@ -474,12 +474,11 @@ handlerSpec = parallel $ withApp $ do
         htmlCount ".search-steps a" 1
         bodyContains
           "?q=person%3Aann%20year%3A2021\" title=\"Previous: 2021\""
-      -- And in the stack notation for a search in it.
+      -- A search in the stack notation steps to searches as text too.
       get (ListImagesR, [("person", "~ann"), ("year", "2021"), ("all", "2")])
       statusIs 200
       htmlCount ".search-steps a" 1
-      bodyContains "year=2023&amp;all=2\" title=\"Next: 2023\""
-      bodyNotContains "?q="
+      bodyContains "?q=person%3Aann%20year%3A2023\" title=\"Next: 2023\""
     it "is what the viewer and the pages of a folder and a picture go by" $ do
       injectYears
       login

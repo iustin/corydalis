@@ -417,26 +417,18 @@ getSymbolAccess = do
   access <- hasAccessToStoragePaths
   return $ \s -> access || s /= TProblem
 
--- | The parameters that hold a search as text.
+-- | The parameters that hold a search as text, which is how the pages
+-- write a search in their links, whatever notation the address of
+-- the request has its own in.
 writtenSearchParams :: Atom -> UrlParams
 writtenSearchParams atom = [(searchTextParam, writeSearch atom)]
-
--- | How the pages of the current request write a search in their own
--- links: in the notation in which the request has its own. A request
--- with the text of a search ('searchTextParam') gets links with the
--- text; any other one, also without a search, gets them in the stack
--- notation, in which the application's links start a search.
-getSearchWriter :: Handler (Atom -> UrlParams)
-getSearchWriter =
-  maybe atomToParams (const writtenSearchParams) <$>
-    lookupGetParam searchTextParam
 
 -- | Returns the search of the request, refusing those using symbols
 -- the user can't search by (see 'getSymbolAccess'), and the
 -- parameters for the page's own links to keep it: those of the search
--- as it was read (in its canonical form, whatever form the address
--- had, and in its notation, see 'getSearchWriter'), and none for a
--- request without a search.
+-- as it was read (as text in its canonical form, whatever form and
+-- notation the address had, see 'writtenSearchParams'), and none for
+-- a request without a search.
 --
 -- The search is the text of the request, if it has one
 -- ('searchTextParam'): nothing else in the address is then read as a
@@ -456,8 +448,7 @@ getAtomParams = do
     [typed] -> either (searchMistake typed) return (readSearch typed)
     _       -> invalidArgs ["The text of the search (q) is given more than once"]
   requireSymbolsAccess (atomSymbols atom)
-  write <- getSearchWriter
-  return (if null params then [] else write atom, atom)
+  return (if null params then [] else writtenSearchParams atom, atom)
 
 -- | Answers a search as text that can't be read, given the text and
 -- what is wrong with it (see 'readSearch'): a page that says so and
@@ -525,10 +516,10 @@ viewerSearch atom = do
   void getPics
   ctx <- getContext
   images <- liftIO $ searchImages ctx atom
-  write <- getSearchWriter
   if Map.null (fst images)
-    then (write ConstTrue,) <$> liftIO (searchImages ctx ConstTrue)
-    else return (write atom, images)
+    then (writtenSearchParams ConstTrue,) <$>
+           liftIO (searchImages ctx ConstTrue)
+    else return (writtenSearchParams atom, images)
 
 -- | The parameters of a link to the search for one value of a symbol,
 -- or for what has no value of it: the search as text. The value is
@@ -777,10 +768,9 @@ searchContext :: Handler (Ctx, Config, [(Text, Text)], Atom, Text, Repository)
 searchContext = do
   ctx <- getContext
   (_, atom) <- getAtomParams
-  write <- getSearchWriter
   describe <- getSearchDescriber
   pics <- getPics
-  return (ctx, ctxConfig ctx, write atom, atom, describe atom, pics)
+  return (ctx, ctxConfig ctx, writtenSearchParams atom, atom, describe atom, pics)
 
 -- | Gets the top N and the rest of non-"unknown" items from a
 -- NameStats.
