@@ -1,0 +1,16 @@
+<div .container>
+  <div .row>
+    <div .col-md-1>
+    <div .col-md-10>
+      <div .card .border-warning #search-mistake>
+        <div .card-header>
+          This search can't be run
+        <div .card-body>
+          <p #search-mistake-what>
+            #{asSentence wrong}
+          $# The text as it was typed, to be corrected in place.
+          <form action=@{SearchR}>
+            <div .input-group>
+              <input type="text" .form-control aria-label="The search, to correct" name="q" value=#{typed} autofocus #search-again>
+              <button .btn .btn-secondary type="submit">
+                Search again

@@ -30,6 +30,7 @@ import           Handler.Browse   (getBrowseImagesR, getGridPageR)
 import           Handler.Cookies
 import           Handler.List     (getBrowseFoldersR, getListFoldersR,
                                    getListImagesR)
+import           Handler.Utils    (asSentence)
 import           Handler.Search   (getSearchR, getSearchViewR,
                                    getBestHandler)
 import           Handler.View     (getRandomImageInfoR)
@@ -195,12 +196,14 @@ handlerSpec = parallel $ withApp $ do
           get (SearchR, [("q", typed)])
           statusIs 303
           assertHeader "Location" ("http://localhost:3000/search/" <> page)
+        -- Refused, with a sentence that names these: the sentence, as
+        -- the boxes of the page have what was typed too.
         refuses :: [(Text, Text)] -> [Text] -> YesodExample App ()
         refuses params named =
           forM_ (SearchR : views) $ \route -> do
             get (route, params)
             statusIs 400
-            forM_ named $ bodyContains . unpack
+            forM_ named $ htmlAnyContain "#search-mistake-what" . unpack
         views = [ListImagesR, BrowseImagesR 0, ListFoldersR, BrowseFoldersR]
         -- Every page that reads a search, for the folders and the
         -- pictures of 'injectYears'.
@@ -289,7 +292,8 @@ handlerSpec = parallel $ withApp $ do
         "http://localhost:3000/search/folders/covers?q=year%3A2015"
     it "is refused with the sentence of its mistake" $ do
       login
-      refuses [("q", "(country:spain")] [mistakeText UnclosedParenthesis]
+      refuses [("q", "(country:spain")]
+        [asSentence (mistakeText UnclosedParenthesis)]
     it "is refused with the sentence of its misuse of a field" $ do
       login
       refuses [("q", "countri:spain")] ["countri", "country"]
@@ -307,7 +311,7 @@ handlerSpec = parallel $ withApp $ do
       forM_ searchPages $ \route -> do
         get (route, [("q", "(country:spain")])
         statusIs 400
-        bodyContains (unpack (mistakeText UnclosedParenthesis))
+        bodyContains (unpack (asSentence (mistakeText UnclosedParenthesis)))
       get (SearchViewR, [("q", "person:ann year:2023")])
       statusIs 303
       assertHeader "Location" $
@@ -318,13 +322,46 @@ handlerSpec = parallel $ withApp $ do
       bodyContains "2023%20Walk/1?q=person%3Aann"
     it "is refused when given twice" $ do
       login
-      refuses [("q", "year:2015"), ("q", "year:2016")] ["(q)"]
+      forM_ (SearchR : views) $ \route -> do
+        get (route, [("q", "year:2015"), ("q", "year:2016")])
+        statusIs 400
+        bodyContains "(q)"
+    it "is refused with a page that has it as it was typed, to be corrected" $ do
+      login
+      let typed = "Countri:italy  2021"
+      forM_ (SearchR : views) $ \route -> do
+        get (route, [("q", typed)])
+        statusIs 400
+        htmlCount "#search-mistake" 1
+        htmlAllContain "#search-mistake-what" "countri"
+        -- In the box of the navigation bar and in the page's own, both
+        -- of which search again.
+        htmlCount "#search-mistake form[action$=/search] #search-again" 1
+        checkSearchBoxes [typed, typed]
+    it "is refused in JSON when that is asked for" $ do
+      login
+      request $ do
+        setUrl ListImagesR
+        addGetParam "q" "countri:italy"
+        addRequestHeader ("Accept", "application/json")
+      statusIs 400
+      assertHeader "Content-Type" "application/json; charset=utf-8"
+      -- As an invalid request is answered, with what is wrong.
+      bodyContains "\"message\":\"Invalid Arguments\""
+      bodyContains "\"errors\""
+      bodyContains "countri"
+      bodyNotContains "search-mistake"
+    it "has no such page for an address in the stack notation" $ do
+      login
+      get (ListImagesR, [("year", "x")])
+      statusIs 400
+      htmlCount "#search-mistake" 0
     it "is refused with its own words shown as text, not as markup" $ do
       login
       forM_ (SearchR : views) $ \route -> do
         get (route, [("q", "year:\"<b>soon</b>\"")])
         statusIs 400
-        bodyContains "&lt;b&gt;soon"
+        htmlAnyContain "#search-mistake-what" "<b>soon"
         bodyNotContains "<b>soon"
     it "is refused to anonymous users for the symbols they can't search by" $ do
       injectProblemImage
@@ -396,7 +433,8 @@ handlerSpec = parallel $ withApp $ do
       login
       get (SearchR, [("q", "Countri:italy  AND (")])
       statusIs 400
-      checkSearchBoxes ["Countri:italy  AND ("]
+      -- Also in the box of the page that says what is wrong.
+      checkSearchBoxes (replicate 2 "Countri:italy  AND (")
     it "leaves the search box empty on a page that has no search as text" $ do
       injectYears
       login
