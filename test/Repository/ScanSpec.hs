@@ -81,6 +81,7 @@ withScanBlockedRendering ctx0 prepare during = do
   ctx <- atomically $ do
     scanTools <- newToolLimits 1 defaultScanToolTimeout
     initContext config (ctxLogger ctx0) renderTools scanTools
+                defaultSearchCacheSize
   case cfgOutputDirs config of
     outRoot:_ -> do
       let dir = outRoot </> "2020" </> "2020-01-01-trip"
@@ -342,6 +343,7 @@ spec = parallel $ do
           renderTools <- newToolLimits 1 defaultRenderToolTimeout
           scanTools <- newToolLimits 1 defaultScanToolTimeout
           initContext config (ctxLogger ctx0) renderTools scanTools
+                      defaultSearchCacheSize
         loaded <- scanAll restarted
         repoStatus loaded `shouldSatisfy` isFinished
         repoSerial loaded `shouldBe` repoSerial final
@@ -354,6 +356,7 @@ spec = parallel $ do
         ctx <- atomically $ do
           renderTools <- newToolLimits 1 defaultRenderToolTimeout
           initContext config (ctxLogger ctx0) renderTools scanTools
+                      defaultSearchCacheSize
         case cfgOutputDirs config of
           outRoot:_ -> do
             let dir = outRoot </> "2020" </> "2020-01-01-trip"
@@ -439,6 +442,7 @@ spec = parallel $ do
               renderTools <- newToolLimits 1 renderTimeout
               scanTools <- newToolLimits 1 scanTimeout
               initContext config (ctxLogger ctx0) renderTools scanTools
+                          defaultSearchCacheSize
             case cfgOutputDirs config of
               outRoot:_ -> do
                 -- Folders are two levels below the base directory, and
@@ -588,7 +592,7 @@ spec = parallel $ do
             let logfn level msg = atomicModifyIORef' logs (\l -> ((level, fromLogStr msg):l, ()))
             ctx <- atomically $
               initContext (ctxConfig ctx0) logfn (ctxRenderToolLimits ctx0)
-                (ctxScanToolLimits ctx0)
+                (ctxScanToolLimits ctx0) defaultSearchCacheSize
             return (ctx, readIORef logs)
           loggedErrors = map snd . filter ((== LevelError) . fst)
       it "logs scan failures" $ \ctx0 -> do

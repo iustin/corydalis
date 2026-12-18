@@ -218,6 +218,7 @@ makeFoundation appSettings = do
         renderTools <- newRenderToolLimits appSettings
         scanTools <- newScanToolLimits appSettings
         initContext config logfn renderTools scanTools
+                    (appSearchCacheSize appSettings)
       -- The user to check unknown users' passwords against, at login.
       appDummyLoginUser <- makeDummyLoginUser
 

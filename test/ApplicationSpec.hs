@@ -55,6 +55,8 @@ import           Application                          (defaultCacheControl,
                                                        requestLoggerSettings,
                                                        shutdownApp)
 import           Cache                                (cacheTempDir)
+import qualified Data.Cache.WeightedLRU               as LRU
+import           Repository.State                     (SearchCache (..))
 import           Settings                             (AppSettings (..),
                                                        RequestLogging (..))
 import           Settings.Development                 (SiteKind (..),
@@ -163,6 +165,13 @@ spec = do
         let ctx = appContext foundation
         tlTimeout (ctxRenderToolLimits ctx) `shouldBe` 7000000
         tlTimeout (ctxScanToolLimits ctx) `shouldBe` 11000000
+  it "gives the search cache its configured size" $
+    bracket setTempDir cleanupTempDir $ \tempDir -> do
+      settings <- loadSettings >>= updateSettings tempDir
+      let sized = settings { appSearchCacheSize = 1234 }
+      bracket (makeFoundation sized) shutdownApp $ \foundation -> do
+        cache <- readTVarIO (ctxSearchCache (appContext foundation))
+        LRU.limit (scResults cache) `shouldBe` 1234
  describe "request logging" $ do
   it "doesn't log the password in the detailed format" $ do
     logged <- logOfLogin False RequestLoggingDetailed

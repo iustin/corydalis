@@ -83,6 +83,14 @@ ip-from-header: "_env:IP_FROM_HEADER:false"
 # scan-tool-slots: 4
 # scan-tool-timeout: 600
 
+# How many pictures the results of the latest searches may hold, all
+# searches together (each search also counts one); the least recently
+# used searches are dropped to make room, and a search with as many
+# pictures or more is kept alone, dropping all the others. Each picture
+# takes up to about 150 bytes, so the default, half a million, takes up
+# to about 75 MB; 0 keeps only the latest search.
+# search-cache-size: 500000
+
 # Custom message to show on login page
 #login-msg:      "Hello, *brave* user!"
 

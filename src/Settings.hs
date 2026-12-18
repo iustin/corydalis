@@ -149,6 +149,9 @@ data AppSettings = AppSettings
     , appScanToolTimeout :: Int
     -- ^ How long such a run may take, in microseconds, before it is
     -- stopped, and the exif data of its files fails.
+    , appSearchCacheSize :: Int
+    -- ^ How many pictures the cached search results may hold, all
+    -- searches together (zero or more).
 
     , appLoginMessage   :: Maybe Text
     -- ^ Extra message to show on login page.
@@ -225,6 +228,12 @@ instance FromJSON AppSettings where
           parseToolLimits o "render" defaultRenderToolTimeout
         (appScanToolSlots, appScanToolTimeout) <-
           parseToolLimits o "scan" defaultScanToolTimeout
+        -- Not in the pictures' configuration ('Config'), as a change to
+        -- that makes the next start scan the library again.
+        appSearchCacheSize <- o .:? "search-cache-size" .!= defaultSearchCacheSize
+        when (appSearchCacheSize < 0) $
+          parseFail $ "Invalid search-cache-size (must not be negative): " ++
+            show appSearchCacheSize
         appLoginMessage   <- o .:? "login-msg"
         appHomeMessage    <- o .:? "home-msg"
         appRequestLogging <- o .:? "request-logging" .!= defaultRequestLogging

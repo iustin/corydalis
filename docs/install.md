@@ -508,6 +508,19 @@ nobody notices. The maximum age can be changed, in hours, with the
 changed, or the user is deleted or logged out with `db-util` (see
 above).
 
+### Search results in memory
+
+Corydalis keeps the results of the latest searches in memory, so that
+the pages of a search (the grid, the list, the viewer, and the steps
+from one picture to the next) don't search again. It keeps them for up
+to half a million pictures, all searches together, which takes up to
+about 75 MB; the least recently used searches are dropped to make room,
+and a search with as many pictures or more is kept on its own, dropping
+all the others. The `search-cache-size` setting changes this number of
+pictures: lower it on a machine short of memory, or raise it for a large
+library that several people browse at once. With 0, only the latest
+search is kept. The results are dropped each time a scan finishes.
+
 ### Private directories
 
 Some files must not be readable by other users on the machine: the

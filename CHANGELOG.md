@@ -104,6 +104,10 @@
   summer time, instead of always in UTC (see "Time zone" in the
   installation guide); the settings page shows that zone, and the
   status page warns about an unknown one.
+- The results of the latest searches are kept for up to a number of
+  pictures, all searches together, instead of for the last ten
+  searches whatever their size: half a million pictures by default
+  (about 75 MB), changed with the new `search-cache-size` setting.
 
 ### Fixed bugs
 

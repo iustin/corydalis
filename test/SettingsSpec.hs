@@ -60,6 +60,7 @@ loadSettingsWith values =
 spec :: Spec
 spec = do
   sessionMaxAgeSpec
+  searchCacheSizeSpec
   siteSpec
   loggingSpec
   secureSessionsSpec
@@ -311,6 +312,22 @@ sessionMaxAgeSpec = describe "session-max-age" $ do
       `shouldThrow` anyException
     loadSettingsWith [object ["session-max-age" .= (-1 :: Int)]]
       `shouldThrow` anyException
+
+searchCacheSizeSpec :: Spec
+searchCacheSizeSpec = describe "search-cache-size" $ do
+  let load size = appSearchCacheSize <$>
+        loadSettingsWith [object ["search-cache-size" .= (size :: Int)]]
+  it "defaults to half a million pictures" $ do
+    settings <- loadSettingsWith []
+    appSearchCacheSize settings `shouldBe` 500000
+  it "accepts a size, also zero" $ do
+    load 1000 `shouldReturn` 1000
+    load 0 `shouldReturn` 0
+  it "refuses a negative size" $
+    -- The error names the setting and the value.
+    load (-1) `shouldThrow` \e ->
+      let msg = show (e :: SomeException)
+      in all (`isInfixOf` msg) ["search-cache-size", "-1"]
 
 siteSpec :: Spec
 siteSpec = describe "site" $ do
