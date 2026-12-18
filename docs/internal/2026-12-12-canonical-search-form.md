@@ -1,6 +1,10 @@
 # The canonical form of a search
 
-Date: 2026-12-12. Status: accepted.
+Date: 2026-12-12. Status: accepted. The parser and the writer of the
+stack notation that it names (`atomToParams`) were removed on
+2026-12-18; the builders and the form stay, for the search language:
+see [the search
+language](2026-12-17-search-language.md#part-11-the-stack-notation-removed-2026-12-18).
 
 ## Context
 
