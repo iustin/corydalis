@@ -252,13 +252,13 @@ spec = parallel $ do
         login
         request $ do
           setUrl $ ViewR "nav-b" "1"
-          addGetParam "folder" "nav-a"
+          addGetParam "q" "folder=nav-a"
         statusIs 200
         -- Its neighbours are the pictures that the search finds around
         -- it: here, none after it, where the folder has another.
         request $ do
           setUrl $ ImageInfoR "nav-b" "1"
-          addGetParam "folder" "nav-a"
+          addGetParam "q" "folder=nav-a"
         statusIs 200
         v <- responseJson
         jsonShouldBe v ["current", "view"] "http://localhost:3000/view/nav-b/1?q=folder%3Dnav-a"
@@ -270,7 +270,7 @@ spec = parallel $ do
         login
         request $ do
           setUrl $ ImageInfoR "f" "d_02"
-          addGetParam "folder" "nav-a"
+          addGetParam "q" "folder=nav-a"
         statusIs 200
         v <- responseJson
         jsonShouldBe v ["current", "name"] "d_02"
@@ -281,10 +281,10 @@ spec = parallel $ do
         addNavigationImages
         login
         -- A search for folders, and one for pictures that finds none.
-        forM_ [("kind", "vacation"), ("folder", "nav-z")] $ \(name, value) -> do
+        forM_ ["kind:vacation", "folder=nav-z"] $ \typed -> do
           request $ do
             setUrl $ ImageInfoR "nav-b" "1"
-            addGetParam name value
+            addGetParam "q" typed
           statusIs 200
           v <- responseJson
           jsonShouldBe v ["current", "view"] "http://localhost:3000/view/nav-b/1?q"
@@ -293,16 +293,16 @@ spec = parallel $ do
           -- The page of the viewer has the same.
           request $ do
             setUrl $ ViewR "nav-b" "1"
-            addGetParam name value
+            addGetParam "q" typed
           statusIs 200
           bodyContains "/image/info/nav-b/2?q"
-          bodyNotContains (unpack (name <> "=" <> value))
+          bodyNotContains "?q="
           request $ do
             setUrl RandomImageInfoR
-            addGetParam name value
+            addGetParam "q" typed
           statusIs 200
           bodyContains "?q"
-          bodyNotContains (unpack (name <> "=" <> value))
+          bodyNotContains "?q="
       it "picks a random picture among those that the search finds" $ do
         addNavigationImages
         login
@@ -310,7 +310,7 @@ spec = parallel $ do
         forM_ [1 .. 10 :: Int] $ \_ -> do
           request $ do
             setUrl RandomImageInfoR
-            addGetParam "folder" "nav-a"
+            addGetParam "q" "folder=nav-a"
           statusIs 200
           v <- responseJson
           jsonShouldBe v ["current", "info"] "http://localhost:3000/image/info/nav-a/1?q=folder%3Dnav-a"
@@ -321,11 +321,11 @@ spec = parallel $ do
         checkNotFound $ ImageInfoR "nav-b" "3"
         request $ do
           setUrl $ ViewR "nav-b" "3"
-          addGetParam "folder" "nav-a"
+          addGetParam "q" "folder=nav-a"
         statusIs 404
         request $ do
           setUrl $ ImageInfoR "nav-b" "3"
-          addGetParam "folder" "nav-a"
+          addGetParam "q" "folder=nav-a"
         statusIs 404
     describe "image information" $ do
       it "returns the navigation information for an image" $ do
@@ -420,7 +420,7 @@ spec = parallel $ do
         login
         request $ do
           setUrl $ ImageInfoR "f" "d_02"
-          addGetParam "filename" "~d_0"
+          addGetParam "q" "filename:d_0"
         statusIs 200
         v <- responseJson
         -- All four images match, and are sorted by name (none has a
@@ -432,7 +432,7 @@ spec = parallel $ do
         login
         request $ do
           setUrl $ ImageInfoR "nav-b" "2"
-          addGetParam "folder" "nav-b"
+          addGetParam "q" "folder=nav-b"
         statusIs 200
         v <- responseJson
         -- The search limits the images to the folder.

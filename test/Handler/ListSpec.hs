@@ -37,6 +37,7 @@ import           Handler.Widgets      (CoverBox (..), coverSizes,
                                        defaultAspect, previewSrcSize,
                                        previewWidths)
 import           Indexer
+import           SearchLanguage       (writeSearch)
 import           Repository
 import           Repository.Scan      (launchScanFileSystem, waitForScan)
 import           Utils.Timestamp      (Timestamp (..))
@@ -170,12 +171,12 @@ spec = parallel $ withApp $ do
     htmlCount "#itemlist td[data-sort]" 0
   it "refuses a search for the kind of the folders without an event" $ do
     login
-    forM_ [[("kind", "noevent")], [("no-kind", "")]] $ \params ->
-      checkRouteIsWithParams ListFoldersR params 400
+    forM_ ["kind:noevent", "no:kind"] $ \typed ->
+      checkRouteIsWithParams ListFoldersR [("q", typed)] 400
   it "refuses a search by a keyword that a kind had before" $ do
     login
     forM_ ["generic", "grand-vacation", "grand vacation"] $ \old ->
-      checkRouteIsWithParams ListFoldersR [("kind", old)] 400
+      checkRouteIsWithParams ListFoldersR [("q", "kind:\"" <> old <> "\"")] 400
   it "lists the kinds of events under their name" $ do
     login
     get ("/list/event-kinds" :: Text)
@@ -184,8 +185,8 @@ spec = parallel $ withApp $ do
     forM_ ["/list/event-kind", "/list/kinds" :: Text] $ \former -> do
       get former
       statusIs 404
-    checkRouteIsWithParams ListFoldersR [("kind", "birthday")] 200
-    checkRouteIsWithParams ListFoldersR [("event-kind", "birthday")] 400
+    checkRouteIsWithParams ListFoldersR [("q", "kind:birthday")] 200
+    checkRouteIsWithParams ListFoldersR [("q", "event-kind:birthday")] 400
   it "has the page of the events under their plural" $ do
     login
     get ("/list/events" :: Text)
@@ -445,8 +446,8 @@ spec = parallel $ withApp $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [ dated config "2024-03-02 Hike" "1" 2024 3 2 ]
       login
-      checkRouteIsWithParams BrowseFoldersR [("year", "2024")] 200
-      htmlAnyContain ".summary" "taken in the year 2024"
+      checkRouteIsWithParams BrowseFoldersR [("q", "year:2024")] 200
+      htmlAnyContain ".summary" "year:2024"
       htmlCount ".toolbar .nav-link[href$=/search/folders/list?q=year%3A2024]" 1
       htmlCount ".folder-tile a[href$=?q=year%3A2024]" 1
       htmlCount ".tools .dropdown-item" 3
@@ -465,9 +466,9 @@ spec = parallel $ withApp $ do
             forM_ ["Outing", "Plain", "Usual"] $ \name ->
               htmlCount ("tr[data-name=" <> name <> "]")
                         (if name `elem` names then 1 else 0)
-      lists [("event", "~")] ["Outing"]
-      lists [("event", "~outing")] ["Outing"]
-      lists [("no-event", "")] ["Plain", "Usual"]
+      lists [("q", "event:\"\"")] ["Outing"]
+      lists [("q", "event:outing")] ["Outing"]
+      lists [("q", "no:event")] ["Plain", "Usual"]
     it "finds the folders whose event is of a kind, or of a category of kinds" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       let names = ["Outing", "Party", "Plain"]
@@ -480,13 +481,10 @@ spec = parallel $ withApp $ do
             forM_ names $ \name ->
               htmlCount ("tr[data-name=" <> name <> "]")
                         (if name `elem` found then 1 else 0)
-      lists [("kind", "getaway")] ["Outing"]
-      lists [("kind", "trip")] ["Outing"]
-      lists [("kind", "yearly")] ["Party"]
-      lists [("kind", "vacation")] []
-      -- A category is described by its kinds.
-      checkRouteIsWithParams ListFoldersR [("kind", "trip")] 200
-      bodyContains "is a trip (a work trip, a getaway or a vacation)"
+      lists [("q", "kind:getaway")] ["Outing"]
+      lists [("q", "kind:trip")] ["Outing"]
+      lists [("q", "kind:yearly")] ["Party"]
+      lists [("q", "kind:vacation")] []
     it "doesn't lead to pictures from a search that can't find any" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages
@@ -495,7 +493,7 @@ spec = parallel $ withApp $ do
       changeFolder "2024-05-01 Trip" $ \dir -> dir { pdEvent = declaredEvent GetawayEvent }
       login
       forM_ [BrowseFoldersR, ListFoldersR] $ \route -> do
-        checkRouteIsWithParams route [("kind", "getaway")] 200
+        checkRouteIsWithParams route [("q", "kind:getaway")] 200
         htmlCount "tr[data-kind=getaway], .folder-tile[data-kind=getaway]" 1
         htmlCount ".tools button[disabled]" 1
         htmlAllContain ".tools button[disabled]" "Pictures"
@@ -504,8 +502,8 @@ spec = parallel $ withApp $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [ dated config "2024-03-02 Hike" "1" 2024 3 2 ]
       login
-      checkRouteIsWithParams ListFoldersR [("year", "2024"), ("keep-view", "1")] 200
-      htmlAnyContain ".summary" "taken in the year 2024"
+      checkRouteIsWithParams ListFoldersR [("q", "year:2024"), ("keep-view", "1")] 200
+      htmlAnyContain ".summary" "year:2024"
       htmlCount "tbody tr" 1
       htmlCount "a[href*=keep-view]" 0
       htmlCount ".toolbar .nav-link[href$=/search/folders/covers?q=year%3A2024]" 1
@@ -585,7 +583,7 @@ spec = parallel $ withApp $ do
         , exifImage config "Scans" "1" id ]
       login
       let coversize = tshow (cfgThumbnailSize config)
-      checkRouteIsWithParams ListFoldersR [("year", "2024")] 200
+      checkRouteIsWithParams ListFoldersR [("q", "year:2024")] 200
       htmlCount "table#folderlist.sortable tbody tr" 2
       -- An event: its name without the date, which has its own
       -- column, with the days; and its kind.
@@ -627,7 +625,7 @@ spec = parallel $ withApp $ do
       injectImages
         [ dated config ("2023-06-0" <> tshow n <> " Trip") (tshow d) 2023 6 d
         | n <- [1, 2 :: Int], d <- [1..4] ]
-      checkRouteIsWithParams ListFoldersR [("year", "2023")] 200
+      checkRouteIsWithParams ListFoldersR [("q", "year:2023")] 200
       htmlCount "tbody tr" 2
       htmlCount ".events-switch" 0
     it "lists all the folders at first when they are few" $ do
@@ -660,7 +658,7 @@ spec = parallel $ withApp $ do
                    , dated config "2024-04-02 Walk" "1" 2024 4 2
                    , dated config "2023-04-02 Walk" "1" 2023 4 2 ]
       login
-      checkRouteIsWithParams ListFoldersR [("year", "2024")] 200
+      checkRouteIsWithParams ListFoldersR [("q", "year:2024")] 200
       htmlCount ".jump-menu a" 2
       htmlAnyContain ".jump-menu a" "March"
       bodyContains "href=\"#m2024-04\""
@@ -701,22 +699,22 @@ spec = parallel $ withApp $ do
         , exifImage config "2024-03-01 Mix" "b" id
         ]
       login
-      checkRouteIsWithParams ListFoldersR [("person", "Ann"), ("person", "Bob")] 200
+      checkRouteIsWithParams ListFoldersR [("q", "person=Ann person=Bob")] 200
       htmlCount "table#folderlist tbody tr" 1
       htmlCount "table#folderlist a[href*=/view/]" 0
-      htmlCount "table#folderlist a[href*=/folder/2024-02-01%20Party?q=][href*=person%3DAnn][href*=person%3DBob]" 2
-      checkRouteIsWithParams (FolderR "2024-02-01 Party") [("person", "Ann"), ("person", "Bob")] 200
+      htmlCount "table#folderlist a[href$=/folder/2024-02-01%20Party?q=person%3DAnn%20person%3DBob]" 2
+      checkRouteIsWithParams (FolderR "2024-02-01 Party") [("q", "person=Ann person=Bob")] 200
       -- Its pictures keep the search, which the viewer then counts as
       -- the search for everything, as it finds no picture.
-      htmlCount "a.grid-item[href*=?q=][href*=person%3DAnn][href*=person%3DBob]" 2
-      htmlCount "a.slideshow[href*=?q=][href*=person%3DAnn][href*=person%3DBob]" 1
-      checkRouteIsWithParams (ViewR "2024-02-01 Party" "p1") [("person", "Ann"), ("person", "Bob")] 200
+      htmlCount "a.grid-item[href$=?q=person%3DAnn%20person%3DBob]" 2
+      htmlCount "a.slideshow[href$=?q=person%3DAnn%20person%3DBob]" 1
+      checkRouteIsWithParams (ViewR "2024-02-01 Party" "p1") [("q", "person=Ann person=Bob")] 200
       bodyContains "/view/2024-02-01%20Party/p1?q"
-      checkRouteIsWithParams ListFoldersR [("status", "orphaned")] 200
+      checkRouteIsWithParams ListFoldersR [("q", "status:orphaned")] 200
       htmlCount "table#folderlist tbody tr" 1
       htmlCount "table#folderlist a[href*=/view/]" 0
       htmlCount "table#folderlist a[href$=/folder/2024-03-01%20Mix?q=status%3Aorphaned]" 2
-      checkRouteIsWithParams (FolderR "2024-03-01 Mix") [("status", "orphaned")] 200
+      checkRouteIsWithParams (FolderR "2024-03-01 Mix") [("q", "status:orphaned")] 200
   describe "the steps of a search by year" $ do
     let injectYears = do
           config <- ctxConfig . appContext <$> getTestYesod
@@ -728,7 +726,7 @@ spec = parallel $ withApp $ do
     it "lead the folders to the nearest years with folders" $ do
       injectYears
       login
-      checkRouteIsWithParams BrowseFoldersR [("year", "2024")] 200
+      checkRouteIsWithParams BrowseFoldersR [("q", "year:2024")] 200
       htmlCount ".page-head .search-steps a" 2
       htmlCount ".page-head .search-steps a[href$=/search/folders/covers?q=year%3A2022]" 1
       htmlCount ".page-head .search-steps a[href$=/search/folders/covers?q=year%3A2025]" 1
@@ -736,38 +734,37 @@ spec = parallel $ withApp $ do
       bodyContains "title=\"Next: 2025\""
       bodyContains "aria-label=\"Step through the years\""
       -- The list steps to the list, and the last year to none.
-      checkRouteIsWithParams ListFoldersR [("year", "2025")] 200
+      checkRouteIsWithParams ListFoldersR [("q", "year:2025")] 200
       htmlCount ".page-head .search-steps a" 1
       htmlCount ".page-head .search-steps a[href$=/search/folders/list?q=year%3A2024]" 1
       htmlCount ".page-head .search-steps button[disabled]" 1
       -- Also from a year without folders.
-      checkRouteIsWithParams BrowseFoldersR [("year", "2023")] 200
+      checkRouteIsWithParams BrowseFoldersR [("q", "year:2023")] 200
       bodyContains "Nothing found"
       htmlCount ".page-head .search-steps a[href$=/search/folders/covers?q=year%3A2022]" 1
       htmlCount ".page-head .search-steps a[href$=/search/folders/covers?q=year%3A2024]" 1
-      checkRouteIsWithParams ListFoldersR [("year", "2023")] 200
+      checkRouteIsWithParams ListFoldersR [("q", "year:2023")] 200
       htmlCount ".page-head .search-steps a[href$=/search/folders/list?q=year%3A2024]" 1
     it "lead the pictures to the nearest years with pictures" $ do
       injectYears
       login
-      checkRouteIsWithParams ListImagesR [("year", "2022")] 200
+      checkRouteIsWithParams ListImagesR [("q", "year:2022")] 200
       htmlCount ".search-head .search-steps a" 1
       htmlCount ".search-head .search-steps a[href$=/search/images/list?q=year%3A2024]" 1
       -- Also from a year without pictures.
-      checkRouteIsWithParams ListImagesR [("year", "2023")] 200
+      checkRouteIsWithParams ListImagesR [("q", "year:2023")] 200
       htmlCount ".search-head .search-steps a" 2
     it "keep the rest of the search" $ do
       injectYears
       login
-      -- The address is year=2024&type=image: the test's requests have
-      -- their parameters in reverse. The link keeps that order.
-      checkRouteIsWithParams BrowseFoldersR [("type", "image"), ("year", "2024")] 200
+      -- The link keeps the order of the terms.
+      checkRouteIsWithParams BrowseFoldersR [("q", "year:2024 type:image")] 200
       htmlCount ".page-head .search-steps a[href$=/search/folders/covers?q=year%3A2022%20type%3Aimage]" 1
     it "aren't there without one year to step" $ do
       injectYears
       login
-      forM_ [ [], [("year", ">2022")], [("no-year", "")]
-            , [("year", "2022"), ("year", "2024")] ] $ \params -> do
+      forM_ [ [], [("q", "year>2022")], [("q", "no:year")]
+            , [("q", "year:2022 year:2024")] ] $ \params -> do
         checkRouteIsWithParams BrowseFoldersR params 200
         htmlCount ".search-steps" 0
         checkRouteIsWithParams ListImagesR params 200
@@ -785,7 +782,7 @@ spec = parallel $ withApp $ do
       declare "2024-05-01 Party" "Apple & pear"
       declare "2023-12-24 Dinner" "Zoo"
       login
-      checkRouteIsWithParams BrowseFoldersR [("event", "Hike")] 200
+      checkRouteIsWithParams BrowseFoldersR [("q", "event=Hike")] 200
       htmlCount ".page-head .search-steps a" 2
       htmlCount ".page-head .search-steps a[href$=/search/folders/covers?q=event%3DZoo]" 1
       bodyContains "/search/folders/covers?q=event%3D%22Apple%20%26%20pear%22\""
@@ -793,23 +790,23 @@ spec = parallel $ withApp $ do
       bodyContains "title=\"Next: Apple &amp; pear\""
       bodyContains "aria-label=\"Step through the events\""
       -- A name that an address has to encode leads back.
-      checkRouteIsWithParams BrowseFoldersR [("event", "Apple & pear")] 200
+      checkRouteIsWithParams BrowseFoldersR [("q", "event=\"Apple & pear\"")] 200
       htmlCount ".page-head .search-steps a" 1
       htmlCount ".page-head .search-steps button[disabled]" 1
       bodyContains "title=\"Previous: Hike\""
       -- A part of a name, a name that no folder declares, and an event
       -- with a year don't step.
-      forM_ [ [("event", "~Hik")], [("event", "Walk")]
-            , [("year", "2024"), ("event", "Hike")] ] $ \params -> do
+      forM_ [ [("q", "event:hik")], [("q", "event=Walk")]
+            , [("q", "year:2024 event=Hike")] ] $ \params -> do
         checkRouteIsWithParams BrowseFoldersR params 200
         htmlCount ".search-steps" 0
-      checkRouteIsWithParams ListImagesR [("event", "Hike")] 200
+      checkRouteIsWithParams ListImagesR [("q", "event=Hike")] 200
       htmlCount ".search-steps" 0
   it "links the pictures to their pages and to their folders within the search" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages [exifImage config "list-a" "img1" id]
     login
-    checkRouteIsWithParams ListImagesR [("folder", "list-a")] 200
+    checkRouteIsWithParams ListImagesR [("q", "folder=list-a")] 200
     htmlCount "#imagelist a[href$=/folder/list-a/images/img1?q=folder%3Dlist-a]" 1
     htmlCount "#imagelist a[href$=/folder/list-a?q=folder%3Dlist-a]" 1
   it "keeps the folders of the pictures in the order of the folders' views" $ do
@@ -817,7 +814,7 @@ spec = parallel $ withApp $ do
     -- Named so that their order by name is not that of their days.
     injectImages [dated config "b" "1" 2024 1 2, dated config "a" "1" 2024 1 3]
     login
-    checkRouteIsWithParams ListImagesR [("all", "0")] 200
+    checkRouteIsWithParams ListImagesR [("q", "")] 200
     -- The table sorts its rows by the folders' places, not by name.
     htmlCount "#imagelist td[data-sort=00000000] a[href$=/folder/b?q]" 1
     htmlCount "#imagelist td[data-sort=00000001] a[href$=/folder/a?q]" 1
@@ -835,7 +832,7 @@ spec = parallel $ withApp $ do
     forM_ [minBound..maxBound] $ \fclass ->
       it ("validates folder class " ++ show fclass) $ do
         login
-        checkRouteIsWithParams ListImagesR (atomToParams (FClass fclass)) 200
+        checkRouteIsWithParams ListImagesR [("q", writeSearch (FClass fclass))] 200
         bodyContains "not able to match files"
   describe "problems" $ do
     it "lists them to logged in users" $ do

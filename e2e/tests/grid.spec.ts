@@ -519,7 +519,9 @@ test.describe('in a tall window', () => {
   test('a search that fits on a page asks for no other', async ({ page }) => {
     const further = furtherPages(page);
     // A folder of the sample library: six pictures.
-    await page.goto(`${GRID_URL}?folder=${encodeURIComponent(FOLDER)}`);
+    await page.goto(
+      `${GRID_URL}?q=${encodeURIComponent(`folder="${FOLDER}"`)}`,
+    );
     await expect(items(page)).toHaveCount(6);
     await expect(page.locator('#howmany')).toHaveText('6');
     // The grid ends inside the window, but there is nothing more to
