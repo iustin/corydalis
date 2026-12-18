@@ -9,9 +9,11 @@ text](#part-4-the-atoms-back-to-text-2026-12-17), [the plain
 word](#part-5-the-plain-word-2026-12-17), [the text in an
 address](#part-6-the-text-in-an-address-2026-12-17), [the search
 box](#part-7-the-search-box-2026-12-18), [the quick search
-removed](#part-8-the-quick-search-removed-2026-12-18) and [a search
+removed](#part-8-the-quick-search-removed-2026-12-18), [a search
 shown, corrected and
-explained](#part-9-a-search-shown-corrected-and-explained-2026-12-18).
+explained](#part-9-a-search-shown-corrected-and-explained-2026-12-18)
+and [the links in the
+language](#part-10-the-links-in-the-language-2026-12-18).
 
 ## Context
 
@@ -1162,3 +1164,65 @@ hand falls behind the fields.
   use, in lower case and without a full stop; only the page makes
   sentences of them.
 
+## Part 10: the links in the language (2026-12-18)
+
+### Context
+
+The search box sends the text of a search, and a page reached with
+it writes its own links with the text (part 6). Every other search
+still started in the stack notation: the links to the search for one
+value (a city of a folder, a person of a picture, a row of a list of
+values, a button of the home page), the redirects to the folders of a
+year, and the searches of the curation page and of the home page's
+"on this date". Their pages answered in the same notation, so the
+application had two kinds of addresses for one search, a page told
+its search in words or as text depending on where it came from, and
+the search box was filled on some pages only (part 9).
+
+### Decision
+
+**Every link of the application writes its search as text.** The
+links to one value build the atom for the value of the symbol and
+write it with the language (`valueSearchParams`): `country=Italy` for
+the whole value of a text field, `rating:5` and `kind:birthday` for a
+number and a fixed value, `no:country` for what has no value. The
+value is taken as the lists of values have it, so a name with any
+characters is the whole value, and a list that groups its numbers
+links to the comparison or the range of a group.
+
+**The pages write text whatever their address has.** A page that
+writes its links in the notation of its own address keeps the two
+kinds of addresses alive; with the application's links in the
+language there is nothing left to answer in the stack notation, so
+the pages write text alone (`writtenSearchParams`). An address in the
+stack notation is still read, and leads on to addresses with text.
+
+**The tests ask as the application does.** The tests of the pages
+ask their searches as text, so that they keep their meaning when the
+stack notation is no longer read.
+
+### Alternatives
+
+**A term that finds the values that contain the text**
+(`country:italy`) in the links to one value. Rejected: such a link
+stands for one value, and `country:man` would also find Germany and
+Oman for a country named Man; the whole value is what the link wrote
+before.
+
+**Writing the address of a year without a value that can be a year**
+(`/search/folders/by-year/soon`) as no search at all. Rejected: the
+address has what was asked, so its page can say what is wrong with
+it, as for a text typed in the box; the link is written as the term
+that was asked (`year=soon`).
+
+### Consequences
+
+- The application's own addresses have the search in `q` alone, so
+  their pages tell the search by its text and have it in the search
+  box.
+- The search for everything, where a link keeps it, is the empty
+  text (`?q`).
+- The lists still name the groups of their numbers by a text that
+  has the comparison in front or is a range (`<=0.95`, `2..2.5`),
+  which only the reader of a value alone understands (`buildAtom`);
+  the link of a group is written from the atom, in the language.

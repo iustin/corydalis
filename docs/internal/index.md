@@ -87,6 +87,8 @@ each with these sections.
 - 2026-12-17: [Folders or pictures: what a search is shown as](2026-12-17-folders-or-pictures.md)
   (extended on 2026-12-17 with the alternatives that find nothing)
 - 2026-12-17: [A search language written as text](2026-12-17-search-language.md)
+  (extended on 2026-12-17 and 2026-12-18 with a part for each step
+  of building it)
 
 The records dated before 2026-11-28 were written on that day, after
 the fact, from the pull requests, commit messages and investigation
