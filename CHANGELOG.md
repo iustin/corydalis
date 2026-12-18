@@ -105,6 +105,8 @@
   sources and event kinds in their own order, rather than sorting them
   by their names; values with decimals, such as shutter speeds, used
   to come out of order.
+- The list of flash sources links its row of the pictures without
+  flash information to their search; the link led to an error.
 - A capture time that the file gives without a time zone (many
   cameras record none) is shown without one, no longer as a time in
   UTC.
