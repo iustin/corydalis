@@ -83,10 +83,7 @@ data SearchCache = SearchCache
   }
 
 -- | The key of a search in the cache: the search itself, as its atoms
--- are shown. Its address in the stack notation would not do: there,
--- the search for a whole value that begins with a tilde is written as
--- the search for the values that contain the rest (@~ita@), so two
--- searches would share their results.
+-- are shown, so that no two searches share their results.
 searchKey :: Atom -> Text
 searchKey = tshow
 

@@ -530,8 +530,7 @@ valueSearchParams symbol value =
   [(searchTextParam, maybe (printSearch asked) writeSearch found)]
   where
     name = symbolName symbol
-    wholeText = Just . OpEqual . TS.fromText
-    found = maybe (buildMissingAtom symbol) (buildAtom wholeText symbol) value
+    found = maybe (buildMissingAtom symbol) (buildAtom symbol) value
     asked = case value of
       Just whole -> TermField name Equal [Single whole]
       Nothing    -> TermField "no" Colon [Single name]

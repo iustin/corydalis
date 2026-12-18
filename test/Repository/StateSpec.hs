@@ -30,8 +30,7 @@ import           Data.Time        (LocalTime (..), ZonedTime (..),
 import           System.IO.Unsafe (unsafePerformIO)
 
 import           Indexer          (Atom (ConstTrue, Country, Year),
-                                   NumOp (OpEq), StrOp (..), atomToParams,
-                                   makeFuzzy)
+                                   NumOp (OpEq), StrOp (..), makeFuzzy)
 import           Repository
 import           Repository.Scan
 import           Repository.State
@@ -201,17 +200,14 @@ spec = parallel $ do
         results <- cached ctx search ConstTrue
         folderNames results `shouldBe` ["fresh"]
         readIORef runs `shouldReturn` 1
-      it "keeps two searches apart, also when one address writes both" $
+      it "keeps apart the search for a value and the one for what contains it" $
         \ctx -> do
           let image = simpleRawImage (ctxConfig ctx)
               m1 = (Map.singleton (keyA, (Nothing, "b")) image,
                     Map.singleton keyA image)
               m2 = (Map.empty, Map.empty)
-              -- A whole value that begins with a tilde, and the values
-              -- that contain the rest.
-              whole = Country (OpEqual "~ita")
+              whole = Country (OpEqual "ita")
               containing = Country (OpFuzzy (makeFuzzy "ita"))
-          atomToParams whole `shouldBe` atomToParams containing
           cached ctx (const m1) containing `shouldReturn` m1
           cached ctx (const m2) whole `shouldReturn` m2
           cached ctx (error "Not cached") containing `shouldReturn` m1

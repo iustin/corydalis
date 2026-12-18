@@ -24,7 +24,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module SearchLanguage.FieldsSpec (spec) where
 
-import           Data.Either                    (isLeft, isRight)
+import           Data.Either                    (isRight)
 import qualified Data.List                      as List
 import qualified Data.Text                      as Text
 import qualified Data.Text.Short                as TS
@@ -107,10 +107,11 @@ valuePool =
   , "Infinity", "99999999999999999999", "18446744073709551621" ]
 
 -- | Whether a field reads a text as a value, asked of the reader of
--- the stack notation, which reads the fixed values of some fields
--- in lower case only; the language reads all of them in any case.
+-- a value alone ('buildAtom'), which reads the fixed values of some
+-- fields in lower case only; the language reads all of them in any
+-- case.
 readsValue :: Symbol -> Text -> Bool
-readsValue symbol value = isJust (parseAtom (symbolName symbol) written)
+readsValue symbol value = isJust (buildAtom symbol written)
   where written | kindOf symbol == OfFixedValues = Text.toCaseFold value
                 | otherwise = value
 
@@ -119,18 +120,20 @@ readsValue symbol value = isJust (parseAtom (symbolName symbol) written)
 readValues :: Symbol -> [Text]
 readValues symbol = filter (readsValue symbol) valuePool
 
--- | The signs that the stack notation reads in front of a value.
-notationSigns :: [Text]
-notationSigns =
-  ["=", "/=", "!=", "≠", "<", "<=", "≤", ">=", "≥", ">", "~"]
+-- | The signs that the reader of a value alone ('buildAtom') reads
+-- in front of a number, as its comparison.
+comparisonSigns :: [Text]
+comparisonSigns =
+  ["=", "/=", "!=", "≠", "<", "<=", "≤", ">=", "≥", ">"]
 
 -- | Whether a value means the same alone, after a sign and at the end
--- of a range, in the language and in the stack notation: it is not
--- empty, has no sign of that notation first, and no two dots.
+-- of a range, in the language and for the reader of a value alone:
+-- it is not empty, has none of that reader's signs first, and no two
+-- dots.
 isPlainValue :: Text -> Bool
 isPlainValue value =
   not (null value) && not (".." `Text.isInfixOf` value)
-  && not (any (`Text.isPrefixOf` value) notationSigns)
+  && not (any (`Text.isPrefixOf` value) comparisonSigns)
 
 -- | Any text that is a value: not empty.
 genValue :: Gen Text
@@ -141,16 +144,17 @@ genValue = oneof [elements valuePool, genSearchText] `suchThat` (not . null)
 genValueFor :: Symbol -> Gen Text
 genValueFor symbol = oneof [elements (readValues symbol), genValue]
 
--- | A value to try on a field in both notations.
+-- | A value to try on a field in the language and with the reader
+-- of a value alone.
 genPlainValue :: Symbol -> Gen Text
 genPlainValue symbol = genValueFor symbol `suchThat` isPlainValue
 
--- | A value that the stack notation would read as something else: a
--- value for the field after one of that notation's signs, or two with
--- two dots between them.
-genNotationValue :: Symbol -> Gen Text
-genNotationValue symbol = oneof
-  [ (<>) <$> elements notationSigns <*> value
+-- | A value that the reader of a value alone would read as something
+-- else: a value for the field after one of that reader's signs, or
+-- two with two dots between them.
+genComparedValue :: Symbol -> Gen Text
+genComparedValue symbol = oneof
+  [ (<>) <$> elements comparisonSigns <*> value
   , (\low high -> low <> ".." <> high) <$> value <*> value ]
   where value = genValueFor symbol
 
@@ -175,29 +179,29 @@ genChoicesWithoutValue kind = oneof [pure [], amongOthers]
            , Between "" "" ]
       (\earlier later -> earlier ++ [hollow] ++ later) <$> others <*> others
 
--- | A term on a field as the stack notation writes its value, where
--- it has a form for the comparison: a number after the sign (none for
--- a colon), a text after a tilde if it is to be held and alone if it
--- is the whole value, a fixed value alone, in lower case.
-addressValue :: FieldKind -> Comparison -> Text -> Maybe Text
-addressValue OfNumbers Colon value     = Just value
-addressValue OfNumbers sign value      = Just (signText sign <> value)
-addressValue OfText Colon value        = Just ("~" <> value)
-addressValue OfText Equal value        = Just value
-addressValue OfFixedValues Colon value = Just (Text.toCaseFold value)
-addressValue OfFixedValues Equal value = Just (Text.toCaseFold value)
-addressValue _ _ _                     = Nothing
+-- | The value of a term as the reader of a value alone ('buildAtom')
+-- takes the term whole, for the fields whose comparison that reader
+-- finds in the value: a number after the sign (none for a colon), a
+-- fixed value alone, in lower case. A text field has no such form:
+-- that reader takes any text as the whole value.
+valueWithSign :: FieldKind -> Comparison -> Text -> Maybe Text
+valueWithSign OfNumbers Colon value     = Just value
+valueWithSign OfNumbers sign value      = Just (signText sign <> value)
+valueWithSign OfFixedValues Colon value = Just (Text.toCaseFold value)
+valueWithSign OfFixedValues Equal value = Just (Text.toCaseFold value)
+valueWithSign _ _ _                     = Nothing
 
--- | A field, one of its comparisons that the stack notation has as
--- well, a value, and the value in that notation.
-genAddressTerm :: Gen (Symbol, Comparison, Text, Text)
-genAddressTerm = do
-  symbol <- elements fields
+-- | A field of numbers or of fixed values, one of its comparisons
+-- that the reader of a value alone has as well, a value, and the
+-- value as that reader takes the term (see 'valueWithSign').
+genSignedTerm :: Gen (Symbol, Comparison, Text, Text)
+genSignedTerm = do
+  symbol <- elements (fieldsOf [OfNumbers, OfFixedValues])
   value <- genPlainValue symbol
   (comparison, written) <- elements
     [ (comparison, written)
     | comparison <- comparisons
-    , Just written <- [addressValue (kindOf symbol) comparison value] ]
+    , Just written <- [valueWithSign (kindOf symbol) comparison value] ]
   return (symbol, comparison, value, written)
 
 -- | The fields that are no symbols.
@@ -598,17 +602,18 @@ spec = parallel $ do
       "year:..2018" `means` Year (OpLe 2018)
 
     it "reads a number in the forms that its field reads" $
-      -- Each with the field and the value of the stack notation.
+      -- Each with the field, and the value with its sign as the
+      -- reader of a value alone takes them.
       forM_ [ ("f-stop:f/2.8", "f-stop", "f/2.8")
             , ("shutter-speed<1/1000", "shutter-speed", "<1/1000")
             , ("focal-length:24mm", "focal-length", "24mm")
             , ("megapixels>=12MP", "megapixels", ">=12MP")
             , ("f-stop:1.4..2.8", "f-stop", "1.4..2.8")
             ] $ \(text, name, written) -> do
-        let inAddress = parseAtom name written
-        inAddress `shouldSatisfy` isJust
+        let alone = parseSymbol name >>= (`buildAtom` written)
+        alone `shouldSatisfy` isJust
         map (either (const Nothing) Just) (meaning text)
-          `shouldBe` Right inAddress
+          `shouldBe` Right alone
 
     it "finds one of the fixed values of a field, read in any case" $ do
       "month:june" `means` Month June
@@ -662,32 +667,33 @@ spec = parallel $ do
       forM_ fields $ \symbol ->
         (symbol, length (readValues symbol)) `shouldSatisfy` ((>= 2) . snd)
 
-    prop "means what the stack notation of an address means" $
-      forAll genAddressTerm $ \(symbol, comparison, value, written) -> do
+    prop "means, for a number or a fixed value, what the value with its sign means alone" $
+      forAll genSignedTerm $ \(symbol, comparison, value, written) -> do
         let name = symbolName symbol
         termAtom (TermField name comparison [Single value])
           `shouldBe` maybe (Left (UnreadableValue name value)) Right
-                       (parseAtom name written)
+                       (buildAtom symbol written)
 
-    prop "means by a range what the stack notation means" $
+    prop "means by a range what the range in one value means alone" $
       forAll (elements (fieldsOf [OfNumbers])) $ \symbol ->
       forAll (elements [Colon, Equal]) $ \comparison ->
       forAll (genPlainValue symbol) $ \low ->
       forAll (genPlainValue symbol) $ \high -> do
         let name = symbolName symbol
-            -- The atom is that of the notation, and without one, the
-            -- misuse is the first value that the field doesn't read.
+            -- The atom is that of the reader of a value alone, and
+            -- without one, the misuse is the first value that the
+            -- field doesn't read.
             agrees choice values written = do
               let meant = termAtom (TermField name comparison [choice])
               either (const Nothing) Just meant
-                `shouldBe` parseAtom name written
+                `shouldBe` buildAtom symbol written
               either Just (const Nothing) meant
                 `shouldBe` firstUnread symbol values
         agrees (Between low high) [low, high] (low <> ".." <> high)
         agrees (From low) [low] (">=" <> low)
         agrees (UpTo high) [high] ("<=" <> high)
 
-    it "takes a value as it is, where the stack notation reads more" $ do
+    it "takes a value as it is, with no sign and no range read inside it" $ do
       "country:~ita" `means` Country (holding "~ita")
       "country=~ita" `means` Country (OpEqual "~ita")
       "title=\">3\"" `means` Title (OpEqual ">3")
@@ -698,7 +704,8 @@ spec = parallel $ do
 
     prop "takes any text as the value of a text field, also the empty one" $
       forAll (elements (fieldsOf [OfText])) $ \symbol ->
-      forAll (oneof [genValue, genNotationValue symbol, pure ""]) $ \value -> do
+      forAll (oneof [ genValue, genComparedValue symbol
+                    , ("~" <>) <$> genValue, pure "" ]) $ \value -> do
         let meant comparison =
               termAtom (TermField (symbolName symbol) comparison [Single value])
         case symbolAtoms symbol of
@@ -710,7 +717,7 @@ spec = parallel $ do
     prop "reads no sign and no range inside a value of a number field" $
       forAll (elements (fieldsOf [OfNumbers])) $ \symbol ->
       forAll (elements comparisons) $ \comparison ->
-      forAll (genNotationValue symbol) $ \value -> do
+      forAll (genComparedValue symbol) $ \value -> do
         let name = symbolName symbol
         termAtom (TermField name comparison [Single value])
           `shouldBe` Left (UnreadableValue name value)
@@ -1062,11 +1069,6 @@ spec = parallel $ do
       atomShowsPictures (Year (OpEq 2018)) `shouldBe` False
       atomShowsPictures (plainWord "2018") `shouldBe` True
 
-    it "has an address in the stack notation for three words, not for four" $ do
-      let address = parseAtomParams . atomToParams . All . map plainWord
-      address ["beach", "sunset", "2018"] `shouldSatisfy` isRight
-      address ["beach", "sunset", "ann", "rome"] `shouldSatisfy` isLeft
-
     it "searches a plain word in the fields that a search need not name" $
       searchedByWord
         `shouldBe` map symbolName (filter (not . symbolNamedOnly) fields)
@@ -1172,16 +1174,6 @@ spec = parallel $ do
             meaning (textOf atom) `shouldBe` Right (Right atom)
             map (map textOf) (meaning (textOf atom))
               `shouldBe` Right (Right (textOf atom))
-
-    prop "writes a text that means what the address of the search means" $
-      -- The stack notation reads a tilde at the start of a text as
-      -- its sign for the values that hold the rest, and takes 50
-      -- parameters at most.
-      forAll (genAtom (genAtomText `suchThat` (not . isPrefixOf "~"))
-              `suchThat` ((<= 50) . length . atomToParams)) $ \atom ->
-        case parseAtomParams (atomToParams atom) of
-          Left unread -> expectationFailure (unpack unread)
-          Right meant -> meaning (textOf atom) `shouldBe` Right (Right meant)
 
     prop "has atoms to write for every field" $
       conjoin [ forAll (genAtomOf genAtomText symbol) $ \atom ->
