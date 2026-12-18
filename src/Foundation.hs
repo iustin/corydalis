@@ -208,6 +208,7 @@ routeStyle RobotsR                = PageBasic
 routeStyle SearchFoldersByYearR{} = PageBasic
 routeStyle SearchFoldersNoYearR   = PageBasic
 routeStyle SearchR                = PageBasic
+routeStyle SearchHelpR            = PageBasic
 routeStyle SettingsR              = PageBasic
 routeStyle StaticR{}              = PageBasic
 routeStyle StatusR                = PageBasic
@@ -503,6 +504,7 @@ instance YesodBreadcrumbs App where
   breadcrumb (BrowseImagesR _)   = return ("Search images",     Nothing)
   breadcrumb (GridPageR _)       = return ("Search images",     Nothing)
   breadcrumb SearchR             = return ("Search",            Nothing)
+  breadcrumb SearchHelpR         = return ("Search help",       Nothing)
   breadcrumb SearchViewR         = return ("View images by search", Nothing)
   breadcrumb SettingsR           = return ("Settings",          Nothing)
   breadcrumb LensStatsR          = return ("Lens statistics",   Just CurateR)

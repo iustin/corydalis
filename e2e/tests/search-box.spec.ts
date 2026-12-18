@@ -92,3 +92,22 @@ test('a search that can not be read is corrected in the page that says so', asyn
   ]);
   expect(new URL(page.url()).searchParams.get('q')).toBe('country:switzerland');
 });
+
+test('the help of the search language runs its examples', async ({ page }) => {
+  // From the home page, under its search box.
+  await page.goto('/');
+  await Promise.all([
+    page.waitForURL(/\/search\/help$/),
+    page.locator('#main a[href$="/search/help"]').click(),
+  ]);
+  // An example is a link that runs it.
+  const example = page.locator('#search-help-examples a', {
+    hasText: 'rating>=4',
+  });
+  await Promise.all([
+    page.waitForURL(/\/search\/images\/[a-z]+(\/0)?\?q=/),
+    example.click(),
+  ]);
+  expect(new URL(page.url()).searchParams.get('q')).toBe('rating>=4');
+  await expect(page.locator('nav #entry')).toHaveValue('rating>=4');
+});

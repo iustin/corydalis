@@ -187,6 +187,7 @@ test.describe('anonymous visitor', () => {
     '/search/folders/covers',
     '/stats/cameras',
     '/stats/lenses',
+    '/search/help',
     '/about',
   ]) {
     test(`the browser loads ${p}`, async ({ page }) => {

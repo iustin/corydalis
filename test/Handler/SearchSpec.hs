@@ -31,14 +31,17 @@ import           Handler.Cookies
 import           Handler.List     (getBrowseFoldersR, getListFoldersR,
                                    getListImagesR)
 import           Handler.Utils    (asSentence)
-import           Handler.Search   (getSearchR, getSearchViewR,
-                                   getBestHandler)
+import           Handler.Search   (getSearchHelpR, getSearchR,
+                                   getSearchViewR, getBestHandler,
+                                   searchExamples)
 import           Handler.View     (getRandomImageInfoR)
 import           Indexer         (Atom (..), Symbol (TCountry))
 import           Repository       (folderDayKey)
 import           Repository.Scan  (launchScanFileSystem, waitForScan)
 import           Repository.State (SearchEntry (..), getSearchResults)
-import           SearchLanguage        (maxSearchSize)
+import           SearchLanguage        (maxSearchSize, readSearch)
+import           SearchLanguage.Fields (FieldHelp (..), fieldsHelp,
+                                        isExtraWords)
 import           SearchLanguage.Parser (Mistake (..), mistakeText)
 import           TestImport
 import           Web.Cookie       (SetCookie (setCookieValue))
@@ -492,6 +495,56 @@ handlerSpec = parallel $ withApp $ do
       bodyNotContains "person%3Abob"
       bodyContains "/image/random?q\""
 
+  describe "the help of the search language" $ do
+    it "has examples that are all searches, each a link that runs it" $ do
+      forM_ searchExamples $ \(typed, _) ->
+        liftIO $ (typed, void (readSearch typed)) `shouldBe` (typed, Right ())
+      login
+      checkRoute SearchHelpR
+      htmlCount "#search-help-examples tbody tr" (length searchExamples)
+      htmlCount "#search-help-examples tbody a[href*=/search]"
+        (length searchExamples)
+      bodyContains "/search?q=rating%3E%3D4\""
+      forM_ searchExamples $ \(typed, _) -> do
+        get (SearchR, [("q", typed)])
+        statusIs 303
+    it "lists every field, with a link to its values" $ do
+      login
+      checkRoute SearchHelpR
+      htmlCount "#search-help-fields tbody tr" (length fieldsHelp)
+      htmlCount "#search-help-fields tbody a[href*=/list/]"
+        (length fieldsHelp)
+      htmlCount "#search-help-fields .field-name code" (length fieldsHelp)
+      forM_ fieldsHelp $ \field ->
+        htmlAnyContain "#search-help-fields .field-name code"
+          (unpack (fhName field))
+    it "names the fields of a plain word, and those that can't be missing" $ do
+      login
+      checkRoute SearchHelpR
+      let named place chosen = do
+            htmlCount (place <> " code") (length chosen)
+            forM_ chosen $ \field ->
+              htmlAnyContain (place <> " code") (unpack (fhName field))
+      named "#search-help-word-fields" (filter fhPlainWord fieldsHelp)
+      named "#search-help-never-lacking" (filter (not . fhCanLack) fieldsHelp)
+    it "names the words that follow is:" $ do
+      login
+      checkRoute SearchHelpR
+      htmlCount "#search-help-is-words code" (length isExtraWords)
+      forM_ isExtraWords $
+        htmlAnyContain "#search-help-is-words code" . unpack
+    it "leaves out the fields that an anonymous visitor can't search by" $ do
+      page <- anonymousPage [] getSearchHelpR
+      liftIO $ do
+        page `shouldSatisfy` ("<code>country</code>" `isInfixOf`)
+        page `shouldSatisfy` not . ("<code>problem</code>" `isInfixOf`)
+    it "is where the home page and the page of a mistake link to" $ do
+      login
+      checkRoute HomeR
+      htmlCount "a[href$=/search/help]" 1
+      get (SearchR, [("q", "countri:italy")])
+      statusIs 400
+      htmlCount "#search-mistake a[href$=/search/help]" 1
   describe "problems" $ do
     it "searches by them for logged in users" $ do
       injectProblemImage
