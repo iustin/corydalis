@@ -59,7 +59,7 @@
         <td>Number of images
         $if length images > 0
           <td .number>
-            <a href="@?{(SearchR,[atomAsParam TLens (Just lensname)])}">
+            <a href="@?{(SearchR, valueSearchParams TLens (Just (TS.toText lensname)))}">
               #{length images}
         $else
           <td .number>#{length images}

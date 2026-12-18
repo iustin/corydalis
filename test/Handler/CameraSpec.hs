@@ -70,6 +70,8 @@ spec = parallel $ withApp $ do
     login
     checkRoute $ CameraInfoR "TestCam"
     htmlAllContain "h1" "Camera statistics"
+    -- The number of pictures leads to them.
+    htmlCount "td.number a[href$=/search?q=camera%3DTestCam]" 1
     -- Shutter count range and keeper rate: 4 TestCam images over the
     -- shutter counts 100-103 (only two of them have one).
     htmlAnyContain "td" "100 - 103"
@@ -86,6 +88,7 @@ spec = parallel $ withApp $ do
     addCameraImages
     login
     checkRoute $ CameraInfoR "unknown"
+    htmlCount "td.number a[href$=/search?q=no%3Acamera]" 1
     htmlAnyContain "th" "Lens (1 in total)"
     htmlAnyContain "tr" "No available image date information"
   it "returns the camera details charts' data" $ do

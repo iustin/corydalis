@@ -68,7 +68,7 @@ spec = parallel $ withApp $ do
     login
     checkRoute $ ListItemsR TEventKind
     htmlCount "#itemlist tbody tr" 1
-    htmlCount "#itemlist tbody tr a[href$=?kind=birthday]" 1
+    htmlCount "#itemlist tbody tr a[href$=?q=kind%3Abirthday]" 1
   it "lists the names of the declared events, and the folders without one" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages
@@ -80,8 +80,8 @@ spec = parallel $ withApp $ do
     htmlCount "#itemlist tbody tr" 3
     -- The row of the folders without an event is not one of them.
     bodyContains "There are 2 events."
-    htmlCount "#itemlist tbody tr a[href$=?event=An%20outing]" 1
-    htmlCount "#itemlist tbody tr a[href$=?no-event]" 1
+    htmlCount "#itemlist tbody tr a[href$=?q=event%3D%22An%20outing%22]" 1
+    htmlCount "#itemlist tbody tr a[href$=?q=no%3Aevent]" 1
   it "keeps number values in their order, which their text doesn't tell" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages $
@@ -110,9 +110,9 @@ spec = parallel $ withApp $ do
     -- next, or the open range below f/1.
     htmlCount "#itemlist tbody tr" 4
     forM_ (zip3 [0 :: Int ..] ["under f/1", "f/1.2", "f/2", "f/4"]
-                ["%3C%3D0.95", "1.2", "2..2.5", "4"]) $ \(pos, name, search) -> do
+                ["%3C%3D0.95", "%3A1.2", "%3A2..2.5", "%3A4"]) $ \(pos, name, search) -> do
       htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "]") name
-      htmlCount ("#itemlist td[data-sort=" ++ tshow pos ++ "] a[href$=?f-stop=" ++ search ++ "]") 2
+      htmlCount ("#itemlist td[data-sort=" ++ tshow pos ++ "] a[href$=?q=f-stop" ++ search ++ "]") 2
     -- The rows' notes, muted after their names; f/4 has none.
     forM_ (zip [0 :: Int ..] [ "very shallow depth of field (larger sensors)"
                              , "very shallow depth of field (larger sensors)"
@@ -131,9 +131,9 @@ spec = parallel $ withApp $ do
     -- 28.0, in the next group.
     htmlCount "#itemlist tbody tr" 4
     forM_ (zip3 [0 :: Int ..] ["under 1 MP", "23 to 28 MP", "28 to 34 MP", "80 MP and more"]
-                ["%3C%3D0.9", "23.0..27.9", "28.0..33.9", "%3E%3D80.0"]) $ \(pos, name, search) -> do
+                ["%3C%3D0.9", "%3A23.0..27.9", "%3A28.0..33.9", "%3E%3D80.0"]) $ \(pos, name, search) -> do
       htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "]") name
-      htmlCount ("#itemlist td[data-sort=" ++ tshow pos ++ "] a[href$=?megapixels=" ++ search ++ "]") 2
+      htmlCount ("#itemlist td[data-sort=" ++ tshow pos ++ "] a[href$=?q=megapixels" ++ search ++ "]") 2
   it "lists the focal lengths by their classes of lenses, each with its search" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages
@@ -145,9 +145,9 @@ spec = parallel $ withApp $ do
     -- counts as 24 mm and 49.5 mm as 50 mm, in the next class.
     htmlCount "#itemlist tbody tr" 4
     forM_ (zip3 [0 :: Int ..] ["under 14mm", "24 to 35mm", "50 to 85mm", "500mm and longer"]
-                ["%3C%3D13mm", "24mm..34mm", "50mm..84mm", "%3E%3D500mm"]) $ \(pos, name, search) -> do
+                ["%3C%3D13mm", "%3A24mm..34mm", "%3A50mm..84mm", "%3E%3D500mm"]) $ \(pos, name, search) -> do
       htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "]") name
-      htmlCount ("#itemlist td[data-sort=" ++ tshow pos ++ "] a[href$=?focal-length=" ++ search ++ "]") 2
+      htmlCount ("#itemlist td[data-sort=" ++ tshow pos ++ "] a[href$=?q=focal-length" ++ search ++ "]") 2
   it "keeps months, and other values with an order, in their order" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages

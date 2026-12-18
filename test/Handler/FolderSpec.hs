@@ -430,12 +430,15 @@ pageSpec = do
       addTrip
       login
       checkRoute $ FolderR "trip"
-      htmlCount ".summary a[href$=/search?city=Strelsau]" 1
-      htmlCount ".summary a[href$=/search?city=Zenda]" 1
-      htmlCount ".summary a[href$=/search?country=Ruritania]" 1
-      htmlCount ".summary a[href$=/search?person=Rudolf]" 1
+      htmlCount ".summary a[href$=/search?q=city%3DStrelsau]" 1
+      htmlCount ".summary a[href$=/search?q=city%3DZenda]" 1
+      htmlCount ".summary a[href$=/search?q=country%3DRuritania]" 1
+      htmlCount ".summary a[href$=/search?q=person%3DRudolf]" 1
       -- Three pictures are from Zenda, two from Strelsau.
       bodyContains "Zenda</a>, <a"
+      -- The details have the people as buttons.
+      checkRoute $ FolderDetailsR "trip"
+      htmlCount "a.btn[href$=/search?q=person%3DRudolf]" 1
       htmlCount ".summary .more-names" 0
     it "counts the places beyond the first few" $ do
       config <- ctxConfig . appContext <$> getTestYesod
@@ -443,7 +446,7 @@ pageSpec = do
                    | n <- [1 .. 7] ]
       login
       checkRoute $ FolderR "tour"
-      htmlCount ".summary a[href*=/search?city=]" 5
+      htmlCount ".summary a[href*=/search?q=city%3D]" 5
       htmlAllContain ".summary .more-names" "and 2 more"
       htmlCount ".summary .more-names[title=City 6, City 7]" 1
       -- Also for who can't point at it.
@@ -460,7 +463,7 @@ pageSpec = do
                      | n <- [1 .. number] ]
         login
         checkRoute $ FolderR "many"
-        htmlCount ".summary a[href*=/search?city=]" 5
+        htmlCount ".summary a[href*=/search?q=city%3D]" 5
         htmlAllContain ".summary .more-names" ("and " <> show (number - 5) <> " more")
         -- Of the others, 20 are named.
         let others = intercalate ", " (map city [6 .. 25]) <> " and " <> rest

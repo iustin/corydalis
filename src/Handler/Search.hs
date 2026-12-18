@@ -77,12 +77,12 @@ getSearchViewR = do
 getSearchFoldersByYearR :: Text -> Handler Html
 getSearchFoldersByYearR year = do
   folders <- getFoldersRoute
-  redirect (folders, [(symbolName TYear, year)])
+  redirect (folders, valueSearchParams TYear (Just year))
 
 getSearchFoldersNoYearR :: Handler Html
 getSearchFoldersNoYearR = do
   folders <- getFoldersRoute
-  redirect (folders, [(negSymbolName TYear, "")])
+  redirect (folders, valueSearchParams TYear Nothing)
 
 -- | Leads to the page of a search: its folders or its pictures, by
 -- its terms (see 'atomShowsPictures'), of which the alternatives that

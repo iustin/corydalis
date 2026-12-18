@@ -82,12 +82,21 @@ handlerSpec = parallel $ withApp $ do
       checkRedirAndHeader
       htmlAnyContain "div.card-header" "Nothing found"
       htmlAnyContain "div.card-body" "doesn't match any folders"
+    it "leaves what is no year to the page of the search, which says so" $ do
+      login
+      get $ SearchFoldersByYearR "soon"
+      statusIs 303
+      assertHeader "Location"
+        "http://localhost:3000/search/folders/covers?q=year%3Dsoon"
+      checkRedirect
+      statusIs 400
+      forM_ ["year", "soon"] $ htmlAnyContain "#search-mistake-what"
   describe "the view of the folders" $ do
     let leadsTo :: ByteString -> YesodExample App ()
         leadsTo route = do
           get $ SearchFoldersByYearR "1900"
           statusIs 303
-          assertHeader "Location" $ "http://localhost:3000/search/folders/" <> route <> "?year=1900"
+          assertHeader "Location" $ "http://localhost:3000/search/folders/" <> route <> "?q=year%3A1900"
     it "is the covers at first" $ do
       login
       leadsTo "covers"
@@ -123,9 +132,8 @@ handlerSpec = parallel $ withApp $ do
           leads view = do
             get SearchFoldersNoYearR
             statusIs 303
-            location <- responseLocation
-            liftIO $ location `shouldSatisfy` maybe False
-              (("http://localhost:3000/search/folders/" <> view <> "?no-year") `isPrefixOf`)
+            assertHeader "Location" $
+              "http://localhost:3000/search/folders/" <> view <> "?q=no%3Ayear"
       leads "covers"
       checkRoute ListFoldersR
       leads "list"

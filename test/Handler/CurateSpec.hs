@@ -86,21 +86,26 @@ pageSpec = do
     htmlAllContain "h1" "Corydalis"
     htmlCount "div#images" 0
     htmlNoneContain "div#images" "contains 0 images"
-  it "links a class of folders to its filter alone, not to a list of one" $ do
+  it "links a class of folders to the search for that class" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages [exifImage config "curate" "one" id]
     login
     checkRoute CurateR
     htmlAnyContain "#folders li" "folders of type"
-    htmlCount "#folders li a[href*=folder-class=]" 1
-    htmlCount "#folders li a[href*=any=]" 0
+    htmlCount "#folders li a" 1
+    htmlCount "#folders li a[href$=/search/folders/covers?q=folder-class%3Araw]" 1
+    -- And the unprocessed files to the search for their status, and
+    -- their folders to the search for either of the two classes that
+    -- have them.
+    htmlCount "a[href$=/images/list?q=status%3Aunprocessed]" 1
+    htmlCount "a[href$=?q=folder-class%3Araw%20or%20folder-class%3Aunprocessed]" 1
   it "shows the problems to logged in users" $ do
     injectProblemImage
     login
     checkRoute CurateR
     bodyContains problemWarning
     -- Each problem links to its search, which chooses the page.
-    htmlCount "a[href*=/search?problem=]" 1
+    htmlCount "a[href*=/search?q=problem%3D]" 1
   it "doesn't show the problems to anonymous users" $ do
     injectProblemImage
     page <- anonymousPage [] getCurateR

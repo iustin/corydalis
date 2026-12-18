@@ -58,6 +58,8 @@ spec = parallel $ withApp $ do
     login
     checkRoute $ LensInfoR "TestLens"
     htmlAllContain "h1" "Lens statistics"
+    -- The number of pictures leads to them.
+    htmlCount "td.number a[href$=/search?q=lens%3DTestLens]" 1
     htmlAnyContain "td" "TestSpec"
     -- Images without a camera are not counted as a camera.
     htmlAnyContain "th" "Camera (2 in total)"

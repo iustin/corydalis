@@ -492,7 +492,7 @@ appSpec = parallel $ withApp $ do
     checkFoldersViewCookie Nothing
     -- So the covers are still the view to show.
     get $ SearchFoldersByYearR "1900"
-    assertHeader "Location" "http://localhost:3000/search/folders/covers?year=1900"
+    assertHeader "Location" "http://localhost:3000/search/folders/covers?q=year%3A1900"
   it "checks that the image views don't set the view of the folders" $ do
     login
     forM_ handlerView $ \(route, _) -> do

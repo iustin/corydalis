@@ -42,6 +42,7 @@ module Indexer ( Symbol(..)
                , symbolPlCap
                , atomDescription
                , parseAtom
+               , buildAtom
                , atomToParams
                , AtomParts(..)
                , atomParts
@@ -1471,8 +1472,10 @@ atomShowsPictures atom = atomFindsFiles atom && not ofFoldersAlone
 type AtomStats = [(Maybe Text, Maybe Text, Text, Integer)]
 
 -- | Builds 'AtomStats' from a 'NameStats' map using separate formatters
---   for: the raw key (used in URLs/params) and the display representation
---   (used in UI). Missing values are preserved as 'Nothing'.
+--   for: the raw key (the text of the value, from which the links of
+--   its row build their search, and by which the pages sort and filter
+--   the rows) and the display representation (used in UI). Missing
+--   values are preserved as 'Nothing'.
 gaBuilder :: (a -> Text) -> (a -> Text) -> NameStats a -> AtomStats
 gaBuilder keyfn reprfn =
   map (\(k, v) -> (keyfn <$> k, reprfn <$> k, "", v)) . Map.toList
