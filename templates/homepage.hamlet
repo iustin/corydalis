@@ -57,6 +57,7 @@ $maybe msg <- homeMessage
         <label for="entry" .col-form-label .col-sm-2 .text-end .d-none .d-sm-inline-block>Search
         <div .col-12 .col-sm-8>
           <input type="text" .form-control #entry name="q" placeholder="Switzerland 2018">
+          <a .small .link-secondary href=@{SearchHelpR}>How to write a search
         <div .col-sm-2 .d-none .d-sm-inline-block>
           <button type="submit" .btn .btn-light>
             <span .fa-solid .fa-magnifying-glass>

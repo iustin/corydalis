@@ -1,0 +1,92 @@
+<div .container #search-help>
+  <h1>How to write a search
+
+  <p>
+    A search is typed into the search box, as words and as fields.
+    Each example below is a link that runs it.
+
+  <div .table-responsive>
+    <table .table .table-sm #search-help-examples>
+      <thead>
+        <tr>
+          <th scope="col">A search
+          <th scope="col">What it finds
+      <tbody>
+        $forall (search, finds) <- searchExamples
+          <tr>
+            <td .text-nowrap>
+              <a href=@?{example search}>
+                <code>#{search}
+            <td>#{finds}
+
+  <h2>Fields
+
+  <p>
+    A term on a field is the field's name, a sign and a value, without
+    spaces between them. A plain word is looked for in
+    <span #search-help-word-fields>
+      $forall name <- plainWordFields
+        \ <code>#{name}</code>
+    \ and has to be in one of them; in a field whose values are no
+    text, only when it is such a value (as <code>2018</code> is a
+    year).
+
+  <div .table-responsive>
+    <table .table .table-sm #search-help-fields>
+      <thead>
+        <tr>
+          <th scope="col">Field
+          <th scope="col">Also written
+          <th scope="col">What it is
+          <th scope="col">Its values are
+      <tbody>
+        $forall field <- fields
+          <tr>
+            <td .field-name>
+              <code>#{fhName field}
+            <td>
+              $forall other <- fhOtherNames field
+                \ <code>#{other}</code>
+            <td>
+              <a href=@{ListItemsR (fhSymbol field)}>#{symbolPlCap (fhSymbol field)}
+            <td>#{valuesWord (fhValues field)}
+
+  <p>
+    The values that the library has of a field are listed on the page
+    that its row links to. A text field takes any text after
+    <code>:</code> (contains), <code>=</code> (is exactly) and
+    <code>!=</code> (is not exactly). A field of numbers takes a
+    number after <code>:</code> or <code>=</code>, which mean the
+    same, after <code>!=</code> and the comparisons, and a range. A
+    field with its own words takes one of them, in capitals or not.
+
+  <p>
+    What has no value of a field is found with <code>no:</code> and
+    the field's name, and what has one with <code>has:</code>. Every
+    field can follow them but
+    <span #search-help-never-lacking>
+      $forall name <- neverLacking
+        \ <code>#{name}</code>
+    \ (a folder without an event, and so without a kind of one, is
+    found with <code>no:event</code>).
+
+  <h2>What something is
+
+  <p>
+    After <code>is:</code> comes a value of
+    $forall symbol <- isSymbols
+      \ <a href=@{ListItemsR symbol}><code>#{symbolName symbol}</code></a>
+    \ or one of the words
+    <span #search-help-is-words>
+      $forall word <- isExtraWords
+        \ <code>#{word}</code>
+    \ (<code>is:anything</code> finds everything, and
+    <code>is:nothing</code> finds nothing).
+
+  <h2>When a search can't be read
+
+  <p>
+    A text that is no search is answered with what is wrong in it,
+    and stays in the box to be corrected. A search has at most
+    #{maxSearchSize} parts: each value of a field is one, what joins
+    or negates them as well, and a plain word is about 15.

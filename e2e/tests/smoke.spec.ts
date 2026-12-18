@@ -36,6 +36,7 @@ const PAGES = [
   '/search/folders/no-year',
   '/search/images/list',
   '/search/images/grid/0',
+  '/search/help',
   `${FOLDER_URL}`,
   `${FOLDER_URL}/list`,
   `${FOLDER_URL}/details`,

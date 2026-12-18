@@ -64,8 +64,8 @@ cases belong in a unit test.
     rescan button (with a faked rescan), and a failed login;
   - `search-box.spec.ts`: the search boxes of the navigation bar and
     of the home page: a typed search leading to its folders or its
-    pictures, which tell it and keep it as text, and one that can't
-    be read;
+    pictures, which tell it and keep it as text, one that can't be
+    read and is corrected in place, and the help page's examples;
   - `folders.spec.ts`: the two views of the folders (covers and
     list): their layout, also on phones, the filters by name and by
     kind, the switch between the events and all the folders, jumping

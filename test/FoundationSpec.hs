@@ -64,7 +64,8 @@ getWithReferer route referer = request $ do
 htmlPages :: [Route App]
 htmlPages = [ HomeR, CurateR, FlaggedImagesR, CameraStatsR, LensStatsR
             , SettingsR, AboutR, StatusR, ListFoldersR, ListImagesR
-            , BrowseFoldersR, BrowseImagesR 0, GridPageR 0, AuthR LoginR
+            , BrowseFoldersR, BrowseImagesR 0, GridPageR 0, SearchHelpR
+            , AuthR LoginR
             ]
 
 -- | Returns the directives of the security policy of the last response.
@@ -226,7 +227,8 @@ authenticationSpec = describe "authentication" $ do
   forM_ privatePages $ \route ->
     it ("is always required for " ++ show route) $
       alwaysRequiresAuthentication route `shouldBe` True
-  forM_ [HomeR, CurateR, FolderR "a", ViewR "a" "b", AboutR] $ \route ->
+  forM_ [ HomeR, CurateR, FolderR "a", ViewR "a" "b", AboutR
+        , SearchHelpR ] $ \route ->
     it ("depends on the build for " ++ show route) $
       alwaysRequiresAuthentication route `shouldBe` False
   withApp $ describe "repository status" $ do
