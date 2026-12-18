@@ -251,7 +251,7 @@ handlerSpec = parallel $ withApp $ do
       followRedirectOK
       bodyContains "/view/2021%20Hike/1?q\""
       bodyContains "/view/2023%20Walk/1?q\""
-    it "takes more plain words than an address in the stack notation" $ do
+    it "takes several plain words, each searched in its many fields" $ do
       injectYears
       login
       leadsTo "hike ann spain 2021" "images/grid/0?q=hike%20ann%20spain%202021"
@@ -288,12 +288,6 @@ handlerSpec = parallel $ withApp $ do
         "folders/covers?q=country%3Aspain%20or%20person%3Abob"
       leadsTo "country:spain or person:ann"
         "images/grid/0?q=country%3Aspain%20or%20person%3Aann"
-      -- Also in the stack notation.
-      get (SearchR, [("country", "Spain"), ("person", "Bob"), ("any", "2")])
-      statusIs 303
-      assertHeader "Location" $
-        "http://localhost:3000/search/folders/covers"
-        <> "?q=country%3DSpain%20or%20person%3DBob"
     it "is the only search of its address" $ do
       login
       get (SearchR, [ ("q", "year:2015"), ("country", "Spain")
@@ -301,6 +295,25 @@ handlerSpec = parallel $ withApp $ do
       statusIs 303
       assertHeader "Location"
         "http://localhost:3000/search/folders/covers?q=year%3A2015"
+    it "is not in the other parameters of an address, as it once was" $ do
+      injectYears
+      login
+      -- A search as the addresses had it in the stack notation, of
+      -- one year: it leads where the search for everything does.
+      get (SearchR, [("year", "2021")])
+      statusIs 303
+      assertHeader "Location" "http://localhost:3000/search/images/grid/0?q"
+      -- That one, one of no year at all and one of nothing known: the
+      -- page shows the pictures of both years, and its links keep
+      -- none of the parameters.
+      forM_ [ [("year", "2021")], [("year", "x")]
+            , [("no-such", "1"), ("and", "")] ] $ \former -> do
+        get (ListImagesR, former)
+        statusIs 200
+        bodyContains "/view/2021%20Hike/1?q\""
+        bodyContains "/view/2023%20Walk/1?q\""
+        bodyNotContains "year="
+        bodyNotContains "no-such"
     it "is refused with the sentence of its mistake" $ do
       login
       refuses [("q", "(country:spain")]
@@ -316,9 +329,7 @@ handlerSpec = parallel $ withApp $ do
     it "is read by every page that takes a search" $ do
       injectYears
       login
-      -- Such a page says what is wrong in a text that is no search,
-      -- where a page that reads the stack notation alone would say
-      -- that it doesn't know the parameter.
+      -- Such a page says what is wrong in a text that is no search.
       forM_ searchPages $ \route -> do
         get (route, [("q", "(country:spain")])
         statusIs 400
@@ -362,11 +373,6 @@ handlerSpec = parallel $ withApp $ do
       bodyContains "\"errors\""
       bodyContains "countri"
       bodyNotContains "search-mistake"
-    it "has no such page for an address in the stack notation" $ do
-      login
-      get (ListImagesR, [("year", "x")])
-      statusIs 400
-      htmlCount "#search-mistake" 0
     it "is refused with its own words shown as text, not as markup" $ do
       login
       forM_ (SearchR : views) $ \route -> do
@@ -386,15 +392,13 @@ handlerSpec = parallel $ withApp $ do
       -- type one.
       wordPage <- anonymousPage [("q", "spain")] getListImagesR
       liftIO $ wordPage `shouldSatisfy` ("Listing images" `isInfixOf`)
-    it "is what the links of its pages carry, with no other notation" $ do
+    it "is what the links of its pages carry" $ do
       injectYears
       login
       forM_ views $ \route -> do
         get (route, [("q", "person:ann")])
         statusIs 200
         bodyContains "q=person%3Aann"
-        bodyNotContains "person=~ann"
-        bodyNotContains "person=%7Eann"
     it "is told to the person as its text, not as its many filters" $ do
       injectYears
       login
@@ -410,18 +414,15 @@ handlerSpec = parallel $ withApp $ do
         statusIs 200
         bodyContains "<i>title:&quot;&lt;b&gt;soon&lt;/b&gt;&quot;</i>"
         bodyNotContains "<b>soon"
-    it "is described by its filters when it has no text to show" $ do
+    it "is described in words when it has no text to show" $ do
       injectYears
       login
-      -- The search for everything is the empty text.
-      get (ListImagesR, [("q", "")])
-      statusIs 200
-      bodyContains "<i>any and all pictures</i>"
-      -- A search in the stack notation was not written as text.
-      get (ListImagesR, [("person", "~ann")])
-      statusIs 200
-      bodyContains "a person named like ann</i>"
-      bodyNotContains "<i>person:ann</i>"
+      -- The search for everything is the empty text, and what a page
+      -- without a search shows.
+      forM_ [[("q", "")], []] $ \params -> do
+        get (ListImagesR, params)
+        statusIs 200
+        bodyContains "<i>any and all pictures</i>"
     it "fills the search box of its pages, to be changed there" $ do
       injectYears
       login
@@ -446,15 +447,13 @@ handlerSpec = parallel $ withApp $ do
       statusIs 400
       -- Also in the box of the page that says what is wrong.
       checkSearchBoxes (replicate 2 "Countri:italy  AND (")
-    it "leaves the search box empty on a page that has no search as text" $ do
+    it "leaves the search box empty on a page that has no search" $ do
       injectYears
       login
       -- The home page has a second box, which is never filled.
-      forM_ [(HomeR, []), (CurateR, []), (ListImagesR, [("person", "Ann")])] $
-        \(route, params) -> do
-          get (route, params)
-          statusIs 200
-          checkSearchBoxes [""]
+      forM_ [HomeR, CurateR, ListImagesR] $ \route -> do
+        checkRoute route
+        checkSearchBoxes [""]
     it "is what the search box of every page sends" $ do
       login
       forM_ [(HomeR, 2), (ListImagesR, 1), (CurateR, 1)] $ \(route, boxes) -> do
@@ -474,11 +473,6 @@ handlerSpec = parallel $ withApp $ do
         htmlCount ".search-steps a" 1
         bodyContains
           "?q=person%3Aann%20year%3A2021\" title=\"Previous: 2021\""
-      -- A search in the stack notation steps to searches as text too.
-      get (ListImagesR, [("person", "~ann"), ("year", "2021"), ("all", "2")])
-      statusIs 200
-      htmlCount ".search-steps a" 1
-      bodyContains "?q=person%3Aann%20year%3A2023\" title=\"Next: 2023\""
     it "is what the viewer and the pages of a folder and a picture go by" $ do
       injectYears
       login
@@ -489,8 +483,6 @@ handlerSpec = parallel $ withApp $ do
       get (ViewR "2021 Hike" "1", [("q", "person:ann")])
       statusIs 200
       bodyContains "/image/random?q=person%3Aann\""
-      bodyNotContains "person=~ann"
-      bodyNotContains "person=%7Eann"
       get (ImageR "2021 Hike" "1", [("q", "person:ann")])
       statusIs 200
       bodyContains "/folder/2023%20Walk/images/1?q=person%3Aann\""
