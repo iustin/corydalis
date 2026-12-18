@@ -23,10 +23,11 @@
 
   <p>
     A term on a field is the field's name, a sign and a value, without
-    spaces between them. A plain word is looked for in
+    spaces between them. A plain word is looked for in #
     <span #search-help-word-fields>
-      $forall name <- plainWordFields
-        \ <code>#{name}</code>
+      $forall (before, name) <- separatedList " and " plainWordFields
+        #{before}<code>#{name}</code>
+      ,
     \ and has to be in one of them; in a field whose values are no
     text, only when it is such a value (as <code>2018</code> is a
     year).
@@ -45,8 +46,8 @@
             <td .field-name>
               <code>#{fhName field}
             <td>
-              $forall other <- fhOtherNames field
-                \ <code>#{other}</code>
+              $forall (before, other) <- separatedList ", " (fhOtherNames field)
+                #{before}<code>#{other}</code>
             <td>
               <a href=@{ListItemsR (fhSymbol field)}>#{symbolPlCap (fhSymbol field)}
             <td>#{valuesWord (fhValues field)}
@@ -63,23 +64,23 @@
   <p>
     What has no value of a field is found with <code>no:</code> and
     the field's name, and what has one with <code>has:</code>. Every
-    field can follow them but
+    field can follow them but #
     <span #search-help-never-lacking>
-      $forall name <- neverLacking
-        \ <code>#{name}</code>
+      $forall (before, name) <- separatedList " and " neverLacking
+        #{before}<code>#{name}</code>
     \ (a folder without an event, and so without a kind of one, is
     found with <code>no:event</code>).
 
   <h2>What something is
 
   <p>
-    After <code>is:</code> comes a value of
-    $forall symbol <- isSymbols
-      \ <a href=@{ListItemsR symbol}><code>#{symbolName symbol}</code></a>
-    \ or one of the words
+    After <code>is:</code> comes a value of #
+    $forall (before, symbol) <- separatedList " or " isSymbols
+      #{before}<a href=@{ListItemsR symbol}><code>#{symbolName symbol}</code></a>
+    , or one of the words #
     <span #search-help-is-words>
-      $forall word <- isExtraWords
-        \ <code>#{word}</code>
+      $forall (before, word) <- separatedList " and " isExtraWords
+        #{before}<code>#{word}</code>
     \ (<code>is:anything</code> finds everything, and
     <code>is:nothing</code> finds nothing).
 

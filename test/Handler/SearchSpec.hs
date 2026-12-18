@@ -527,6 +527,17 @@ handlerSpec = parallel $ withApp $ do
               htmlAnyContain (place <> " code") (unpack (fhName field))
       named "#search-help-word-fields" (filter fhPlainWord fieldsHelp)
       named "#search-help-never-lacking" (filter (not . fhCanLack) fieldsHelp)
+    it "writes its lists of names as a sentence does" $ do
+      login
+      checkRoute SearchHelpR
+      -- Commas, then a word before the last; no two names with only a
+      -- space between them.
+      bodyContains "</code>, <code>"
+      bodyContains "</code> and <code>"
+      bodyContains "</code></a> or <a"
+      bodyNotContains "</code> <code>"
+      bodyNotContains "</code><code>"
+      bodyNotContains "</a> <a"
     it "names the words that follow is:" $ do
       login
       checkRoute SearchHelpR

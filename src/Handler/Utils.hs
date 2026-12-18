@@ -482,6 +482,16 @@ asSentence phrase =
       end = if any (`Text.isSuffixOf` phrase) [".", "?", "!"] then "" else "."
   in Text.toUpper start <> others <> end
 
+-- | The items of a list as running text names them, each with what
+-- the text has before it: nothing before the first, the given
+-- separator before the last (such as @" and "@), and a comma before
+-- those between.
+separatedList :: Text -> [a] -> [(Text, a)]
+separatedList lastSeparator items =
+  case reverse (zip (lastSeparator : repeat ", ") (reverse items)) of
+    (_, item) : others -> ("", item) : others
+    []                  -> []
+
 -- | Refuses the request if the user can't search by all the given
 -- symbols (see 'getSymbolAccess').
 requireSymbolsAccess :: [Symbol] -> Handler ()
