@@ -858,9 +858,10 @@ chooses folders or pictures.** A plain word is a list of
 alternatives, one for each of many fields, of which some are about
 the single shot, so by its terms alone it would always be shown as
 pictures (part 5). The alternatives that find nothing in the library
-now don't count for that choice, as in the quick search; the redirect
-carries the search as it was asked. That rule, its alternatives and
-what it costs are in [Folders or
+now don't count for that choice, as in the quick search. Unlike the
+quick search, they stay in the search: the address that `/search`
+redirects to has the whole search, as it was asked. That rule, its
+alternatives and what it costs are in [Folders or
 pictures](2026-12-17-folders-or-pictures.md#the-alternatives-that-find-nothing-2026-12-17).
 
 ### Alternatives
