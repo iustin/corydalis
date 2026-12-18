@@ -23,17 +23,14 @@ import { test, expect, anonymous } from './fixtures';
 test('a quick search tells on its results which filters it skipped', async ({
   page,
 }) => {
-  // Searches for images go to the last image view used: the grid.
-  await page.goto('/search/images/grid/0');
-  // Found as a person: the other symbols that can hold the word are
-  // skipped. A person is about the picture, so the search leads to the
-  // image grid, the page with only Bootstrap's toasts.
-  const entry = page.locator('nav #entry');
-  await entry.fill('Alice');
-  await Promise.all([
-    page.waitForURL(/\/search\/images\/grid\/0\?.*skipped-/),
-    entry.press('Enter'),
-  ]);
+  // The search boxes run the search language, which skips nothing, so
+  // the quick search is reached by its address. Its word is found as a
+  // person: the other symbols that can have the word are skipped. A
+  // person is about the picture, so the search leads to the image
+  // grid (where pictures open when no view was used yet), the page
+  // with only Bootstrap's toasts.
+  await page.goto('/search/quick?q=Alice');
+  await expect(page).toHaveURL(/\/search\/images\/grid\/0\?.*skipped-/);
   await expect(
     page.locator('.toast-body', { hasText: 'were skipped' }),
   ).toContainText('had no results so they were skipped');

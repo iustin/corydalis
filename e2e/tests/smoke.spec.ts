@@ -88,6 +88,8 @@ for (const [url, to] of [
   ['/search/quick?q=Alice', /^\/search\/images\/grid\//],
   ['/search?country=Japan', /^\/search\/folders\//],
   ['/search?person=Alice', /^\/search\/images\/grid\//],
+  ['/search?q=Zurich', /^\/search\/folders\//],
+  ['/search?q=Alice', /^\/search\/images\/grid\//],
 ] as const) {
   test(`${url} redirects and loads`, async ({ page }) => {
     await loads(page, url);

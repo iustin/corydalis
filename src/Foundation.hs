@@ -493,7 +493,7 @@ instance YesodBreadcrumbs App where
   breadcrumb (BrowseImagesR _)   = return ("Search images",     Nothing)
   breadcrumb (GridPageR _)       = return ("Search images",     Nothing)
   breadcrumb QuickSearchR        = return ("Quick search",      Nothing)
-  breadcrumb SearchR             = return ("Search redirector", Nothing)
+  breadcrumb SearchR             = return ("Search",            Nothing)
   breadcrumb SearchViewR         = return ("View images by search", Nothing)
   breadcrumb SettingsR           = return ("Settings",          Nothing)
   breadcrumb LensStatsR          = return ("Lens statistics",   Just CurateR)
