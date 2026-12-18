@@ -123,6 +123,20 @@ spec = do
           others = Text.drop 1 phrase
       in asSentence phrase `shouldSatisfy` \sentence ->
            any ((`Text.isSuffixOf` sentence) . (others <>)) ["", "."]
+  describe "separatedList" $ do
+    let written = concatMap (uncurry (<>)) . separatedList " and "
+    it "has nothing before one item, or for none" $ do
+      written [] `shouldBe` ("" :: Text)
+      written ["a"] `shouldBe` "a"
+    it "has the last separator between two items" $
+      written ["a", "b"] `shouldBe` "a and b"
+    it "has commas before the items between, and the last separator once" $ do
+      written ["a", "b", "c"] `shouldBe` "a, b and c"
+      written ["a", "b", "c", "d"] `shouldBe` "a, b, c and d"
+      concatMap (uncurry (<>)) (separatedList ", " ["a", "b", "c"])
+        `shouldBe` ("a, b, c" :: Text)
+    prop "keeps the items, in their order" $ \items ->
+      map snd (separatedList " or " items) `shouldBe` (items :: [Int])
   describe "hintDescription" $
     it "says the kind of event that a folder looks like, and why" $ do
       hintDescription SeveralDays `shouldBe`
