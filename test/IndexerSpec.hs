@@ -1994,6 +1994,11 @@ spec = parallel $ do
       forAll (genSearchFolder "a") $ \dir ->
       forAll genSearchAtom $ \atom ->
         folderMayMatch atom dir || not (any (imageSearchFunction atom) (pdImages dir))
+    prop "passes every folder that the search for folders finds" $
+      withMaxSuccess 1000 $
+      forAll (genSearchFolder "a") $ \dir ->
+      forAll genSearchAtom $ \atom ->
+        folderMayMatch atom dir || not (folderSearchFunction atom dir)
     prop "leaves the pictures found by a search as when testing each of them" $
       forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
       forAll genSearchAtom $ \atom ->
