@@ -114,7 +114,7 @@ handlerSpec = parallel $ withApp $ do
       login
       let leads :: ByteString -> YesodExample App ()
           leads view = do
-            get (SearchR, [("kind", "occasion")])
+            get (SearchR, [("q", "kind:occasion")])
             statusIs 303
             assertHeader "Location" $
               "http://localhost:3000/search/folders/" <> view <> "?q=kind%3Aoccasion"
@@ -123,7 +123,7 @@ handlerSpec = parallel $ withApp $ do
       leads "list"
     it "is where a search by a category of kinds leads, with the category as it was asked" $ do
       login
-      get (SearchR, [("kind", "Trip")])
+      get (SearchR, [("q", "kind:Trip")])
       statusIs 303
       assertHeader "Location" "http://localhost:3000/search/folders/covers?q=kind%3Atrip"
     it "is where the folders without a year are shown" $ do
@@ -176,16 +176,16 @@ handlerSpec = parallel $ withApp $ do
           assertHeader "Location" ("http://localhost:3000/search/" <> page)
     it "is folders for a search about the folder as a whole alone" $ do
       login
-      leadsTo [("country", "Spain")] "folders/covers?q=country%3DSpain"
-      leadsTo [("year", "2015")] "folders/covers?q=year%3A2015"
-      leadsTo [("year", "2015"), ("country", "Spain"), ("all", "2")]
+      leadsTo [("q", "country=Spain")] "folders/covers?q=country%3DSpain"
+      leadsTo [("q", "year:2015")] "folders/covers?q=year%3A2015"
+      leadsTo [("q", "year:2015 country=Spain")]
         "folders/covers?q=year%3A2015%20country%3DSpain"
     it "is pictures for a search with a term about the shot" $ do
       login
-      leadsTo [("person", "Ann")] "images/grid/0?q=person%3DAnn"
-      leadsTo [("country", "Spain"), ("rating", "5"), ("all", "2")]
+      leadsTo [("q", "person=Ann")] "images/grid/0?q=person%3DAnn"
+      leadsTo [("q", "country=Spain rating:5")]
         "images/grid/0?q=country%3DSpain%20rating%3A5"
-      leadsTo [("month", "June"), ("day", "15th"), ("all", "2")]
+      leadsTo [("q", "month:June day:15th")]
         "images/grid/0?q=month%3AJune%20day%3A15th"
     it "is pictures for the search for everything" $ do
       login
@@ -194,13 +194,13 @@ handlerSpec = parallel $ withApp $ do
       login
       checkRoute ListImagesR
       checkRoute ListFoldersR
-      leadsTo [("person", "Ann")] "images/list?q=person%3DAnn"
-      leadsTo [("country", "Spain")] "folders/list?q=country%3DSpain"
+      leadsTo [("q", "person=Ann")] "images/list?q=person%3DAnn"
+      leadsTo [("q", "country=Spain")] "folders/list?q=country%3DSpain"
     it "is pictures also with the folders value of an old cookie" $ do
       login
       testSetCookie $
         (lastViewCookie False ViewImagesList) { setCookieValue = "folders-list" }
-      leadsTo [("person", "Ann")] "images/grid/0?q=person%3DAnn"
+      leadsTo [("q", "person=Ann")] "images/grid/0?q=person%3DAnn"
   describe "a search as text" $ do
     let leadsTo :: Text -> ByteString -> YesodExample App ()
         leadsTo typed page = do
@@ -567,23 +567,23 @@ handlerSpec = parallel $ withApp $ do
     it "searches by them for logged in users" $ do
       injectProblemImage
       login
-      get (ListImagesR, [("problem", "~bad format")])
+      get (ListImagesR, [("q", "problem:\"bad format\"")])
       statusIs 200
       htmlAllContain "h1" "Listing images"
       bodyNotContains "Nothing found"
     it "refuses searches using them to anonymous users" $ do
       injectProblemImage
-      forM_ [ [("problem", "~bad format")]
-            , [("no-problem", "")]
-            , [("country", "Spain"), ("problem", "~bad"), ("not", ""), ("or", "")]
+      forM_ [ [("q", "problem:\"bad format\"")]
+            , [("q", "no:problem")]
+            , [("q", "country=Spain or -problem:bad")]
             ] $ \params -> do
         r <- runAnonymousHandler params getListImagesR
         liftIO $ void r `shouldSatisfy` isPermissionDenied "problem"
-      page <- anonymousPage [("country", "Spain")] getListImagesR
+      page <- anonymousPage [("q", "country=Spain")] getListImagesR
       liftIO $ page `shouldSatisfy` ("Listing images" `isInfixOf`)
     it "refuses them in all searches for anonymous users" $ do
       injectProblemImage
-      let params = [("problem", "~bad format")]
+      let params = [("q", "problem:\"bad format\"")]
       results <- sequence
         [ void <$> runAnonymousHandler params getListFoldersR
         , void <$> runAnonymousHandler params getBrowseFoldersR
@@ -622,7 +622,7 @@ handlerSpec = parallel $ withApp $ do
     forM_ [ListFoldersR, BrowseFoldersR, ListImagesR, BrowseImagesR 0] $ \route ->
       it (formatToString ("refuses missing values of folders for route " % shown) route) $ do
         login
-        get (route, [("no-folder" :: Text, "")])
+        get (route, [("q" :: Text, "no:folder")])
         statusIs 400
 
   describe "SearchView" $ do
@@ -640,7 +640,7 @@ handlerSpec = parallel $ withApp $ do
       let image = simpleRawImage (ctxConfig ctx)
           folder = folderDayKey (createTestPicDir "a")
           results = (Map.singleton (folder, (Nothing, "b")) image, Map.singleton folder image)
-          allparams = ("all", "0")
+          allparams = ("q", "")
       liftIO $ (seResults <$> getSearchResults ctx (const results)
                                 (const Nothing) ConstTrue)
         `shouldReturn` results

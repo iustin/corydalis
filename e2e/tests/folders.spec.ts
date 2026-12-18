@@ -174,7 +174,7 @@ test.describe('covers view', () => {
   test('keeps the search in the links of its covers and tabs', async ({
     page,
   }) => {
-    await page.goto(`${COVERS}?year=2022`);
+    await page.goto(`${COVERS}?q=year:2022`);
     await expect(tiles(page)).toHaveCount(5);
     await expect(tiles(page).first().locator('.tile-link')).toHaveAttribute(
       'href',
@@ -191,7 +191,7 @@ test.describe('covers view', () => {
     page,
   }) => {
     await page.setViewportSize({ width: 390, height: 844 });
-    await page.goto(`${COVERS}?year=2021`);
+    await page.goto(`${COVERS}?q=year:2021`);
     const label = await page.locator('.month-label').first().boundingBox();
     const cover = await tiles(page).first().boundingBox();
     expect(label && cover && label.y + label.height <= cover.y).toBe(true);

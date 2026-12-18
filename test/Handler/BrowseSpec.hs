@@ -26,6 +26,7 @@ import           Exif      (Exif (..))
 import           TestImport
 
 import           Indexer
+import           SearchLanguage (writeSearch)
 
 spec :: Spec
 spec = parallel $ withApp $ do
@@ -65,14 +66,14 @@ spec = parallel $ withApp $ do
       let dated y = exifImage config (tshow y) "1" $ \e -> e { exifCreateDate = Just (exifDate y 6 1) }
       injectImages [dated 2022, dated 2024]
       login
-      checkRouteIsWithParams (BrowseImagesR 0) [("year", "2023")] 200
+      checkRouteIsWithParams (BrowseImagesR 0) [("q", "year:2023")] 200
       htmlCount ".search-head .search-steps a" 2
       htmlCount ".search-head .search-steps a[href$=/search/images/grid/0?q=year%3A2022]" 1
       htmlCount ".search-head .search-steps a[href$=/search/images/grid/0?q=year%3A2024]" 1
       -- From a later page of the grid, to the first.
-      checkRouteIsWithParams (BrowseImagesR 2) [("year", "2023")] 200
+      checkRouteIsWithParams (BrowseImagesR 2) [("q", "year:2023")] 200
       htmlCount ".search-head .search-steps a[href$=/search/images/grid/0?q=year%3A2022]" 1
-      checkRouteIsWithParams (GridPageR 0) [("year", "2023")] 200
+      checkRouteIsWithParams (GridPageR 0) [("q", "year:2023")] 200
       htmlCount ".search-steps" 0
     it "sends a browser all the pages up to the requested one" $ do
       (pageSize, total) <- injectPageAndABit
@@ -148,7 +149,7 @@ spec = parallel $ withApp $ do
     forM_ [minBound..maxBound] $ \fclass ->
       it ("validates folder class " ++ show fclass) $ do
         login
-        checkRouteIsWithParams (BrowseImagesR 0) (atomToParams (FClass fclass)) 200
+        checkRouteIsWithParams (BrowseImagesR 0) [("q", writeSearch (FClass fclass))] 200
         bodyContains "not able to match files"
 
 -- | Adds a page of images and a few more to the repository, returning

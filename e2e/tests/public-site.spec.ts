@@ -124,11 +124,12 @@ test.describe('anonymous visitor', () => {
   });
 
   test('searches by problem are refused, others work', async () => {
-    for (const q of [
-      'problem=~jpeg',
-      'no-problem=',
-      'country=Japan&problem=~jpeg&or=',
+    for (const typed of [
+      'problem:jpeg',
+      'no:problem',
+      'country=Japan or problem:jpeg',
     ]) {
+      const q = 'q=' + encodeURIComponent(typed);
       for (const route of [
         '/search/images/list',
         '/search/folders/list',
@@ -144,7 +145,7 @@ test.describe('anonymous visitor', () => {
         );
       }
     }
-    const r = await get(ctx, '/search/images/list?country=Japan');
+    const r = await get(ctx, '/search/images/list?q=country:Japan');
     expect(r.status).toBe(200);
     expect(r.body).toContain('IMG_');
   });
@@ -201,7 +202,7 @@ test.describe('anonymous visitor', () => {
   }
 
   test('the browser loads the viewer', async ({ page }) => {
-    const resp = await page.goto('/search/images/view?country=Japan', {
+    const resp = await page.goto('/search/images/view?q=country:Japan', {
       waitUntil: 'networkidle',
     });
     expect(resp?.status()).toBe(200);
@@ -227,7 +228,7 @@ test.describe('logged in user', () => {
   });
 
   test('can search by problem', async ({ page }) => {
-    let r = await get(page.request, '/search/images/list?problem=~jpeg');
+    let r = await get(page.request, '/search/images/list?q=problem:jpeg');
     expect(r.status).toBe(200);
     expect(r.body).toContain('IMG_BAD');
     r = await get(page.request, '/search?q=problem:jpeg');

@@ -215,8 +215,8 @@ appSpec = parallel $ withApp $ do
             { pdImages = Map.fromList [(imgName p1, p1), (imgName p2, p2)] }
           twoPeople = All [Person (OpEqual "Ann"), Person (OpEqual "Bob")]
       splitMatchFallback <- renderWidget $
-        folderCover 100 [("person", "Ann"), ("person", "Bob")] twoPeople partyDir
-      splitMatchFallback `shouldContainAll` ["/folder/2024-02-01%20Party?person=Ann&amp;person=Bob"]
+        folderCover 100 [("q", "person=Ann person=Bob")] twoPeople partyDir
+      splitMatchFallback `shouldContainAll` ["/folder/2024-02-01%20Party?q=person%3DAnn%20person%3DBob"]
       splitMatchFallback `shouldContainNone` ["/view/"]
       -- When the only matching picture isn't viewable and the cover
       -- picks another viewable picture instead, it also links to the
@@ -230,14 +230,14 @@ appSpec = parallel $ withApp $ do
         imgStatus orphan `shouldBe` ImageOrphaned
         allViewableImageFiles orphan `shouldBe` []
       unviewableFallback <- renderWidget $
-        folderCover 100 [("status", "orphaned")] (Status ImageOrphaned) mixDir
-      unviewableFallback `shouldContainAll` ["/folder/mix?status=orphaned", "/image/bytes/mix/b?"]
+        folderCover 100 [("q", "status:orphaned")] (Status ImageOrphaned) mixDir
+      unviewableFallback `shouldContainAll` ["/folder/mix?q=status%3Aorphaned", "/image/bytes/mix/b?"]
       unviewableFallback `shouldContainNone` ["/view/"]
       -- When the cover image itself matches, it still links to the
       -- viewer with the search parameters.
       matched <- renderWidget $
-        folderCover 100 [("status", "unprocessed")] (Status ImageUnprocessed) mixDir
-      matched `shouldContainAll` ["/view/mix/b?status=unprocessed"]
+        folderCover 100 [("q", "status:unprocessed")] (Status ImageUnprocessed) mixDir
+      matched `shouldContainAll` ["/view/mix/b?q=status%3Aunprocessed"]
   describe "image grid" $ do
     let render :: Route App -> [(Text, Text)] -> Text
         render r ps = tshow r <> tshow ps

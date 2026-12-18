@@ -205,9 +205,9 @@ eventSpec =
               checkRouteIsWithParams ListFoldersR params 200
               htmlCount "tr[data-name=2020-02-02-event]" n
             otherKind = if kind == "birthday" then "getaway" else "birthday"
-        found [("kind", kind), ("event", "The event")] 1
-        found [("kind", otherKind), ("event", "The event")] 0
-        found [("kind", kind), ("event", "Zoe")] 0
+        found [("q", "kind:" <> kind <> " event=\"The event\"")] 1
+        found [("q", "kind:" <> otherKind <> " event=\"The event\"")] 0
+        found [("q", "kind:" <> kind <> " event=Zoe")] 0
     it "names an unnamed event after the folder" $ do
       _ <- addEventFolder "2020-02-02-event" "kind: birthday\n"
       login
@@ -326,12 +326,12 @@ pageSpec = do
       -- everything, which its page's links keep.
       checkRoute BrowseFoldersR
       htmlCount "a.tile-link[href$=/folder/b?q]" 1
-      checkRouteIsWithParams (FolderR "b") [("all", "0")] 200
+      checkRouteIsWithParams (FolderR "b") [("q", "")] 200
       leadTo (Just "/folder/x-2024-07-12?q") (Just "/folder/y?q")
     it "step through the folders that the search finds, by date, keeping the search" $ do
       addFolders
       login
-      let withAnn route = checkRouteIsWithParams route [("person", "Ann")] 200
+      let withAnn route = checkRouteIsWithParams route [("q", "person=Ann")] 200
       withAnn (FolderR "c")
       leadTo Nothing (Just "/folder/a?q=person%3DAnn")
       -- Past "d", which the search doesn't find, to the folder of the
@@ -360,9 +360,9 @@ pageSpec = do
       forM_ ["c", "b"] $ \name ->
         changeFolder name $ \dir -> dir { pdEvent = declaredEvent VacationEvent }
       login
-      checkRouteIsWithParams (FolderR "c") [("kind", "vacation")] 200
+      checkRouteIsWithParams (FolderR "c") [("q", "kind:vacation")] 200
       leadTo Nothing (Just "/folder/b?q=kind%3Avacation")
-      checkRouteIsWithParams (FolderR "b") [("kind", "vacation")] 200
+      checkRouteIsWithParams (FolderR "b") [("q", "kind:vacation")] 200
       leadTo (Just "/folder/c?q=kind%3Avacation") Nothing
   forM_ folderViews $ \(view, route) ->
     it ("doesn't find the " <> view <> " of a folder that doesn't exist") $ do
@@ -633,7 +633,7 @@ pageSpec = do
     it "shows all the pictures, and keeps the search for all of them" $ do
       addTrip
       login
-      checkRouteIsWithParams (FolderR "trip") [("person", "Rudolf")] 200
+      checkRouteIsWithParams (FolderR "trip") [("q", "person=Rudolf")] 200
       htmlCount "#folder-grid a.grid-item" 6
       htmlCount "a.grid-item[href$=/view/trip/hills/h1?q=person%3DRudolf]" 1
       htmlCount "a.grid-item[href$=/view/trip/hills/h2?q=person%3DRudolf]" 1
@@ -643,20 +643,20 @@ pageSpec = do
       -- The tabs keep it.
       htmlCount ".toolbar .nav-link[href$=/folder/trip/list?q=person%3DRudolf]" 1
       -- The viewer shows a picture that the search doesn't find too.
-      checkRouteIsWithParams (ViewR "trip" "hills/h1") [("person", "Rudolf")] 200
-      checkRouteIsWithParams (ViewR "trip" "hills/h2") [("person", "Rudolf")] 200
+      checkRouteIsWithParams (ViewR "trip" "hills/h1") [("q", "person=Rudolf")] 200
+      checkRouteIsWithParams (ViewR "trip" "hills/h2") [("q", "person=Rudolf")] 200
     it "writes its links from the search as it was read, not as the address had it" $ do
       addTrip
       login
       -- The search for Rudolf, and for Rudolf again.
       checkRouteIsWithParams (FolderR "trip")
-        [("and", ""), ("person", "Rudolf"), ("person", "Rudolf")] 200
+        [("q", "Person=Rudolf AND (person=Rudolf)")] 200
       htmlCount "a.grid-item[href$=/view/trip/hills/h1?q=person%3DRudolf]" 1
       htmlCount ".toolbar .nav-link[href$=/folder/trip/list?q=person%3DRudolf]" 1
     it "does the same in the list" $ do
       addTrip
       login
-      checkRouteIsWithParams (FolderListR "trip") [("person", "Rudolf")] 200
+      checkRouteIsWithParams (FolderListR "trip") [("q", "person=Rudolf")] 200
       htmlCount "table#imagelist tbody tr" 6
       htmlCount "table#imagelist a[href$=/view/trip/hills/h1?q=person%3DRudolf]" 1
       htmlCount "table#imagelist a[href$=/view/trip/hills/h2?q=person%3DRudolf]" 1
@@ -671,13 +671,13 @@ pageSpec = do
                   [[("d_01-02.jpg", 50)]]
       injectImages (toList (pdImages dir))
       login
-      checkRouteIsWithParams (FolderListR "f") [("folder", "f")] 200
+      checkRouteIsWithParams (FolderListR "f") [("q", "folder=f")] 200
       htmlCount "table#imagelist a[href$=/view/f/d_01?q=folder%3Df]" 1
-      checkRouteIsWithParams (ViewR "f" "d_01") [("folder", "f")] 200
+      checkRouteIsWithParams (ViewR "f" "d_01") [("q", "folder=f")] 200
     it "refuses a search that is not valid" $ do
       addTrip
       login
-      checkRouteIsWithParams (FolderR "trip") [("no-such-filter", "x")] 400
+      checkRouteIsWithParams (FolderR "trip") [("q", "no-such-field:x")] 400
   describe "the list of a folder" $ do
     it "has a row per picture, with its sub-folder" $ do
       addTrip
