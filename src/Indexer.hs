@@ -69,9 +69,6 @@ module Indexer ( Symbol(..)
                , SearchSteps(..)
                , folderSearchSteps
                , imageSearchSteps
-               , genQuickSearchParams
-               , maxQuickSearchLength
-               , maxQuickSearchWords
                , atomFindsFiles
                , atomShowsPictures
                , foundAlternatives
@@ -103,13 +100,12 @@ module Indexer ( Symbol(..)
 #endif
                ) where
 
-import           Control.Monad               (foldM, guard, when, (>=>))
+import           Control.Monad               (foldM, guard, (>=>))
 import           Data.Bifunctor
-import           Data.List                   (inits, nub, partition, tails,
-                                              unsnoc)
+import           Data.List                   (inits, nub, tails, unsnoc)
 import qualified Data.Map.Strict             as Map
 import           Data.Maybe                  (catMaybes, fromMaybe, isNothing,
-                                              listToMaybe, mapMaybe)
+                                              listToMaybe)
 import           Data.Set                    (Set)
 import qualified Data.Set                    as Set
 import           Data.Text                   (Text)
@@ -226,7 +222,8 @@ data AtomBuilder where
 -- place.
 data SymbolDef = SymbolDef
   { sdName       :: !Text
-    -- ^ The symbol's name in search parameters and in quick searches.
+    -- ^ The symbol's name in search parameters, and as a field of the
+    -- search language.
   , sdPathPiece  :: !Text
     -- ^ The symbol's name in the path of the page listing its values.
   , sdPlural     :: !Text
@@ -251,13 +248,13 @@ data SymbolDef = SymbolDef
     -- any other symbol sorts its values by their names.
   , sdNamedOnly  :: !Bool
     -- ^ Whether the symbol is searched only when a search names it: a
-    -- quick search word without a symbol doesn't try it. For symbols
-    -- whose search reads every picture, rather than the folders'
-    -- statistics, and for those that a word would match by chance: the
-    -- numbers other than the dates (@2018@ would also be ISO 2000, its
-    -- nearest third of a stop), and the technical fields (problems,
-    -- types, file names, status, folder classes, flash), whose values a
-    -- word meant for a place or a keyword would match.
+    -- plain word of the search language is not searched in it. For
+    -- symbols whose search reads every picture, rather than the
+    -- folders' statistics, and for those that a word would match by
+    -- chance: the numbers other than the dates (@2018@ would also be
+    -- ISO 2000, its nearest third of a stop), and the technical fields
+    -- (problems, types, file names, status, folder classes, flash),
+    -- whose values a word meant for a place or a keyword would match.
   , sdAtoms      :: !AtomBuilder
     -- ^ How the symbol's atoms are built from the text of a value.
   , sdMissing    :: !(Maybe Atom)
@@ -748,11 +745,6 @@ parseAtom :: Text -> Text -> Maybe Atom
 parseAtom (Text.splitAt 3 -> ("no-", v)) _ =
   parseSymbol v >>= buildMissingAtom
 parseAtom a v = parseSymbol a >>= \s -> buildAtom parseString s v
-
--- | Builds the atom a quick search uses for a value of a symbol: as
--- 'parseAtom', but a text value is always matched as a part.
-quickSearch :: Symbol -> Text -> Maybe Atom
-quickSearch = buildAtom (Just . OpFuzzy . makeFuzzy)
 
 -- | What the values of a symbol are called, within a sentence (e.g.
 -- "countries").
@@ -2301,93 +2293,3 @@ searchImagesAndSteps ctx atom =
 -- | Searches the current repository (see 'searchImagesAndSteps').
 searchImages :: Ctx -> Atom -> IO SearchResults
 searchImages ctx atom = fst <$> searchImagesAndSteps ctx atom
-
--- | Computs the right atoms for an input quick search element.
---
--- Algorithm:
---
--- * tries to parse the input as symbol:keyword, and build an atom
---   based on these two (which might fail to)
--- * if the above is successful, return this single atom
--- * otherwise, return all atoms that are able to parse the input
---   string, unmodified, of the symbols that a search doesn't have to
---   name (see 'sdNamedOnly').
---
--- Only the symbols for which @allowed@ is true are used: for the
--- others, a @symbol:keyword@ input is treated as if the symbol were
--- unknown.
-getAtomsForQuickSearch :: (Symbol -> Bool) -> Text -> [Atom]
-getAtomsForQuickSearch allowed word =
-  let r = do
-        let (h, t) = Text.break (== ':') word
-        (p, t') <- Text.uncons t
-        when (p /= ':') Nothing
-        s <- parseSymbol h
-        guard (allowed s)
-        quickSearch s t'
-  in case r of
-    Just a -> [a]
-    Nothing -> mapMaybe (`quickSearch` word) $
-               filter (\s -> allowed s && not (symbolNamedOnly s)) [minBound..maxBound]
-
--- | The maximum length of a quick search, in characters.
-maxQuickSearchLength :: Int
-maxQuickSearchLength = 200
-
--- | The maximum number of (distinct) words in a quick search.
---
--- Each word is checked against the whole repository, possibly as
--- several atoms, so the work grows with the number of words.
-maxQuickSearchWords :: Int
-maxQuickSearchWords = 10
-
--- | Generates a quick search atom, using only the symbols for which
--- the given function is true (see 'getAtomsForQuickSearch').
-genQuickSearchParams :: (Symbol -> Bool) -> Repository -> Text ->
-                        Either Text ([Atom], Maybe Atom)
-genQuickSearchParams _ _ "" = Left "Empty search parameter"
-genQuickSearchParams _ _ search
-  | Text.length search > maxQuickSearchLength =
-      Left $ sformat ("Search too long, at most " % int % " characters are allowed")
-               maxQuickSearchLength
-  | length (nub $ Text.words search) > maxQuickSearchWords =
-      Left $ sformat ("Search with too many words, at most " % int % " are allowed")
-               maxQuickSearchWords
-genQuickSearchParams allowed pics search =
-  let swords = nub $ Text.words search
-      -- TODO: this way of checking search is too slow, especially for
-      -- negative searches, as it really needs to scan the entire
-      -- repository. Improve by checking membership in sum of
-      -- atom-values (e.g. a set with all defined cities, so on) where
-      -- possible. [performance]
-      findsAny a = (not . null . filterImagesBy (imageSearchFunction a) $ pics) ||
-                   (not . null . filterFoldersBy (folderSearchFunction a) $ pics)
-      -- Algorithm: for each word, get the right list of atoms (per
-      -- getAtomsForQuickSearch). Combine the above list of atoms
-      -- using the Any atom, and at the end, combine all word findings
-      -- with the 'All' atom. This means that a search of type "2018
-      -- Spain" finds correctly all pictures taken in Spain in the
-      -- year 2018, but a search of type "Italy England" won't find
-      -- anything, since no picture will have a location of both. It
-      -- would be possible to understand that in this case the likely
-      -- meaning is Italy *or* England, but with any complex filters
-      -- it would become a headache.
-      params = foldl' (\(pf, pm) w ->
-                         let allA = getAtomsForQuickSearch allowed w
-                             -- allA is all atoms that were able to
-                             -- parse from the input word.
-                             (f, m) = partition findsAny allA
-                             -- and if any are found, combine them
-                             -- using any; in case none are found, we
-                             -- can't simply ignore this word, so
-                             -- explicitly add all atoms via Any, even
-                             -- though we know this will fail.
-                         in if null f
-                            then (anyAtom allA:pf, pm)
-                            else (anyAtom f:pf, m ++ pm)
-                      ) ([], []) swords
-      (found, notfound) = params
-      p' = if null found
-             then Nothing
-             else Just . allAtom $ found
-  in Right (notfound, p')

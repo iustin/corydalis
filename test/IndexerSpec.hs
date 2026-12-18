@@ -24,7 +24,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module IndexerSpec (spec) where
 
 import           Data.Default
-import           Data.Either         (isLeft, isRight)
+import           Data.Either         (isLeft)
 import qualified Data.List           as List
 import qualified Data.Map            as Map
 import qualified Data.Set            as Set
@@ -533,10 +533,6 @@ populatedRepo :: Repository
 populatedRepo = testRepo
   [spainDir, blankDir, getawayDir, vacationDir, workDir, occasionDir]
 
--- | Allows quick searches by all symbols.
-allSymbols :: Symbol -> Bool
-allSymbols = const True
-
 spec :: Spec
 spec = parallel $ do
   describe "Symbol" $ do
@@ -569,23 +565,12 @@ spec = parallel $ do
         buildMissingAtom s `shouldBe` Nothing
         parseAtom ("no-" <> symbolName s) "" `shouldBe` Nothing
 
-    it "builds, for each symbol, atoms of that symbol" $ do
-      let repo = testRepo []
+    it "builds, for each symbol, atoms of that symbol" $
       forM_ [minBound .. maxBound] $ \s -> do
         let name = symbolName s
-            parsed = [ (v, a) | v <- symbolValues
-                              , Just a <- [parseAtom name v] ]
+            parsed = [ a | v <- symbolValues, Just a <- [parseAtom name v] ]
         parsed `shouldSatisfy` (not . null)
-        forM_ parsed $ \(v, a) -> do
-          atomSymbols a `shouldBe` [s]
-          -- A quick search for the symbol reads the same values, but
-          -- matches a text value as a part (as the parameter does
-          -- with ~, which no other kind of value reads).
-          case genQuickSearchParams allSymbols repo (name <> ":" <> v) of
-            Right (_, Just q) ->
-              q `shouldBe` fromMaybe a (parseAtom name ("~" <> v))
-            other -> expectationFailure $
-                     "no atom for " <> show (name, v) <> ": " <> show other
+        forM_ parsed $ \a -> atomSymbols a `shouldBe` [s]
 
     it "parses numeric atoms" $ do
       parseAtom "year" "2020" `shouldBe` Just (Year (OpEq 2020))
@@ -620,28 +605,6 @@ spec = parallel $ do
       parseAtom "physical-focal-length" "4.3mm" `shouldBe` Just (PhysicalFocalLength (OpEq 4.3))
       parseAtom "physical-focal-length" "<24mm" `shouldBe` Just (PhysicalFocalLength (OpLt 24))
       parseAtom "physical-focal-length" "4mm..6mm" `shouldBe` Just (PhysicalFocalLength (OpRange 4 6))
-
-    it "tries the symbols that only named searches use only when named" $ do
-      -- In an empty library, no atom finds anything, and the search
-      -- holds all those that read the word.
-      let symbolsOf w = case genQuickSearchParams allSymbols (testRepo []) w of
-                          Right (_, Just q) -> atomSymbols q
-                          other -> error (show other)
-          numbers = [ TFStop, TShutterSpeed, TIso, TFocalLength, TPhysicalFocalLength
-                    , TMegapixels, TRating, TPplCnt, TKwdCnt ]
-      -- A number is tried as a date only: 2018 is a year, and not the
-      -- ISO 2000 nor any other number field.
-      symbolsOf "2018" `shouldSatisfy` elem TYear
-      forM_ ["2018", "4.3", "24"] $ \w ->
-        filter (`elem` numbers) (symbolsOf w) `shouldBe` []
-      -- Named, they are tried as any other symbol (see "builds, for
-      -- each symbol, atoms of that symbol").
-      symbolsOf "iso:2018" `shouldBe` [TIso]
-      -- Nor are the technical fields, whose values are common words.
-      let technical = [ TFlashSrc, TFlashMode, TProblem, TStatus, TFClass
-                      , TFileName, TType ]
-      forM_ ["none", "any", "movie", "processed", "standalone", "img"] $ \w ->
-        filter (`elem` technical) (symbolsOf w) `shouldBe` []
 
     it "parses megapixels atoms" $ do
       parseAtom "megapixels" "24.2" `shouldBe` Just (Megapixels (OpEq (mpTyped "24.2")))
@@ -2097,7 +2060,7 @@ spec = parallel $ do
                found a = toInteger (Map.size (fst (buildImageMap a repo)))
            (found <$> atom) `shouldBe` Just counted
 
-  describe "getAtoms, maps and quick search" $ do
+  describe "getAtoms and maps" $ do
     it "lists the focal lengths by the classes of lenses, each with its search and note" $ do
       let img n fl35 = mkImg n "f" def { exifFL35mm = fl35, exifFocalLength = Just 10 }
           repo = testRepo [picDirWith "f"
@@ -2225,55 +2188,13 @@ spec = parallel $ do
       map imgParent (Map.elems pics) `shouldBe` ["b", "c", "a"]
       map imgParent (Map.elems folders) `shouldBe` ["b", "c", "a"]
 
-    it "limits the quick search length" $ do
-      let atMost = Text.replicate maxQuickSearchLength "x"
-      genQuickSearchParams allSymbols populatedRepo atMost `shouldSatisfy` isRight
-      genQuickSearchParams allSymbols populatedRepo (atMost <> "x")
-        `shouldBeLeftWithMessage` "too long"
-
-    it "limits the number of quick search words" $ do
-      let manyWords n = Text.unwords [ "w" <> tshow i | i <- [1..n :: Int] ]
-      genQuickSearchParams allSymbols populatedRepo (manyWords maxQuickSearchWords)
-        `shouldSatisfy` isRight
-      genQuickSearchParams allSymbols populatedRepo (manyWords (maxQuickSearchWords + 1))
-        `shouldBeLeftWithMessage` "too many words"
-      -- Repeated words count once.
-      genQuickSearchParams allSymbols populatedRepo
-        (Text.unwords (replicate (maxQuickSearchWords + 1) "spain"))
-        `shouldSatisfy` isRight
-
-    it "generates quick search params" $ do
-      genQuickSearchParams allSymbols populatedRepo ""
-        `shouldBeLeftWithMessage` "Empty search parameter"
-      case genQuickSearchParams allSymbols populatedRepo "country:Spain" of
-        Right (_, Just atom) -> imageSearchFunction atom richImg `shouldBe` True
-        other -> expectationFailure ("expected a country search, got " <> show other)
-      case genQuickSearchParams allSymbols populatedRepo "year:2020" of
-        Right (_, Just atom) -> imageSearchFunction atom richImg `shouldBe` True
-        other -> expectationFailure ("expected a year search, got " <> show other)
-      case genQuickSearchParams allSymbols populatedRepo "Spain" of
-        Right (_, Just atom) -> folderSearchFunction atom spainDir `shouldBe` True
-        other -> expectationFailure ("expected a hit for Spain, got " <> show other)
-      case genQuickSearchParams allSymbols populatedRepo "zzznomatch" of
-        Right (_, Just atom) -> atomFindsFiles atom `shouldBe` True
-        other -> expectationFailure ("expected a fruitless atom, got " <> show other)
-      case genQuickSearchParams allSymbols populatedRepo "2020 Spain" of
-        Right (_, Just atom) -> do
-          folderSearchFunction atom spainDir `shouldBe` True
-        other -> expectationFailure ("expected a combined search, got " <> show other)
-      case genQuickSearchParams allSymbols populatedRepo "andalusia" of
-        Right (_, Just atom) -> do
-          folderSearchFunction atom spainDir `shouldBe` True
-          atom `shouldBe` Province (OpFuzzy (makeFuzzy "andalusia"))
-        other -> expectationFailure ("expected a combined search, got " <> show other)
-
-    it "finds events in quick searches by kind and by name" $ do
-      let finds search = case genQuickSearchParams allSymbols populatedRepo search of
-            Right (_, Just atom) ->
+    it "finds events in typed searches by kind and by name" $ do
+      let finds search = case readSearch search of
+            Right atom ->
               [ pdName dir
               | dir <- [spainDir, blankDir, getawayDir, vacationDir, workDir, occasionDir]
               , folderSearchFunction atom dir ]
-            other -> error ("no search for " <> show search <> ": " <> show other)
+            Left wrong -> error ("no search for " <> show search <> ": " <> show wrong)
       -- The kind and the event atoms together, where a kind's own
       -- atom was used before ("birthday:john").
       finds "kind:birthday event:john" `shouldBe` ["spain"]
@@ -2281,51 +2202,26 @@ spec = parallel $ do
       finds "event:paris" `shouldBe` ["getaway"]
       -- Not by the people of an event: Eve is one of the getaway's.
       finds "event:eve" `shouldBe` []
-      -- Nothing after the colon: every declared event.
-      finds "event:" `shouldBe` ["spain", "getaway", "vacation", "work", "occasion"]
-      -- A bare word is tried as a kind too.
+      -- Every declared event.
+      finds "has:event" `shouldBe` ["spain", "getaway", "vacation", "work", "occasion"]
+      -- A plain word is read as a kind too.
       finds "birthday" `shouldBe` ["spain"]
-      -- A kind's keyword, as leniently as elsewhere, but in one word:
-      -- a space ends a word of a quick search.
+      -- A kind's keyword, as leniently as elsewhere; with its space,
+      -- in quotes.
       finds "kind:work-trip" `shouldBe` ["work"]
       finds "kind:Vacation" `shouldBe` ["vacation"]
       finds "work_trip" `shouldBe` ["work"]
-      finds "kind:work trip" `shouldBe` []
+      finds "kind:\"work trip\"" `shouldBe` ["work"]
       -- A category is a value of the kind atom as a kind is, and a
-      -- bare word is tried as one too (the birthday is found by the
+      -- plain word is read as one too (the birthday is found by the
       -- word in the title of a picture).
       finds "kind:trip" `shouldBe` ["getaway", "vacation", "work"]
       finds "kind:Yearly" `shouldBe` ["spain"]
       finds "yearly" `shouldBe` ["spain"]
       finds "trip" `shouldBe` ["spain", "getaway", "vacation", "work"]
-      -- The former atom of a kind is no atom: the word is searched
-      -- whole, as any word with an unknown prefix, and finds nothing.
-      finds "birthday:john" `shouldBe` []
-
-    it "uses only the allowed symbols in quick searches" $ do
-      let noProblems = (/= TProblem)
-          usesProblems = elem TProblem . atomSymbols
-          atomsOf (skipped, atom) = maybe skipped (:skipped) atom
-          queries = ["problem:trunc", "problem:trunc Spain"]
-      -- The image in Spain has a problem matching these.
-      forM_ queries $ \q -> do
-        case genQuickSearchParams allSymbols populatedRepo q of
-          Right (_, Just atom) -> do
-            atom `shouldSatisfy` usesProblems
-            imageSearchFunction atom richImg `shouldBe` True
-          other -> expectationFailure ("expected a problem search, got " <> show other)
-        case genQuickSearchParams noProblems populatedRepo q of
-          Right r -> atomsOf r `shouldSatisfy` not . any usesProblems
-          Left err -> expectationFailure ("quick search failed: " <> show err)
-      -- A refused symbol is like an unknown one: the whole word is
-      -- searched for, with the other symbols.
-      case genQuickSearchParams noProblems populatedRepo "problem:trunc" of
-        Right (_, Just (Any as)) ->
-          as `shouldSatisfy` elem (Folder (OpFuzzy (makeFuzzy "problem:trunc")))
-        other -> expectationFailure ("expected a fruitless search, got " <> show other)
-      -- The allowed symbols still work as prefixes.
-      genQuickSearchParams noProblems populatedRepo "country:Spain"
-        `shouldBe` genQuickSearchParams allSymbols populatedRepo "country:Spain"
+      -- The former atom of a kind is no field, and the answer names it.
+      readSearch "birthday:john" `shouldSatisfy`
+        either ("birthday" `Text.isInfixOf`) (const False)
   withConfig $ describe "buildImageMap and composite images" $ do
     -- Three raws, covered by the composite image d_01-03; d_02 also has
     -- its own JPEG, so it stays visible. The raws have their own ISO

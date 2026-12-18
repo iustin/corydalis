@@ -66,8 +66,8 @@ searchSize atom =
     AnyOf subs      -> 1 + sum (map searchSize subs)
 
 -- | The largest search that is read (see 'searchSize'). A plain word
--- is 13 to 16 atoms, so twelve words fit, and the ten of the quick
--- search with room for terms on fields.
+-- is 13 to 16 atoms, so twelve words fit, or ten with room for terms
+-- on fields.
 maxSearchSize :: Int
 maxSearchSize = 200
 
