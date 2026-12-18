@@ -67,11 +67,11 @@ spec = parallel $ withApp $ do
       login
       checkRouteIsWithParams (BrowseImagesR 0) [("year", "2023")] 200
       htmlCount ".search-head .search-steps a" 2
-      htmlCount ".search-head .search-steps a[href$=/search/images/grid/0?year=2022]" 1
-      htmlCount ".search-head .search-steps a[href$=/search/images/grid/0?year=2024]" 1
+      htmlCount ".search-head .search-steps a[href$=/search/images/grid/0?q=year%3A2022]" 1
+      htmlCount ".search-head .search-steps a[href$=/search/images/grid/0?q=year%3A2024]" 1
       -- From a later page of the grid, to the first.
       checkRouteIsWithParams (BrowseImagesR 2) [("year", "2023")] 200
-      htmlCount ".search-head .search-steps a[href$=/search/images/grid/0?year=2022]" 1
+      htmlCount ".search-head .search-steps a[href$=/search/images/grid/0?q=year%3A2022]" 1
       checkRouteIsWithParams (GridPageR 0) [("year", "2023")] 200
       htmlCount ".search-steps" 0
     it "sends a browser all the pages up to the requested one" $ do
@@ -111,8 +111,8 @@ spec = parallel $ withApp $ do
       -- Not the grid's address, which has all the pages up to the one in
       -- it: a browser could answer a request for it with what it kept
       -- for that address.
-      bodyContains "data-path-url=\"http://localhost:3000/search/images/grid/0?all=0\""
-      bodyContains "data-one-page-url=\"http://localhost:3000/search/images/grid-page/0?all=0\""
+      bodyContains "data-path-url=\"http://localhost:3000/search/images/grid/0?q\""
+      bodyContains "data-one-page-url=\"http://localhost:3000/search/images/grid-page/0?q\""
     it "answers the grid's address with all its pages, whatever the headers" $ do
       (_, total) <- injectPageAndABit
       login

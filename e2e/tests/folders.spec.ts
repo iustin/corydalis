@@ -178,10 +178,10 @@ test.describe('covers view', () => {
     await expect(tiles(page)).toHaveCount(5);
     await expect(tiles(page).first().locator('.tile-link')).toHaveAttribute(
       'href',
-      /\?year=2022$/,
+      /\?q=year%3A2022$/,
     );
     await page.locator('.toolbar .nav-link', { hasText: 'List' }).click();
-    await expect(page).toHaveURL(/\/search\/folders\/list\?year=2022$/);
+    await expect(page).toHaveURL(/\/search\/folders\/list\?q=year%3A2022$/);
     await expect(page.locator(`${T} tbody tr:not(.group-header)`)).toHaveCount(
       5,
     );
