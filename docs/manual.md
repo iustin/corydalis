@@ -374,6 +374,9 @@ on the kind of field:
   status, kind and so on) takes one of them, in any case:
   `month:june`, `day:monday`, `type:movie`.
 
+Some signs have other spellings: `!=` can also be written `/=` or `≠`,
+`<=` as `≤`, and `>=` as `≥`.
+
 Several values after one name, with commas and no spaces, are
 alternatives: `country:italy,france` finds either. After `!=`, none
 of them may match.
@@ -565,10 +568,18 @@ The search atoms are:
 The event atoms only match folders, not images, for now: searching
 images by them finds nothing.
 
-Numeric atoms (e.g. year, ISO, shutter speed, etc.) are compared with
-the signs of a number field (`=`, `!=`, `<`, `<=`, `>`, `>=`) and take
-ranges, both ends included and in either order (`year:2010..2015`); a
-range of one value is the same search as the value alone.
+Numeric atoms (e.g. year, ISO, shutter speed, etc.) allow, after the
+name of the field:
+
+- equal (`:` or `=`: `year:2015`)
+- not equal (`!=`, also written `/=` or `≠`)
+- lower than (`<`)
+- lower or equal (`<=`, also written `≤`)
+- greater or equal (`>=`, also written `≥`)
+- greater than (`>`)
+- a range, both ends included (after `:` or `=`, the two ends with
+  `..` between them, in either order: `year:2010..2015`); a range of
+  one value is the same search as the value alone
 
 The aperture, the shutter speed and the ISO are read as the nearest
 third of a stop, as cameras set them, in the pictures and in the
