@@ -8,8 +8,10 @@ fields](#part-3-the-fields-2026-12-17), [the atoms back to
 text](#part-4-the-atoms-back-to-text-2026-12-17), [the plain
 word](#part-5-the-plain-word-2026-12-17), [the text in an
 address](#part-6-the-text-in-an-address-2026-12-17), [the search
-box](#part-7-the-search-box-2026-12-18) and [the quick search
-removed](#part-8-the-quick-search-removed-2026-12-18).
+box](#part-7-the-search-box-2026-12-18), [the quick search
+removed](#part-8-the-quick-search-removed-2026-12-18) and [a search
+shown, corrected and
+explained](#part-9-a-search-shown-corrected-and-explained-2026-12-18).
 
 ## Context
 
@@ -1073,3 +1075,90 @@ have a word says little to the person who typed it.
   a notice (`skipped-…`) is refused, as with any unknown filter.
 - What the tests of the quick search checked of the fields that only
   a named search uses is checked of the plain word (part 5).
+
+## Part 9: a search shown, corrected and explained (2026-12-18)
+
+### Context
+
+After part 7 a typed search ran the language, but the person had
+little to go on. The search box of the page that showed the results
+was empty, so a search was changed by typing it again. A text that
+could not be read got the plain page of an invalid request, with the
+sentence of what was wrong and, again, an empty box. And what can be
+written was told only in the manual, outside the application.
+
+### Decision
+
+**The search box of the navigation bar is filled with the text of
+the address** (the parameter `q`) as it is there, by the layout of
+every page. On the pages of a search that is the search as the
+language writes it, since `/search` and the links of a page lead to
+them with that text (part 6); on the page of a text that can't be
+read, and of an address changed by hand, it is what was typed.
+
+**A text that can't be read gets a page of its own**
+(`searchMistake`), with the status 400 as before. It has the
+sentence of what is wrong, written as a sentence of a page
+(`asSentence`: a capital, a full stop), the text in a second box
+that has the focus, and a link to the help. Every page that reads a
+search answers so, not only `/search`, since the text of an address
+can be changed by hand. A request that asks for JSON gets the answer
+of an invalid request, as before.
+
+**A help page (`/search/help`) is worked out from what reads the
+fields** (`fieldsHelp`): of each field its names, what its values
+are, whether a plain word is searched in it and whether `no:` and
+`has:` take it, and the words of `is:`. Each row links to the list
+of the field's values, which the application already has. The
+examples are a list in the code, and each is a link that runs it; a
+test reads every one. The home page and the page of a mistake link
+to the help.
+
+### Alternatives
+
+**Filling the box also on a page whose search came in the stack
+notation**, with the text that the language writes for its atoms.
+Left out: the layout would have to read the search of every page a
+second time, and those pages get the text in their address when the
+links of the application are written in the language, which fills
+their box with no more code.
+
+**Showing a search as parts that can each be removed** ("chips").
+Rejected for now: the text is what the person wrote and can change
+anywhere; parts need a place in the text for each term, which the
+tree of a search doesn't keep.
+
+**Pointing at the place of a mistake in the text**, or offering the
+corrected text as a link. Left out for the same reason: a mistake
+has no position. The sentence names what it is about (the field,
+the value, the sign), and the box under it has the text.
+
+**Signs of comparison as their mathematical characters in what a
+page shows.** Rejected: the box has to hold what is easily typed,
+and a page that shows the same search in two spellings asks which of
+them is right.
+
+**The help as a part of the manual only.** Rejected: it is not at
+hand where the mistake is made, and a list of fields written by
+hand falls behind the fields.
+
+### Consequences
+
+- The table of the fields and the lists of names on the help page
+  can't say something else than the language reads: a new field,
+  another name or a new word of `is:` is there without a change to
+  the page. The examples and the sentences around the lists are
+  written by hand; a test reads every example. What the values of a
+  field with its own words are is not on the page, which links to
+  the list of those that the library has.
+- The help leaves out the fields that the visitor can't search by
+  (the problems, for an anonymous visitor of a public site).
+- A page whose search came in the stack notation still has an empty
+  box, until the links of the application are written in the
+  language.
+- The second search box of the home page is never filled: the home
+  page has no search.
+- The sentences of the mistakes stay as they are written for any
+  use, in lower case and without a full stop; only the page makes
+  sentences of them.
+
