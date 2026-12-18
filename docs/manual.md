@@ -485,11 +485,12 @@ the event is inside an `any`, an `or` or a `not`.
 The filters of a search (its atoms) are listed here: they are the fields
 of a search written as text (see [Searching by
 text](#searching-by-text)). The links that start a search (the cards of
-the home page, the lists, a folder's page) write it in another notation,
-as parameters of the address, which this section describes as well.
-Every search can be written in either, but not with the same text:
-`country=Italy&person=~ann` in an address is `country=Italy person:ann`
-in the search box.
+the home page, the lists, a folder's page) write it as that text too,
+in the `q` parameter of the address. An address can also have a search
+in another notation, as parameters of its own, which this section
+describes as well. Every search can be written in either, but not with
+the same text: `country=Italy&person=~ann` as parameters is
+`country=Italy person:ann` as text.
 
 The search atoms are:
 
@@ -685,12 +686,13 @@ e.g. _February 29th_: `month=february&day=29th&and`.
 
 Note: due to the RPN parser, the order is critical in the parameters.
 
-Note: the links of the pages themselves are written with `all` and
-`any` only, and in one form: an `all` directly inside an `all` (or an
-`any` inside an `any`) becomes part of it, and a filter given twice
-to the same one is kept once. So a search entered as `a&b&and&c&and`
-(with `a`, `b` and `c` standing for filters) shows as `a&b&c&all=3`
-in them, with its filters in the order they were entered in.
+Note: the links of the pages themselves write the search as text,
+whatever notation their address has it in, and in one form: an `all`
+directly inside an `all` (or an `any` inside an `any`) becomes part of
+it, and a filter given twice to the same one is kept once. So a search
+entered as `a&b&and&c&and` (with `a`, `b` and `c` standing for
+filters) shows as `a b c` in them, with its filters in the order they
+were entered in.
 
 Note: the flash atoms are mostly Nikon-focused. Olympus for example is
 not supported, as it doesn't use the "FlashSource" field, and instead
