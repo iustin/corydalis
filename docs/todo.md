@@ -15,7 +15,7 @@ images scanning/merging/etc. is not.
 Some specific missing tests:
 
 - the settings page: check that it shows the configuration;
-- search: folders by year, and the quick search;
+- search: folders by year;
 - the viewer (`js/viewer.ts`), which no test loads: make it testable
   (e.g. split out the logic, as for the tables), and test the
   fullscreen fallback.

@@ -1,7 +1,10 @@
 # Messages to the user as toasts, not in the session cookie
 
 Date: 2026-11-29. Status: accepted, in
-[PR #122](https://github.com/iustin/corydalis/pull/122).
+[PR #122](https://github.com/iustin/corydalis/pull/122). The notices
+of skipped filters were removed on 2026-12-18, together with the quick
+search: see [the search
+language](2026-12-17-search-language.md#part-8-the-quick-search-removed-2026-12-18).
 
 ## Context
 

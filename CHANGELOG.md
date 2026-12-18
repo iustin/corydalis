@@ -17,6 +17,9 @@
   a name that is no field is refused: to search for such a text as it
   is, put it in double quotes, such as `"and"` or
   `"http://example.org"`.
+- The address of the old quick search, `/search/quick`, is gone:
+  change a bookmark or a browser's search shortcut that used it to
+  `/search`, with the same `q` parameter.
 
 ### Improvements
 
