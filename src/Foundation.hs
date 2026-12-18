@@ -384,6 +384,11 @@ instance Yesod App where
             parentsIdx = zip3 inflist parents crumbsVisibilityClasses
 
         mtok <- reqToken <$> getRequest
+        -- The search that the address has as text, as it is there.
+        -- `/search` and the links of a page write it as the language
+        -- does, so that is what the pages of a search show; a text
+        -- that can't be read is there as it was typed.
+        searchText <- fromMaybe "" <$> lookupGetParam searchTextParam
         -- Read last, so that all the page's notices are included, also
         -- those added above (e.g. the expired login, found by
         -- maybeAuthId) or by the page's widget.

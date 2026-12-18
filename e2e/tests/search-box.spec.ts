@@ -40,6 +40,8 @@ test('a search typed into the navigation bar leads to its results', async ({
   await expect(page.locator('#main i', { hasText: 'alice 2022' })).toHaveText(
     'alice 2022',
   );
+  // The box has it too, to be changed there.
+  await expect(page.locator('nav #entry')).toHaveValue('alice 2022');
   // And its links keep the text.
   const links = page.locator('#imagelist a[href*="/view/"]');
   await expect(links.first()).toHaveAttribute('href', /\?q=alice%202022$/);

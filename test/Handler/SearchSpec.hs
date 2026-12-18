@@ -374,6 +374,38 @@ handlerSpec = parallel $ withApp $ do
       statusIs 200
       bodyContains "a person named like ann</i>"
       bodyNotContains "<i>person:ann</i>"
+    it "fills the search box of its pages, to be changed there" $ do
+      injectYears
+      login
+      forM_ (views ++ [ImageR hike "1", ViewR hike "1", FolderR hike]) $ \route -> do
+        get (route, [("q", "ann 2021")])
+        statusIs 200
+        checkSearchBoxes ["ann 2021"]
+      -- As the address has it, whatever else the address has.
+      get (ListImagesR, [("q", "Ann   AND 2021"), ("country", "Spain")])
+      statusIs 200
+      checkSearchBoxes ["Ann   AND 2021"]
+      -- As text, not as markup, also on a page that reads no search.
+      let marked = "title:\"<b>soon</b>\""
+      forM_ [ListImagesR, AboutR] $ \route -> do
+        get (route, [("q", marked)])
+        statusIs 200
+        checkSearchBoxes [marked]
+        bodyNotContains "<b>soon"
+    it "fills the search box when it can't be read, as it was typed" $ do
+      login
+      get (SearchR, [("q", "Countri:italy  AND (")])
+      statusIs 400
+      checkSearchBoxes ["Countri:italy  AND ("]
+    it "leaves the search box empty on a page that has no search as text" $ do
+      injectYears
+      login
+      -- The home page has a second box, which is never filled.
+      forM_ [(HomeR, []), (CurateR, []), (ListImagesR, [("person", "Ann")])] $
+        \(route, params) -> do
+          get (route, params)
+          statusIs 200
+          checkSearchBoxes [""]
     it "is what the search box of every page sends" $ do
       login
       forM_ [(HomeR, 2), (ListImagesR, 1), (CurateR, 1)] $ \(route, boxes) -> do
