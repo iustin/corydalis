@@ -51,8 +51,9 @@ module Repository.State
   ) where
 
 import           Control.DeepSeq
-import           Data.LruCache           (LruCache)
-import qualified Data.LruCache           as LRU
+import           Data.Cache.WeightedLRU  (WeightedLRU)
+import qualified Data.Cache.WeightedLRU  as LRU
+import qualified Data.Map.Strict         as Map
 import           UnliftIO.Exception
 
 import           Compat.Orphans          ()
@@ -78,8 +79,9 @@ data SearchCache = SearchCache
   { scGeneration :: !Int
     -- ^ The generation of the repository's data, increased each time
     -- new data is published (see 'flushSearchCache').
-  , scResults    :: !(LruCache Text SearchEntry)
-    -- ^ The results, by search (see 'searchKey').
+  , scResults    :: !(WeightedLRU Text SearchEntry)
+    -- ^ The results, by search (see 'searchKey'), each weighing its
+    -- number of pictures, plus one (see 'entryWeight').
   }
 
 -- | The key of a search in the cache: the search itself, as its atoms
@@ -114,12 +116,24 @@ data SearchSteps = SearchSteps
     -- ^ Both lazy: each is only looked for when it is needed.
   } deriving (Show, Eq)
 
--- | The number of searches whose results are kept.
+-- | How much the cached results may weigh, all searches together (see
+-- 'entryWeight'): about how many pictures they hold. The least recently
+-- used searches are dropped to make room. A search weighing more than
+-- this (as many pictures or more) is still kept, alone, dropping all
+-- the others, so that its pages don't search again.
 searchCacheSize :: Int
-searchCacheSize = 10
+searchCacheSize = 500000
+
+-- | What a search weighs in the cache: its number of pictures, which
+-- is what its results' memory grows with, plus one for the entry
+-- itself, so that searches finding nothing count too. The first
+-- picture of each folder is not counted: a search has at most as many
+-- folders as pictures, so they would add at most as much again.
+entryWeight :: SearchEntry -> Int
+entryWeight = (+ 1) . Map.size . fst . seResults
 
 emptySearchCache :: SearchCache
-emptySearchCache = SearchCache 0 (LRU.empty searchCacheSize)
+emptySearchCache = SearchCache 0 (LRU.empty LRU.KeepAlone searchCacheSize)
 
 updateRepo :: Ctx -> Repository -> IO Bool
 updateRepo ctx new = atomically $ do
@@ -279,7 +293,8 @@ getSearchResults ctx search steps atom = attempt True
             let current = scGeneration cache == generation
             when current $
               writeTVar cacheVar $!
-                cache { scResults = LRU.insert key entry (scResults cache) }
+                cache { scResults = LRU.insert key (entryWeight entry) entry
+                                                 (scResults cache) }
             return current
           if stored || not again
             then return entry
@@ -292,7 +307,7 @@ flushSearchCache :: TVar SearchCache -> STM ()
 flushSearchCache cacheVar = do
   cache <- readTVar cacheVar
   writeTVar cacheVar $! SearchCache (scGeneration cache + 1)
-                                    (LRU.empty searchCacheSize)
+                                    (LRU.clear (scResults cache))
 
 -- | Returns the current repository.
 --

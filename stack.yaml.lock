@@ -5,12 +5,12 @@
 
 packages:
 - completed:
-    hackage: lrucaching-0.3.5@sha256:27bf853283f36d4ce3c268842288c11d1b03e35445ba9ad615674f9ecc0ecd2a,2015
+    hackage: weighted-lru-cache-0.1.0.0@sha256:f45125cc96ad6e21ff63a975e76104cdc76398b0b978e54df5d0c3c5750cdafe,3509
     pantry-tree:
-      sha256: 996b3f2ac324eec22f95fedf245a7ee421efacf5a026b40fd2a959b7a04e4b88
-      size: 784
+      sha256: f0d8246db6b18ecc42df3bec660b2bcf441af58286b70ba1acb8b28e9a36b6e5
+      size: 593
   original:
-    hackage: lrucaching-0.3.5@sha256:27bf853283f36d4ce3c268842288c11d1b03e35445ba9ad615674f9ecc0ecd2a,2015
+    hackage: weighted-lru-cache-0.1.0.0@sha256:f45125cc96ad6e21ff63a975e76104cdc76398b0b978e54df5d0c3c5750cdafe,3509
 - completed:
     commit: bf4b418b93203b39776b975bd89bf6133a5c7bd8
     git: https://github.com/iustin/haskell-symbolize.git

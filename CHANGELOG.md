@@ -137,6 +137,8 @@
 - The `pretty-simple` library is no longer needed.
 - The `megaparsec` library is now needed directly; it was already
   built, as a dependency of `persistent`.
+- The `weighted-lru-cache` library (from Hackage, not yet in
+  Stackage) replaces `lrucaching`.
 
 ## v2026.50.0 - "Folders, events and more"
 
