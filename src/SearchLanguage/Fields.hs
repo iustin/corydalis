@@ -71,6 +71,11 @@ module SearchLanguage.Fields
   , atomTerm
   , misuseText
   , otherNames
+  , FieldValues (..)
+  , FieldHelp (..)
+  , fieldsHelp
+  , isSymbols
+  , isExtraWords
   ) where
 
 import           ClassyPrelude
@@ -241,13 +246,29 @@ missingAtom = fieldSymbol >=> buildMissingAtom
 -- text wherever a term can stand.
 whatItIs :: Text -> Maybe Atom
 whatItIs word =
-  asum (map valueOf [TType, TStatus, TEventKind])
-  <|> (guard (word `elem` ["weekday", "weekend"]) >> fixedAtom TDay word)
-  <|> lookup word [("anything", ConstTrue), ("nothing", Any [])]
+  asum (map valueOf isSymbols)
+  <|> join (lookup word extraWordAtoms)
   where valueOf symbol = do
           atom <- fixedAtom symbol word
           guard (Just atom /= buildMissingAtom symbol)
           return atom
+
+-- | The symbols whose values @is:@ takes, in the order in which a
+-- word is tried as a value of theirs.
+isSymbols :: [Symbol]
+isSymbols = [TType, TStatus, TEventKind]
+
+-- | The words of @is:@ that are no value of one of the 'isSymbols',
+-- with the atom of each: the two halves of the week, which the day
+-- reads as values of its own (so their atoms are those that it gives,
+-- if any), and the two searches that no field is asked for.
+extraWordAtoms :: [(Text, Maybe Atom)]
+extraWordAtoms =
+  [ ("weekday", fixedAtom TDay "weekday")
+  , ("weekend", fixedAtom TDay "weekend")
+  , ("anything", Just ConstTrue)
+  , ("nothing", Just (Any []))
+  ]
 
 -- | The atom of a symbol with fixed values for one of them.
 fixedAtom :: Symbol -> Text -> Maybe Atom
@@ -381,6 +402,58 @@ negatedValueTerm symbol search = case search of
   ValueAbove _     -> Nothing
   ValueWithin _ _  -> Nothing
   where name = symbolName symbol
+
+-- | What the values of a field are, for the one who writes a search.
+data FieldValues
+  = ValuesAreText
+    -- ^ Any text: found as a part of a value after a colon, and as
+    -- the whole value after an equals sign.
+  | ValuesAreNumbers
+    -- ^ Numbers, which can be compared and given as ranges.
+  | ValuesAreFixed
+    -- ^ One of the field's own words, such as the names of the months.
+  deriving (Show, Eq)
+
+-- | What the help of the language tells of a field.
+data FieldHelp = FieldHelp
+  { fhSymbol     :: !Symbol
+    -- ^ The symbol that the field names.
+  , fhName       :: !Text
+    -- ^ The field's own name.
+  , fhOtherNames :: ![Text]
+    -- ^ The other names that it can be written with.
+  , fhValues     :: !FieldValues
+  , fhPlainWord  :: !Bool
+    -- ^ Whether a word without a field is searched in it.
+  , fhCanLack    :: !Bool
+    -- ^ Whether @no:@ and @has:@ take it (see 'missingAtom').
+  } deriving (Show, Eq)
+
+-- | The help of every field that names a symbol, in the symbols'
+-- order. It is worked out from what reads the fields, so that the
+-- help can't say something else than the language does.
+fieldsHelp :: [FieldHelp]
+fieldsHelp =
+  [ FieldHelp
+      { fhSymbol     = symbol
+      , fhName       = name
+      , fhOtherNames = [ other | (other, named) <- otherNames, named == symbol ]
+      , fhValues     = builderValues (symbolAtoms symbol)
+      , fhPlainWord  = not (symbolNamedOnly symbol)
+      , fhCanLack    = isJust (missingAtom name)
+      }
+  | (symbol, name) <- symbolNames ]
+
+-- | What the values are that a builder of atoms reads.
+builderValues :: AtomBuilder -> FieldValues
+builderValues (TextAtoms _)     = ValuesAreText
+builderValues (NumberAtoms _ _) = ValuesAreNumbers
+builderValues (ChoiceAtoms _ _) = ValuesAreFixed
+
+-- | The words that @is:@ takes besides the values of some fields (see
+-- 'isSymbols' and 'whatItIs').
+isExtraWords :: [Text]
+isExtraWords = map fst extraWordAtoms
 
 -- | The names of the fields, the other names of some included.
 fieldNames :: [Text]

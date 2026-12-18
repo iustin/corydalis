@@ -1236,6 +1236,49 @@ spec = parallel $ do
       Day (MonthDay 32) `writtenAs` "day:32nd"
       "day:32nd" `misuses` UnreadableValue "day" "32nd"
 
+  describe "fieldsHelp" $ do
+    it "tells of every field once, under its own name" $
+      map (\field -> (fhSymbol field, fhName field)) fieldsHelp
+        `shouldBe` symbolNames
+
+    it "tells the other names of each field" $
+      [ (other, fhName field)
+      | field <- fieldsHelp, other <- fhOtherNames field ]
+        `shouldMatchList` ownNameOfOthers
+
+    it "says that a field takes numbers when it can be compared" $
+      forM_ fieldsHelp $ \field -> do
+        let name = fhName field
+            compared = termAtom (TermField name Greater [Single "?"])
+        (name, fhValues field == ValuesAreNumbers)
+          `shouldBe` (name, compared /= Left (UnfitComparison name Greater))
+
+    it "says that a field takes text when any text is a value of it" $
+      forM_ fieldsHelp $ \field -> do
+        let name = fhName field
+            anyText = termAtom (TermField name Colon [Single "?"])
+        (name, fhValues field == ValuesAreText)
+          `shouldBe` (name, isRight anyText)
+
+    it "says which fields a plain word is searched in" $
+      [ fhName field | field <- fieldsHelp, fhPlainWord field ]
+        `shouldMatchList` searchedByWord
+
+    it "says which fields something can be without" $
+      forM_ fieldsHelp $ \field -> do
+        let name = fhName field
+            without = termAtom (TermField "no" Colon [Single name])
+        (name, fhCanLack field) `shouldBe` (name, isRight without)
+
+  describe "the words after is:" $ do
+    it "are the values of the type, the status and the kind" $
+      map symbolName isSymbols `shouldBe` ["type", "status", "kind"]
+
+    it "are also those that are no value of these, which are all read" $ do
+      isExtraWords `shouldBe` ["weekday", "weekend"] ++ isWordsOfNoField
+      forM_ isExtraWords $ \word ->
+        termAtom (TermField "is" Colon [Single word]) `shouldSatisfy` isRight
+
   describe "misuseText" $
     prop "names what the misuse is about" $
       forAll genMisuse $ \(misuse, named) ->
