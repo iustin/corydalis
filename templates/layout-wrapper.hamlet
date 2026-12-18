@@ -44,7 +44,7 @@ $doctype 5
             <span .nav-link .active>
               #{title}
 
-        <form action=@{QuickSearchR} .form-inline>
+        <form action=@{SearchR} .form-inline>
           <div .input-group>
             <input type="text" .form-control placeholder="Search" aria-label="Search" name="q" #entry>
             <div .d-none .d-sm-flex>

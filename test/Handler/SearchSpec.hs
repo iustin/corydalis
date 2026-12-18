@@ -366,6 +366,10 @@ handlerSpec = parallel $ withApp $ do
         liftIO $ void r `shouldSatisfy` isPermissionDenied "problem"
       page <- anonymousPage [("q", "country:spain")] getListImagesR
       liftIO $ page `shouldSatisfy` ("Listing images" `isInfixOf`)
+      -- A plain word is not searched in the problems, so anyone may
+      -- type one.
+      wordPage <- anonymousPage [("q", "spain")] getListImagesR
+      liftIO $ wordPage `shouldSatisfy` ("Listing images" `isInfixOf`)
     it "is what the links of its pages carry, with no other notation" $ do
       injectYears
       login
@@ -402,6 +406,12 @@ handlerSpec = parallel $ withApp $ do
       statusIs 200
       bodyContains "a person named like ann</i>"
       bodyNotContains "<i>person:ann</i>"
+    it "is what the search box of every page sends" $ do
+      login
+      forM_ [(HomeR, 2), (ListImagesR, 1), (CurateR, 1)] $ \(route, boxes) -> do
+        checkRoute route
+        htmlCount "form[action$=/search] input[name=q]" boxes
+        htmlCount "form input[name=q]" boxes
     it "is what the steps of a search lead to" $ do
       injectYears
       login

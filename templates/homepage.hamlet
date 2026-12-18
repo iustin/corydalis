@@ -52,9 +52,9 @@ $maybe msg <- homeMessage
   $# Sigh, how to do this nicely otherwise?
   &nbsp;
 
-<form action=@{QuickSearchR} .form-horizontal>
+<form action=@{SearchR} .form-horizontal>
       <div .row .row-cols-auto>
-        <label for="entry" .col-form-label .col-sm-2 .text-end .d-none .d-sm-inline-block>Quick search
+        <label for="entry" .col-form-label .col-sm-2 .text-end .d-none .d-sm-inline-block>Search
         <div .col-12 .col-sm-8>
           <input type="text" .form-control #entry name="q" placeholder="Switzerland 2018">
         <div .col-sm-2 .d-none .d-sm-inline-block>

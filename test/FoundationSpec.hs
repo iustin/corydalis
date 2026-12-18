@@ -191,7 +191,7 @@ breadcrumbSpec = withApp $ describe "breadcrumbs" $ do
   forM_ [ (FaviconR, ("Favicon", Nothing))
         , (RobotsR, ("Robots", Nothing))
         , (SearchFoldersByYearR "2020", ("2020", Nothing))
-        , (SearchR, ("Search redirector", Nothing))
+        , (SearchR, ("Search", Nothing))
         , (FlaggedImagesListR, ("Flagged images list", Just FlaggedImagesR))
         , (StatusErrorsR, ("Errors", Just StatusR))
         , (StatusLiveR, ("Live", Just StatusR))

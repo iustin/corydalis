@@ -148,6 +148,14 @@ test.describe('anonymous visitor', () => {
     expect(r.body).toContain('IMG_');
   });
 
+  test('a typed search by problem is refused, a plain word is not', async () => {
+    let r = await get(ctx, '/search?q=' + encodeURIComponent('problem:jpeg'));
+    expect(r.status).toBe(403);
+    // A plain word is not searched in the problems.
+    r = await get(ctx, '/search?q=jpeg');
+    expect(r.status).toBe(303);
+  });
+
   test('quick searches redirect without problems', async () => {
     for (const q of ['jpeg', 'problem:jpeg', 'Kyoto']) {
       const r = await get(ctx, '/search/quick?q=' + encodeURIComponent(q));
