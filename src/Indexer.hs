@@ -2075,6 +2075,9 @@ searchFindsImages atom = any finds
 -- folder for its own year, which none of its pictures may have);
 -- terms that a folder would test
 -- through each picture, and negations, give no answer ('True').
+--
+-- So a folder that the folder search finds always passes this test,
+-- which 'foundAlternatives' relies on.
 folderMayMatch :: Atom -> PicDir -> Bool
 -- The tests of the sub-terms are built once, not for each folder.
 folderMayMatch (All as) =
@@ -2165,11 +2168,16 @@ foundAlternatives :: Repository -> Atom -> Atom
 foundAlternatives repo = found
   where
     dirs = Map.elems (repoDirs repo)
+    -- A folder that the search finds is one whose pictures may match
+    -- (see 'folderMayMatch'), so a folder that fails that test is
+    -- asked nothing more: for most terms, one test of each folder
+    -- says that an alternative finds nothing.
     finds atom =
-      let picture = imageSearchFunction atom
+      let folder = folderSearchFunction atom
+          picture = imageSearchFunction atom
           mayMatch = folderMayMatch atom
-      in any (folderSearchFunction atom) dirs ||
-         any (\dir -> mayMatch dir && any picture (pdImages dir)) dirs
+      in any (\dir -> mayMatch dir &&
+                      (folder dir || any picture (pdImages dir))) dirs
     found atom =
       case atomParts atom of
         SymbolValue _ _ -> atom

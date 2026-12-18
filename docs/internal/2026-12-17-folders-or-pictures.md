@@ -224,31 +224,41 @@ On the generated library and with the program of [the text in an
 address](2026-12-17-search-language.md#part-6-the-text-in-an-address-2026-12-17)
 (100,000 pictures in 2,000 folders, the median of 5 runs), what
 choosing costs, next to what the quick search takes to choose for
-the same words:
+the same words. The numbers are of a run of their own, on a slower
+machine than that record's, so they compare with each other and not
+with its table:
 
 | Search | Choosing | The quick search |
 |--------|----------|------------------|
-| One plain word, of seven tried | 99 to 188 ms | 415 to 522 ms |
-| Two words | 315 ms | 947 ms |
-| Three words | 426 ms | 1,378 ms |
-| Five words | 718 ms | 2,220 ms |
-| Ten words of one letter | 1,085 ms | 3,954 ms |
-| Eleven words | 1,328 to 1,431 ms | refused |
-| Fifteen words that nothing has | 1,939 ms | refused |
-| The numbers 1 to 12 as words | 65 ms | refused |
-| 199 values of the people, of which 45 find nothing | 2,637 ms | refused |
-| 199 years | 17 ms | refused |
-| 33 levels of terms that are on no field | 101 ms | refused |
+| One plain word, of seven tried | 85 to 158 ms | 559 to 680 ms |
+| Two words | 209 ms | 1,163 ms |
+| Three words | 300 ms | 1,586 ms |
+| Five words | 475 ms | 2,989 ms |
+| Ten words of one letter | 772 ms | 4,952 ms |
+| Eleven words | 956 to 1,104 ms | refused |
+| Fifteen words that nothing has | 1,503 ms | refused |
+| The numbers 1 to 12 as words | 47 ms | refused |
+| 199 values of the people, of which 45 find nothing | 2,388 ms | refused |
+| 199 years | 12 ms | refused |
+| 33 levels of terms that are on no field | 97 ms | refused |
 
 An alternative that finds something stops at the first picture or
 folder found. One that finds nothing is asked of every folder, and of
 the pictures where the folders can't answer for them (a negation, a
 type, a status, a file name), which is most of the cost. So the most
 that choosing costs is for a search at the limit of its size with
-alternatives that find nothing: about 2 s for fifteen words, and
-2.6 s for the values of a field. The page that the search leads to
+alternatives that find nothing: about 1.5 s for fifteen words, and
+2.4 s for the values of a field. The page that the search leads to
 then runs the whole search once (see the measurements of the search
 language), and keeps its results.
+
+A folder is asked once. The test that says whether its pictures may
+match (`folderMayMatch`) passes every folder that the search finds,
+so a folder that fails it is neither found nor looked into, and for
+most terms that test is the whole answer. Asking all the folders
+first and the pictures after, as a first version did, took about
+twice as long in the same run: 148 to 308 ms for one word, and 2.7 s
+for the fifteen.
 
 ### Consequences
 
@@ -256,7 +266,7 @@ language), and keeps its results.
   library, as before: the links of the application cost what they
   did.
 - A typed word costs a look at the library for each of its fields
-  before its page is chosen, about a third of what the quick search
+  before its page is chosen, about a fifth of what the quick search
   takes for the same; the pages of the search after that don't choose
   again.
 - Where a search with alternatives leads can change as the library
