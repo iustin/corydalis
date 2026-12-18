@@ -82,7 +82,6 @@ dependencies:
   - hjsmin
   - HsYAML
   - http-conduit
-  - lrucaching
   - megaparsec
   - monad-logger
   - network
@@ -117,6 +116,7 @@ dependencies:
   - wai-logger >=2.5.1
   - warp
   - warp-tls
+  - weighted-lru-cache
   - yaml
   - yesod
   - yesod-auth
