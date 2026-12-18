@@ -24,7 +24,6 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module IndexerSpec (spec) where
 
 import           Data.Default
-import           Data.Either         (isLeft)
 import qualified Data.List           as List
 import qualified Data.Map            as Map
 import qualified Data.Set            as Set
@@ -76,9 +75,15 @@ symbolValues :: [Text]
 symbolValues = [ "x", "1", "2..3", "f/2.8", "winter", "movie", "processed", "raw"
                , "none", "birthday" ]
 
-roundTripAtom :: HasCallStack => Atom -> Expectation
-roundTripAtom atom =
-  parseAtomParams (atomToParams atom) `shouldBe` Right atom
+-- | Checks that a search is in its canonical form already: built
+-- again from its terms, it is the same.
+staysAsItIs :: HasCallStack => Atom -> Expectation
+staysAsItIs atom = canonicalForm atom `shouldBe` atom
+
+-- | The atom of a symbol, given by its name, for the text of a value
+-- (see 'buildAtom').
+namedAtom :: Text -> Text -> Maybe Atom
+namedAtom name value = parseSymbol name >>= (`buildAtom` value)
 
 withDate :: Integer -> Int -> Int -> Exif -> Exif
 withDate y m d exif =
@@ -354,17 +359,6 @@ genSearchFolder name = do
 genSearchAtom :: Gen Atom
 genSearchAtom = genSearchOf genSearchTerm
 
--- | As 'genSearchAtom', but only of the terms that an address can
--- give: this leaves out a count that is missing, and the days of a
--- month before the 1st and after the 31st.
-genAddressAtom :: Gen Atom
-genAddressAtom = genSearchOf (genSearchTerm `suchThat` inAddress)
-  where
-    inAddress (PplCnt OpNa)      = False
-    inAddress (KwdCnt OpNa)      = False
-    inAddress (Day (MonthDay d)) = d >= 1 && d <= 31
-    inAddress _                  = True
-
 -- | A term of most symbols.
 genSearchTerm :: Gen Atom
 genSearchTerm = oneof $
@@ -551,103 +545,62 @@ spec = parallel $ do
       symbolName TPerson `shouldBe` "person"
       symbolName TYear `shouldBe` "year"
 
-    it "negSymbolName adds no- prefix" $ do
-      negSymbolName TCountry `shouldBe` "no-country"
-      negSymbolName TKeyword `shouldBe` "no-keyword"
-
-  describe "parseAtom" $ do
-    it "parses country atoms" $ do
-      parseAtom "country" "Spain" `shouldBe` Just (Country (OpEqual "Spain"))
-      parseAtom "country" "~Spain" `shouldBe` Just (Country (OpFuzzy (makeFuzzy "Spain")))
-      parseAtom "no-country" "" `shouldBe` Just (Country OpMissing)
-    it "refuses missing values for symbols which always have one" $
-      forM_ (filter (`notElem` missingAtomSymbols) [minBound .. maxBound]) $ \s -> do
+  describe "buildAtom" $ do
+    it "takes a text as the whole value, whatever its characters" $ do
+      namedAtom "country" "Spain" `shouldBe` Just (Country (OpEqual "Spain"))
+      namedAtom "country" "~Spain" `shouldBe` Just (Country (OpEqual "~Spain"))
+      namedAtom "country" "" `shouldBe` Just (Country (OpEqual ""))
+    it "has no atom of a missing value for the symbols which always have one" $
+      forM_ (filter (`notElem` missingAtomSymbols) [minBound .. maxBound]) $ \s ->
         buildMissingAtom s `shouldBe` Nothing
-        parseAtom ("no-" <> symbolName s) "" `shouldBe` Nothing
 
     it "builds, for each symbol, atoms of that symbol" $
       forM_ [minBound .. maxBound] $ \s -> do
-        let name = symbolName s
-            parsed = [ a | v <- symbolValues, Just a <- [parseAtom name v] ]
+        let parsed = [ a | v <- symbolValues, Just a <- [buildAtom s v] ]
         parsed `shouldSatisfy` (not . null)
         forM_ parsed $ \a -> atomSymbols a `shouldBe` [s]
 
     it "parses numeric atoms" $ do
-      parseAtom "year" "2020" `shouldBe` Just (Year (OpEq 2020))
-      parseAtom "year" "<2020" `shouldBe` Just (Year (OpLt 2020))
-      parseAtom "year" ">=2020" `shouldBe` Just (Year (OpGe 2020))
+      namedAtom "year" "2020" `shouldBe` Just (Year (OpEq 2020))
+      namedAtom "year" "<2020" `shouldBe` Just (Year (OpLt 2020))
+      namedAtom "year" ">=2020" `shouldBe` Just (Year (OpGe 2020))
 
     it "parses f-stop atoms" $ do
-      parseAtom "f-stop" "2.8" `shouldBe` Just (FStop (OpEq (apertureAt 2.8)))
-      parseAtom "f-stop" ">4" `shouldBe` Just (FStop (OpGt (apertureAt 4.0)))
+      namedAtom "f-stop" "2.8" `shouldBe` Just (FStop (OpEq (apertureAt 2.8)))
+      namedAtom "f-stop" ">4" `shouldBe` Just (FStop (OpGt (apertureAt 4.0)))
 
     it "parses season atoms" $ do
-      parseAtom "season" "winter" `shouldBe` Just (Season Winter)
-      parseAtom "season" "summer" `shouldBe` Just (Season Summer)
+      namedAtom "season" "winter" `shouldBe` Just (Season Winter)
+      namedAtom "season" "summer" `shouldBe` Just (Season Summer)
 
     it "parses month atoms" $ do
-      parseAtom "month" "january" `shouldBe` Just (Month January)
-      parseAtom "month" "12" `shouldBe` Just (Month December)
+      namedAtom "month" "january" `shouldBe` Just (Month January)
+      namedAtom "month" "12" `shouldBe` Just (Month December)
 
     it "parses day atoms" $ do
-      parseAtom "day" "monday" `shouldBe` Just (Day Monday)
-      parseAtom "day" "weekend" `shouldBe` Just (Day Weekend)
-      parseAtom "day" "1st" `shouldBe` Just (Day (MonthDay 1))
-      parseAtom "day" "31" `shouldBe` Just (Day (MonthDay 31))
+      namedAtom "day" "monday" `shouldBe` Just (Day Monday)
+      namedAtom "day" "weekend" `shouldBe` Just (Day Weekend)
+      namedAtom "day" "1st" `shouldBe` Just (Day (MonthDay 1))
+      namedAtom "day" "31" `shouldBe` Just (Day (MonthDay 31))
 
     it "parses flash source atoms" $ do
-      parseAtom "flash-source" "none" `shouldBe` Just (FlashSrc FlashNone)
-      parseAtom "flash-source" "internal" `shouldBe` Just (FlashSrc FlashInternal)
-      parseAtom "flash-source" "ext" `shouldBe` Just (FlashSrc FlashExternal)
+      namedAtom "flash-source" "none" `shouldBe` Just (FlashSrc FlashNone)
+      namedAtom "flash-source" "internal" `shouldBe` Just (FlashSrc FlashInternal)
+      namedAtom "flash-source" "ext" `shouldBe` Just (FlashSrc FlashExternal)
 
     it "parses physical focal length atoms, with or without the unit" $ do
-      parseAtom "physical-focal-length" "4.3" `shouldBe` Just (PhysicalFocalLength (OpEq 4.3))
-      parseAtom "physical-focal-length" "4.3mm" `shouldBe` Just (PhysicalFocalLength (OpEq 4.3))
-      parseAtom "physical-focal-length" "<24mm" `shouldBe` Just (PhysicalFocalLength (OpLt 24))
-      parseAtom "physical-focal-length" "4mm..6mm" `shouldBe` Just (PhysicalFocalLength (OpRange 4 6))
+      namedAtom "physical-focal-length" "4.3" `shouldBe` Just (PhysicalFocalLength (OpEq 4.3))
+      namedAtom "physical-focal-length" "4.3mm" `shouldBe` Just (PhysicalFocalLength (OpEq 4.3))
+      namedAtom "physical-focal-length" "<24mm" `shouldBe` Just (PhysicalFocalLength (OpLt 24))
+      namedAtom "physical-focal-length" "4mm..6mm" `shouldBe` Just (PhysicalFocalLength (OpRange 4 6))
 
     it "parses megapixels atoms" $ do
-      parseAtom "megapixels" "24.2" `shouldBe` Just (Megapixels (OpEq (mpTyped "24.2")))
-      parseAtom "megapixels" ">20" `shouldBe` Just (Megapixels (OpGt (mpTyped "20")))
-      parseAtom "megapixels" ">=12MP" `shouldBe` Just (Megapixels (OpGe (mpTyped "12")))
-      parseAtom "megapixels" "12MP..24.2"
+      namedAtom "megapixels" "24.2" `shouldBe` Just (Megapixels (OpEq (mpTyped "24.2")))
+      namedAtom "megapixels" ">20" `shouldBe` Just (Megapixels (OpGt (mpTyped "20")))
+      namedAtom "megapixels" ">=12MP" `shouldBe` Just (Megapixels (OpGe (mpTyped "12")))
+      namedAtom "megapixels" "12MP..24.2"
         `shouldBe` Just (Megapixels (OpRange (mpTyped "12") (mpTyped "24.2")))
-      parseAtom "megapixels" "twelve" `shouldBe` Nothing
-
-  describe "atomToParams" $ do
-    it "converts simple atoms back to params" $ do
-      atomToParams (Country (OpEqual "Spain")) `shouldBe` [("country", "Spain")]
-      atomToParams (Year (OpEq 2020)) `shouldBe` [("year", "2020")]
-      atomToParams (FStop (OpGt (apertureAt 2.8))) `shouldBe` [("f-stop", ">2.8")]
-
-    it "writes each way of searching for a value in its own form" $ do
-      atomToParams (Country (OpEqual "Spain")) `shouldBe` [("country", "Spain")]
-      atomToParams (Country (OpFuzzy (makeFuzzy "Spa")))
-        `shouldBe` [("country", "~spa")]
-      atomToParams (Country OpMissing) `shouldBe` [("no-country", "")]
-      atomToParams (Year (OpEq 2020)) `shouldBe` [("year", "2020")]
-      atomToParams (Year (OpNe 2020)) `shouldBe` [("year", "/=2020")]
-      atomToParams (Year (OpLt 2020)) `shouldBe` [("year", "<2020")]
-      atomToParams (Year (OpLe 2020)) `shouldBe` [("year", "<=2020")]
-      atomToParams (Year (OpGe 2020)) `shouldBe` [("year", ">=2020")]
-      atomToParams (Year (OpGt 2020)) `shouldBe` [("year", ">2020")]
-      atomToParams (Year (OpRange 2018 2020)) `shouldBe` [("year", "2018..2020")]
-      atomToParams (Year OpNa) `shouldBe` [("no-year", "")]
-      atomToParams (Type MediaUnknown) `shouldBe` [("type", "unknown")]
-      atomToParams (Season SeasonUnknown) `shouldBe` [("no-season", "")]
-      atomToParams (FlashSrc FlashUnknown) `shouldBe` [("no-flash-source", "")]
-
-    it "converts combined atoms correctly" $ do
-      let atom = All [Country (OpEqual "Spain"), Year (OpEq 2020)]
-      atomToParams atom `shouldBe` [("country", "Spain"), ("year", "2020"), ("all", "2")]
-
-      let atom2 = Any [Month January, Month February]
-      atomToParams atom2 `shouldBe` [("month", "January"), ("month", "February"), ("any", "2")]
-
-      atomToParams (Not (Year (OpEq 2020)))
-        `shouldBe` [("year", "2020"), ("not", "")]
-      atomToParams ConstTrue `shouldBe` [("all", "0")]
-      atomToParams (Any []) `shouldBe` [("any", "0")]
+      namedAtom "megapixels" "twelve" `shouldBe` Nothing
 
   describe "atomDescription" $ do
     it "describes country atoms" $ do
@@ -700,9 +653,6 @@ spec = parallel $ do
         forM_ [march15, reverse march15] $ \date -> do
           desc (All date) `shouldSatisfy` ("March 15th" `Text.isInfixOf`)
           desc (All date) `shouldNotSatisfy` (" and " `Text.isInfixOf`)
-        -- As is the search read back from its address.
-        (desc <$> parseAtomParams (atomToParams (All march15)))
-          `shouldBe` Right (desc (All march15))
         -- Alternatives are no date, nor are three terms.
         forM_ [Any march15, All (spain : march15), All (march15 ++ [spain])] $
           \atom -> desc atom `shouldNotSatisfy` ("March 15th" `Text.isInfixOf`)
@@ -744,7 +694,7 @@ spec = parallel $ do
 
     it "answers as the symbol, for the atoms of a symbol" $
       forM_ [minBound .. maxBound] $ \s -> do
-        let atoms = mapMaybe (parseAtom (symbolName s)) symbolValues
+        let atoms = mapMaybe (buildAtom s) symbolValues
         atoms `shouldSatisfy` (not . null)
         forM_ atoms $ \a -> (s, atomFindsFiles a) `shouldBe`
                             (s, symbolFindsFiles s)
@@ -927,35 +877,6 @@ spec = parallel $ do
         foundAlternatives library atom `shouldSatisfy` isCanonical
 
 
-  describe "parseAtomParams" $ do
-    it "parses simple atom params" $ do
-      parseAtomParams [("country", "Spain")] `shouldBe` Right (Country (OpEqual "Spain"))
-      parseAtomParams [("year", "2020")] `shouldBe` Right (Year (OpEq 2020))
-
-    it "parses multiple atom params" $ do
-      let params = [("country", "Spain"), ("year", "2020"), ("and", "")]
-      parseAtomParams params `shouldBe`
-        Right (All [Country (OpEqual "Spain"), Year (OpEq 2020)])
-
-    it "returns an error for too many params" $ do
-      let tooManyParams = replicate 51 ("country", "Spain")
-      case parseAtomParams tooManyParams of
-        Left err -> err `shouldSatisfy` ("Too many search parameters" `Text.isInfixOf`)
-        Right _ -> expectationFailure "Should have returned an error for too many params"
-
-  describe "parseAtomListParams" $ do
-    it "parses a list of atoms, in order" $ do
-      let atoms = [ Country (OpEqual "Spain")
-                  , Not (City (OpFuzzy (makeFuzzy "x")))
-                  , Month February
-                  ]
-      parseAtomListParams (concatMap atomToParams atoms) `shouldBe` Right atoms
-    it "parses no params as no atoms" $
-      parseAtomListParams [] `shouldBe` Right []
-    it "returns an error for invalid or too many params" $ do
-      parseAtomListParams [("year", "x")] `shouldSatisfy` isLeft
-      parseAtomListParams (replicate 51 ("country", "Spain")) `shouldSatisfy` isLeft
-
   describe "pictureDay and the parts of a day" $ do
     let testDate = LocalTime
                     { localDay = fromGregorian 2020 7 15
@@ -1012,13 +933,7 @@ spec = parallel $ do
       showMedia MediaImage `shouldBe` "image"
       showMedia MediaMovie `shouldBe` "movie"
 
-  describe "parseString and numParser" $ do
-    it "parses fuzzy strings" $ do
-      parseString "~test" `shouldBe` Just (OpFuzzy (makeFuzzy "test"))
-
-    it "parses normal strings" $ do
-      parseString "test" `shouldBe` Just (OpEqual "test")
-
+  describe "numParser" $ do
     it "parses decimal numbers" $ do
       numParser parseDecimal "123" `shouldBe` Just (OpEq 123 :: NumOp Int)
       numParser parseDecimal "<123" `shouldBe` Just (OpLt 123 :: NumOp Int)
@@ -1042,103 +957,84 @@ spec = parallel $ do
       numParser parseShutterStop ">1/250s" `shouldBe` Just (OpGt (shutterAt 0.004))
       numParser parseShutterStop "<=2s" `shouldBe` Just (OpLe (shutterAt 2.0))
 
-  describe "parseAtom coverage" $ do
+  describe "buildAtom, for the other symbols" $ do
     it "parses every remaining atom kind" $ do
-      parseAtom "province" "Andalusia" `shouldBe` Just (Province (OpEqual "Andalusia"))
-      parseAtom "city" "Seville" `shouldBe` Just (City (OpEqual "Seville"))
-      parseAtom "location" "Alcazar" `shouldBe` Just (Location (OpEqual "Alcazar"))
-      parseAtom "person" "John" `shouldBe` Just (Person (OpEqual "John"))
-      parseAtom "keyword" "travel" `shouldBe` Just (Keyword (OpEqual "travel"))
-      parseAtom "title" "Summer" `shouldBe` Just (Title (OpEqual "Summer"))
-      parseAtom "caption" "A day" `shouldBe` Just (Caption (OpEqual "A day"))
-      parseAtom "camera" "Nikon" `shouldBe` Just (Camera (OpEqual "Nikon"))
-      parseAtom "lens" "Summicron" `shouldBe` Just (Lens (OpEqual "Summicron"))
-      parseAtom "shutter-speed" "1/250s" `shouldBe` Just (ShutterSpeed (OpEq (shutterAt 0.004)))
-      parseAtom "iso" "200" `shouldBe` Just (Iso (OpEq (isoAt 200)))
-      parseAtom "focal-length" "50" `shouldBe` Just (FocalLength (OpEq (focalAt 50)))
-      parseAtom "focal-length" "50mm" `shouldBe` Just (FocalLength (OpEq (focalAt 50)))
-      parseAtom "focal-length" "49.6" `shouldBe` Just (FocalLength (OpEq (focalAt 50)))
-      parseAtom "problem" "exif: truncated" `shouldBe` Just (Problem (OpEqual "exif: truncated"))
-      parseAtom "type" "image" `shouldBe` Just (Type MediaImage)
-      parseAtom "type" "movie" `shouldBe` Just (Type MediaMovie)
-      parseAtom "type" "unknown" `shouldBe` Just (Type MediaUnknown)
-      parseAtom "folder" "spain" `shouldBe` Just (Folder (OpEqual "spain"))
-      parseAtom "filename" "rich.jpg" `shouldBe` Just (FileName (OpEqual "rich.jpg"))
-      parseAtom "status" "standalone" `shouldBe` Just (Status ImageStandalone)
-      parseAtom "status" "orphaned" `shouldBe` Just (Status ImageOrphaned)
-      parseAtom "status" "unprocessed" `shouldBe` Just (Status ImageUnprocessed)
-      parseAtom "status" "processed" `shouldBe` Just (Status ImageProcessed)
-      parseAtom "folder-class" "empty" `shouldBe` Just (FClass FolderEmpty)
-      parseAtom "folder-class" "mixed" `shouldBe` Just (FClass FolderMixed)
-      parseAtom "rating" "4" `shouldBe` Just (Rating (OpEq 4))
-      parseAtom "people-count" "2" `shouldBe` Just (PplCnt (OpEq 2))
-      parseAtom "keyword-count" "2" `shouldBe` Just (KwdCnt (OpEq 2))
-      parseAtom "flash-mode" "On" `shouldBe` Just (FlashMode (OpEqual "On"))
-      parseAtom "event" "John" `shouldBe` Just (Event (OpEqual "John"))
-      parseAtom "kind" "birthday" `shouldBe` Just (EventKind (KindIs BirthdayEvent))
-      parseAtom "kind" "occasion" `shouldBe` Just (EventKind (KindIs GenericEvent))
-      parseAtom "kind" "trip" `shouldBe` Just (EventKind (KindIn TripCategory))
-      parseAtom "flash-source" "any" `shouldBe` Just (FlashSrc FlashAny)
-      parseAtom "flash-source" "int" `shouldBe` Just (FlashSrc FlashInternal)
+      namedAtom "province" "Andalusia" `shouldBe` Just (Province (OpEqual "Andalusia"))
+      namedAtom "city" "Seville" `shouldBe` Just (City (OpEqual "Seville"))
+      namedAtom "location" "Alcazar" `shouldBe` Just (Location (OpEqual "Alcazar"))
+      namedAtom "person" "John" `shouldBe` Just (Person (OpEqual "John"))
+      namedAtom "keyword" "travel" `shouldBe` Just (Keyword (OpEqual "travel"))
+      namedAtom "title" "Summer" `shouldBe` Just (Title (OpEqual "Summer"))
+      namedAtom "caption" "A day" `shouldBe` Just (Caption (OpEqual "A day"))
+      namedAtom "camera" "Nikon" `shouldBe` Just (Camera (OpEqual "Nikon"))
+      namedAtom "lens" "Summicron" `shouldBe` Just (Lens (OpEqual "Summicron"))
+      namedAtom "shutter-speed" "1/250s" `shouldBe` Just (ShutterSpeed (OpEq (shutterAt 0.004)))
+      namedAtom "iso" "200" `shouldBe` Just (Iso (OpEq (isoAt 200)))
+      namedAtom "focal-length" "50" `shouldBe` Just (FocalLength (OpEq (focalAt 50)))
+      namedAtom "focal-length" "50mm" `shouldBe` Just (FocalLength (OpEq (focalAt 50)))
+      namedAtom "focal-length" "49.6" `shouldBe` Just (FocalLength (OpEq (focalAt 50)))
+      namedAtom "problem" "exif: truncated" `shouldBe` Just (Problem (OpEqual "exif: truncated"))
+      namedAtom "type" "image" `shouldBe` Just (Type MediaImage)
+      namedAtom "type" "movie" `shouldBe` Just (Type MediaMovie)
+      namedAtom "type" "unknown" `shouldBe` Just (Type MediaUnknown)
+      namedAtom "folder" "spain" `shouldBe` Just (Folder (OpEqual "spain"))
+      namedAtom "filename" "rich.jpg" `shouldBe` Just (FileName (OpEqual "rich.jpg"))
+      namedAtom "status" "standalone" `shouldBe` Just (Status ImageStandalone)
+      namedAtom "status" "orphaned" `shouldBe` Just (Status ImageOrphaned)
+      namedAtom "status" "unprocessed" `shouldBe` Just (Status ImageUnprocessed)
+      namedAtom "status" "processed" `shouldBe` Just (Status ImageProcessed)
+      namedAtom "folder-class" "empty" `shouldBe` Just (FClass FolderEmpty)
+      namedAtom "folder-class" "mixed" `shouldBe` Just (FClass FolderMixed)
+      namedAtom "rating" "4" `shouldBe` Just (Rating (OpEq 4))
+      namedAtom "people-count" "2" `shouldBe` Just (PplCnt (OpEq 2))
+      namedAtom "keyword-count" "2" `shouldBe` Just (KwdCnt (OpEq 2))
+      namedAtom "flash-mode" "On" `shouldBe` Just (FlashMode (OpEqual "On"))
+      namedAtom "event" "John" `shouldBe` Just (Event (OpEqual "John"))
+      namedAtom "kind" "birthday" `shouldBe` Just (EventKind (KindIs BirthdayEvent))
+      namedAtom "kind" "occasion" `shouldBe` Just (EventKind (KindIs GenericEvent))
+      namedAtom "kind" "trip" `shouldBe` Just (EventKind (KindIn TripCategory))
+      namedAtom "flash-source" "any" `shouldBe` Just (FlashSrc FlashAny)
+      namedAtom "flash-source" "int" `shouldBe` Just (FlashSrc FlashInternal)
 
-    it "parses no- atoms for every supported symbol" $
-      forM_ missingAtomSymbols $ \s -> do
-        buildMissingAtom s `shouldSatisfy` isJust
-        parseAtom ("no-" <> symbolName s) "" `shouldBe` buildMissingAtom s
-
-    it "writes the atom of a missing value as a no- parameter" $
+    it "has an atom of a missing value for every symbol that can lack one" $
       forM_ missingAtomSymbols $ \s ->
-        (atomToParams <$> buildMissingAtom s) `shouldBe`
-          -- A missing type is a value of its own.
-          Just [if s == TType then ("type", "unknown")
-                else (negSymbolName s, "")]
+        (atomSymbols <$> buildMissingAtom s) `shouldBe` Just [s]
 
     it "rejects unknown symbols and invalid values" $ do
-      parseAtom "nonesuch" "x" `shouldBe` Nothing
-      parseAtom "year" "nope" `shouldBe` Nothing
-      parseAtom "type" "photo" `shouldBe` Nothing
+      namedAtom "year" "nope" `shouldBe` Nothing
+      namedAtom "type" "photo" `shouldBe` Nothing
       parseSymbol "nonesuch" `shouldBe` Nothing
       fromPathPiece "nonesuch" `shouldBe` (Nothing :: Maybe Symbol)
 
     it "doesn't read the former atoms of the kinds of events" $
       forM_ [ "generic-event", "birthday", "getaway", "grand-vacation"
-            , "vacation", "work-trip" ] $ \name -> do
+            , "vacation", "work-trip" ] $ \name ->
         parseSymbol name `shouldBe` Nothing
-        parseAtom name "John" `shouldBe` Nothing
-        parseAtom ("no-" <> name) "" `shouldBe` Nothing
-        parseAtomParams [(name, "John")] `shouldSatisfy` isLeft
-    it "writes a kind in an address as its keyword, and reads it back" $ do
-      atomToParams (EventKind (KindIs WorkTripEvent)) `shouldBe` [("kind", "work-trip")]
-      forM_ [minBound .. maxBound] $ \kind -> do
-        atomToParams (EventKind (KindIs kind)) `shouldBe` [("kind", eventKindKeyword kind)]
-        roundTripAtom (EventKind (KindIs kind))
-    it "reads a kind that kept its name as addresses spelled it before" $
-      parseAtomParams [("kind", "worktrip")] `shouldBe` Right (EventKind (KindIs WorkTripEvent))
-    it "writes a category in an address as its keyword, and reads it back as the category" $ do
+    it "reads a kind from its keyword" $ do
+      namedAtom "kind" "work-trip" `shouldBe` Just (EventKind (KindIs WorkTripEvent))
+      forM_ [minBound .. maxBound] $ \kind ->
+        namedAtom "kind" (eventKindKeyword kind) `shouldBe` Just (EventKind (KindIs kind))
+    it "reads a kind that kept its name as it was spelled before" $
+      namedAtom "kind" "worktrip" `shouldBe` Just (EventKind (KindIs WorkTripEvent))
+    it "reads a category from its keyword, as the category" $ do
       -- A category stays one value: it is not read as its kinds.
-      atomToParams (EventKind (KindIn TripCategory)) `shouldBe` [("kind", "trip")]
-      parseAtomParams [("kind", "trip")] `shouldBe` Right (EventKind (KindIn TripCategory))
-      parseAtomParams [("kind", "yearly")] `shouldBe` Right (EventKind (KindIn YearlyCategory))
-    it "writes each value of the kind atom in an address as its keyword, and reads it back" $
-      forM_ kindOps $ \op -> do
-        atomToParams (EventKind op) `shouldBe` [("kind", kindOpKeyword op)]
-        roundTripAtom (EventKind op)
-    prop "reads a kind or a category from an address however its keyword is spelled" $
+      namedAtom "kind" "trip" `shouldBe` Just (EventKind (KindIn TripCategory))
+      namedAtom "kind" "yearly" `shouldBe` Just (EventKind (KindIn YearlyCategory))
+    it "reads each value of the kind atom from its keyword" $
+      forM_ kindOps $ \op ->
+        namedAtom "kind" (kindOpKeyword op) `shouldBe` Just (EventKind op)
+    prop "reads a kind or a category however its keyword is spelled" $
       forAll (elements kindOps) $ \op ->
         forAll (genKeywordSpelling (kindOpKeyword op)) $ \spelling ->
-          parseAtomParams [("kind", spelling)] `shouldBe` Right (EventKind op)
+          namedAtom "kind" spelling `shouldBe` Just (EventKind op)
     it "reads no kind from another word, from a keyword of before, nor from the keyword of a folder without an event" $
       forM_ [ "trips", "year", "noevent", "", "generic", "grand-vacation", "grandvacation"
-            , dayToDayKeyword ] $ \word -> do
-        parseAtom "kind" word `shouldBe` Nothing
-        parseAtomParams [("kind", word)] `shouldSatisfy` isLeft
+            , dayToDayKeyword ] $ \word ->
+        namedAtom "kind" word `shouldBe` Nothing
     it "reads the atom of the kinds as kind, and not by its former name" $ do
       symbolName TEventKind `shouldBe` "kind"
       parseSymbol "kind" `shouldBe` Just TEventKind
-      atomToParams (EventKind (KindIs BirthdayEvent)) `shouldBe` [("kind", "birthday")]
       parseSymbol "event-kind" `shouldBe` Nothing
-      parseAtom "event-kind" "birthday" `shouldBe` Nothing
-      parseAtomParams [("event-kind", "birthday")] `shouldSatisfy` isLeft
 
     it "parses all numeric prefixes" $ do
       numParser parseDecimal "=5" `shouldBe` Just (OpEq 5 :: NumOp Int)
@@ -1169,8 +1065,7 @@ spec = parallel $ do
       numParser parseReal "2.8..4" `shouldBe` Just (OpRange 2.8 4)
       numParser parseReal "2..2.8" `shouldBe` Just (OpRange 2 2.8)
       numParser parseShutterStop "1/250..1/500s" `shouldBe` Just (OpRange (shutterAt 0.002) (shutterAt 0.004))
-      parseAtom "year" "2010..2015" `shouldBe` Just (Year (OpRange 2010 2015))
-      atomToParams (Year (OpRange 2010 2015)) `shouldBe` [("year", "2010..2015")]
+      namedAtom "year" "2010..2015" `shouldBe` Just (Year (OpRange 2010 2015))
 
     it "refuses a range with a missing end, or with an operator" $ do
       numParser parseDecimal "2.." `shouldBe` (Nothing :: Maybe (NumOp Int))
@@ -1185,111 +1080,11 @@ spec = parallel $ do
         [False, True, True, True, True, False]
       evalNum range Nothing `shouldBe` False
 
-  describe "parseAtomParams combinators" $ do
-    it "parses not, and, or" $ do
-      parseAtomParams [("country", "Spain"), ("not", "")]
-        `shouldBe` Right (Not (Country (OpEqual "Spain")))
-      parseAtomParams [("country", "Spain"), ("not", ""), ("not", "")]
-        `shouldBe` Right (Country (OpEqual "Spain"))
-      parseAtomParams [("month", "January"), ("month", "February"), ("or", "")]
-        `shouldBe` Right (Any [Month January, Month February])
-
-    it "reads and, or as all and any of two" $ do
-      let three = [("country", "A"), ("city", "B"), ("year", "2020")]
-      forM_ [("and", "all", All), ("or", "any", Any)] $ \(short, long, list) -> do
-        -- Under a not, which keeps the list of two as it is (an 'All'
-        -- of two would be merged into the one of the whole search).
-        let parsed = parseAtomParams (three ++ [(short, ""), ("not", "")])
-        parsed `shouldBe` parseAtomParams (three ++ [(long, "2"), ("not", "")])
-        -- Only the last two terms are combined, not all three.
-        parsed `shouldBe`
-          Right (All [ Country (OpEqual "A")
-                     , Not (list [City (OpEqual "B"), Year (OpEq 2020)]) ])
-        -- A term combined with itself is that term.
-        parseAtomParams [("city", "B"), ("city", "B"), (short, "")]
-          `shouldBe` Right (City (OpEqual "B"))
-
-    it "parses all/any and ConstTrue" $ do
-      parseAtomParams [] `shouldBe` Right ConstTrue
-      parseAtomParams [("all", "0")] `shouldBe` Right ConstTrue
-      parseAtomParams [("any", "0")] `shouldBe` Right (Any [])
-      let three = [("country", "A"), ("city", "B"), ("year", "2020")]
-          terms = [Country (OpEqual "A"), City (OpEqual "B"), Year (OpEq 2020)]
-      -- The terms stay in the order of their parameters.
-      parseAtomParams (three ++ [("all", "3")]) `shouldBe` Right (All terms)
-      parseAtomParams (three ++ [("any", "3")]) `shouldBe` Right (Any terms)
-      parseAtomParams three `shouldBe` Right (All terms)
-      parseAtomParams [("country", "A"), ("any", "1")]
-        `shouldBe` Right (Country (OpEqual "A"))
-      parseAtomParams [("country", "A"), ("city", "B"), ("any", "2")]
-        `shouldBe` Right (Any [Country (OpEqual "A"), City (OpEqual "B")])
-      parseAtomParams [("country", "A"), ("city", "B"), ("all", "2")]
-        `shouldBe` Right (All [Country (OpEqual "A"), City (OpEqual "B")])
-
-    it "returns errors for invalid RPN" $ do
-      parseAtomParams [("bogus", "x")] `shouldBeLeftWithMessage` "Failed to parse the atom"
-      parseAtomParams [("all", "2")] `shouldBeLeftWithMessage` "Failed to pop"
-      parseAtomParams [("any", "3")] `shouldBeLeftWithMessage` "Failed to pop"
-      -- The short forms fail as the forms they stand for.
-      parseAtomParams [("and", "")] `shouldBe` parseAtomParams [("all", "2")]
-      parseAtomParams [("country", "A"), ("or", "")]
-        `shouldBe` parseAtomParams [("country", "A"), ("any", "2")]
-      parseAtomParams [("country", "A"), ("any", "2")] `shouldSatisfy` isLeft
-      parseAtomParams [("not", "")] `shouldBeLeftWithMessage` "Failed to parse the atom"
-      parseAtomParams [("all", "x")] `shouldBeLeftWithMessage` "Failed"
-
-    it "refuses negative numbers of items to combine" $
-      forM_ ["all", "any"] $ \op ->
-        -- The error names the number.
-        parseAtomParams [("country", "A"), (op, "-1")] `shouldBeLeftWithMessage` "-1"
-
-    it "roundtrips atomToParams for simple and combined atoms" $ do
-      mapM_ roundTripAtom
-        [ Country (OpEqual "Spain")
-        , Country (OpFuzzy (makeFuzzy "spa"))
-        , Country OpMissing
-        , Year (OpEq 2020)
-        , Year (OpNe 2019)
-        , Year (OpLt 2021)
-        , Year (OpLe 2020)
-        , Year (OpGe 2020)
-        , Year (OpGt 2019)
-        , Year OpNa
-        , FStop (OpEq (apertureAt 2.8))
-        , Type MediaMovie
-        , Status ImageProcessed
-        , FClass FolderMixed
-        , Season Winter
-        , Season SeasonUnknown
-        , Month March
-        , Month MonthUnknown
-        , Day Monday
-        , Day Weekend
-        , Day (MonthDay 15)
-        , Day DayUnknown
-        , FlashSrc FlashInternal
-        , FlashSrc FlashUnknown
-        , EventKind (KindIs GetawayEvent)
-        , Event (OpEqual "Meetup")
-        , Event (OpFuzzy (makeFuzzy "meet"))
-        , Event OpMissing
-        , Not (City (OpEqual "Paris"))
-        , ConstTrue
-        , All [Country (OpEqual "Spain"), Year (OpEq 2020)]
-        , Any [Month January, Month February]
-        , All [ Year (OpEq 2020)
-              , Any [Month January, Not (Month February)]
-              , Country (OpEqual "Spain") ]
-        ]
-
-  describe "the canonical form of a search read from an address" $ do
+  describe "the canonical form of a search" $ do
     let spain = Country (OpEqual "Spain")
         john = Person (OpEqual "John")
         year = Year (OpEq 2020)
         movies = Type MediaMovie
-        readBack = parseAtomParams . atomToParams
-        -- An address can have at most 50 parameters.
-        readable atom = length (atomToParams atom) <= 50
         -- A few terms that the generated pictures can match.
         fewTerms = [ Person (OpEqual "Ann"), Country (OpEqual "Bob")
                    , Year (OpEq 2020), Type MediaImage ]
@@ -1309,69 +1104,62 @@ spec = parallel $ do
         (`shouldNotSatisfy` isCanonical)
 
     it "merges a list into the list of its kind that it is in, in its place" $ do
-      readBack (All [spain, All [year, john]])
-        `shouldBe` Right (All [spain, year, john])
-      readBack (Any [Any [spain, year], john])
-        `shouldBe` Right (Any [spain, year, john])
-      readBack (All [All [spain, All [year]], All [john, movies]])
-        `shouldBe` Right (All [spain, year, john, movies])
-      -- Also what an address leaves uncombined, with its lists, after
-      -- them and before them.
-      parseAtomParams [ ("country", "Spain"), ("year", "2020")
-                      , ("person", "John"), ("all", "2") ]
-        `shouldBe` Right (All [spain, year, john])
-      parseAtomParams [ ("year", "2020"), ("person", "John")
-                      , ("all", "2"), ("country", "Spain") ]
-        `shouldBe` Right (All [year, john, spain])
+      canonicalForm (All [spain, All [year, john]])
+        `shouldBe` All [spain, year, john]
+      canonicalForm (Any [Any [spain, year], john])
+        `shouldBe` Any [spain, year, john]
+      canonicalForm (All [All [spain, All [year]], All [john, movies]])
+        `shouldBe` All [spain, year, john, movies]
+      -- Whichever comes first, the list or the term next to it.
+      allAtom [spain, allAtom [year, john]] `shouldBe` All [spain, year, john]
+      allAtom [allAtom [year, john], spain] `shouldBe` All [year, john, spain]
       -- And a list that a negation of its negation leaves.
-      readBack (All [spain, Not (Not (All [year, john]))])
-        `shouldBe` Right (All [spain, year, john])
+      canonicalForm (All [spain, Not (Not (All [year, john]))])
+        `shouldBe` All [spain, year, john]
 
     it "keeps a list in a list of the other kind, or under a not" $
-      mapM_ roundTripAtom
+      mapM_ staysAsItIs
         [ All [spain, Any [year, john]]
         , Any [spain, All [year, john]]
         , All [spain, Not (All [year, john])]
         , Any [spain, Not (Any [year, john])] ]
 
     it "counts a repeated term once, also one that a merged list repeats" $ do
-      readBack (All [spain, year, spain]) `shouldBe` Right (All [spain, year])
-      readBack (All [spain, All [year, spain]])
-        `shouldBe` Right (All [spain, year])
-      readBack (Any [spain, Any [spain, spain]]) `shouldBe` Right spain
+      canonicalForm (All [spain, year, spain]) `shouldBe` All [spain, year]
+      canonicalForm (All [spain, All [year, spain]])
+        `shouldBe` All [spain, year]
+      canonicalForm (Any [spain, Any [spain, spain]]) `shouldBe` spain
       -- At its first place.
-      readBack (Any [spain, Any [year, spain], john])
-        `shouldBe` Right (Any [spain, year, john])
+      canonicalForm (Any [spain, Any [year, spain], john])
+        `shouldBe` Any [spain, year, john]
 
     it "leaves out a term that changes nothing" $ do
       -- Everything, among terms that must all match.
-      readBack (All [spain, ConstTrue, year]) `shouldBe` Right (All [spain, year])
-      readBack (All [ConstTrue, All []]) `shouldBe` Right ConstTrue
+      canonicalForm (All [spain, ConstTrue, year]) `shouldBe` All [spain, year]
+      canonicalForm (All [ConstTrue, All []]) `shouldBe` ConstTrue
       -- Nothing, among alternatives.
-      readBack (Any [spain, Any [], year]) `shouldBe` Right (Any [spain, year])
+      canonicalForm (Any [spain, Any [], year]) `shouldBe` Any [spain, year]
       -- But not the other way round, where they decide the result.
-      mapM_ roundTripAtom [Any [spain, ConstTrue], All [spain, Any []]]
+      mapM_ staysAsItIs [Any [spain, ConstTrue], All [spain, Any []]]
 
     -- Searches of the terms of most symbols, which seldom have a
     -- term twice, and of a few terms, which often do.
-    forM_ [ ("any search", genAddressAtom)
+    forM_ [ ("any search", genSearchAtom)
           , ("a search that repeats its terms", genSearchOf (elements fewTerms)) ] $
       \(searches, genAtom) -> do
-        prop ("is canonical for " <> searches <> ", and is read back as it is") $
-          forAll genAtom $ \atom -> readable atom ==>
-            case readBack atom of
-              Left err -> expectationFailure (Text.unpack err)
-              Right canonical -> do
-                canonical `shouldSatisfy` isCanonical
-                roundTripAtom canonical
+        prop ("is canonical for " <> searches <> ", and stays as it is when built again") $
+          forAll genAtom $ \atom -> do
+            let canonical = canonicalForm atom
+            canonical `shouldSatisfy` isCanonical
+            staysAsItIs canonical
 
         prop ("finds what " <> searches <> " finds as it is written") $
           forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
-          forAll genAtom $ \atom -> readable atom ==>
+          forAll genAtom $ \atom ->
             let repo = testRepo dirs
                 found a = ( Map.keys (buildFolderMap a repo)
                           , Map.keys . fst $ buildImageMap a repo )
-            in (found <$> readBack atom) `shouldBe` Right (found atom)
+            in found (canonicalForm atom) `shouldBe` found atom
 
   describe "atom metadata" $ do
     it "has names, descriptions and file-finding, folder-showing and order flags for every symbol" $ do
@@ -1540,7 +1328,7 @@ spec = parallel $ do
                                             , exifAperture = Just (sqrt 8)
                                             , exifISO = Just 6400 }
           repo = testRepo [picDirWith "apex" [img]]
-          found name v = Map.size . fst . flip buildImageMap repo <$> parseAtom name v
+          found name v = Map.size . fst . flip buildImageMap repo <$> namedAtom name v
       map (uncurry found)
         [ ("shutter-speed", "1/250"), ("shutter-speed", "1/500..1/250")
         , ("shutter-speed", "1/320"), ("f-stop", "2.8"), ("f-stop", "f/2.8")
@@ -1552,7 +1340,7 @@ spec = parallel $ do
                    [ img "a" 23.4, img "b" 23.5, img "c" 24.2, img "d" 24.44, img "e" 24.5
                    , img "y" 22.44, img "z" 22.5, mkImg "n" "mp" def ]]
           found v = map (TS.toString . unImageName . imgName) . Map.elems . fst . flip buildImageMap repo
-                      <$> parseAtom "megapixels" v
+                      <$> namedAtom "megapixels" v
       map found [ "24", "24.2", "24.0", "!=24", "<24", "<=24", ">=24", ">24", "23..24", "24..23"
                 , "24.2..24.5", "24MP", "24..24.2" ]
         `shouldBe` map Just
@@ -1565,7 +1353,7 @@ spec = parallel $ do
           repo = testRepo [picDirWith "fl"
                    [img "a" 4.25 (Just 26), img "b" 50 (Just 75.4), img "c" 35 Nothing]]
           found name v = map (TS.toString . unImageName . imgName) . Map.elems . fst . flip buildImageMap repo
-                           <$> parseAtom name v
+                           <$> namedAtom name v
       map (found "focal-length") ["26", "4", "24..35", "75mm", ">=26"]
         `shouldBe` map Just [["a"], [], ["a"], ["b"], ["a", "b"]]
       map (found "physical-focal-length") ["50", "4.25"] `shouldBe` map Just [["b"], ["a"]]
@@ -1576,13 +1364,13 @@ spec = parallel $ do
           dir = picDirWith "phone" [img "a" (Just 4.25), img "b" (Just 6.86), img "c" Nothing]
           repo = testRepo [dir]
           found v = map (TS.toString . unImageName . imgName) . Map.elems . fst . flip buildImageMap repo
-                      <$> parseAtom "physical-focal-length" v
+                      <$> namedAtom "physical-focal-length" v
       map found ["4.25", "<5", ">=4.25", "4..7", "8"]
         `shouldBe` map Just [["a"], ["a"], ["a", "b"], ["a", "b"], []]
       buildMissingAtom TPhysicalFocalLength `shouldBe` Just (PhysicalFocalLength OpNa)
-      fmap (`folderSearchFunction` dir) (parseAtom "physical-focal-length" "6.86")
+      fmap (`folderSearchFunction` dir) (namedAtom "physical-focal-length" "6.86")
         `shouldBe` Just True
-      fmap (`folderSearchFunction` dir) (parseAtom "physical-focal-length" "7")
+      fmap (`folderSearchFunction` dir) (namedAtom "physical-focal-length" "7")
         `shouldBe` Just False
       getAtoms TPhysicalFocalLength repo `shouldBe`
         [ (Nothing, Nothing, "", 1), (Just "4.25", Just "4.25mm", "", 1)
@@ -1793,7 +1581,7 @@ spec = parallel $ do
       folderSearchFunction (FlashSrc FlashInternal) dir `shouldBe` False
     it "finds a folder by the megapixel counts of its pictures, typed whole or with a tenth" $
       -- The folder holds one picture of 24.2 MP.
-      map (fmap (`folderSearchFunction` spainDir) . parseAtom "megapixels")
+      map (fmap (`folderSearchFunction` spainDir) . namedAtom "megapixels")
         [ "24", "24.0", "!=24", "!=12", "<24", "<=24", ">=24.3", ">24", "23..24"
         , "24.3..30" ]
         `shouldBe` map Just
@@ -1884,14 +1672,14 @@ spec = parallel $ do
             declares = folderSearchFunction (Event (OpFuzzy (makeFuzzy ""))) dir
         declares `shouldBe` isJust (taggedEvent curation)
         folderSearchFunction (Event OpMissing) dir `shouldBe` not declares
-    it "reads the forms of the event atom from an address, and writes them back" $
-      forM_ [ ([("event", "~")], Event (OpFuzzy (makeFuzzy "")))
-            , ([("event", "~rome")], Event (OpFuzzy (makeFuzzy "rome")))
-            , ([("event", "Rome")], Event (OpEqual "Rome"))
-            , ([("no-event", "")], Event OpMissing)
-            ] $ \(params, atom) -> do
-        parseAtomParams params `shouldBe` Right atom
-        atomToParams atom `shouldBe` params
+    it "reads the forms of the event atom from the text of a search, and writes them back" $
+      forM_ [ ("event:\"\"", Event (OpFuzzy (makeFuzzy "")))
+            , ("event:rome", Event (OpFuzzy (makeFuzzy "rome")))
+            , ("event=Rome", Event (OpEqual "Rome"))
+            , ("no:event", Event OpMissing)
+            ] $ \(written, atom) -> do
+        readSearch written `shouldBe` Right atom
+        writeSearch atom `shouldBe` written
     it "matches, by kind and event together, a kind's events with a name" $ do
       -- A leisure trip is what the former atom of the vacations found.
       let ofKind kind text = All [EventKind (KindIs kind), Event (OpEqual text)]
@@ -2047,16 +1835,22 @@ spec = parallel $ do
          forM_ [TFStop, TShutterSpeed, TIso, TMegapixels, TFocalLength] $ \symbol ->
            forM_ (getAtoms symbol repo) $ \(key, _, _, counted) -> do
              let atom = maybe (buildMissingAtom symbol)
-                              (parseAtom (symbolName symbol)) key
+                              (buildAtom symbol) key
                  found a = toInteger (Map.size (fst (buildImageMap a repo)))
              (found <$> atom) `shouldBe` Just counted
+    prop "has a search for every row of the list of every field" $
+      forAll (genStatsRepo (genStatsExif anyShortText arbitrary arbitrary)) $ \repo ->
+        forM_ [minBound .. maxBound] $ \symbol ->
+          forM_ (getAtoms symbol repo) $ \(key, _, _, _) ->
+            (symbol, key, maybe (buildMissingAtom symbol) (buildAtom symbol) key)
+              `shouldSatisfy` \(_, _, search) -> isJust search
     prop "finds the pictures that each row of the list of the physical focal lengths counts" $
       -- Lengths with many digits, from a phone's lens to a long one.
       let lengths = (2 **) <$> choose (0, 10)
       in forAll (genStatsRepo (genStatsExif (elements statsTexts) lengths (elements pooledIsos))) $ \repo ->
          forM_ (getAtoms TPhysicalFocalLength repo) $ \(key, _, _, counted) -> do
            let atom = maybe (buildMissingAtom TPhysicalFocalLength)
-                            (parseAtom (symbolName TPhysicalFocalLength)) key
+                            (buildAtom TPhysicalFocalLength) key
                found a = toInteger (Map.size (fst (buildImageMap a repo)))
            (found <$> atom) `shouldBe` Just counted
 
@@ -2083,6 +1877,11 @@ spec = parallel $ do
         , (Just "23.0..27.9", Just "23 to 28 MP", "24 MP full frame and APS-C", 2)
         , (Just "28.0..33.9", Just "28 to 34 MP", "30 to 33 MP full frame and APS-C", 1)
         , (Just ">=80.0", Just "80 MP and more", "medium format, panoramas, 100 MP+ phones", 1) ]
+    it "names a group of one step by that step alone" $ do
+      let img n f = mkImg n "a" def { exifAperture = Just f }
+          repo = testRepo [picDirWith "a" [img "a" 1.2, img "b" 2, img "c" 4]]
+      [key | (key, _, _, _) <- getAtoms TFStop repo]
+        `shouldBe` [Just "1.2", Just "2..2.5", Just "4"]
     it "lists the shutter speeds and ISO speeds by full stop, each with its search and note" $ do
       let img n t i = mkImg n "s" def { exifSSpeedVal = t, exifISO = i }
           repo = testRepo [picDirWith "s"
@@ -2414,16 +2213,14 @@ spec = parallel $ do
             -- finds: its terms come as one list, so it is not the
             -- search above, but it must find the same.
             -- It is asked as the page writes it in its link, and
-            -- reads it again, in each notation.
+            -- reads it again.
             target s = ( stepLabel s
-                       , results <$> parseAtomParams (atomToParams (stepSearch s))
                        , results <$> readSearch (writeSearch (stepSearch s)) )
             results a = (folders a, images a)
             targets = fmap (\s -> (target <$> stepsPrev s, target <$> stepsNext s))
             expected finds =
               let found = filter (finds . search) [1980 .. 2040]
-                  to y' = ( tshow y', Right (results (search y'))
-                          , Right (results (search y')) )
+                  to y' = (tshow y', Right (results (search y')))
               in Just ( to <$> lastMay (filter (< y) found)
                       , to <$> headMay (filter (> y) found) )
         in ( targets (folderSearchSteps repo' (search y))
@@ -2641,9 +2438,9 @@ genPicturesDirs = listOf $ do
 
 -- | The rest of a search, besides a year term: any search by
 -- countries and years that doesn't step (no @year=N@), with any
--- combination of its terms. Its lists are short, so that the address
--- of a search three levels deep can be read back (a search has a
--- largest number of parameters).
+-- combination of its terms. Its lists are short, so that the text of
+-- a search three levels deep can be read back (a search has a largest
+-- size, see 'maxSearchSize').
 genRest :: Int -> Gen Atom
 genRest depth =
   oneof $ leaves ++ if depth <= 0 then [] else

@@ -33,7 +33,6 @@ module Indexer ( Symbol(..)
                , symbolName
                , parseSymbol
                , symbolAtoms
-               , negSymbolName
                , symbolFindsFiles
                , symbolAsFolders
                , symbolOrdered
@@ -41,9 +40,7 @@ module Indexer ( Symbol(..)
                , atomTypeDescriptions
                , symbolPlCap
                , atomDescription
-               , parseAtom
                , buildAtom
-               , atomToParams
                , AtomParts(..)
                , atomParts
                , AtomValue(..)
@@ -52,8 +49,6 @@ module Indexer ( Symbol(..)
                , folderSearchFunction
                , imageSearchFunction
                , getAtoms
-               , parseAtomParams
-               , parseAtomListParams
                , allAtom
                , anyAtom
                , notAtom
@@ -97,11 +92,10 @@ module Indexer ( Symbol(..)
                , evalNum
                , showMedia
                , numParser
-               , parseString
 #endif
                ) where
 
-import           Control.Monad               (foldM, guard, (>=>))
+import           Control.Monad               (guard, (>=>))
 import           Data.Bifunctor
 import           Data.List                   (inits, nub, tails, unsnoc)
 import qualified Data.Map.Strict             as Map
@@ -210,7 +204,8 @@ data AtomBuilder where
   TextAtoms :: (StrOp -> Atom) -> AtomBuilder
   -- | From a comparison with a number, given the parser of the
   -- number. The comparison is the caller's to give: 'numParser' reads
-  -- it from the text of the stack notation.
+  -- it from the front of a value's text, as the lists of values write
+  -- their groups of numbers.
   NumberAtoms :: (Ord a) => (Text -> Either Text a) -> (NumOp a -> Atom)
               -> AtomBuilder
   -- | From one of a fixed set of values, given their parser.
@@ -223,8 +218,8 @@ data AtomBuilder where
 -- place.
 data SymbolDef = SymbolDef
   { sdName       :: !Text
-    -- ^ The symbol's name in search parameters, and as a field of the
-    -- search language.
+    -- ^ The symbol's name: its field in the search language, and how
+    -- the messages name it.
   , sdPathPiece  :: !Text
     -- ^ The symbol's name in the path of the page listing its values.
   , sdPlural     :: !Text
@@ -692,9 +687,6 @@ symbolNames = map (\t -> (t, symbolName t)) [minBound..maxBound]
 symbolName :: Symbol -> Text
 symbolName = sdName . symbolDef
 
-negSymbolName :: Symbol -> Text
-negSymbolName atom = "no-" <> symbolName atom
-
 parseSymbol :: Text -> Maybe Symbol
 parseSymbol = (`Map.lookup` nameToSymbol)
 
@@ -721,7 +713,7 @@ symbolNamedOnly = sdNamedOnly . symbolDef
 -- | Builds the atom for a missing value of the given symbol, if any.
 --
 -- Some symbols (e.g. a folder) always have a value, so they have no
--- such atom, and a search for them (e.g. with @no-folder@) is invalid.
+-- such atom, and a search for them (e.g. with @no:folder@) is invalid.
 buildMissingAtom :: Symbol -> Maybe Atom
 buildMissingAtom = sdMissing . symbolDef
 
@@ -729,23 +721,16 @@ buildMissingAtom = sdMissing . symbolDef
 symbolAtoms :: Symbol -> AtomBuilder
 symbolAtoms = sdAtoms . symbolDef
 
--- | Builds the atom of a symbol for the text of a value; the given
--- function reads the values of text symbols.
-buildAtom :: (Text -> Maybe StrOp) -> Symbol -> Text -> Maybe Atom
-buildAtom str s v =
+-- | Builds the atom of a symbol for a value as the lists of the
+-- symbol's values have it (see 'getAtoms'): the whole text of a text
+-- symbol, whatever its characters; a number, or a comparison with one
+-- or a range of them (see 'numParser'); one of a fixed set of values.
+buildAtom :: Symbol -> Text -> Maybe Atom
+buildAtom s v =
   case symbolAtoms s of
-    TextAtoms atom          -> atom <$> str v
+    TextAtoms atom          -> Just (atom (OpEqual (TS.fromText v)))
     NumberAtoms number atom -> atom <$> numParser number v
     ChoiceAtoms choice atom -> atom <$> choice v
-
--- | Parses a search parameter into an atom: the name of a symbol (or
--- its @no-@ form, for a missing value) and a value. A text value is
--- matched as it is, or as a part if it starts with @~@ (see
--- 'parseString').
-parseAtom :: Text -> Text -> Maybe Atom
-parseAtom (Text.splitAt 3 -> ("no-", v)) _ =
-  parseSymbol v >>= buildMissingAtom
-parseAtom a v = parseSymbol a >>= \s -> buildAtom parseString s v
 
 -- | What the values of a symbol are called, within a sentence (e.g.
 -- "countries").
@@ -1384,8 +1369,9 @@ data AtomParts where
 
 -- | What each atom is made of, with an equation for every atom and no
 -- catch-all, so that the compiler asks for a new atom's. 'atomSymbols'
--- (read by the check of a user's access) and 'atomToParams' are
--- written in its terms, so that neither can skip an atom.
+-- (read by the check of a user's access) and the text of a search
+-- (see "SearchLanguage.Fields") are written in its terms, so that
+-- neither can skip an atom.
 atomParts :: Atom -> AtomParts
 atomParts (Country v)              = SymbolValue TCountry v
 atomParts (Province v)             = SymbolValue TProvince v
@@ -1504,15 +1490,22 @@ fancyTextBuilder = gaBuilder toText
 -- for most groups.
 stepGroupBuilder :: (Ord a, ToText a) => (a -> StepGroup a) -> NameStats a -> AtomStats
 stepGroupBuilder groupOf =
-  map (\(g, n) -> (rangeParam . sgRange <$> g, sgName <$> g, maybe "" sgNote g, n)) .
-  Map.toList . Map.mapKeysWith (+) (fmap groupOf)
-  where rangeParam = snd . searchParam "" . valueSearch . stepRangeOp
+  map row . Map.toList . Map.mapKeysWith (+) (fmap groupOf)
+  where row (group, count) =
+          ( stepRangeKey . sgRange <$> group, sgName <$> group
+          , maybe "" sgNote group, count )
 
--- | The search for the steps of a group.
-stepRangeOp :: (Ord a) => StepRange a -> NumOp a
-stepRangeOp (StepsUpTo a) = OpLe a
-stepRangeOp (StepsFromTo a b) = numRange a b
-stepRangeOp (StepsFrom a) = OpGe a
+-- | The key of a group of steps in the list of a field's values: the
+-- search for its steps as the text of a value, which 'buildAtom'
+-- reads back (see 'numParser'): up to a step, from one to another
+-- (which for a group of one step is that step alone), or from a step
+-- on.
+stepRangeKey :: (Eq a, ToText a) => StepRange a -> Text
+stepRangeKey (StepsUpTo a) = "<=" <> toText a
+stepRangeKey (StepsFromTo a b)
+  | a == b    = toText a
+  | otherwise = toText a <> ".." <> toText b
+stepRangeKey (StepsFrom a) = ">=" <> toText a
 
 -- | Specialized builder for textual stats where both key and display
 -- value are identity.
@@ -1597,7 +1590,7 @@ fClassStats =
   Map.toList . rsFCStats . repoStats
 
 -- | How many folders declare an event of each name, and how many
--- declare none (under 'Nothing'): the folders that @no-event@ finds,
+-- declare none (under 'Nothing'): the folders that @no:event@ finds,
 -- the undeclared and the day-to-day ones. A folder is counted by the
 -- name of its event, which is what the event symbol matches: the
 -- count of a name is the number of folders that its search finds.
@@ -1797,40 +1790,6 @@ notAtom :: Atom -> Atom
 notAtom (Not a) = a
 notAtom a       = Not a
 
--- | Helper that applies a "pop N from stack and build atom" function
--- to the stack.
---
--- Useful for any/all to correctly pop the required amount of items
--- from the stack, and not all. The function gets the items in the
--- order of their parameters (the stack has the last one first).
-anyAllParser :: ([Atom] -> Atom) -> [Atom] -> Int -> Either Text [Atom]
-anyAllParser _ _ count | count < 0 =
-  Left $ sformat ("Invalid number of items to combine (must not be negative): " % int) count
-anyAllParser fn stack count =
-  let (selected, remaining) = splitAt count stack
-  in if length selected < count
-     then Left $ sformat ("Failed to pop " % int % " items from the stack " % shown) count stack
-     else Right $ fn (reverse selected):remaining
-
-rpnParser :: [Atom] -> (Text, Text) -> Either Text [Atom]
--- Short forms of @all=2@ and @any=2@.
-rpnParser xs ("and", _) = anyAllParser allAtom xs 2
-rpnParser xs ("or", _) = anyAllParser anyAtom xs 2
-rpnParser (x:xs) ("not", _) = Right $ notAtom x:xs
-rpnParser xs ("all", c) = parseDecimal c >>= anyAllParser allAtom xs
-rpnParser xs ("any", c) = parseDecimal c >>= anyAllParser anyAtom xs
-rpnParser xs (an, av) =
-  let v = parseAtom an av
-  in case v of
-    Just v' -> Right $ v':xs
-    Nothing -> Left $ "Failed to parse the atom " <>
-               an <> "=" <> av <>
-               " with stack " <> sformat shown (map atomDescription xs)
-
-parseString :: Text -> Maybe StrOp
-parseString (Text.uncons -> Just ('~', v)) = Just $ OpFuzzy (makeFuzzy v)
-parseString v                              = Just $ OpEqual (TS.fromText v)
-
 numPrefixes :: Set.Set Char
 numPrefixes = Set.fromList ['=', '/', '!', '≠', '<', '>', '≤', '≥']
 
@@ -1873,25 +1832,6 @@ showMedia :: MediaType -> Text
 showMedia MediaMovie   = "movie"
 showMedia MediaImage   = "image"
 showMedia MediaUnknown = "unknown"
-
--- | Parses search parameters into one atom, combining the atoms that
--- they give (see 'parseAtomListParams') with 'allAtom', in the
--- parameters' order. The atom is in the canonical form.
-parseAtomParams :: [(Text, Text)] -> Either Text Atom
-parseAtomParams = fmap allAtom . parseAtomListParams
-
--- | Parses the parameters of a list of atoms, as given by concatenating
--- their 'atomToParams'; 'parseAtomParams' combines them into one.
-parseAtomListParams :: [(Text, Text)] -> Either Text [Atom]
-parseAtomListParams = fmap reverse . parseAtomStack
-
--- | Parses search parameters into the stack of their atoms (the last
--- one first).
-parseAtomStack :: [(Text, Text)] -> Either Text [Atom]
-parseAtomStack params =
-  if length params > 50
-  then Left "Too many search parameters. Maximum allowed is 50."
-  else foldM rpnParser [] params
 
 -- | How an atom of a symbol searches for a value, with the value as
 -- text: what the atom says, apart from any notation that writes it.
@@ -1961,34 +1901,6 @@ instance AtomValue FlashOp where
 
 instance AtomValue KindOp where
   valueSearch = ValueIs . kindOpKeyword
-
--- | The search for a value as a search parameter of the stack
--- notation, given the name of the symbol.
-searchParam :: Text -> ValueSearch -> (Text, Text)
-searchParam s (ValueIs v)         = (s, v)
-searchParam s (ValueHolds v)      = (s, '~' `Text.cons` v)
-searchParam s (ValueOther v)      = (s, "/=" <> v)
-searchParam s (ValueBelow v)      = (s, '<' `Text.cons` v)
-searchParam s (ValueAtMost v)     = (s, "<=" <> v)
-searchParam s (ValueAtLeast v)    = (s, ">=" <> v)
-searchParam s (ValueAbove v)      = (s, '>' `Text.cons` v)
-searchParam s (ValueWithin lo hi) = (s, lo <> ".." <> hi)
-searchParam s ValueMissing        = ("no-" <> s, "")
-
-formatParam :: (AtomValue a) => Symbol -> a -> (Text, Text)
-formatParam s = searchParam (symbolName s) . valueSearch
-
--- | The search parameters of an atom: those of its sub-atoms first,
--- then the one that combines them, as 'parseAtomParams' reads them.
-atomToParams :: Atom -> [(Text, Text)]
-atomToParams a =
-  case atomParts a of
-    SymbolValue s v -> [formatParam s v]
-    Negated sub     -> atomToParams sub ++ [("not", "")]
-    AllOf as        -> listParams as "all"
-    AnyOf as        -> listParams as "any"
-  where listParams as name =
-          concatMap atomToParams as ++ [(name, sformat int (length as))]
 
 earliestImage :: Image -> Image -> Image
 earliestImage a b =

@@ -468,7 +468,7 @@ valueLinksSpec = describe "valueSearchParams" $ do
   prop "means the value of the symbol, where the symbol has it" $
     forAll ((,) <$> elements [minBound .. maxBound] <*> genLinkedValue) $
     \(symbol, value) ->
-      forM_ (buildAtom (Just . OpEqual . TS.fromText) symbol value) $ \whole ->
+      forM_ (buildAtom symbol value) $ \whole ->
         (symbol, value, readSearch (linked symbol (Just value)))
           `shouldBe` (symbol, value, Right whole)
 
