@@ -413,11 +413,6 @@ getSymbolAccess = do
   access <- hasAccessToStoragePaths
   return $ \s -> access || s /= TProblem
 
--- | The parameter of an address that holds a search as text, in the
--- search language (see "SearchLanguage").
-searchTextParam :: Text
-searchTextParam = "q"
-
 -- | The parameters that hold a search as text.
 writtenSearchParams :: Atom -> UrlParams
 writtenSearchParams atom = [(searchTextParam, writeSearch atom)]

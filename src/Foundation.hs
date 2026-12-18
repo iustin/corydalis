@@ -46,6 +46,7 @@ module Foundation
   , getLastFoldersView
   , getFoldersRoute
   , keepViewParam
+  , searchTextParam
   , folderView
   , folderViewRoute
   , getLastFolderView
@@ -251,6 +252,11 @@ getLastFoldersView = do
 -- "Handler.Utils").
 keepViewParam :: Text
 keepViewParam = "keep-view"
+
+-- | The parameter of an address that holds a search as text, in the
+-- search language (see "SearchLanguage").
+searchTextParam :: Text
+searchTextParam = "q"
 
 -- | Where links to the folders found by a search lead: the view of
 -- the folders list this browser showed last.
