@@ -312,6 +312,22 @@ spec = parallel $ withApp $ do
         statusIs 200
         htmlCount ".toolbar .nav-link.active" 1
         htmlAnyContain ".toolbar .nav-link.active" tab
+    it "link the place and the people of a picture to their searches" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages
+        [ exifImage config "trip" "h1" $ \e ->
+            e { exifCity = Just (mkSym "Strelsau")
+              , exifCountry = Just (mkSym "Ruritania")
+              , exifPeople = Set.singleton (mkSym "Rudolf") } ]
+      login
+      get $ ImageR "trip" "h1"
+      statusIs 200
+      -- Under the name of the picture, and in the row of the place.
+      htmlCount ".summary a[href$=/search?q=city%3DStrelsau]" 1
+      htmlCount ".summary a[href$=/search?q=country%3DRuritania]" 1
+      htmlCount "a[href$=/search?q=city%3DStrelsau]" 2
+      htmlCount "a[href$=/search?q=country%3DRuritania]" 2
+      htmlCount "a[href$=/search?q=person%3DRudolf]" 1
     it "name the files the overview's fields come from, if there are several" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages (toList (pdImages (mixedExifFolder config)))

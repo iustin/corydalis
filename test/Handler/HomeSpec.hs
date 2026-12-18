@@ -26,8 +26,11 @@ import           TestImport
 
 import qualified Data.Set         as Set
 import qualified Data.Text        as T
+import           Data.Time        (dayOfWeek, getZonedTime, localDay,
+                                   zonedTimeToLocalTime)
 import           Network.Wai.Test (simpleBody)
 
+import           AtomTypes    (intToMonth, showMonth, showOrdinal)
 import           Exif         (Exif (..))
 import           Handler.Home (getHomeR)
 import           Repository   (PicDir (..))
@@ -59,12 +62,17 @@ spec = parallel $ withApp $ do
       htmlAnyContain "div#main" "Locations"
       htmlAnyContain "div#main" "People"
       htmlAnyContain "div#main" "Keywords"
-    it "links the search for today's date, as a list of its month and day" $ do
+    it "links the searches for today's date and for today's day of the week" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [exifImage config "Cake" "1" id]
       login
+      today <- liftIO $ localDay . zonedTimeToLocalTime <$> getZonedTime
       checkRoute HomeR
-      htmlCount "a[href*=/search?month=][href*=&day=][href$=&all=2]" 1
+      let (_, month, day) = toGregorian today
+          monthName = maybe "" showMonth (intToMonth month)
+      htmlCount ("a[href$=/search?q=month%3A" <> monthName <> "%20day%3A"
+                 <> showOrdinal day <> "]") 1
+      htmlCount ("a[href$=/search?q=day%3A" <> tshow (dayOfWeek today) <> "]") 1
     it "links the values of its cards to their searches, which choose the page" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages
@@ -73,8 +81,8 @@ spec = parallel $ withApp $ do
               , exifPeople = Set.fromList [mkSym "Ann"] } ]
       login
       checkRoute HomeR
-      htmlCount "a[href$=/search?country=Spain]" 1
-      htmlCount "a[href$=/search?person=Ann]" 1
+      htmlCount "a[href$=/search?q=country%3DSpain]" 1
+      htmlCount "a[href$=/search?q=person%3DAnn]" 1
     it "lists the kinds of the declared events, and nothing for the other folders" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages
@@ -83,10 +91,10 @@ spec = parallel $ withApp $ do
       login
       checkRoute HomeR
       htmlAllContain "#events .card-header" "Events"
-      htmlCount "a[href$=/search?kind=birthday]" 1
-      htmlCount "a[href*=?kind=]" 1
+      htmlCount "a[href$=/search?q=kind%3Abirthday]" 1
+      htmlCount "a[href*=?q=kind%3A]" 1
       -- Named as a set of events, not by the search's keyword.
-      htmlAllContain "#events a[href*=?kind=]" "Birthdays"
+      htmlAllContain "#events a[href*=?q=kind%3A]" "Birthdays"
     it "links the lists of the events and of their kinds from the events card" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [exifImage config "Cake" "1" id]

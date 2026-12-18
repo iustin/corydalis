@@ -40,6 +40,7 @@ import           Repository
 import           Stats               (CameraInfo (..), Occurrence (..))
 
 import qualified Data.Map.Strict     as Map
+import qualified Data.Text.Short     as TS
 import           Data.Time.Calendar
 import           Data.Time.LocalTime
 

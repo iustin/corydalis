@@ -65,7 +65,7 @@ test.describe('grid view', () => {
     await expect(summary).toContainText('2 sub-folders');
     await expect(summary.locator('a', { hasText: 'Zurich' })).toHaveAttribute(
       'href',
-      /\/search\?city=Zurich$/,
+      /\/search\?q=city%3DZurich$/,
     );
     await expect(summary.locator('.badge')).toHaveCount(0);
 

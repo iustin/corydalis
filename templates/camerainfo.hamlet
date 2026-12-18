@@ -57,7 +57,7 @@
         <td>Number of images
         $if length images > 0
           <td .number>
-            <a href="@?{(SearchR,[atomAsParam TCamera cameraExif])}">
+            <a href="@?{(SearchR, valueSearchParams TCamera (TS.toText <$> cameraExif))}">
               #{length images}
         $else
           <td .number>#{length images}

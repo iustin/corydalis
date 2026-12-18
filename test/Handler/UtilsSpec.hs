@@ -30,6 +30,7 @@ import           Data.Default  (def)
 import qualified Data.ByteString.Lazy as BSL
 
 import           Data.Char     (isAlphaNum)
+import           Data.Either   (isLeft)
 import qualified Data.List     as List
 import qualified Data.Map      as Map
 import qualified Data.Text     as Text
@@ -41,14 +42,16 @@ import           Text.Blaze.Html.Renderer.Text (renderHtml)
 
 import           Exif
 import           Handler.Utils
-import           Test.QuickCheck (Gen, arbitrary, elements, forAll, frequency,
-                                  listOf, oneof, suchThat, (===))
+import           Test.QuickCheck (Gen, arbitrary, choose, elements, forAll,
+                                  frequency, listOf, oneof, suchThat, (===))
 import           System.Directory (listDirectory)
 import           System.Exit (ExitCode (..))
 import           System.Process.Typed (byteStringInput, proc, readProcess,
                                        setStdin, setWorkingDir)
-import           Indexer       (Atom (ConstTrue), Symbol (..), buildImageMap)
-import           Repository    (Image (..),
+import           Indexer       (Atom (..), NumOp (..), StrOp (..), Symbol (..),
+                                buildAtom, buildImageMap)
+import           SearchLanguage (readSearch)
+import           Repository    (Image (..), MediaType (..),
                                 PicDir (..), RepoDirs, Repository (..),
                                 repoDirs, resultKey)
 import           Repository.Build (finishFolder)
@@ -152,6 +155,7 @@ spec = do
   timeSpec
   lensSpec
   imageSpec
+  valueLinksSpec
   statsSpec
 
 keeperRateSpec :: Spec
@@ -416,6 +420,58 @@ imageSpec = withConfig $ describe "images" $ do
     json `shouldSatisfy` ("50.0mm @ f/2.8: 2 images" `isInfixOf`)
     json `shouldSatisfy` ("\"ytickvals\":[2.8,4]" `isInfixOf`)
 
+-- | A value as a link to a search may be given one: any text, or a
+-- number, alone, with a comparison in front or as a range, as the
+-- rows of the lists of numbers have them.
+genLinkedValue :: Gen Text
+genLinkedValue = oneof
+  [ pack <$> arbitrary
+  , number
+  , (<>) <$> elements ["<", "<=", ">=", ">"] <*> number
+  , (\low high -> low <> ".." <> high) <$> number <*> number
+  ]
+  where number = tshow <$> choose (0, 3000 :: Int)
+
+valueLinksSpec :: Spec
+valueLinksSpec = describe "valueSearchParams" $ do
+  let linked symbol value = case valueSearchParams symbol value of
+        [("q", written)] -> written
+        params           -> error ("not one text: " <> show params)
+  it "writes the search for a value as text" $ do
+    linked TCamera (Just "Nikon D850") `shouldBe` "camera=\"Nikon D850\""
+    linked TRating (Just "5") `shouldBe` "rating:5"
+    linked TMonth (Just "June") `shouldBe` "month:June"
+  it "writes the search for a comparison or a range, as some lists have them" $ do
+    readSearch (linked TYear (Just "2010..2015"))
+      `shouldBe` Right (Year (OpRange 2010 2015))
+    linked TFStop (Just "<=0.95") `shouldBe` "f-stop<=0.95"
+    linked TFocalLength (Just "24mm..34mm")
+      `shouldBe` "focal-length:24mm..34mm"
+  it "writes the search for what has no value" $
+    linked TCamera Nothing `shouldBe` "no:camera"
+  it "takes a text as the whole value, whatever it starts with" $
+    readSearch (linked TCountry (Just "~ita"))
+      `shouldBe` Right (Country (OpEqual "~ita"))
+  it "says what was asked when the symbol has no such value" $ do
+    linked TYear (Just "soon") `shouldBe` "year=soon"
+    linked TFolder Nothing `shouldBe` "no:folder"
+    readSearch (linked TYear (Just "soon")) `shouldSatisfy` isLeft
+    readSearch (linked TFolder Nothing) `shouldSatisfy` isLeft
+    -- No list has a type in this case, so it is no value here; the
+    -- language reads a word in any case, and so reads what was asked.
+    linked TType (Just "Movie") `shouldBe` "type=Movie"
+    readSearch (linked TType (Just "Movie")) `shouldBe` Right (Type MediaMovie)
+  -- Of a text symbol every text is a value. Of the others few of the
+  -- generated ones are, beyond the numbers; the language's own tests
+  -- have, for every field, that a search is read back as it is
+  -- written.
+  prop "means the value of the symbol, where the symbol has it" $
+    forAll ((,) <$> elements [minBound .. maxBound] <*> genLinkedValue) $
+    \(symbol, value) ->
+      forM_ (buildAtom (Just . OpEqual . TS.fromText) symbol value) $ \whole ->
+        (symbol, value, readSearch (linked symbol (Just value)))
+          `shouldBe` (symbol, value, Right whole)
+
 statsSpec :: Spec
 statsSpec = describe "statistics" $ do
   let occ n = Occurrence { ocFiles = n, ocFileSize = fromIntegral n * 10
@@ -448,9 +504,6 @@ statsSpec = describe "statistics" $ do
     let ns = Map.fromList [(Nothing, 100), (Just "a", 1), (Just "b", 3), (Just "c", 2)]
                :: Map (Maybe Text) Integer
     topN 2 ns `shouldBe` (["b", "c"], ["a"])
-  it "builds search parameters" $ do
-    atomAsParam TCamera (Just "Nikon") `shouldBe` ("camera", "Nikon")
-    atomAsParam TCamera Nothing `shouldBe` ("no-camera", "")
   it "has the camera info default" $
     ciName (def :: CameraInfo) `shouldBe` mkSym "unknown"
 

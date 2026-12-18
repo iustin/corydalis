@@ -45,7 +45,7 @@ import           Handler.Utils
 import           Handler.Widgets
 import           Import
 import           Indexer              (Atom, Symbol (..),
-                                       folderSearchFunction, symbolName)
+                                       folderSearchFunction)
 import           Repository
 import           Repository.Build     (folderHint)
 
@@ -240,7 +240,7 @@ linkedNames symbol showName limit names = do
     $forall (position, name) <- numbered
       $if position > 0
         , #
-      <a href="@?{(SearchR, [(symbolName symbol, name)])}">#{showName name}
+      <a href="@?{(SearchR, valueSearchParams symbol (Just name))}">#{showName name}
     $if not (null rest)
       \ #
       <span .more-names title="#{others}">

@@ -35,6 +35,9 @@ import           Repository.Build      (hintMinPics)
 import           Repository.Scan
 import           Repository.State
 import           SearchLanguage        (readSearch, writeSearch)
+import           SearchLanguage.Parser (Choice (..), Comparison (..),
+                                        Term (..))
+import           SearchLanguage.Printer (printSearch)
 import           Stats                 (Occurrence (..), Trends)
 import           System.Posix.Types    (FileOffset)
 import           Utils.Parsing         (parseDecimal)
@@ -527,9 +530,28 @@ viewerSearch atom = do
     then (write ConstTrue,) <$> liftIO (searchImages ctx ConstTrue)
     else return (write atom, images)
 
-atomAsParam :: Symbol -> Maybe ShortText -> (Text, Text)
-atomAsParam s (Just t) = (symbolName s, TS.toText t)
-atomAsParam s Nothing  = (negSymbolName s, "")
+-- | The parameters of a link to the search for one value of a symbol,
+-- or for what has no value of it: the search as text. The value is
+-- one as the lists of the symbol's values have them ('getAtoms'),
+-- which is what the pages of the application link to: the whole
+-- value of a text symbol, whatever its characters, and for a symbol
+-- of numbers also a comparison with one or a range of them, as the
+-- lists that group their values have.
+--
+-- No page links to a value that the symbol can't have, but an address
+-- can bring one (that of the folders of a year). Its link says what
+-- was asked all the same, as a term on the field, and it is for the
+-- page that it leads to to read that term or say what is wrong in it.
+valueSearchParams :: Symbol -> Maybe Text -> UrlParams
+valueSearchParams symbol value =
+  [(searchTextParam, maybe (printSearch asked) writeSearch found)]
+  where
+    name = symbolName symbol
+    wholeText = Just . OpEqual . TS.fromText
+    found = maybe (buildMissingAtom symbol) (buildAtom wholeText symbol) value
+    asked = case value of
+      Just whole -> TermField name Equal [Single whole]
+      Nothing    -> TermField "no" Colon [Single name]
 
 resolutionParam :: Text
 resolutionParam = "res"

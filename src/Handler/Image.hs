@@ -46,7 +46,7 @@ import           Handler.List       (counted)
 import           Handler.Utils
 import           Handler.Widgets
 import           Import
-import           Indexer            (Symbol (..), symbolName)
+import           Indexer            (Symbol (..))
 import           Repository
 import           Repository.Names   (rangeName, rangeSize)
 import           Utils.Timestamp    (zonedTimestamp)
@@ -225,7 +225,7 @@ keyRows exif@Exif{..} =
       case catMaybes parts of
         [] -> Nothing
         present -> Just $ sequence_ (intersperse (toWidget (toHtml (", " :: Text))) present)
-    search symbol value = [whamlet|<a href="@?{(SearchR, [(symbolName symbol, value)])}">#{value}|]
+    search symbol value = [whamlet|<a href="@?{(SearchR, valueSearchParams symbol (Just value))}">#{value}|]
     placeParts = [ search symbol . deSymbolizeItem <$> value
                  | (symbol, value) <- [ (TCountry, exifCountry), (TProvince, exifProvince)
                                       , (TCity, exifCity), (TLocation, exifLocation) ] ]
@@ -235,7 +235,7 @@ keyRows exif@Exif{..} =
     people
       | null exifPeople = Nothing
       | otherwise = Just $ sequence_ $ intersperse (toWidget (toHtml (", " :: Text)))
-          [ [whamlet|<a href="@?{(SearchR, [(symbolName TPerson, name)])}">#{formatPerson True (TS.fromText name)}|]
+          [ [whamlet|<a href="@?{(SearchR, valueSearchParams TPerson (Just name))}">#{formatPerson True (TS.fromText name)}|]
           | name <- map deSymbolizeItem (toList exifPeople) ]
     make = deSymbolizeItem <$> exifMake
     camera =

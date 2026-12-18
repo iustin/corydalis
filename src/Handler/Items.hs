@@ -77,7 +77,6 @@ itemDiv symbol buttons (items, length -> rcount) = do
   let dclass = if null items
                then divClassForNoAtom
                else divClassForAtom
-      atom = symbolName symbol
   $(widgetFile "itemdiv")
 
 -- | The card of the folder events: a search for each of the given
@@ -93,8 +92,10 @@ allPicsDiv randomImage = do
       dow = dayOfWeek today
       -- It's unlikely that we can't resolve the month, but…
       thisMonthOp = fromMaybe Indexer.January (intToMonth thisMonth)
-      onThisDate = atomToParams $ All [Month thisMonthOp, Day (MonthDay thisDay)]
+      onThisDate = writtenSearchParams $
+        All [Month thisMonthOp, Day (MonthDay thisDay)]
       -- We're lucky here that the Data.Time.Calendar days of week enum
       -- indices are the same as ours.
-      onThisDoW = atomToParams . Day . fromMaybe Indexer.Monday . intToWeekDay . fromEnum $ dow
+      onThisDoW = writtenSearchParams . Day . fromMaybe Indexer.Monday .
+        intToWeekDay . fromEnum $ dow
   $(widgetFile "alldiv")

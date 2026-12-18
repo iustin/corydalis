@@ -14,11 +14,11 @@
     <span>
       <span .fa-solid .fa-location-dot aria-hidden="true">
       $maybe c <- city
-        <a href="@?{(SearchR, [(symbolName TCity, TS.toText c)])}">#{c}
+        <a href="@?{(SearchR, valueSearchParams TCity (Just (TS.toText c)))}">#{c}
       $if isJust city && isJust country
         \ · #
       $maybe c <- country
-        <a href="@?{(SearchR, [(symbolName TCountry, TS.toText c)])}">#{c}
+        <a href="@?{(SearchR, valueSearchParams TCountry (Just (TS.toText c)))}">#{c}
   $if not (Text.null equipment)
     <span>
       <span .fa-solid .fa-camera aria-hidden="true">

@@ -246,8 +246,9 @@ getCurateR = do
       declaredDayToDay = length declared - declaredEvents
       problems' = bimap (map TS.toText) (map TS.toText) problems
       exifstats = repoExif pics
-      imageFilter s = (ListImagesR, atomToParams (Status s))
-      folderFilter cs = (foldersR, atomToParams (anyAtom (map FClass cs)))
+      imageFilter s = (ListImagesR, writtenSearchParams (Status s))
+      folderFilter cs =
+        (foldersR, writtenSearchParams (anyAtom (map FClass cs)))
   allowed <- getSymbolAccess
   isAuth <- isJust <$> maybeAuthId
   let html = do
