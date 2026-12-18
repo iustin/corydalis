@@ -16,7 +16,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 */
 
 // The page's notices: what the server tells the user about the request
-// that rendered the page (e.g. filters a quick search skipped), shown as
+// that rendered the page (e.g. that the login has expired), shown as
 // transient notifications. The page layout passes them as JSON, in the
 // `data-notices` attribute of the toast container, as a list of
 // `{"kind": ..., "text": ...}` objects (see Utils.Notices).
