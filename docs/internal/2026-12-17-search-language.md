@@ -6,8 +6,9 @@ parser](#part-1-the-text-and-its-parser-2026-12-17), [the
 printer](#part-2-the-printer-2026-12-17), [the
 fields](#part-3-the-fields-2026-12-17), [the atoms back to
 text](#part-4-the-atoms-back-to-text-2026-12-17), [the plain
-word](#part-5-the-plain-word-2026-12-17) and [the text in an
-address](#part-6-the-text-in-an-address-2026-12-17).
+word](#part-5-the-plain-word-2026-12-17), [the text in an
+address](#part-6-the-text-in-an-address-2026-12-17) and [the search
+box](#part-7-the-search-box-2026-12-18).
 
 ## Context
 
@@ -951,3 +952,84 @@ parentheses and 7 ms for one after 12,000 minus signs.
 - A search of more than fifteen plain words is refused (of more than
   twelve, for the words that the most fields read), where a longer
   text of terms on fields is read.
+
+## Part 7: the search box (2026-12-18)
+
+### Context
+
+After part 6 a search could be typed into an address as text, and
+nothing led there. The two search boxes, of the navigation bar and of
+the home page, still sent what was typed to the quick search, which
+has words and named fields but no alternatives, no negation and no
+groups, and which turns the words into an address in the stack
+notation.
+
+The pages of a search tell the person which search they show, with a
+description of its atoms (such as "country is Italy"). A plain word
+of the language is an atom for each field that it is searched in
+(part 5), so the description of two typed words was a list of some
+thirty atoms.
+
+### Decision
+
+**Both boxes send their text to `/search`**, in the parameter `q`
+that they already used. From there on the search is the text of part
+6: it is read by the language, leads to its folders or its pictures,
+and stays text in the links of its pages.
+
+**A page tells a search that came as text by its text**, as the
+language writes it (`getSearchDescriber`), and any other search by
+the description of its atoms, as before. The text that is written is
+the canonical one, so it can differ from what was typed (`Alice AND
+2022` is told as `alice 2022`). The search for everything has no
+text and is described.
+
+**The quick search is not removed here.** Its page stays under its
+address until a change of its own takes it out, together with the
+notices of the filters that it skipped. The manual no longer
+describes it.
+
+**Nothing else changes for a text that can't be read**: it gets the
+error page of part 6, with the sentence of what is wrong. The box of
+that page is empty, so the text has to be typed again.
+
+### Alternatives
+
+**Sending the old address of the quick search on to `/search`.**
+Rejected: addresses of before need not be kept, and the address is
+taken out with the quick search.
+
+**Trying a text that the language can't read as plain words**, as
+the quick search did with what it couldn't read as a field. Rejected:
+a mistyped field would be searched as a word and find nothing,
+without a word on why, which is what the sentences of the mistakes
+are for.
+
+**Filling the box with the text of the page's search**, so that it
+can be changed in place. Left for the step that shows a search as
+text, which also has to say what the box shows for a search that
+came in the stack notation.
+
+**Describing the atoms of a typed search in a shorter way**, such as
+by the fields that find something. Rejected: the text is what the
+person wrote, and the page would describe a search that is not the
+one of its address.
+
+### Consequences
+
+- What is typed into a search box means something else in a few
+  cases: `and`, `or`, `not`, a minus before a word, parentheses and
+  double quotes are read as the language reads them, where the quick
+  search took them as text, and a colon after a name that is no field
+  is refused, where the quick search took the whole as a word. Such a
+  text is searched as it is when it is in double quotes.
+- An empty box searches for everything, where the quick search
+  refused it.
+- A typed search is no longer limited to ten words and 200
+  characters, but to the 200 atoms of part 6.
+- No filter of a typed search is skipped, so its page has no notice
+  of skipped filters: a word that nothing has finds nothing.
+- An anonymous visitor of a public site who names the problems in a
+  typed search is refused, where the quick search read the text as a
+  plain word.
+- The quick search has no page that leads to it.
