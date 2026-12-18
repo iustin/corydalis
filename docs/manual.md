@@ -278,11 +278,11 @@ etc.) can be sorted and filtered in the browser:
 
 On numeric columns (e.g. image counts), a filter starting with a
 comparison operator compares the numbers: `>10`, `<=5`, `!=0`, etc. The
-operators are the same as for the numeric search atoms (see the [full
-search API](#full-search-api)): `=`, `!=` (or `/=` and `≠`), `<`, `<=`
+operators are those of the number fields of a search (see [Searching
+by text](#searching-by-text)): `=`, `!=` (or `/=` and `≠`), `<`, `<=`
 (or `≤`), `>`, `>=` (or `≥`). Cells without a number never match a
-comparison, not even `!=`. A number without an operator matches as text,
-anywhere in the cell: `12` matches 12, 120 and 312.
+comparison, not even `!=`. A number without an operator matches as
+text, anywhere in the cell: `12` matches 12, 120 and 312.
 
 ### Image metadata
 
@@ -380,13 +380,12 @@ of them may match.
 
 Three words work like fields. `has:` and `no:` take the name of a field,
 and find what has a value of it and what has none: `has:person`,
-`no:country`. They are the `no-` forms of the list of filters
-(`no-event` there is `no:event` here), and a field that nothing is
-without can't follow them: the folder, the file name, the status, the
-folder class, the counts of people and of keywords, and the kind of
-event. `is:` takes a value without its field: a type (`is:movie`), a
-status (`is:processed`), a kind of event or a category of kinds
-(`is:birthday`, `is:trip`), or `is:weekday` and `is:weekend`.
+`no:country`. A field that nothing is without can't follow them: the
+folder, the file name, the status, the folder class, the counts of
+people and of keywords, and the kind of event. `is:` takes a value
+without its field: a type (`is:movie`), a status (`is:processed`), a
+kind of event or a category of kinds (`is:birthday`, `is:trip`), or
+`is:weekday` and `is:weekend`.
 
 Terms are joined in these ways:
 
@@ -461,12 +460,11 @@ search.
 #### Previous and next within a search
 
 A search by one year (`year=2015`, alone or together with other
-filters that must all match; the examples here are as typed in the
-search box) has previous and next buttons at the top of its pages, the
-folders and the pictures. They lead to the same search, with the other
-filters kept, in the nearest earlier or later year in which it finds
-something: on the folders' pages, a year with folders; on the
-pictures' pages, a year with pictures.
+filters that must all match) has previous and next buttons at the top
+of its pages, the folders and the pictures. They lead to the same
+search, with the other filters kept, in the nearest earlier or later
+year in which it finds something: on the folders' pages, a year with
+folders; on the pictures' pages, a year with pictures.
 
 A search by the whole name of one event (`event=Rome`) has the same
 buttons on the folders' pages. They lead to the nearest event before
@@ -478,19 +476,17 @@ folder declares, doesn't step.
 
 There are no such buttons when a search has two filters that step (two
 years, or a year and the whole name of an event), or when the year or
-the event is inside an `any`, an `or` or a `not`.
+the event is among alternatives (`or`) or excluded (`not`).
 
 #### Full search API
 
 The filters of a search (its atoms) are listed here: they are the fields
 of a search written as text (see [Searching by
-text](#searching-by-text)). The links that start a search (the cards of
-the home page, the lists, a folder's page) write it as that text too,
-in the `q` parameter of the address. An address can also have a search
-in another notation, as parameters of its own, which this section
-describes as well. Every search can be written in either, but not with
-the same text: `country=Italy&person=~ann` as parameters is
-`country=Italy person:ann` as text.
+text](#searching-by-text)). The address of a search has that text too,
+in its `q` parameter, and nothing else of an address is read as a
+search. The links that start a search (the cards of the home page, the
+lists, a folder's page) are such addresses: a country's link searches
+for `country=Italy`.
 
 The search atoms are:
 
@@ -520,7 +516,7 @@ The search atoms are:
   focal length in the 35 mm equivalent, as the file gives it or as
   exiftool computes it from the camera's crop factor, so that cameras
   with different sensors compare by their field of view; a picture
-  without one counts as missing (`no-focal-length`)
+  without one counts as missing (`no:focal-length`)
 - physical-focal-length (numeric, in millimetres, e.g. `4.3` or
   `4.3mm`): the focal length of the lens as the file gives it, without
   conversion into the 35 mm equivalent; as the other numbers but the
@@ -543,44 +539,36 @@ The search atoms are:
 - rating (numeric): the picture's rating (e.g. stars, from 0 to 5)
 - people-count (numeric): the number of people tagged in the picture
 - keyword-count (numeric): the number of keywords of the picture
-- megapixels (numeric, e.g. `>20`, `24.2` or `12MP`): the picture's
-  size in megapixels
+- megapixels (numeric, e.g. `24.2` or `12MP`): the picture's size in
+  megapixels
 - flash-source: internal (or int), external (or ext), none, or any
   (or yes); a picture without flash information has no flash source
 - flash-mode (string): this is mostly descriptive
 - event (string): the name of the folder's declared event, of any
   kind (see [Folder events](#folder-events)), and not its people;
-  `no-event` finds the folders that declare no event
+  `no:event` finds the folders that declare no event
 - kind (set): the kind of the folder's declared event, i.e. occasion,
   anniversary, birthday, work-trip, getaway or vacation, as in the
   folder's file (and read as leniently as there, so `worktrip` works
-  too, and in the search box `kind:"work trip"`, quoted because of its
-  space; the names of before, `generic` and `grand vacation`, are read
-  in a file only); or a category of kinds, which finds the events of
-  any of its kinds: `yearly` (an anniversary or a birthday) or `trip`
-  (a work trip, a getaway or a vacation). `vacation` finds the real
-  vacations only, where the former `vacation` atom also found the
-  getaways; `kind=trip` is the wider search. Together with event, kind
-  finds the events of a kind by name, e.g. `kind=birthday&event=~ann`
-  (in the search box, `kind:birthday event:ann`), and
-  `kind=trip&event=~ann` finds the trips of any kind. It has no `no-`
-  form: a folder without a declared event (a day-to-day folder
-  included) has no kind, and `no-event` finds it
+  too, and `kind:"work trip"`, quoted because of its space; the names
+  of before, `generic` and `grand vacation`, are read in a file only);
+  or a category of kinds, which finds the events of any of its kinds:
+  `yearly` (an anniversary or a birthday) or `trip` (a work trip, a
+  getaway or a vacation). `vacation` finds the real vacations only,
+  where the former `vacation` atom also found the getaways;
+  `kind:trip` is the wider search. Together with event, kind finds the
+  events of a kind by name, e.g. `kind:birthday event:ann`, and
+  `kind:trip event:ann` finds the trips of any kind. It can't follow
+  `no:`: a folder without a declared event (a day-to-day folder
+  included) has no kind, and `no:event` finds it
 
 The event atoms only match folders, not images, for now: searching
 images by them finds nothing.
 
-Numeric atoms (e.g. year, ISO, shutter speed, etc.) allow:
-
-- equal (no prefix, or `=` prefix)
-- not equal (prefixes allowed: `!=`, `/=` and `≠`)
-- lower than (`<` prefix)
-- lower or equal (`<=` and `≤`)
-- greater or equal (`>=` and `≥`)
-- greater than (`>` prefix)
-- a range, both ends included (no prefix, the two ends with `..`
-  between them, in either order: `year=2010..2015`); a range of one
-  value is the same search as the value alone
+Numeric atoms (e.g. year, ISO, shutter speed, etc.) are compared with
+the signs of a number field (`=`, `!=`, `<`, `<=`, `>`, `>=`) and take
+ranges, both ends included and in either order (`year:2010..2015`); a
+range of one value is the same search as the value alone.
 
 The aperture, the shutter speed and the ISO are read as the nearest
 third of a stop, as cameras set them, in the pictures and in the
@@ -625,9 +613,10 @@ are rough guides, not rules: the depth of field also depends on the
 focal length, so a phone's wide aperture still keeps most of a picture
 in focus.
 
-Note that numeric not equal (`≠`) is different from `not` plus "equal
-to". Numeric `≠` means a valid, defined value that is different,
-whereas `not` + "equal to" will also match undefined (missing) values.
+Note that `!=` on a number is different from excluding the number
+with a minus or `not`. `rating!=3` means a valid, defined value that
+is different, whereas `-rating:3` will also match undefined (missing)
+values.
 
 Fixed set atoms (e.g. season, month, type, etc.) only allow matches on
 one of their values.
@@ -637,9 +626,9 @@ of their elements matches the search.
 
 String atoms (all others) allow:
 
-- exact match (no prefix)
-- fuzzy match (`~` prefix; does case-insensitive contains check, but
-  not globs/regexes)
+- exact match of the whole value (after `=`)
+- fuzzy match (after a colon; does case-insensitive contains check,
+  but not globs/regexes)
 
 Both numeric and string atoms support the concept of a "missing"
 value, but with some quirks. A missing atom usually means "this atom
@@ -648,51 +637,26 @@ or with no declared city), not all string atoms support this
 meaningfully, for example the filename atom.
 
 On top of that, arbitrarily complex combinations of atoms can be made
-by operators such as:
-
-- `all` (logical _and_ of a number of atoms, given as its value, e.g.
-  `all=3`)
-- `any` (logical _or_ of a number of atoms, given the same way)
-- `and`, `or` (short forms of `all=2` and `any=2`)
-- `not` (negates one atom)
-
-As an example of a search: _((year 2017 and keyword beach) or (year 2018
-and keyword winter)) and person xxx_.
-
-The mapping to the URL is done as follows:
-
-- an atom is declared by query parameter named as the atom, plus the
-  requested value (eventually prefixed); e.g. `country=Italy` (exact
-  match on country name), or `keyword=~mount` (fuzzy match, keyword
-  contains "mount")
-- missing (negative) atoms are the atom name prefixed with `no-`, with
-  the value being ignored; e.g. `no-country`, meaning a picture not
-  having an EXIF/IPTC country tag present
-- the parsing of multiple atoms is done via reverse polish notation,
-  i.e. multiple search atoms are pushed onto the stack, and a
-  combining operator will pop as many atoms as it is designed to
-- at the end, whatever is left on the stack is combined via an `all`
-  atom
+with `or`, `not` (or a minus) and parentheses, as [Searching by
+text](#searching-by-text) describes.
 
 Example 1: _(country Italy or country France) and year 2018_ is
-represented by the query:
-`country=Italy&country=France&or&year=2018&and`.
+written `country=Italy or country=France year:2018`, as `or` joins
+more tightly than a space.
 
 Example 2: _keyword mountains and keyword not snow_:
-`keyword=mountains&keyword=snow&not&and`.
+`keyword=mountains -keyword=snow`.
 
 Example 3: searching for all pictures taken on somebody's birthday,
-e.g. _February 29th_: `month=february&day=29th&and`.
+e.g. _February 29th_: `month:february day:29th`.
 
-Note: due to the RPN parser, the order is critical in the parameters.
-
-Note: the links of the pages themselves write the search as text,
-whatever notation their address has it in, and in one form: an `all`
-directly inside an `all` (or an `any` inside an `any`) becomes part of
-it, and a filter given twice to the same one is kept once. So a search
-entered as `a&b&and&c&and` (with `a`, `b` and `c` standing for
-filters) shows as `a b c` in them, with its filters in the order they
-were entered in.
+Note: the links of the pages themselves write a search in one form,
+whatever form it was typed in: terms that must all match directly
+inside others that must (or alternatives inside alternatives) become
+part of them, and a term given twice among them is kept once. So a
+search typed as `(a b) and (c a)` (with `a`, `b` and `c` standing for
+terms) shows as `a b c` in them, with its terms in the order they were
+typed in.
 
 Note: the flash atoms are mostly Nikon-focused. Olympus for example is
 not supported, as it doesn't use the "FlashSource" field, and instead
@@ -707,9 +671,9 @@ search for X means it contains at least an image that passes X.
 
 However, even for some simple cases this fails:
 
-- an empty search filter, meaning "match all" (technically, _all_ with
-  no parameters) will return also folders with no pictures; I consider
-  this the natural behaviour when wanting to list all _folders_.
+- an empty search, meaning "match all", will return also folders with
+  no pictures; I consider this the natural behaviour when wanting to
+  list all _folders_.
 - a search for "no year information" returns the folders containing
   pictures with no date information, which allows cleaning mistakes in
   the repository. It doesn't look at the folders' own dates: every
@@ -725,11 +689,10 @@ searches. Folder search now means returning the folders which can
 satisfy the filter using a combination of their images, not via a
 single image.
 
-For example: _keyword=snow and year=2018_. For images, this means
-finding an image taken in 2018 with keyword _snow_. For folders, it
-means finding the folders with have both an image tagged with _snow_
-and an image taken in 2018, possibly but not necessarily the same
-image.
+For example: `keyword=snow year:2018`. For images, this means finding
+an image taken in 2018 with keyword _snow_. For folders, it means
+finding the folders with have both an image tagged with _snow_ and an
+image taken in 2018, possibly but not necessarily the same image.
 
 The downside of not being able to restrict the search so much is
 mitigated by the fact that image searches, in both list and view mode,
@@ -875,7 +838,7 @@ card as "All events", next to "All event kinds") has a row for each
 event name, with the number of folders whose event has that name, and
 one for the folders that declare no event. A row links to the folders
 that the `event` filter finds for its name; the row of the folders
-without an event links to `no-event`.
+without an event links to `no:event`.
 
 [The views of the folders](#the-folders) tell the events apart from
 the other (day-to-day) folders; there, a folder that declares nothing

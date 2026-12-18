@@ -6,12 +6,17 @@
 
 - The repository cache has a new format, so the first start after
   upgrading scans the library again.
+- An address that has its search as parameters of its own (such as
+  `?country=Italy&year=2018&and`) is no longer read as a search, and
+  shows everything: run the search from the search box again (here
+  `country=Italy year:2018`), and bookmark its new address, which has
+  the search as text in `q`.
 - The `event` search filter matches the name of an event only, no
-  longer its people: change a saved search that gave a person as the
-  event (such as `kind=birthday&event=Ann`) to the event's name.
+  longer its people: change a search that gave a person as the event
+  (such as `kind:birthday event=Ann`) to the event's name.
 - The `focal-length` search filter compares the 35 mm equivalent
-  focal length: change a saved search by the lens's own focal length
-  to `physical-focal-length`.
+  focal length: change a search by the lens's own focal length to
+  `physical-focal-length`.
 - In the search box, `and`, `or`, `not`, a minus before a word,
   parentheses and double quotes now have a meaning, and a colon after
   a name that is no field is refused: to search for such a text as it
@@ -23,15 +28,16 @@
 
 ### Improvements
 
-- The search box takes a search language: plain words and named
-  fields (`country:italy`, `rating:>=4`) work as before, and a search
-  can now also give alternatives (`italy or france`), exclude
-  (`-snow`), group with parentheses and ask for a whole value
-  (`country=Italy`). A typed search keeps its text in the address of
-  its pages (`?q=…`) and in their search box, where it can be changed,
-  and a text that can't be read is answered with what is wrong in it,
-  ready to be corrected. A help page (`/search/help`) has examples and
-  the fields (see also "Searching by text" in the user manual).
+- A search is written in a search language, in the search box and in
+  every link: plain words and named fields (`country:italy`,
+  `rating:>=4`) work as before, and a search can now also give
+  alternatives (`italy or france`), exclude (`-snow`), group with
+  parentheses and ask for a whole value (`country=Italy`). A search
+  keeps its text in the address of its pages (`?q=…`) and in their
+  search box, where it can be changed, and a text that can't be read
+  is answered with what is wrong in it, ready to be corrected. A help
+  page (`/search/help`) has examples and the fields (see also
+  "Searching by text" in the user manual).
 - Searches, the home page, and the lists of dates, camera settings and
   ratings are much faster: each folder now keeps these values of its
   pictures, a search for pictures skips the folders that can't have

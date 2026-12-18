@@ -11,9 +11,11 @@ address](#part-6-the-text-in-an-address-2026-12-17), [the search
 box](#part-7-the-search-box-2026-12-18), [the quick search
 removed](#part-8-the-quick-search-removed-2026-12-18), [a search
 shown, corrected and
-explained](#part-9-a-search-shown-corrected-and-explained-2026-12-18)
-and [the links in the
-language](#part-10-the-links-in-the-language-2026-12-18).
+explained](#part-9-a-search-shown-corrected-and-explained-2026-12-18),
+[the links in the
+language](#part-10-the-links-in-the-language-2026-12-18) and [the
+stack notation
+removed](#part-11-the-stack-notation-removed-2026-12-18).
 
 ## Context
 
@@ -1226,3 +1228,71 @@ that was asked (`year=soon`).
   has the comparison in front or is a range (`<=0.95`, `2..2.5`),
   which only the reader of a value alone understands (`buildAtom`);
   the link of a group is written from the atom, in the language.
+
+## Part 11: the stack notation removed (2026-12-18)
+
+### Context
+
+Since part 10 nothing in the application writes a search in the stack
+notation. The pages still read it from an address without the text
+of a search, so every parameter of such an address was part of a
+search: an address could carry nothing else (but for one parameter
+that the reader left out by name, `keep-view`), and a parameter that
+was no filter was refused.
+
+### Decision
+
+**The search of an address is the text in `q`, and nothing else.**
+The pages no longer read the stack notation (`getAtomParams`). An
+address without `q` has no search, which the pages show as the
+search for everything, and its other parameters are free for what is
+not a search; a page's own links don't keep them.
+
+**The notation leaves the indexer**: its reader, with the stack of
+its operators, the tilde of a contained text, the `no-` names and
+the limit of 50 parameters, and its writer. The reader of a value
+alone stays (`buildAtom`), for the values that the lists have, and
+the lists of numbers name their groups for it themselves
+(`stepRangeKey`).
+
+**A page tells its search by the text in every case**
+(`searchDescription`). Only the search for everything, which has no
+text, is told in words.
+
+### Alternatives
+
+**Refusing an address in the old notation**, with a page that points
+to the search box. Rejected: the pages can't tell such an address
+from one with parameters that are no search, short of keeping the
+names of the fields as parameters that mean a refusal, which is the
+restriction that this step lifts. An old bookmark shows everything,
+and the changelog says to run the search again.
+
+**Reading the old notation for a release more**, and leading on to
+the address with the text. Rejected: old addresses need not be kept
+(see the Decision of this record), and reading them keeps the whole
+notation in the code.
+
+**Naming the groups of the lists by an atom instead of a text.** Not
+now: the lists give each row a text as its key, which the pages also
+sort and filter by, and changing what a row is reaches every list.
+The text of a group is read by `buildAtom` alone and is in no
+address.
+
+### Consequences
+
+- An address in the stack notation, as an old bookmark has it, shows
+  everything where it showed its search. It is not refused, as the
+  Consequences of this record first had it ("no longer open").
+- The properties of part 3 that compared the language with the stack
+  notation did not go with it, as that part expected: they now
+  compare it, for numbers and fixed values, with the reader of a
+  value alone (`buildAtom`), which the tests also ask which values a
+  field reads. The property of part 4 that compared with the
+  notation's writer is gone.
+- The descriptions of a search in words (`atomDescription`) are now
+  used for two things only: the search for everything, and the row
+  of a list for what has no value ("has no country information").
+  Most of them are no longer reached.
+- The manual describes one notation; the list of the filters is the
+  list of the fields.
