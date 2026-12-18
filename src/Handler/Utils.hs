@@ -490,7 +490,7 @@ separatedList :: Text -> [a] -> [(Text, a)]
 separatedList lastSeparator items =
   case reverse (zip (lastSeparator : repeat ", ") (reverse items)) of
     (_, item) : others -> ("", item) : others
-    []                  -> []
+    []                 -> []
 
 -- | Refuses the request if the user can't search by all the given
 -- symbols (see 'getSymbolAccess').
