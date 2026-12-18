@@ -331,7 +331,10 @@ picture level, and if the filter is applied to a folder, if means
 
 The search box, in the navigation bar and on the home page, takes a
 search written as text. A few words are a search already:
-`switzerland 2018` finds what has both.
+`switzerland 2018` finds what has both. The link "How to write a
+search", under the search box of the home page, leads to a short help
+page (`/search/help`) with examples that can be run and the list of
+the fields.
 
 A plain word is searched in the places (country, province, city,
 location), the people, the keywords, the title and the caption, the
@@ -407,7 +410,8 @@ A text that can't be read is not searched. The page says what is
 wrong instead: a field that doesn't exist, with the nearest name that
 does (`countri:italy`), a value that the field can't have
 (`rating:high`), a name without a value, an `or` without a term on
-each side, or a parenthesis that is never closed. A search can have
+each side, or a parenthesis that is never closed. It has the text in
+a search box, to be corrected and sent again. A search can have
 at most 200 parts: each value of a field is one, what joins or
 negates terms is one more each, and a plain word is about fifteen.
 That is a dozen plain words, or 199 values of one field.
@@ -417,8 +421,9 @@ The search is kept as text in the address of its pages
 can be bookmarked, and `/search?q=…` runs any search. The pages show
 the search as the language writes it, which may differ from what was
 typed: `Year=2015 AND (country=Spain)` is shown as
-`year:2015 country=Spain`. On a public site, searching by problem
-needs a login.
+`year:2015 country=Spain`. The search box of these pages is filled
+with it, so that a search can be changed without typing it again. On
+a public site, searching by problem needs a login.
 
 #### Folders or pictures
 

@@ -23,13 +23,15 @@
 
 ### Improvements
 
-- The search box takes a search language. Plain words and named
+- The search box takes a search language: plain words and named
   fields (`country:italy`, `rating:>=4`) work as before, and a search
   can now also give alternatives (`italy or france`), exclude
   (`-snow`), group with parentheses and ask for a whole value
-  (`country=Italy`). Such a search keeps its text in the address of
-  its pages (`?q=…`), and a text that can't be read is answered with
-  what is wrong in it (see "Searching by text" in the user manual).
+  (`country=Italy`). A typed search keeps its text in the address of
+  its pages (`?q=…`) and in their search box, where it can be changed,
+  and a text that can't be read is answered with what is wrong in it,
+  ready to be corrected. A help page (`/search/help`) has examples and
+  the fields (see also "Searching by text" in the user manual).
 - Searches, the home page, and the lists of dates, camera settings and
   ratings are much faster: each folder now keeps these values of its
   pictures, a search for pictures skips the folders that can't have
