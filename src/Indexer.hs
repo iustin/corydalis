@@ -1658,15 +1658,17 @@ dayStats = dayStatsBy $ maybe [Nothing] $ \day ->
   map Just $ dayOfMonth day :
     maybe [] (\wd -> [wd, weekdayToEnd wd]) (dayWeekday day)
 
--- | Flash statistics, from the library's flash sources.
+-- | Flash statistics, from the library's flash sources. A picture
+-- without flash information counts as one without a value, as in the
+-- statistics of the other fields, so that its row in the list of the
+-- flash sources leads to the search for what has none.
 flashStats :: Repository -> NameStats FlashOp
 flashStats = statsBy values . gExifFlashSrc . repoExif
   where
-    values src = map Just $ case src of
-      Just FlashSourceNone     -> [FlashNone]
-      Just FlashSourceInternal -> [FlashInternal, FlashAny]
-      Just FlashSourceExternal -> [FlashExternal, FlashAny]
-      Nothing                  -> [FlashUnknown]
+    values (Just FlashSourceNone)     = [Just FlashNone]
+    values (Just FlashSourceInternal) = [Just FlashInternal, Just FlashAny]
+    values (Just FlashSourceExternal) = [Just FlashExternal, Just FlashAny]
+    values Nothing                    = [Nothing]
 
 -- | The day on which a picture was taken, in its local time: what the
 -- searches and statistics by year, season, month and day read, from

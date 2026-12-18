@@ -2022,12 +2022,12 @@ spec = parallel $ do
           exifStats gExifFocalLengths `shouldBe` ofPictures (exifFL35mm >=> equivalentFocalLength)
           exifStats gExifRatings `shouldBe` ofPictures exifRating
           flashStats repo `shouldBe`
-            computePicStats (\i -> map Just $
+            computePicStats (\i ->
                                case fiSource (exifFlashInfo (imgExif i)) of
-                                 Just FlashSourceNone     -> [FlashNone]
-                                 Just FlashSourceInternal -> [FlashInternal, FlashAny]
-                                 Just FlashSourceExternal -> [FlashExternal, FlashAny]
-                                 Nothing                  -> [FlashUnknown]) repo
+                                 Just FlashSourceNone     -> [Just FlashNone]
+                                 Just FlashSourceInternal -> [Just FlashInternal, Just FlashAny]
+                                 Just FlashSourceExternal -> [Just FlashExternal, Just FlashAny]
+                                 Nothing                  -> [Nothing]) repo
     prop "counts the library's values as its pictures" $
       forAll (genStatsRepo (genStatsExif (elements statsTexts) (elements pooledReals)
                                          (elements pooledIsos))) countsAsPictures
@@ -2109,6 +2109,12 @@ spec = parallel $ do
         `shouldSatisfy` (not . null)
       [d | (_, Just d, _, _) <- getAtoms TFlashSrc populatedRepo]
         `shouldSatisfy` any ("flash" `Text.isInfixOf`)
+      -- The pictures without flash information are those without a
+      -- value, not a value of their own.
+      [c | (Nothing, Nothing, _, c) <- getAtoms TFlashSrc (testRepo [blankDir])]
+        `shouldBe` [1]
+      [k | (Just k, _, _, _) <- getAtoms TFlashSrc (testRepo [blankDir])]
+        `shouldBe` ["none", "external", "any"]
       getAtoms TType populatedRepo `shouldSatisfy` (not . null)
       let unknownDir = (createTestPicDir "u") { pdUntracked = [simpleFile "SHA1SUMS"] }
       [c | (Just "unknown", _, _, c) <- getAtoms TType (testRepo [unknownDir])]

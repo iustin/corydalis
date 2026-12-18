@@ -544,8 +544,8 @@ The search atoms are:
 - keyword-count (numeric): the number of keywords of the picture
 - megapixels (numeric, e.g. `>20`, `24.2` or `12MP`): the picture's
   size in megapixels
-- flash-source: internal (or int), external (or ext), none, any (or
-  yes), or unknown
+- flash-source: internal (or int), external (or ext), none, or any
+  (or yes); a picture without flash information has no flash source
 - flash-mode (string): this is mostly descriptive
 - event (string): the name of the folder's declared event, of any
   kind (see [Folder events](#folder-events)), and not its people;
