@@ -102,7 +102,6 @@ module Types ( Config(..)
              , EventKind(..)
              , EventCategory(..)
              , categoryKeyword
-             , categoryPhrase
              , categoryKinds
              , KindDef(..)
              , kindDef
@@ -908,12 +907,6 @@ data EventCategory
 categoryKeyword :: EventCategory -> Text
 categoryKeyword YearlyCategory = "yearly"
 categoryKeyword TripCategory   = "trip"
-
--- | A category as a sentence names one event of it (see
--- 'kindPhrase').
-categoryPhrase :: EventCategory -> Text
-categoryPhrase YearlyCategory = "a yearly event"
-categoryPhrase TripCategory   = "a trip"
 
 -- | All that is known about a kind of event, stated once.
 data KindDef = KindDef

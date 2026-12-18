@@ -30,8 +30,8 @@
                    $if not (null note)
                      <span .text-muted .ms-1>· #{note}
                  $nothing
-                   $maybe atom' <- buildMissingAtom atom
-                     <i>#{atomDescription atom'}
+                   $maybe missingText <- symbolMissingText atom
+                     <i>#{missingText}
                    $nothing
                      <i>unknown
                <td .number>#{count}

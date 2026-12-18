@@ -4,7 +4,9 @@ Date: 2026-12-03. Status: accepted, in
 [PR #151](https://github.com/iustin/corydalis/pull/151). The atom
 built from a search parameter and the parameter of an atom
 (`parseAtom`, `atomToParams`) were removed on 2026-12-18, with the
-stack notation: see [the search
+stack notation, and so was the description of an atom
+(`atomDescription`), whose words for a missing value are now in the
+definition: see [the search
 language](2026-12-17-search-language.md#part-11-the-stack-notation-removed-2026-12-18).
 
 ## Context

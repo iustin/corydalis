@@ -60,10 +60,6 @@ import           Utils.Parsing       (parseDecimal, parseReal)
 instance Arbitrary FolderClass where
   arbitrary = chooseEnum (minBound, maxBound)
 
-atomDescContains :: HasCallStack => Atom -> Text -> Expectation
-atomDescContains atom str =
-  str `shouldSatisfy` (`Text.isInfixOf` atomDescription atom)
-
 missingAtomSymbols :: [Symbol]
 missingAtomSymbols =
   filter (`notElem` [ TFolder, TFileName, TStatus, TFClass, TPplCnt, TKwdCnt
@@ -602,60 +598,14 @@ spec = parallel $ do
         `shouldBe` Just (Megapixels (OpRange (mpTyped "12") (mpTyped "24.2")))
       namedAtom "megapixels" "twelve" `shouldBe` Nothing
 
-  describe "atomDescription" $ do
-    it "describes country atoms" $ do
-      atomDescContains (Country (OpEqual "Spain")) "country is Spain"
-      atomDescContains (Country OpMissing) "has no country information"
+  describe "symbolMissingText" $ do
+    it "has the words of a list for what has no value" $ do
+      symbolMissingText TCountry `shouldBe` Just "has no country information"
+      symbolMissingText TKeyword `shouldBe` Just "not tagged with any keywords"
+      symbolMissingText TRating `shouldBe` Just "unrated"
 
-    it "describes person atoms" $ do
-      atomDescContains (Person (OpEqual "John")) "John is in the picture"
-      atomDescContains (Person (OpFuzzy (makeFuzzy "John"))) "tagged with a person named like john"
-
-    it "describes year atoms" $ do
-      atomDescContains (Year (OpEq 2020)) "taken in the year 2020"
-      atomDescContains (Year (OpLt 2020)) "taken before the year 2020"
-
-    describe "of a list of terms" $ do
-      let spain = Country (OpEqual "Spain")
-          john = Person (OpEqual "John")
-          year = Year (OpEq 2020)
-          movies = Type MediaMovie
-          sunny = Keyword (OpEqual "sunny")
-          desc = atomDescription
-          combined = [ ("all", "and", All), ("any", "or", Any) ]
-
-      it "joins two to four terms into a phrase" $
-        forM_ combined $ \(_, word, list) -> do
-          desc (list [spain, john]) `shouldBe`
-            "(" <> desc spain <> " " <> word <> " " <> desc john <> ")"
-          desc (list [spain, john, year]) `shouldBe`
-            "(" <> desc spain <> ", " <> desc john <> " " <> word <> " " <>
-            desc year <> ")"
-          desc (list [spain, john, year, movies]) `shouldBe`
-            "(" <> desc spain <> ", " <> desc john <> ", " <> desc year <>
-            " " <> word <> " " <> desc movies <> ")"
-
-      it "lists five terms or more under a heading" $
-        forM_ combined $ \(heading, _, list) ->
-          desc (list [spain, john, year, movies, sunny]) `shouldBe`
-            "(" <> heading <> " of: " <>
-            Text.intercalate ", " (map desc [spain, john, year, movies, sunny])
-            <> ")"
-
-      it "lists a single term, or none, under a heading too" $
-        forM_ combined $ \(heading, _, list) -> do
-          desc (list [spain]) `shouldBe`
-            "(" <> heading <> " of: " <> desc spain <> ")"
-          desc (list []) `shouldBe` "(" <> heading <> " of: )"
-
-      it "describes a month and a day of the month as a date" $ do
-        let march15 = [Month March, Day (MonthDay 15)]
-        forM_ [march15, reverse march15] $ \date -> do
-          desc (All date) `shouldSatisfy` ("March 15th" `Text.isInfixOf`)
-          desc (All date) `shouldNotSatisfy` (" and " `Text.isInfixOf`)
-        -- Alternatives are no date, nor are three terms.
-        forM_ [Any march15, All (spain : march15), All (march15 ++ [spain])] $
-          \atom -> desc atom `shouldNotSatisfy` ("March 15th" `Text.isInfixOf`)
+    it "has none for a symbol that always has a value" $
+      symbolMissingText TFolder `shouldBe` Nothing
 
   describe "atomSymbols" $ do
     it "names the symbol of each simple atom" $
@@ -1189,134 +1139,7 @@ spec = parallel $ do
       atomFindsFiles (Any [FClass FolderEmpty, Country (OpEqual "Spain")]) `shouldBe` True
       atomFindsFiles ConstTrue `shouldBe` True
 
-  describe "atomDescription coverage" $ do
-    it "describes string, numeric, date and media variants" $ do
-      atomDescContains (Country (OpEqual "")) "country is empty"
-      atomDescContains (Country (OpFuzzy (makeFuzzy ""))) "has any value"
-      atomDescContains (Person (OpEqual "")) "empty person tag"
-      atomDescContains (Person (OpFuzzy (makeFuzzy ""))) "any person"
-      atomDescContains (Person OpMissing) "no person information"
-      atomDescContains (Keyword (OpEqual "")) "empty keyword"
-      atomDescContains (Keyword (OpFuzzy (makeFuzzy ""))) "any keyword"
-      atomDescContains (Keyword (OpEqual "travel")) "keyword travel"
-      atomDescContains (Keyword OpMissing) "not tagged with any keywords"
-      atomDescContains (Year (OpNe 2020)) "not in the year 2020"
-      atomDescContains (Year (OpLe 2020)) "or before"
-      atomDescContains (Year (OpGe 2020)) "or after"
-      atomDescContains (Year (OpGt 2020)) "after the year"
-      atomDescContains (Year (OpRange 2010 2015)) "in the years 2010 to 2015"
-      atomDescContains (Year OpNa) "does not have date information"
-      atomDescContains (Season SeasonUnknown) "unknown season"
-      atomDescContains (Season Winter) "taken in winter"
-      atomDescContains (Month MonthUnknown) "unknown month"
-      atomDescContains (Month January) "taken in January"
-      atomDescContains (Day Weekday) "weekday"
-      atomDescContains (Day Weekend) "weekend"
-      atomDescContains (Day (MonthDay 1)) "1st"
-      atomDescContains (Day DayUnknown) "unknown day"
-      atomDescContains (Day Monday) "Monday"
-      atomDescContains (Camera OpMissing) "no camera information"
-      atomDescContains (Camera (OpEqual "")) "empty camera"
-      atomDescContains (Camera (OpEqual "Nikon")) "Nikon"
-      atomDescContains (Camera (OpFuzzy (makeFuzzy ""))) "any) camera"
-      atomDescContains (Camera (OpFuzzy (makeFuzzy "nik"))) "named like"
-      atomDescContains (Lens OpMissing) "no lens information"
-      atomDescContains (Lens (OpEqual "")) "empty lens"
-      atomDescContains (Lens (OpEqual "Summicron")) "Summicron"
-      atomDescContains (Lens (OpFuzzy (makeFuzzy ""))) "any) lens"
-      atomDescContains (Lens (OpFuzzy (makeFuzzy "sum"))) "named like"
-      atomDescContains (FStop (OpNe (apertureAt 2.8))) "different from f/"
-      atomDescContains (FStop (OpLt (apertureAt 2.8))) "larger than"
-      atomDescContains (FStop (OpLe (apertureAt 2.8))) "or faster"
-      atomDescContains (FStop (OpGe (apertureAt 2.8))) "or slower"
-      atomDescContains (FStop (OpGt (apertureAt 2.8))) "smaller than"
-      atomDescContains (FStop (OpRange (apertureAt 2.8) (apertureAt 4))) "from f/2.8 to f/4"
-      atomDescContains (FStop OpNa) "without aperture"
-      atomDescContains (ShutterSpeed (OpNe (shutterAt 0.004))) "a shutter speed different from 1/250s"
-      atomDescContains (ShutterSpeed (OpLt (shutterAt 0.004))) "faster than"
-      atomDescContains (ShutterSpeed (OpLe (shutterAt 0.004))) "or faster"
-      atomDescContains (ShutterSpeed (OpGe (shutterAt 0.004))) "or slower"
-      atomDescContains (ShutterSpeed (OpGt (shutterAt 0.004))) "slower than"
-      atomDescContains (ShutterSpeed (OpRange (shutterAt 0.002) (shutterAt 0.004))) "from 1/500s to 1/250s"
-      atomDescContains (ShutterSpeed OpNa) "without shutter speed"
-      atomDescContains (Iso (OpEq (isoAt 200))) "ISO of 200"
-      atomDescContains (Iso (OpNe (isoAt 200))) "different than"
-      atomDescContains (Iso (OpLt (isoAt 200))) "lower than"
-      atomDescContains (Iso (OpLe (isoAt 200))) "or lower"
-      atomDescContains (Iso (OpGe (isoAt 200))) "or higher"
-      atomDescContains (Iso (OpGt (isoAt 200))) "greater than"
-      atomDescContains (Iso (OpRange (isoAt 100) (isoAt 400))) "from 100 to 400"
-      atomDescContains (Iso OpNa) "without ISO"
-      atomDescContains (FocalLength (OpEq (focalAt 50))) "35 mm equivalent focal length of 50mm"
-      atomDescContains (FocalLength (OpNe (focalAt 50))) "different from"
-      atomDescContains (FocalLength (OpLt (focalAt 50))) "shorter than"
-      atomDescContains (FocalLength (OpLe (focalAt 50))) "or shorter"
-      atomDescContains (FocalLength (OpGe (focalAt 50))) "or longer"
-      atomDescContains (FocalLength (OpGt (focalAt 50))) "longer than 50mm"
-      atomDescContains (FocalLength (OpRange (focalAt 24) (focalAt 70))) "focal length from 24mm to 70mm"
-      atomDescContains (FocalLength OpNa) "without a 35 mm equivalent focal length"
-      atomDescContains (Problem OpMissing) "has no problems"
-      atomDescContains (Problem (OpEqual "")) "empty problem"
-      atomDescContains (Problem (OpEqual "x")) "problem description of x"
-      atomDescContains (Problem (OpFuzzy (makeFuzzy ""))) "any problem"
-      atomDescContains (Problem (OpFuzzy (makeFuzzy "trunc"))) "matches"
-      atomDescContains (Type MediaImage) "is an image"
-      atomDescContains (Type MediaMovie) "is a movie"
-      atomDescContains (Type MediaUnknown) "unknown type"
-      atomDescContains (Status ImageProcessed) "processed"
-      atomDescContains (FClass FolderMixed) "mixed"
-      atomDescContains (Rating OpNa) "unrated"
-      atomDescContains (Rating (OpEq 4)) "4 stars"
-      atomDescContains (Rating (OpNe 4)) "not rated 4"
-      atomDescContains (Rating (OpLt 4)) "less than 4"
-      atomDescContains (Rating (OpLe 4)) "or lower"
-      atomDescContains (Rating (OpGe 4)) "or more"
-      atomDescContains (Rating (OpGt 4)) "more than 4"
-      atomDescContains (Rating (OpRange 2 4)) "with 2 to 4 stars"
-      atomDescContains (PplCnt (OpEq 2)) "with 2 people"
-      atomDescContains (PplCnt (OpNe 2)) "not with 2 people"
-      atomDescContains (PplCnt (OpLt 2)) "less than 2 people"
-      atomDescContains (PplCnt (OpLe 2)) "2 people or less"
-      atomDescContains (PplCnt (OpGe 2)) "2 people or more"
-      atomDescContains (PplCnt (OpGt 2)) "more than 2 people"
-      atomDescContains (PplCnt (OpRange 2 4)) "with 2 to 4 people"
-      atomDescContains (PplCnt OpNa) "unknown number of people"
-      atomDescContains (FlashSrc FlashNone) "without flash"
-      atomDescContains (Megapixels (OpEq (mpTyped "24.2"))) "megapixel count of 24.2"
-      atomDescContains (Megapixels (OpNe (mpTyped "24.2"))) "different from 24.2"
-      atomDescContains (Megapixels (OpLt (mpTyped "24.2"))) "less than 24.2"
-      atomDescContains (Megapixels (OpLe (mpTyped "24.2"))) "at most 24.2"
-      atomDescContains (Megapixels (OpGe (mpTyped "24.2"))) "at least 24.2"
-      atomDescContains (Megapixels (OpGt (mpTyped "24.2"))) "more than 24.2"
-      atomDescription (Megapixels (OpGt (mpTyped "20")))
-        `shouldBe` "with a megapixel count of more than 20"
-      atomDescContains (Megapixels (OpRange (mpTyped "20.5") (mpTyped "24.2"))) "from 20.5 to 24.2"
-      atomDescContains (Megapixels OpNa) "unknown megapixel"
-      atomDescContains (PhysicalFocalLength (OpEq 4.3)) "physical focal length of 4.3mm"
-      atomDescContains (PhysicalFocalLength (OpNe 4.3)) "different from 4.3mm"
-      atomDescContains (PhysicalFocalLength (OpLt 4.3)) "shorter than 4.3mm"
-      atomDescContains (PhysicalFocalLength (OpLe 4.3)) "4.3mm or shorter"
-      atomDescContains (PhysicalFocalLength (OpGe 4.3)) "4.3mm or longer"
-      atomDescContains (PhysicalFocalLength (OpGt 4.3)) "longer than 4.3mm"
-      atomDescContains (PhysicalFocalLength (OpRange 4 6)) "from 4.0mm to 6.0mm"
-      atomDescContains (PhysicalFocalLength OpNa) "without physical focal length"
-      atomDescContains (Not (Type MediaMovie)) "not "
-      atomDescContains ConstTrue "any and all pictures"
-      atomDescContains (Event (OpEqual "John")) "event name is John"
-      atomDescContains (Event (OpFuzzy (makeFuzzy "Jo"))) "event name contains jo"
-      atomDescContains (Event (OpFuzzy (makeFuzzy ""))) "declares an event"
-      atomDescContains (Event OpMissing) "declares no event"
-      atomDescription (Event (OpEqual "")) `shouldBe` "event name is empty"
-      -- The event is searched by its name alone.
-      forM_ [ OpEqual "John", OpEqual "", OpFuzzy (makeFuzzy "Jo")
-            , OpFuzzy (makeFuzzy ""), OpMissing ] $ \op ->
-        atomDescription (Event op) `shouldNotSatisfy` ("people" `Text.isInfixOf`)
-      map (atomDescription . EventKind) kindOps `shouldBe`
-        [ "is an occasion", "is an anniversary", "is a birthday"
-        , "is a work trip", "is a getaway", "is a vacation"
-        , "is a yearly event (an anniversary or a birthday)"
-        , "is a trip (a work trip, a getaway or a vacation)" ]
-
+  describe "showMedia" $ do
     it "shows unknown media" $
       showMedia MediaUnknown `shouldBe` "unknown"
 

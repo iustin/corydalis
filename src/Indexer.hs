@@ -39,13 +39,13 @@ module Indexer ( Symbol(..)
                , symbolNamedOnly
                , atomTypeDescriptions
                , symbolPlCap
-               , atomDescription
                , buildAtom
                , AtomParts(..)
                , atomParts
                , AtomValue(..)
                , ValueSearch(..)
                , buildMissingAtom
+               , symbolMissingText
                , folderSearchFunction
                , imageSearchFunction
                , getAtoms
@@ -97,7 +97,7 @@ module Indexer ( Symbol(..)
 
 import           Control.Monad               (guard, (>=>))
 import           Data.Bifunctor
-import           Data.List                   (inits, nub, tails, unsnoc)
+import           Data.List                   (inits, nub, tails)
 import qualified Data.Map.Strict             as Map
 import           Data.Maybe                  (catMaybes, fromMaybe, isNothing,
                                               listToMaybe)
@@ -253,9 +253,10 @@ data SymbolDef = SymbolDef
     -- whose values a word meant for a place or a keyword would match.
   , sdAtoms      :: !AtomBuilder
     -- ^ How the symbol's atoms are built from the text of a value.
-  , sdMissing    :: !(Maybe Atom)
-    -- ^ The atom for a missing value of the symbol; none if the
-    -- symbol always has a value (e.g. the folder of a picture).
+  , sdMissing    :: !(Maybe (Atom, Text))
+    -- ^ The atom for a missing value of the symbol, and the words of
+    -- the list of the symbol's values for what has none; nothing if
+    -- the symbol always has a value (e.g. the folder of a picture).
   }
 
 -- | The definition of each symbol. A function with one equation per
@@ -272,7 +273,7 @@ symbolDef TCountry = SymbolDef
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Country
-  , sdMissing    = Just (Country OpMissing)
+  , sdMissing    = Just (Country OpMissing, "has no country information")
   }
 symbolDef TProvince = SymbolDef
   { sdName       = "province"
@@ -284,7 +285,7 @@ symbolDef TProvince = SymbolDef
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Province
-  , sdMissing    = Just (Province OpMissing)
+  , sdMissing    = Just (Province OpMissing, "has no province information")
   }
 symbolDef TCity = SymbolDef
   { sdName       = "city"
@@ -296,7 +297,7 @@ symbolDef TCity = SymbolDef
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms City
-  , sdMissing    = Just (City OpMissing)
+  , sdMissing    = Just (City OpMissing, "has no city information")
   }
 symbolDef TLocation = SymbolDef
   { sdName       = "location"
@@ -308,7 +309,7 @@ symbolDef TLocation = SymbolDef
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Location
-  , sdMissing    = Just (Location OpMissing)
+  , sdMissing    = Just (Location OpMissing, "has no location information")
   }
 symbolDef TPerson = SymbolDef
   { sdName       = "person"
@@ -320,7 +321,7 @@ symbolDef TPerson = SymbolDef
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Person
-  , sdMissing    = Just (Person OpMissing)
+  , sdMissing    = Just (Person OpMissing, "has no person information")
   }
 symbolDef TKeyword = SymbolDef
   { sdName       = "keyword"
@@ -332,7 +333,7 @@ symbolDef TKeyword = SymbolDef
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Keyword
-  , sdMissing    = Just (Keyword OpMissing)
+  , sdMissing    = Just (Keyword OpMissing, "not tagged with any keywords")
   }
 symbolDef TTitle = SymbolDef
   { sdName       = "title"
@@ -344,7 +345,7 @@ symbolDef TTitle = SymbolDef
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Title
-  , sdMissing    = Just (Title OpMissing)
+  , sdMissing    = Just (Title OpMissing, "has no title information")
   }
 symbolDef TCaption = SymbolDef
   { sdName       = "caption"
@@ -356,7 +357,7 @@ symbolDef TCaption = SymbolDef
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Caption
-  , sdMissing    = Just (Caption OpMissing)
+  , sdMissing    = Just (Caption OpMissing, "has no caption information")
   }
 symbolDef TYear = SymbolDef
   { sdName       = "year"
@@ -368,7 +369,7 @@ symbolDef TYear = SymbolDef
   , sdOrdered    = True
   , sdNamedOnly  = False
   , sdAtoms      = NumberAtoms parseDecimal Year
-  , sdMissing    = Just (Year OpNa)
+  , sdMissing    = Just (Year OpNa, "does not have date information")
   }
 symbolDef TSeason = SymbolDef
   { sdName       = "season"
@@ -380,7 +381,7 @@ symbolDef TSeason = SymbolDef
   , sdOrdered    = True
   , sdNamedOnly  = False
   , sdAtoms      = ChoiceAtoms parseSeason Season
-  , sdMissing    = Just (Season SeasonUnknown)
+  , sdMissing    = Just (Season SeasonUnknown, "taken in an unknown season")
   }
 symbolDef TMonth = SymbolDef
   { sdName       = "month"
@@ -392,7 +393,7 @@ symbolDef TMonth = SymbolDef
   , sdOrdered    = True
   , sdNamedOnly  = False
   , sdAtoms      = ChoiceAtoms parseMonth Month
-  , sdMissing    = Just (Month MonthUnknown)
+  , sdMissing    = Just (Month MonthUnknown, "taken in an unknown month")
   }
 symbolDef TDay = SymbolDef
   { sdName       = "day"
@@ -404,7 +405,7 @@ symbolDef TDay = SymbolDef
   , sdOrdered    = True
   , sdNamedOnly  = False
   , sdAtoms      = ChoiceAtoms parseDay Day
-  , sdMissing    = Just (Day DayUnknown)
+  , sdMissing    = Just (Day DayUnknown, "taken on an unknown day")
   }
 symbolDef TCamera = SymbolDef
   { sdName       = "camera"
@@ -416,7 +417,7 @@ symbolDef TCamera = SymbolDef
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Camera
-  , sdMissing    = Just (Camera OpMissing)
+  , sdMissing    = Just (Camera OpMissing, "has no camera information")
   }
 symbolDef TLens = SymbolDef
   { sdName       = "lens"
@@ -428,7 +429,7 @@ symbolDef TLens = SymbolDef
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Lens
-  , sdMissing    = Just (Lens OpMissing)
+  , sdMissing    = Just (Lens OpMissing, "has no lens information")
   }
 symbolDef TFStop = SymbolDef
   { sdName       = "f-stop"
@@ -440,7 +441,7 @@ symbolDef TFStop = SymbolDef
   , sdOrdered    = True
   , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseApertureStop FStop
-  , sdMissing    = Just (FStop OpNa)
+  , sdMissing    = Just (FStop OpNa, "without aperture information")
   }
 symbolDef TShutterSpeed = SymbolDef
   { sdName       = "shutter-speed"
@@ -452,7 +453,7 @@ symbolDef TShutterSpeed = SymbolDef
   , sdOrdered    = True
   , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseShutterStop ShutterSpeed
-  , sdMissing    = Just (ShutterSpeed OpNa)
+  , sdMissing    = Just (ShutterSpeed OpNa, "without shutter speed information")
   }
 symbolDef TIso = SymbolDef
   { sdName       = "iso"
@@ -464,7 +465,7 @@ symbolDef TIso = SymbolDef
   , sdOrdered    = True
   , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseIsoStop Iso
-  , sdMissing    = Just (Iso OpNa)
+  , sdMissing    = Just (Iso OpNa, "without ISO information")
   }
 symbolDef TFocalLength = SymbolDef
   { sdName       = "focal-length"
@@ -476,7 +477,8 @@ symbolDef TFocalLength = SymbolDef
   , sdOrdered    = True
   , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseEquivalentFocalLength FocalLength
-  , sdMissing    = Just (FocalLength OpNa)
+  , sdMissing    = Just ( FocalLength OpNa
+                        , "without a 35 mm equivalent focal length" )
   }
 symbolDef TPhysicalFocalLength = SymbolDef
   { sdName       = "physical-focal-length"
@@ -490,7 +492,8 @@ symbolDef TPhysicalFocalLength = SymbolDef
     -- picture.
   , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseMillimetres PhysicalFocalLength
-  , sdMissing    = Just (PhysicalFocalLength OpNa)
+  , sdMissing    = Just ( PhysicalFocalLength OpNa
+                        , "without physical focal length information" )
   }
 symbolDef TProblem = SymbolDef
   { sdName       = "problem"
@@ -502,7 +505,7 @@ symbolDef TProblem = SymbolDef
   , sdOrdered    = False
   , sdNamedOnly  = True
   , sdAtoms      = TextAtoms Problem
-  , sdMissing    = Just (Problem OpMissing)
+  , sdMissing    = Just (Problem OpMissing, "has no problems")
   }
 symbolDef TType = SymbolDef
   { sdName       = "type"
@@ -514,7 +517,7 @@ symbolDef TType = SymbolDef
   , sdOrdered    = False
   , sdNamedOnly  = True
   , sdAtoms      = ChoiceAtoms parseType Type
-  , sdMissing    = Just (Type MediaUnknown)
+  , sdMissing    = Just (Type MediaUnknown, "is of unknown type")
   }
 symbolDef TFolder = SymbolDef
   { sdName       = "folder"
@@ -574,7 +577,7 @@ symbolDef TRating = SymbolDef
   , sdOrdered    = True
   , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseDecimal Rating
-  , sdMissing    = Just (Rating OpNa)
+  , sdMissing    = Just (Rating OpNa, "unrated")
   }
 symbolDef TPplCnt = SymbolDef
   { sdName       = "people-count"
@@ -610,7 +613,8 @@ symbolDef TFlashSrc = SymbolDef
   , sdOrdered    = True
   , sdNamedOnly  = True
   , sdAtoms      = ChoiceAtoms parseFlash FlashSrc
-  , sdMissing    = Just (FlashSrc FlashUnknown)
+  , sdMissing    = Just ( FlashSrc FlashUnknown
+                        , "does not have flash information" )
   }
 symbolDef TFlashMode = SymbolDef
   { sdName       = "flash-mode"
@@ -622,7 +626,7 @@ symbolDef TFlashMode = SymbolDef
   , sdOrdered    = False
   , sdNamedOnly  = True
   , sdAtoms      = TextAtoms FlashMode
-  , sdMissing    = Just (FlashMode OpMissing)
+  , sdMissing    = Just (FlashMode OpMissing, "has no flash mode information")
   }
 symbolDef TMegapixels = SymbolDef
   { sdName       = "megapixels"
@@ -634,7 +638,7 @@ symbolDef TMegapixels = SymbolDef
   , sdOrdered    = True
   , sdNamedOnly  = True
   , sdAtoms      = NumberAtoms parseMegapixelQuery Megapixels
-  , sdMissing    = Just (Megapixels OpNa)
+  , sdMissing    = Just (Megapixels OpNa, "with an unknown megapixel count")
   }
 symbolDef TEvent = SymbolDef
   { sdName       = "event"
@@ -646,7 +650,7 @@ symbolDef TEvent = SymbolDef
   , sdOrdered    = False
   , sdNamedOnly  = False
   , sdAtoms      = TextAtoms Event
-  , sdMissing    = Just (Event OpMissing)
+  , sdMissing    = Just (Event OpMissing, "declares no event")
   }
 symbolDef TEventKind = SymbolDef
   { sdName       = "kind"
@@ -715,7 +719,12 @@ symbolNamedOnly = sdNamedOnly . symbolDef
 -- Some symbols (e.g. a folder) always have a value, so they have no
 -- such atom, and a search for them (e.g. with @no:folder@) is invalid.
 buildMissingAtom :: Symbol -> Maybe Atom
-buildMissingAtom = sdMissing . symbolDef
+buildMissingAtom = fmap fst . sdMissing . symbolDef
+
+-- | The words of the list of a symbol's values for what has no value
+-- (e.g. "has no country information"), if the symbol can lack one.
+symbolMissingText :: Symbol -> Maybe Text
+symbolMissingText = fmap snd . sdMissing . symbolDef
 
 -- | How the atoms of a symbol are built, see 'sdAtoms'.
 symbolAtoms :: Symbol -> AtomBuilder
@@ -786,235 +795,6 @@ instance ToText DayOp where
 
 instance ToText MediaType where
   toText = showMedia
-
-describeEq :: (ToText a) => Text -> a -> Text
-describeEq a v = a <> " is " <> toText v <> ""
-
--- | Describe a value.
---
--- 'describe' will show either lack of information about subject, or
--- tagged with empty value, or the actual value.
-describeStr :: Text -> StrOp -> Text
-describeStr a (OpEqual "") = a <> " is empty"
-describeStr a (OpEqual v)  = describeEq a v
-describeStr a (OpFuzzy (FuzzyText t)) | t == TS.empty   = a <> " has any value"
-describeStr a (OpFuzzy v)  = a <> " contains " <> unFuzzyToText v
-describeStr a  OpMissing   = "has no " <> a <> " information"
-
--- | Describe a numeric value
-describeNumHaving :: Integral a => Text -> NumOp a -> Text
-describeNumHaving t (OpEq v) = sformat ("with " % int % " " % stext) v t
-describeNumHaving t (OpNe v) = sformat ("not with " % int % " " % stext) v t
-describeNumHaving t (OpLt v) = sformat ("with less than " % int % " " % stext) v t
-describeNumHaving t (OpLe v) = sformat ("with " % int % " " % stext % " or less") v t
-describeNumHaving t (OpGe v) = sformat ("with " % int % " " % stext % " or more") v t
-describeNumHaving t (OpGt v) = sformat ("with more than " % int % " " % stext) v t
-describeNumHaving t (OpRange lo hi) =
-  sformat ("with " % int % " to " % int % " " % stext) lo hi t
-describeNumHaving t OpNa     = sformat ("with unknown number of " % stext) t
-
--- | Formats a day of the month, e.g. "March 15th".
-formatDayOfTheMonth :: Int -> MonthOp -> Text
-formatDayOfTheMonth d m =   "taken on " <> toText m <> " " <> showOrdinal d
-
-atomDescription :: Atom -> Text
-atomDescription (Country  place) = describeStr "country"  place
-
-atomDescription (Province place) = describeStr "province" place
-
-atomDescription (City     place) = describeStr "city"     place
-
-atomDescription (Location place) = describeStr "location" place
-
-atomDescription (Person   (OpEqual who)) =
-  case who of
-    "" -> "has an empty person tag"
-    p  -> formatPerson False p <> " is in the picture"
-atomDescription (Person (OpFuzzy (FuzzyText t))) | t == TS.empty =
-  "tagged with any person"
-atomDescription (Person (OpFuzzy v)) =
-  "tagged with a person named like " <> unFuzzyToText v
-atomDescription (Person OpMissing)   = "has no person information"
-
-atomDescription (Keyword (OpEqual keyword)) =
-  case keyword of
-    "" -> "tagged with an empty keyword"
-    k  -> "tagged with keyword " <> TS.toText k <> ""
-atomDescription (Keyword (OpFuzzy (FuzzyText t))) | t == TS.empty =
-  "tagged with any keyword"
-atomDescription (Keyword (OpFuzzy v)) =
-  "tagged with a keyword containing " <> unFuzzyToText v
-atomDescription (Keyword OpMissing)   = "not tagged with any keywords"
-
-atomDescription (Title t)              = describeStr "title" t
-
-atomDescription (Caption t)            = describeStr "caption" t
-
-atomDescription (Year (OpEq year))    = "taken in the year " <> toText year
-atomDescription (Year (OpNe year))    = "taken not in the year " <> toText year
-atomDescription (Year (OpLt year))    = "taken before the year " <> toText year
-atomDescription (Year (OpLe year))    = "taken in, or before the year " <> toText year
-atomDescription (Year (OpGe year))    = "taken in, or after the year " <> toText year
-atomDescription (Year (OpGt year))    = "taken after the year " <> toText year
-atomDescription (Year (OpRange lo hi)) = "taken in the years " <> toText lo <> " to " <> toText hi
-atomDescription (Year OpNa)           = "does not have date information"
-
-atomDescription (Season SeasonUnknown) = "taken in an unknown season"
-atomDescription (Season s)            = "taken in " <> toText s
-
-atomDescription (Month MonthUnknown)  = "taken in an unknown month"
-atomDescription (Month m)             = "taken in " <> toText m
-
-atomDescription (Day Weekday)         = "taken on an weekday"
-atomDescription (Day Weekend)         = "taken on an weekend"
-atomDescription (Day (MonthDay d))    = "taken on a " <> showOrdinal d <> " day of the month"
-atomDescription (Day DayUnknown)      = "taken on an unknown day"
-atomDescription (Day d)               = "taken on a " <> toText d
-
-atomDescription (Camera OpMissing)    = "has no camera information"
-atomDescription (Camera (OpEqual "")) = "has defined but empty camera information"
-atomDescription (Camera (OpEqual v))  = "shot with a " <> TS.toText v <> " camera"
-atomDescription (Camera (OpFuzzy (FuzzyText t))) | t == TS.empty =
-  "has (any) camera information"
-atomDescription (Camera (OpFuzzy v))  =
-  "shot with a camera named like " <> unFuzzyToText v
-
-atomDescription (Lens OpMissing)      = "has no lens information"
-atomDescription (Lens (OpEqual ""))   = "has defined but empty lens information"
-atomDescription (Lens (OpEqual v))    = "shot with a " <> TS.toText v <> " lens"
-atomDescription (Lens (OpFuzzy (FuzzyText t))) | t == TS.empty =
-  "has (any) lens information"
-atomDescription (Lens (OpFuzzy v))    =
-  "shot with a lens named like " <> unFuzzyToText v
-
-atomDescription (FStop (OpEq fstop))   = "shot at an aperture of f/" <> toText fstop
-atomDescription (FStop (OpNe fstop))   = "shot at an aperture different from f/" <> toText fstop
-atomDescription (FStop (OpLt fstop))   = "shot at an aperture larger than f/" <> toText fstop
-atomDescription (FStop (OpLe fstop))   = "shot at the aperture of f/" <> toText fstop <> " or faster"
-atomDescription (FStop (OpGe fstop))   = "shot at the aperture of f/" <> toText fstop <> " or slower"
-atomDescription (FStop (OpGt fstop))   = "shot at an aperture smaller than f/" <> toText fstop
-atomDescription (FStop (OpRange lo hi)) = "shot at an aperture from f/" <> toText lo <> " to f/" <> toText hi
-atomDescription (FStop OpNa)           = "without aperture information"
-
-atomDescription (ShutterSpeed (OpEq speed))   = "shot with a shutter speed of " <> toText speed
-atomDescription (ShutterSpeed (OpNe speed))   = "shot with a shutter speed different from " <> toText speed
-atomDescription (ShutterSpeed (OpLt speed))   = "shot with a shutter speed faster than " <> toText speed
-atomDescription (ShutterSpeed (OpLe speed))   = "shot with a shutter speed of " <> toText speed <> " or faster"
-atomDescription (ShutterSpeed (OpGe speed))   = "shot with a shutter speed of " <> toText speed <> " or slower"
-atomDescription (ShutterSpeed (OpGt speed))   = "shot with a shutter speed slower than " <> toText speed
-atomDescription (ShutterSpeed (OpRange lo hi)) = "shot with a shutter speed from " <> toText lo <> " to " <> toText hi
-atomDescription (ShutterSpeed OpNa)           = "without shutter speed information"
-
-atomDescription (Iso (OpEq iso))   = "shot with an ISO of " <> toText iso
-atomDescription (Iso (OpNe iso))   = "shot with an ISO different than " <> toText iso
-atomDescription (Iso (OpLt iso))   = "shot with an ISO lower than " <> toText iso
-atomDescription (Iso (OpLe iso))   = "shot with an ISO of " <> toText iso <> " or lower"
-atomDescription (Iso (OpGe iso))   = "shot with an ISO of " <> toText iso <> " or higher"
-atomDescription (Iso (OpGt iso))   = "shot with an ISO greater than " <> toText iso
-atomDescription (Iso (OpRange lo hi)) = "shot with an ISO from " <> toText lo <> " to " <> toText hi
-atomDescription (Iso OpNa)           = "without ISO information"
-
-atomDescription (FocalLength (OpEq fl))   = "shot at a 35 mm equivalent focal length of " <> toText fl
-atomDescription (FocalLength (OpNe fl))   = "shot at a 35 mm equivalent focal length different from " <> toText fl
-atomDescription (FocalLength (OpLt fl))   = "shot at a 35 mm equivalent focal length shorter than " <> toText fl
-atomDescription (FocalLength (OpLe fl))   = "shot at a 35 mm equivalent focal length of " <> toText fl <> " or shorter"
-atomDescription (FocalLength (OpGe fl))   = "shot at a 35 mm equivalent focal length of " <> toText fl <> " or longer"
-atomDescription (FocalLength (OpGt fl))   = "shot at a 35 mm equivalent focal length longer than " <> toText fl
-atomDescription (FocalLength (OpRange lo hi)) =
-  "shot at a 35 mm equivalent focal length from " <> toText lo <> " to " <> toText hi
-atomDescription (FocalLength OpNa)        = "without a 35 mm equivalent focal length"
-atomDescription (PhysicalFocalLength (OpEq fl)) = "shot at a physical focal length of " <> toText fl <> "mm"
-atomDescription (PhysicalFocalLength (OpNe fl)) = "shot at a physical focal length different from " <> toText fl <> "mm"
-atomDescription (PhysicalFocalLength (OpLt fl)) = "shot at a physical focal length shorter than " <> toText fl <> "mm"
-atomDescription (PhysicalFocalLength (OpLe fl)) = "shot at a physical focal length of " <> toText fl <> "mm or shorter"
-atomDescription (PhysicalFocalLength (OpGe fl)) = "shot at a physical focal length of " <> toText fl <> "mm or longer"
-atomDescription (PhysicalFocalLength (OpGt fl)) = "shot at a physical focal length longer than " <> toText fl <> "mm"
-atomDescription (PhysicalFocalLength (OpRange lo hi)) =
-  "shot at a physical focal length from " <> toText lo <> "mm to " <> toText hi <> "mm"
-atomDescription (PhysicalFocalLength OpNa)   = "without physical focal length information"
-
-atomDescription (Problem OpMissing)    = "has no problems"
-atomDescription (Problem (OpEqual "")) = "has an empty problem description"
-atomDescription (Problem (OpEqual v))  = "has a problem description of " <> TS.toText v
-atomDescription (Problem (OpFuzzy (FuzzyText t))) | t == TS.empty =
-  "has any problem"
-atomDescription (Problem (OpFuzzy v))  =
-  "has a problem that matches " <> unFuzzyToText v
-
-atomDescription (Type MediaImage)      = "is an image"
-atomDescription (Type MediaMovie)      = "is a movie"
-atomDescription (Type MediaUnknown)    = "is of unknown type"
-
-atomDescription (Folder s)             = describeStr "folder" s
-
-atomDescription (FileName s)           = describeStr "filename" s
-
-atomDescription (Status v)             = "image status is " <> showImageStatus v
-
-atomDescription (FClass v)             = "folder class is " <> showFolderClass v
-
-atomDescription (Rating OpNa)          = "unrated"
-atomDescription (Rating (OpEq v))      = sformat ("rated with " % int % " stars") v
-atomDescription (Rating (OpNe v))      = sformat ("not rated " % int % " stars") v
-atomDescription (Rating (OpLt v))      = sformat ("rated with less than " % int % " stars") v
-atomDescription (Rating (OpLe v))      = sformat ("rated with " % int % " stars or lower") v
-atomDescription (Rating (OpGe v))      = sformat ("rated with " % int % " stars or more") v
-atomDescription (Rating (OpGt v))      = sformat ("rated with more than " % int % " stars") v
-atomDescription (Rating (OpRange lo hi)) = sformat ("rated with " % int % " to " % int % " stars") lo hi
-
-atomDescription (PplCnt v)             = describeNumHaving "people" v
-atomDescription (KwdCnt v)             = describeNumHaving "keywords" v
-
-atomDescription (FlashSrc v)           = formatFlashSource v
-
-atomDescription (FlashMode mode)       = describeStr "flash mode" mode
-
-atomDescription (Megapixels (OpEq megapixels))   = "with a megapixel count of " <> toText megapixels
-atomDescription (Megapixels (OpNe megapixels))   = "with a megapixel count different from " <> toText megapixels
-atomDescription (Megapixels (OpLt megapixels))   = "with a megapixel count less than " <> toText megapixels
-atomDescription (Megapixels (OpLe megapixels))   = "with a megapixel count of at most " <> toText megapixels
-atomDescription (Megapixels (OpGe megapixels))   = "with a megapixel count of at least " <> toText megapixels
-atomDescription (Megapixels (OpGt megapixels))   = "with a megapixel count of more than " <> toText megapixels
-atomDescription (Megapixels (OpRange lo hi))   = "with a megapixel count from " <> toText lo <> " to " <> toText hi
-atomDescription (Megapixels OpNa)                = "with an unknown megapixel count"
-
-atomDescription (Event (OpFuzzy (FuzzyText t))) | t == TS.empty =
-  "declares an event"
-atomDescription (Event OpMissing) = "declares no event"
-atomDescription (Event name) = describeStr "event name" name
-atomDescription (EventKind (KindIs kind)) = "is " <> kindPhrase kind
-atomDescription (EventKind (KindIn category)) =
-  "is " <> categoryPhrase category <> " (" <> phraseOf "or" kinds <> ")"
-  where
-    kinds = map kindPhrase (categoryKinds category)
-
-atomDescription (Not a)  = "(not " <> atomDescription a <> ")"
-atomDescription (All [Month m, Day (MonthDay d)]) = formatDayOfTheMonth d m
-atomDescription (All [Day (MonthDay d), Month m]) = formatDayOfTheMonth d m
-atomDescription (All as) = describeTerms "all" "and" as
-atomDescription (Any as) = describeTerms "any" "or" as
-atomDescription ConstTrue = "any and all pictures"
-
--- | Joins texts into one phrase: "a, b or c" for the word "or".
-phraseOf :: Text -> [Text] -> Text
-phraseOf word texts = case unsnoc texts of
-  Just (firsts@(_ : _), lastOne) ->
-    Text.intercalate ", " firsts <> " " <> word <> " " <> lastOne
-  _ -> Text.concat texts
-
--- | Describes the terms that a search combines, given the heading of
--- their list and the word that joins them: two to four terms as a
--- phrase ("(a, b and c)"); five or more as a list under the heading
--- ("(all of: a, b, c, d, e)"), which is easier to follow once the
--- terms are many; none or one also under the heading, as they make no
--- phrase.
-describeTerms :: Text -> Text -> [Atom] -> Text
-describeTerms heading word terms = "(" <> described <> ")"
-  where
-    descriptions = map atomDescription terms
-    described
-      | length terms `elem` [2 .. 4] = phraseOf word descriptions
-      | otherwise = heading <> " of: " <> Text.intercalate ", " descriptions
 
 -- | Set search function for either membership or null set checking.
 setSearch :: StrOp -> Set ShortText -> Bool

@@ -83,6 +83,7 @@ spec = parallel $ withApp $ do
     bodyContains "There are 2 events."
     htmlCount "#itemlist tbody tr a[href$=?q=event%3D%22An%20outing%22]" 1
     htmlCount "#itemlist tbody tr a[href$=?q=no%3Aevent]" 1
+    htmlAnyContain "#itemlist tbody tr i" "declares no event"
   it "keeps number values in their order, which their text doesn't tell" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages $
