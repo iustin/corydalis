@@ -7,8 +7,9 @@ printer](#part-2-the-printer-2026-12-17), [the
 fields](#part-3-the-fields-2026-12-17), [the atoms back to
 text](#part-4-the-atoms-back-to-text-2026-12-17), [the plain
 word](#part-5-the-plain-word-2026-12-17), [the text in an
-address](#part-6-the-text-in-an-address-2026-12-17) and [the search
-box](#part-7-the-search-box-2026-12-18).
+address](#part-6-the-text-in-an-address-2026-12-17), [the search
+box](#part-7-the-search-box-2026-12-18) and [the quick search
+removed](#part-8-the-quick-search-removed-2026-12-18).
 
 ## Context
 
@@ -1033,3 +1034,42 @@ one of its address.
   typed search is refused, where the quick search read the text as a
   plain word.
 - The quick search has no page that leads to it.
+
+## Part 8: the quick search removed (2026-12-18)
+
+### Context
+
+Since part 7 no page led to the quick search (`/search/quick`), but
+its page, the functions that built its search and the notices of the
+filters that it skipped were still there. The notices were for it
+alone: of the fields that it tried a word on, the quick search
+dropped those that found nothing, and told the person which, in
+parameters of the address that it led to (see [the record of the
+notices](2026-11-29-notices-not-in-session.md)).
+
+### Decision
+
+**The quick search is removed whole**: its address and page, the
+functions of the indexer that built its search, with their limits of
+ten words and 200 characters, and the notices of skipped filters with
+their parameters (`skipped-…`). A page of a search reads its search
+from its address, and nothing about how the search was made.
+
+### Alternatives
+
+**Keeping the notices for the language**, to tell which fields of a
+plain word find nothing. Rejected: the language drops no field (parts
+5 and 6), so nothing is skipped, and a list of the fields that don't
+have a word says little to the person who typed it.
+
+**Keeping the address, leading on to `/search`.** Rejected in part 7.
+
+### Consequences
+
+- `/search/quick` is an unknown address. A bookmark, or the search
+  shortcut of a browser, that used it has to name `/search` instead,
+  with the same parameter `q`; the changelog says so.
+- An address in the stack notation that still has the parameters of
+  a notice (`skipped-…`) is refused, as with any unknown filter.
+- What the tests of the quick search checked of the fields that only
+  a named search uses is checked of the plain word (part 5).
