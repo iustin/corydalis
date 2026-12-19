@@ -824,6 +824,13 @@ nameStatsSearch (OpEqual v) =
 nameStatsSearch (OpFuzzy f) =
   statsHasKey (fuzzyMatch f . deSymbolizeItem')
 
+-- | NameStats search function for texts, as 'nameStatsSearch' for
+-- symbolized ones.
+textStatsSearch :: StrOp -> NameStats ShortText -> Bool
+textStatsSearch OpMissing   = statsAnyKey isNothing
+textStatsSearch (OpEqual v) = statsHasKey (== v)
+textStatsSearch (OpFuzzy f) = statsHasKey (fuzzyMatch f)
+
 -- | Whether a value present in the statistics (with a count above
 -- zero) passes a test, the missing value counting as 'Nothing'. The
 -- fold stops at the first value that does.
@@ -958,15 +965,13 @@ folderSearchFunction (Iso n) =
 folderSearchFunction (FocalLength n) =
   numStatsSearch n . gExifFocalLengths . pdExif
 
--- TODO: cache folder problems?
-folderSearchFunction a@(Problem _) =
-  imagesMatchAtom a . pdImages
+folderSearchFunction (Problem p) =
+  textStatsSearch p . pdProblems
 
-folderSearchFunction (Type MediaUnknown) =
-  \p -> not (null (pdUntracked p)) || imagesMatchAtom (Type MediaUnknown) (pdImages p)
-
-folderSearchFunction a@(Type _) =
-  imagesMatchAtom a . pdImages
+-- A folder is of unknown type also if it has untracked files, which
+-- 'typeCount' counts with the entries of unknown type.
+folderSearchFunction (Type t) =
+  (> 0) . typeCount t . pdStats
 
 folderSearchFunction (Folder f) =
   evalStr f . Just . pdName
@@ -980,9 +985,12 @@ folderSearchFunction a@(FileName _) =
 folderSearchFunction a@(PhysicalFocalLength _) =
   imagesMatchAtom a . pdImages
 
--- TODO: make status smarter based on folder class?
-folderSearchFunction a@(Status _) =
-  imagesMatchAtom a . pdImages
+-- A folder has pictures of a status when its count of that status is
+-- above zero. The counts leave out movies and entries of unknown type,
+-- and so does the search of the pictures by status (see
+-- 'imageSearchFunction').
+folderSearchFunction (Status s) =
+  (> 0) . statusCount s . pdStats
 
 folderSearchFunction (FClass c) =
   (== c) . folderClass
@@ -1097,8 +1105,12 @@ imageSearchFunction (PhysicalFocalLength f) =
 imageSearchFunction (FileName f) =
   evalStr f . Just . unImageName . imgName
 
-imageSearchFunction (Status v) =
-  (== v) . imgStatus
+-- Only pictures are searched by status, as only they are counted by
+-- it (see 'updateStatsWithPic'): the status that a movie or an entry
+-- of unknown type has says nothing of its processing (a movie alone
+-- is processed, one with a JPEG file standalone).
+imageSearchFunction (Status v) = \img ->
+  imgType img == MediaImage && imgStatus img == v
 
 -- Not implemented yet, see docs/todo.md.
 imageSearchFunction (FClass _) = const False
@@ -1343,27 +1355,20 @@ getAtoms TMegapixels   = stepGroupBuilder megapixelGroup . gExifMegapixels . rep
 getAtoms TEvent        = stBuilder . eventStats
 getAtoms TEventKind = simpleBuilder eventKindKeyword . eventKindStats
 
--- | Computes type statistics.
+-- | Gets type statistics from repository statistics (see 'typeCount'),
+-- without the types that nothing has.
 typeStats :: Repository -> NameStats MediaType
-typeStats repo =
-  Map.foldl' addUntracked (computePicStats (\i -> [Just $ imgType i]) repo)
-             (repoDirs repo)
-  where
-    addUntracked stats dir =
-      let n = fromIntegral (length (pdUntracked dir))
-      in if n == 0 then stats
-         else Map.insertWith (+) (Just MediaUnknown) n stats
+typeStats (rsPicStats . repoStats -> stats) =
+  Map.fromList [ (Just t, fromIntegral n)
+               | t <- [MediaUnknown, MediaImage, MediaMovie]
+               , let n = typeCount t stats
+               , n > 0 ]
 
 -- | Gets status stastics from repository statistics.
 statusStats :: Repository -> NameStats Text
 statusStats (rsPicStats . repoStats -> stats) =
-  Map.fromList . map (\(s, f) -> (Just $ showImageStatus s,
-                                  fromIntegral $ f stats)) $
-  [ (ImageOrphaned,    sOrphaned)
-  , (ImageStandalone,  sStandalone)
-  , (ImageUnprocessed, sRaw)
-  , (ImageProcessed,   sProcessed)
-  ]
+  Map.fromList [ (Just (showImageStatus s), fromIntegral (statusCount s stats))
+               | s <- [minBound .. maxBound] ]
 
 fClassStats :: Repository -> NameStats Text
 fClassStats =
@@ -1785,11 +1790,11 @@ folderMayMatch (Any as) =
 -- it, which its negation finds.
 folderMayMatch (Not _)        = const True
 folderMayMatch ConstTrue      = const True
-folderMayMatch (Problem _)    = const True
-folderMayMatch (Type _)       = const True
 folderMayMatch (FileName _)   = const True
 folderMayMatch (PhysicalFocalLength _) = const True
-folderMayMatch (Status _)     = const True
+folderMayMatch a@(Problem _)  = folderSearchFunction a
+folderMayMatch a@(Type _)     = folderSearchFunction a
+folderMayMatch a@(Status _)   = folderSearchFunction a
 folderMayMatch a@(Country _)  = folderSearchFunction a
 folderMayMatch a@(Province _) = folderSearchFunction a
 folderMayMatch a@(City _)     = folderSearchFunction a

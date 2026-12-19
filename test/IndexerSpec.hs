@@ -335,21 +335,42 @@ matchesDate (Day Weekend) = (== Just Weekend) . fmap weekdayToEnd . picDay
 matchesDate (Day d) = (== Just d) . picDay
 matchesDate atom = error $ "not a search by date: " <> show atom
 
--- | An exif with the fields of 'genStatsExif' (from its pools) and a
--- date of 'genDateExif'.
+-- | The warnings that 'genSearchExif' gives pictures, from which
+-- their problems are named (see 'imgProblems').
+searchWarnings :: [ShortText]
+searchWarnings = ["bad", "truncated"]
+
+-- | An exif with the fields of 'genStatsExif' (from its pools), a date
+-- of 'genDateExif' and some of 'searchWarnings'.
 genSearchExif :: Gen Exif
 genSearchExif = do
   exif <- genStatsExif (elements statsTexts) (elements pooledReals) (elements pooledIsos)
   dated <- genDateExif pooledDay
-  return exif { exifCreateDate = exifCreateDate dated }
+  warnings <- sublistOf searchWarnings
+  return exif { exifCreateDate = exifCreateDate dated
+              , exifWarning = Set.fromList warnings }
 
--- | A folder of a name, of pictures with exifs of 'genSearchExif',
--- with any event.
+-- | An exif with any warnings, of any texts.
+genWarningsExif :: Gen Exif
+genWarningsExif = do
+  warnings <- resize 4 (listOf anyShortText)
+  return def { exifWarning = Set.fromList (map TS.fromText warnings) }
+
+-- | A folder of a name, of pictures with exifs of 'genSearchExif', of
+-- any type and status, with any event, and with or without untracked
+-- files.
 genSearchFolder :: ShortText -> Gen PicDir
 genSearchFolder name = do
   dir <- genNamedFolder name genSearchExif
+  images <- mapM withAnyKind (pdImages dir)
+  untracked <- elements [[], [simpleFile "notes.txt"]]
   curation <- genEventCuration
-  return dir { pdEvent = curation }
+  return (finishFolder dir { pdImages = images, pdUntracked = untracked })
+           { pdEvent = curation }
+  where withAnyKind img = do
+          mediaType <- elements [MediaUnknown, MediaImage, MediaMovie]
+          status <- elements [minBound .. maxBound]
+          return img { imgType = mediaType, imgStatus = status }
 
 -- | A search of terms of most symbols, combined in any way.
 genSearchAtom :: Gen Atom
@@ -367,7 +388,13 @@ genSearchTerm = oneof $
                        , OpFuzzy . makeFuzzy <$> elements ["o", "x"]
                        , return OpMissing ]
      , EventKind <$> elements kindOps
-     , PhysicalFocalLength <$> genNumOp (svReal pooledValues) ]
+     , PhysicalFocalLength <$> genNumOp (svReal pooledValues)
+     , Status <$> elements [minBound .. maxBound]
+     -- A problem is found by its name, which the warning alone is
+     -- not: "bad" finds nothing.
+     , Problem <$> oneof [ OpEqual <$> elements ["exif: bad", "exif: truncated", "bad"]
+                         , OpFuzzy . makeFuzzy <$> elements ["trunc", "x"]
+                         , return OpMissing ] ]
 
 -- | A search of the terms of a generator, combined in any way.
 genSearchOf :: Gen Atom -> Gen Atom
@@ -1379,6 +1406,13 @@ spec = parallel $ do
       showMedia MediaUnknown `shouldBe` "unknown"
 
   describe "imageSearchFunction" $ do
+    it "finds the pictures of a status, and no movie or entry of unknown type" $ do
+      let entry n t = (mkImg n "s" def) { imgType = t, imgStatus = ImageProcessed }
+          picture = entry "pic.jpg" MediaImage
+          others = [entry "mov.mp4" MediaMovie, entry "doc.txt" MediaUnknown]
+          processed = Status ImageProcessed
+      map (imageSearchFunction processed) (picture : others) `shouldBe` [True, False, False]
+      folderSearchFunction processed (picDirWith "s" others) `shouldBe` False
     it "finds an exposure setting by its marking, whatever exact value the file gives" $ do
       -- The exact values of the APEX tags for 1/250 s, f/2.8 and ISO
       -- 6400 (which is exact).
@@ -1539,6 +1573,23 @@ spec = parallel $ do
       it ("finds a folder by its " <> name <> " statistics as its pictures, for any values") $
         forAll (genStatsFolder (genStatsExif anyShortText arbitrary arbitrary)) $ \dir ->
         forAll (atomOf (anyValues dir)) (findsAsPictures dir)
+    prop "finds a folder by problem as its pictures, for any warnings" $
+      forAll (genNamedFolder "a" genWarningsExif) $ \dir ->
+      -- The folder's own problems, and any texts.
+      let names = [ p | img <- Map.elems (pdImages dir), p <- Set.toList (imgProblems img) ]
+          value = oneof (fmap TS.fromText anyShortText : map return names)
+      in forAll (oneof [ Problem . OpEqual <$> value
+                       , Problem . OpFuzzy . makeFuzzy . TS.toText <$> value
+                       , return (Problem OpMissing) ]) $ \atom ->
+           folderSearchFunction atom dir `shouldBe` any (imageSearchFunction atom) (pdImages dir)
+    prop "finds a folder by type, status or problem exactly when one of its pictures matches" $
+      withMaxSuccess 500 $
+      forAll (genSearchFolder "a") $ \dir ->
+      forAll (genSearchTerm `suchThat` (any (`elem` [TType, TStatus, TProblem]) . atomSymbols)) $ \atom ->
+        -- A folder is also of unknown type for its untracked files.
+        folderSearchFunction atom dir `shouldBe`
+          (atom == Type MediaUnknown && not (null (pdUntracked dir)))
+          || any (imageSearchFunction atom) (pdImages dir)
     forM_ (map fst (dateAtomGens (return 2020))) $ \name -> do
       let atomOf years = fromMaybe (error name) (lookup name (dateAtomGens years))
           -- A folder is also of its own year (that of its date).
@@ -1673,7 +1724,7 @@ spec = parallel $ do
       folderSearchFunction (Type MediaImage) spainDir `shouldBe` True
       folderSearchFunction (Type MediaUnknown) spainDir `shouldBe` False
       folderSearchFunction (Type MediaUnknown)
-        ((createTestPicDir "u") { pdUntracked = [simpleFile "SHA1SUMS"] })
+        (finishFolder (createTestPicDir "u") { pdUntracked = [simpleFile "SHA1SUMS"] })
         `shouldBe` True
       folderSearchFunction (Folder (OpEqual "spain")) spainDir `shouldBe` True
       folderSearchFunction (FileName (OpEqual "rich.jpg")) spainDir `shouldBe` True
@@ -1808,6 +1859,13 @@ spec = parallel $ do
       forAll (genSearchFolder "a") $ \dir ->
       forAll genSearchAtom $ \atom ->
         folderMayMatch atom dir || not (folderSearchFunction atom dir)
+    prop "is the search for folders, for a term that the folder answers" $
+      withMaxSuccess 1000 $
+      forAll (genSearchFolder "a") $ \dir ->
+      -- The terms on which it gives no answer ('True').
+      let answered = (/= [TPhysicalFocalLength]) . atomSymbols
+      in forAll (genSearchTerm `suchThat` answered) $ \atom ->
+           folderMayMatch atom dir === folderSearchFunction atom dir
     prop "leaves the pictures found by a search as when testing each of them" $
       forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
       forAll genSearchAtom $ \atom ->
@@ -1913,6 +1971,27 @@ spec = parallel $ do
            (found <$> atom) `shouldBe` Just counted
 
   describe "getAtoms and maps" $ do
+    prop "counts the pictures of each problem, and those without any" $
+      forAll (oneof [ mapM genSearchFolder ["a", "b"]
+                    , mapM (`genNamedFolder` genWarningsExif) ["a", "b"] ]) $ \dirs ->
+        let counted imgs = Map.fromListWith (+)
+              [ (problem, 1) | img <- imgs
+                             , let problems = Set.toList (imgProblems img)
+                             , problem <- if null problems then [Nothing] else map Just problems ]
+        in (map pdProblems dirs, repoProblems (testRepo dirs)) ===
+             (map (counted . Map.elems . pdImages) dirs, counted (concatMap (Map.elems . pdImages) dirs))
+    prop "counts the entries of each type, the untracked files as unknown, and no type without any" $
+      forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
+        let counted = Map.fromListWith (+) $
+              [ (showMedia (imgType img), 1) | dir <- dirs, img <- Map.elems (pdImages dir) ] ++
+              [ (showMedia MediaUnknown, 1) | dir <- dirs, _ <- pdUntracked dir ]
+        in Map.fromList [ (k, c) | (Just k, _, _, c) <- getAtoms TType (testRepo dirs) ] === counted
+    prop "counts the pictures of each status that its search finds" $
+      forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
+        let found status = length [ img | dir <- dirs, img <- Map.elems (pdImages dir)
+                                        , imageSearchFunction (Status status) img ]
+        in List.sort [ (k, c) | (Just k, _, _, c) <- getAtoms TStatus (testRepo dirs) ] ===
+             List.sort [ (showImageStatus s, fromIntegral (found s)) | s <- [minBound .. maxBound] ]
     it "lists the focal lengths by the classes of lenses, each with its search and note" $ do
       let img n fl35 = mkImg n "f" def { exifFL35mm = fl35, exifFocalLength = Just 10 }
           repo = testRepo [picDirWith "f"
@@ -1973,7 +2052,7 @@ spec = parallel $ do
       [k | (Just k, _, _, _) <- getAtoms TFlashSrc (testRepo [blankDir])]
         `shouldBe` ["none", "external", "any"]
       getAtoms TType populatedRepo `shouldSatisfy` (not . null)
-      let unknownDir = (createTestPicDir "u") { pdUntracked = [simpleFile "SHA1SUMS"] }
+      let unknownDir = finishFolder (createTestPicDir "u") { pdUntracked = [simpleFile "SHA1SUMS"] }
       [c | (Just "unknown", _, _, c) <- getAtoms TType (testRepo [unknownDir])]
         `shouldBe` [1]
       getAtoms TStatus populatedRepo `shouldSatisfy` (not . null)

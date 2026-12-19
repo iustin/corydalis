@@ -87,6 +87,8 @@ module Repository
   , zeroStats
   , totalStatsSize
   , totalStatsCount
+  , statusCount
+  , typeCount
   , sumStats
   , updateStatsWithPic
   , computeImagesStats
@@ -829,6 +831,23 @@ totalStatsCount stats =
          + sOrphaned stats + sUntracked stats
          + sMovies stats
 
+-- | The number of pictures of a status in the statistics. Movies and
+-- entries of unknown type are not counted by status (see
+-- 'updateStatsWithPic').
+statusCount :: ImageStatus -> Stats -> Int
+statusCount ImageOrphaned    = sOrphaned
+statusCount ImageStandalone  = sStandalone
+statusCount ImageUnprocessed = sRaw
+statusCount ImageProcessed   = sProcessed
+
+-- | The number of entries of a type in the statistics: the pictures
+-- of every status, the movies, or the entries of unknown type together
+-- with the untracked files of the folders (see 'addUntrackedFiles').
+typeCount :: MediaType -> Stats -> Int
+typeCount MediaImage   stats = sum [ statusCount s stats | s <- [minBound .. maxBound] ]
+typeCount MediaMovie   stats = sMovies stats
+typeCount MediaUnknown stats = sUntracked stats
+
 sumStats :: Stats -> Stats -> Stats
 sumStats (Stats r1 s1 p1 h1 u1 m1 rs1 ps1 ss1 sd1 us1 ms1 sc1 sl1 sp1 sdr1)
          (Stats r2 s2 p2 h2 u2 m2 rs2 ps2 ss2 sd2 us2 ms2 sc2 sl2 sp2 sdr2) =
@@ -1109,21 +1128,29 @@ allRepoFiles :: Repository -> [File]
 allRepoFiles =
   Map.foldl' (flip addDirFiles) [] . repoDirs
 
+-- | The problems of an image: those of its exif's warnings.
 imgProblems :: Image -> Set ShortText
 imgProblems =
-  Set.map ("exif: " <>) . exifWarning . imgExif
+  Set.map exifProblem . exifWarning . imgExif
 
+-- | The name of the problem of an exif warning.
+exifProblem :: ShortText -> ShortText
+exifProblem = ("exif: " <>)
+
+-- | The problems of a folder's images, with the number of images that
+-- have each, and that of the images without any under 'Nothing'.
 pdProblems :: PicDir -> NameStats ShortText
-pdProblems =
-  foldl' (\m probs ->
-            if null probs
-              then Map.insertWith (+) Nothing 1 m
-              else foldl' (\m' e -> Map.insertWith (+) (Just e) 1 m') m probs)
-  Map.empty . map (Set.toList . imgProblems) . Map.elems . pdImages
+pdProblems = problemStats . pdExif
 
+-- | The problems of the library's images, counted as 'pdProblems'.
 repoProblems :: Repository -> NameStats ShortText
-repoProblems =
-  Map.unionsWith (+) . map pdProblems . Map.elems . repoDirs
+repoProblems = problemStats . repoExif
+
+-- | The problems named by the warnings in exif statistics. The same
+-- prefix before every warning keeps the keys distinct and in their
+-- order, as 'Map.mapKeysMonotonic' needs.
+problemStats :: GroupExif -> NameStats ShortText
+problemStats = Map.mapKeysMonotonic (fmap exifProblem) . gExifWarnings
 
 -- | A revision marker for the repository cache. 'Store' writes nothing
 -- for it, but the name of its constructor is part of the shape that
@@ -1169,4 +1196,4 @@ type CachedRepo = (CacheRevision, Config, StoredRepository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "yPQSYxtDHBlNf8R934FkBX2Mb38="
+repoCacheVersion = hashedVersionConfig "t4QSAfEeab1PqkcuDWvzzXh-ZdI="
