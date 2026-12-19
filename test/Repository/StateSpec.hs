@@ -233,7 +233,7 @@ spec = parallel $ do
           -- folder.
           pictures ctx n =
             let image = simpleRawImage (ctxConfig ctx)
-                names = take n ["b", "c", "d", "e"]
+                names = take n ["b", "c", "d", "e", "f"]
             in (Map.fromList [ ((keyA, (Nothing, name)), image) | name <- names ],
                 if n > 0 then Map.singleton keyA image else Map.empty)
           y2020 = Year (OpEq 2020)
@@ -242,20 +242,20 @@ spec = parallel $ do
           y2023 = Year (OpEq 2023)
           y2024 = Year (OpEq 2024)
       it "weighs each search by its pictures" $ \ctx0 -> do
-        ctx <- sized ctx0 4
+        ctx <- sized ctx0 8
         let none = pictures ctx 0
             one = pictures ctx 1
-            two = pictures ctx 2
-        -- Four searches finding nothing, weighing one each, fit.
+            three = pictures ctx 3
+        -- Four short searches finding nothing, weighing two each, fit.
         forM_ [y2020, y2021, y2022, y2023] $ \y ->
           cached ctx (const none) y `shouldReturn` none
         forM_ [y2020, y2021, y2022, y2023] $ \y ->
           cached ctx (error "Not cached") y `shouldReturn` none
-        -- One of two pictures, weighing three, drops the three
+        -- One of three pictures, weighing five, drops the three
         -- least recently used.
-        cached ctx (const two) y2024 `shouldReturn` two
+        cached ctx (const three) y2024 `shouldReturn` three
         cached ctx (error "Not cached") y2023 `shouldReturn` none
-        cached ctx (error "Not cached") y2024 `shouldReturn` two
+        cached ctx (error "Not cached") y2024 `shouldReturn` three
         cached ctx (const one) y2022 `shouldReturn` one
       it "keeps a search larger than the cache, alone" $ \ctx0 -> do
         ctx <- sized ctx0 0
@@ -265,8 +265,19 @@ spec = parallel $ do
         cached ctx (error "Not cached") y2020 `shouldReturn` one
         cached ctx (const none) y2021 `shouldReturn` none
         cached ctx (const none) y2020 `shouldReturn` none
+      it "weighs each search by its text too" $ \ctx0 -> do
+        ctx <- sized ctx0 10
+        let none = pictures ctx 0
+            one = pictures ctx 1
+            -- Weighing two, plus eight for its 800 characters.
+            long = Country (OpEqual (TS.pack (replicate 800 'a')))
+        cached ctx (const none) long `shouldReturn` none
+        cached ctx (error "Not cached") long `shouldReturn` none
+        -- No room for one more.
+        cached ctx (const none) y2020 `shouldReturn` none
+        cached ctx (const one) long `shouldReturn` one
       it "keeps its size when new data empties it" $ \ctx0 -> do
-        ctx <- sized ctx0 1
+        ctx <- sized ctx0 2
         let none = pictures ctx 0
             one = pictures ctx 1
         getRepo ctx >>= updateRepo ctx >>= (`shouldBe` True)
