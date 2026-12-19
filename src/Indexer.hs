@@ -1908,9 +1908,9 @@ libraryHasValue repo = has
     -- them is asked of the folders.
     has (Folder name)    = contained viFolders name
     has (Event name)     = contained viEvents name
-    -- The other text fields, which neither the statistics nor the
-    -- index keep: each picture is asked by its problems and by its
-    -- file name.
+    -- The other text fields, which the index doesn't have: a folder
+    -- answers for the problems of its pictures from its own
+    -- statistics, and each picture is asked by its file name.
     has (Problem _)      = Nothing
     has (FileName _)     = Nothing
     -- The fields whose values are not text are asked of the folders:
@@ -2025,10 +2025,9 @@ foundAlternatives repo = found
 -- cache are those of the search as it was asked.
 --
 -- An alternative on a field that only the pictures answer (a file
--- name, a problem, a type, a status, a physical focal length) is
--- asked of all the pictures of the library when it finds nothing,
--- also where the other terms of the search would have left few
--- pictures to test.
+-- name, a physical focal length) is asked of all the pictures of the
+-- library when it finds nothing, also where the other terms of the
+-- search would have left few pictures to test.
 withoutUnfound :: Repository -> Atom -> Atom
 withoutUnfound repo = run
   where

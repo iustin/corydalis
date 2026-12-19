@@ -313,8 +313,8 @@ was asked.
 Of the terms that must all match, each is worked out only when a
 picture or a folder gets to it, so the words after one that no
 picture has are not asked of the library at all. An alternative on a
-field that only the pictures answer (a file name, a problem, a type,
-a status) is asked of all the pictures when it finds nothing, also
+field that only the pictures answer (a file name, a physical focal
+length) is asked of all the pictures when it finds nothing, also
 where the other terms of the search would have left few to test:
 such a search can take longer than before.
 
