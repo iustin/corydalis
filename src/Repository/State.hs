@@ -83,8 +83,8 @@ data SearchCache = SearchCache
     -- ^ The generation of the repository's data, increased each time
     -- new data is published (see 'flushSearchCache').
   , scResults    :: !(WeightedLRU Text SearchEntry)
-    -- ^ The results, by search (see 'searchKey'), each weighing its
-    -- number of pictures, plus one (see 'entryWeight').
+    -- ^ The results, by search (see 'searchKey'), each weighing about
+    -- the number of pictures whose memory it takes (see 'entryWeight').
   }
 
 -- | The key of a search in the cache: the search itself, as its atoms
@@ -119,13 +119,23 @@ data SearchSteps = SearchSteps
     -- ^ Both lazy: each is only looked for when it is needed.
   } deriving (Show, Eq)
 
--- | What a search weighs in the cache: its number of pictures, which
--- is what its results' memory grows with, plus one for the entry
--- itself, so that searches finding nothing count too. The first
--- picture of each folder is not counted: a search has at most as many
--- folders as pictures, so they would add at most as much again.
-entryWeight :: SearchEntry -> Int
-entryWeight = (+ 1) . Map.size . fst . seResults
+-- | What a search weighs in the cache, under the given key: about the
+-- number of pictures whose memory it takes. That is its number of
+-- pictures, which is what its results' memory grows with, plus the
+-- entry itself: measured on generated searches finding nothing, about
+-- 250 bytes, and 1.3 more per character of the key (which a plain word
+-- makes hundreds of characters long, as it searches every field). At
+-- up to about 150 bytes a picture, that is two pictures, plus one per
+-- hundred characters. Counting the entry keeps the cache's memory
+-- bounded by its size also for searches finding nothing, which anyone
+-- can make on a public site, with long texts.
+--
+-- The first picture of each folder is not counted: a search has at
+-- most as many folders as pictures, so they would add at most as much
+-- again.
+entryWeight :: Text -> SearchEntry -> Int
+entryWeight key entry =
+  Map.size (fst (seResults entry)) + 2 + length key `div` 100
 
 -- | An empty search cache, whose results may weigh the given size, all
 -- searches together (see 'entryWeight'): about how many pictures they
@@ -294,7 +304,7 @@ getSearchResults ctx search steps atom = attempt True
             let current = scGeneration cache == generation
             when current $
               writeTVar cacheVar $!
-                cache { scResults = LRU.insert key (entryWeight entry) entry
+                cache { scResults = LRU.insert key (entryWeight key entry) entry
                                                  (scResults cache) }
             return current
           if stored || not again
