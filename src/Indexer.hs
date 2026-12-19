@@ -1364,11 +1364,10 @@ typeStats :: Repository -> NameStats MediaType
 typeStats (rsPicStats . repoStats -> stats) =
   countedStats [ (t, typeCount t stats) | t <- [MediaUnknown, MediaImage, MediaMovie] ]
 
--- | Gets status stastics from repository statistics.
+-- | Gets status statistics from repository statistics (see 'statusCount').
 statusStats :: Repository -> NameStats Text
 statusStats (rsPicStats . repoStats -> stats) =
-  Map.fromList [ (Just (showImageStatus s), fromIntegral (statusCount s stats))
-               | s <- [minBound .. maxBound] ]
+  countedStats [ (showImageStatus s, statusCount s stats) | s <- [minBound .. maxBound] ]
 
 fClassStats :: Repository -> NameStats Text
 fClassStats =
