@@ -1353,14 +1353,16 @@ getAtoms TMegapixels   = stepGroupBuilder megapixelGroup . gExifMegapixels . rep
 getAtoms TEvent        = stBuilder . eventStats
 getAtoms TEventKind = simpleBuilder eventKindKeyword . eventKindStats
 
--- | Gets type statistics from repository statistics (see 'typeCount'),
--- without the types that nothing has.
+-- | Statistics from the count of each value, without the values that
+-- nothing has, which a list shows no row for.
+countedStats :: (Ord a) => [(a, Int)] -> NameStats a
+countedStats counts =
+  Map.fromList [ (Just v, fromIntegral n) | (v, n) <- counts, n > 0 ]
+
+-- | Gets type statistics from repository statistics (see 'typeCount').
 typeStats :: Repository -> NameStats MediaType
 typeStats (rsPicStats . repoStats -> stats) =
-  Map.fromList [ (Just t, fromIntegral n)
-               | t <- [MediaUnknown, MediaImage, MediaMovie]
-               , let n = typeCount t stats
-               , n > 0 ]
+  countedStats [ (t, typeCount t stats) | t <- [MediaUnknown, MediaImage, MediaMovie] ]
 
 -- | Gets status stastics from repository statistics.
 statusStats :: Repository -> NameStats Text
