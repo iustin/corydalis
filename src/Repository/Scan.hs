@@ -642,13 +642,13 @@ scanFilesystem ctx serial = do
   -- repository's statistics and exif are not computed), and neither
   -- the transaction publishing it, nor whichever request reads it
   -- first, should do that work.
-  built <- evaluate . force $ setRepoDirs repo' startupRepository
-             { repoStats  = stats
-             , repoExif   = rexif
-             , repoStatus = RepoRendering { rsScanResults = wrscan,
-                                            rsRenderGoal = wsrender }
-             , repoSerial = serial
-             }
+  built <- evaluate . force . setRepoExif rexif . setRepoDirs repo' $
+             startupRepository
+               { repoStats  = stats
+               , repoStatus = RepoRendering { rsScanResults = wrscan,
+                                              rsRenderGoal = wsrender }
+               , repoSerial = serial
+               }
   -- From here on, and until this scan writes its own once finished, a
   -- restart must not load the previous scan's cache: its pictures
   -- might be gone since. Only if this scan is still the current one,

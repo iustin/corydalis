@@ -31,6 +31,7 @@ import           Data.Time (LocalTime (..), midnight)
 import           Exif
 import           Repository
 import           Repository.Build  (finishFolder)
+import           Repository.ValueIndex
 import           Test.QuickCheck   (Gen, arbitrary, elements, forAll, listOf,
                                     oneof)
 import           TestImport
@@ -40,6 +41,11 @@ import           Utils.Timestamp   (Timestamp (..))
 fileWithMimeType :: Maybe Text -> File
 fileWithMimeType mime =
   (simpleFile "a.jpg") { fileExif = def { exifMimeType = mkSym <$> mime } }
+
+-- | A folder's declaration of an event of the given name, with a
+-- person in it.
+declared :: ShortText -> EventCuration
+declared name = Tagged "c.yaml" (Event BirthdayEvent name ["Zed"])
 
 -- | Folders by name, whose names and days are chosen apart, so that
 -- the order of their days is not that of their names: often from a
@@ -335,6 +341,52 @@ spec = parallel $ do
               byDay = repoDirsByDay (setRepoDirs dirs repo)
               expected = sortOn (\dir -> (pdDate dir, pdName dir)) (Map.elems dirs)
           in map pdName (Map.elems byDay) `shouldBe` map pdName expected
+      it "indexes the names of the same folders" $ \_ ->
+        forAll genDatedFolders $ \old -> forAll genDatedFolders $ \dirs ->
+          let repo = setRepoDirs old startupRepository
+              values = repoValueIndex (setRepoDirs dirs repo)
+          in viFolders values `shouldBe` foldedValues (Map.keys dirs)
+      it "indexes the names of their declared events, each once" $ \_ -> do
+        let declaring name event =
+              (name, (createTestPicDir name) { pdEvent = declared event })
+            dayToDay = (createTestPicDir "d") { pdEvent = DayToDay "c.yaml" }
+            dirs = Map.fromList
+                     [ declaring "a" "Wedding", declaring "b" "Reunion"
+                     , declaring "c" "Wedding"
+                     , ("d", dayToDay), ("e", createTestPicDir "e") ]
+            values = repoValueIndex (setRepoDirs dirs startupRepository)
+        viEvents values `shouldBe` foldedValues ["Reunion", "Wedding"]
+        -- And no longer those of the folders that it had.
+        let other = Map.fromList [declaring "a" "Graduation"]
+            replaced = repoValueIndex . setRepoDirs other $
+                         setRepoDirs dirs startupRepository
+        viEvents replaced `shouldBe` foldedValues ["Graduation"]
+      it "leaves the index of the statistics' values" $ \_ -> do
+        let exif = def { gExifCities = Map.singleton (Just (mkSym "Oslo")) 1 }
+            repo = setRepoDirs (Map.singleton "a" (createTestPicDir "a")) $
+                     setRepoExif exif startupRepository
+        repoValueIndex repo `shouldBe`
+          indexFolderNames ["a"] (indexStatistics exif def)
+
+    describe "setRepoExif" $ do
+      let exif = def { gExifCities = Map.singleton (Just (mkSym "Oslo")) 1
+                     , gExifPeople = Map.singleton (Just (mkSym "Jane")) 2 }
+      it "sets the statistics, which are read back" $ \_ ->
+        show (repoExif (setRepoExif exif startupRepository))
+          `shouldBe` show exif
+      it "indexes their values, and no longer those that it had" $ \_ -> do
+        let had = def { gExifCities = Map.singleton (Just (mkSym "Rome")) 1
+                      , gExifTitles = Map.singleton (Just (mkSym "Dusk")) 1 }
+            repo = setRepoExif exif (setRepoExif had startupRepository)
+        repoValueIndex repo `shouldBe` indexStatistics exif def
+        viCities (repoValueIndex repo) `shouldBe` foldedValues ["Oslo"]
+      it "leaves the index of the folders' names and events" $ \_ -> do
+        let dir = (createTestPicDir "a") { pdEvent = declared "Wedding" }
+            repo = setRepoExif exif $
+                     setRepoDirs (Map.singleton "a" dir) startupRepository
+        repoValueIndex repo `shouldBe`
+          indexEventNames ["Wedding"]
+            (indexFolderNames ["a"] (indexStatistics exif def))
 
     describe "imageNeighbours" $ do
       -- The folders of the images, all of one day unless given one.

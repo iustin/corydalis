@@ -277,6 +277,16 @@ handlerSpec = parallel $ withApp $ do
       -- A person is about the shot.
       leadsTo "ann" "images/grid/0?q=ann"
       leadsTo "spain ann" "images/grid/0?q=spain%20ann"
+    it "finds the folders of a plain word, and nothing for one that nothing has" $ do
+      injectYears
+      login
+      leadsTo "hike" "folders/covers?q=hike"
+      followRedirectOK
+      bodyContains "2021%20Hike"
+      bodyNotContains "2023%20Walk"
+      leadsTo "nowhere" "images/grid/0?q=nowhere"
+      followRedirectOK
+      bodyNotContains "2021%20Hike"
     it "is shown as pictures for a plain word that nothing has" $ do
       injectYears
       login

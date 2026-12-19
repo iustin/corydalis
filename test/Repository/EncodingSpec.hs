@@ -29,9 +29,10 @@ import qualified Data.Map         as Map
 import qualified Data.Set         as Set
 import qualified Data.Store
 
-import           Exif             (Exif (exifWarning))
+import           Exif             (Exif (exifWarning), GroupExif (..))
 import           Repository
 import           Repository.Encoding
+import           Repository.ValueIndex
 import           TestImport
 import           Utils.Timestamp (Timestamp (..))
 
@@ -64,8 +65,9 @@ sampleRepository config =
                       { pdEvent = DayToDay "/src/day/corydalis.yaml"
                       , pdEventErrors = [ EventFileUnused "/out/day/corydalis.yaml"
                                         , EventFileIgnored "/out2/day/corydalis.yaml" "bad" ] })
-  in (config, setRepoDirs declared startupRepository { repoSerial = 5
-                                                    , repoExif = repoGlobalExif declared })
+  in ( config
+     , setRepoExif (repoGlobalExif declared) . setRepoDirs declared $
+         startupRepository { repoSerial = 5 } )
 
 -- | Decodes a repository cache, keeping only whether it worked, and
 -- what was decoded, shown (as 'Repository' has no 'Eq' instance).
@@ -92,6 +94,18 @@ spec = parallel $ withConfig $ do
           decoded = either (const Nothing) (Just . fromStored . snd)
                       (decodeRepository (encodeRepository (config, repo)))
       map pdName . Map.elems . repoDirsByDay <$> decoded `shouldBe` Just ["c", "b", "a"]
+    it "build the index of values again" $ \config -> do
+      -- With a value from each of its sources: a folder's name, its
+      -- event, and the statistics.
+      let exif = def { gExifCities = Map.singleton (Just (mkSym "Oslo")) 1 }
+          repo = setRepoExif exif (snd (sampleRepository config))
+          values = repoValueIndex repo
+          decoded = either (const Nothing) (Just . fromStored . snd)
+                      (decodeRepository (encodeRepository (config, repo)))
+      map (\field -> field values == foldedValues [])
+          [viFolders, viEvents, viCities]
+        `shouldBe` [False, False, False]
+      repoValueIndex <$> decoded `shouldBe` Just values
     it "refuse another format version" $ \config -> do
       let encoded = encodeRepository (sampleRepository config)
       decodeShown (otherCacheVersion encoded) `shouldBe` Nothing

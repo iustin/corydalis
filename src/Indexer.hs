@@ -68,6 +68,7 @@ module Indexer ( Symbol(..)
                , atomFindsFiles
                , atomShowsPictures
                , foundAlternatives
+               , withoutUnfound
                , atomSymbols
                , intToMonth
                , intToWeekDay
@@ -123,6 +124,7 @@ import           Exif.StepGroup
 import           Indexer.Atom
 import           Repository
 import           Repository.State
+import           Repository.ValueIndex
 
 import           Types                       hiding (Event (..))
 import           Types                       (eventName)
@@ -1724,17 +1726,20 @@ imagesShownForAtom atom
 -- doesn't matter. The folder map, of each folder's earliest image,
 -- only sees the images shown.
 buildImageMap :: Atom -> Repository -> SearchResults
-buildImageMap atom =
+buildImageMap atom repo =
   -- Both maps are evaluated at each step, the last one included (a
   -- strict pair evaluates its parts when it is built): a lazy pair
   -- would only build them at the end, from a chain of insertions as
   -- long as the results.
   (\(StrictPair mimg mfld) -> (mimg, mfld)) .
-  foldl' addFolder (StrictPair Map.empty Map.empty) . Map.elems . repoDirs
+  foldl' addFolder (StrictPair Map.empty Map.empty) . Map.elems $ repoDirs repo
   where
-    matches = imageSearchFunction atom
+    -- The pictures are matched without the alternatives that find
+    -- nothing; what is shown for them is by the search as asked.
+    run = withoutUnfound repo atom
+    matches = imageSearchFunction run
     shownFor = imagesShownForAtom atom
-    mayMatch = folderMayMatch atom
+    mayMatch = folderMayMatch run
     addFolder acc dir
       | mayMatch dir =
           -- The folder's place, shared by the keys of all its images
@@ -1751,7 +1756,8 @@ buildImageMap atom =
 
 -- | Whether a search for pictures finds any in the given folders
 -- (that 'buildImageMap' would have among its results), stopping at
--- the first.
+-- the first. The search is tested as it is given, with all its
+-- alternatives.
 searchFindsImages :: Atom -> [PicDir] -> Bool
 searchFindsImages atom = any finds
   where
@@ -1771,7 +1777,7 @@ searchFindsImages atom = any finds
 -- through each picture, and negations, give no answer ('True').
 --
 -- So a folder that the folder search finds always passes this test,
--- which 'foundAlternatives' relies on.
+-- which 'findsInLibrary' relies on.
 folderMayMatch :: Atom -> PicDir -> Bool
 -- The tests of the sub-terms are built once, not for each folder.
 folderMayMatch (All as) =
@@ -1822,28 +1828,149 @@ folderMayMatch a@(FClass _)   = folderSearchFunction a
 folderMayMatch a@(Event _)    = folderSearchFunction a
 folderMayMatch a@(EventKind _) = folderSearchFunction a
 
--- | Build image map (with static sorting).
+-- | The folders that a search finds, by name: those that match it as
+-- 'withoutUnfound' gives it.
 buildFolderMap :: Atom -> Repository -> RepoDirs
-buildFolderMap atom =
-  filterFoldersBy (folderSearchFunction atom)
+buildFolderMap atom repo =
+  filterFoldersBy (folderSearchFunction (withoutUnfound repo atom)) repo
 
 -- | The folders that a search finds (those of 'buildFolderMap'), by
--- day, then by name (see 'folderDayKey').
+-- day, then by name (see 'folderDayKey'): those that match it as
+-- 'withoutUnfound' gives it.
 foldersFoundByDay :: Atom -> Repository -> [PicDir]
-foldersFoundByDay atom =
-  filter (folderSearchFunction atom) . Map.elems . repoDirsByDay
+foldersFoundByDay atom repo =
+  filter (folderSearchFunction (withoutUnfound repo atom)) . Map.elems $
+    repoDirsByDay repo
 
 -- | Whether a search for folders finds any of the given ones (that
 -- 'buildFolderMap' would have among its results), stopping at the
--- first.
+-- first. The search is tested as it is given, with all its
+-- alternatives.
 searchFindsFolders :: Atom -> [PicDir] -> Bool
 searchFindsFolders atom = any (folderSearchFunction atom)
 
+-- | Whether a term on a text field finds anything, where the
+-- library's index of values or its statistics can tell without going
+-- over its folders: whether the library has the value asked for, or,
+-- for a missing value, a picture without one. No answer ('Nothing')
+-- for any other term, which the folders are to be asked.
+--
+-- A term that asks a field to contain a text is answered by the
+-- library's index of values ('repoValueIndex'), which has the values
+-- of the field with their case folded, as one text. The index has
+-- the fields whose values the statistics keep, except the flash
+-- mode, and the names of the folders and of their declared events.
+-- It has no answer for a text with a line break ('valuesContain'),
+-- which is then asked as any other term of its field.
+--
+-- Any other term on a field whose values the statistics keep is
+-- answered by the library's statistics ('repoExif'), value by value.
+--
+-- A folder answers each of these terms from its statistics, its name
+-- or its event alone ('folderSearchFunction'). The library's
+-- statistics are the sum of its folders' ('Repository.repoGlobalExif',
+-- set by the scan), and its index is that of its statistics and
+-- folders. So the answer is that of asking every folder and every
+-- picture. A value that many folders share is tested once, and a
+-- value that the library doesn't have is known to be missing without
+-- a pass over the folders.
+libraryHasValue :: Repository -> Atom -> Maybe Bool
+libraryHasValue repo = has
+  where
+    exif = repoExif repo
+    indexed = repoValueIndex repo
+    -- The answer of a field of the index, for a term that asks to
+    -- contain a text.
+    contained field (OpFuzzy typed) =
+      valuesContain (unFuzzyToText typed) (field indexed)
+    contained _ (OpEqual _)         = Nothing
+    contained _ OpMissing           = Nothing
+    among stats field op =
+      Just (fromMaybe (nameStatsSearch op (stats exif)) (contained field op))
+    has (Country loc)    = among gExifCountries viCountries loc
+    has (Province loc)   = among gExifProvinces viProvinces loc
+    has (City loc)       = among gExifCities viCities loc
+    has (Location loc)   = among gExifLocations viLocations loc
+    has (Person who)     = among gExifPeople viPeople who
+    has (Keyword k)      = among gExifKeywords viKeywords k
+    has (Title t)        = among gExifTitles viTitles t
+    has (Caption c)      = among gExifCaptions viCaptions c
+    has (Camera c)       = among gExifCameras viCameras c
+    has (Lens l)         =
+      Just (fromMaybe (nameStatsSearch l (gExifLenses exif) ||
+                       nameStatsSearch l (gExifLensSpecs exif))
+                      (contained viLenses l))
+    -- A field of a few fixed words, which a plain word is not
+    -- searched in: the index doesn't have it.
+    has (FlashMode m)    = Just (nameStatsSearch m (gExifFlashMode exif))
+    -- The names of the folders and of their events, which no
+    -- statistics keep: the index has them, and any other term on
+    -- them is asked of the folders.
+    has (Folder name)    = contained viFolders name
+    has (Event name)     = contained viEvents name
+    -- The other text fields, which the index doesn't have: a folder
+    -- answers for the problems of its pictures from its own
+    -- statistics, and each picture is asked by its file name.
+    has (Problem _)      = Nothing
+    has (FileName _)     = Nothing
+    -- The fields whose values are not text are asked of the folders:
+    -- of them, a plain word is searched in the dates and in the kinds
+    -- of events alone, which a folder answers cheaply.
+    has (Year _)         = Nothing
+    has (Season _)       = Nothing
+    has (Month _)        = Nothing
+    has (Day _)          = Nothing
+    has (FStop _)        = Nothing
+    has (ShutterSpeed _) = Nothing
+    has (Iso _)          = Nothing
+    has (FocalLength _)  = Nothing
+    has (PhysicalFocalLength _) = Nothing
+    has (Type _)         = Nothing
+    has (Status _)       = Nothing
+    has (FClass _)       = Nothing
+    has (Rating _)       = Nothing
+    has (PplCnt _)       = Nothing
+    has (KwdCnt _)       = Nothing
+    has (FlashSrc _)     = Nothing
+    has (Megapixels _)   = Nothing
+    has (EventKind _)    = Nothing
+    -- Not a term on a field: a negation or a list is asked as it is.
+    has (Not _)          = Nothing
+    has (All _)          = Nothing
+    has (Any _)          = Nothing
+    has ConstTrue        = Nothing
+
+-- | Whether a search finds anything in the library: a picture or a
+-- folder that it matches. It is asked of the alternatives of a
+-- search, each on its own, whatever the other terms of the search
+-- are (see 'foundAlternatives' and 'withoutUnfound').
+--
+-- A term on a text field that the library's index of values or its
+-- statistics keep is asked of them (see 'libraryHasValue'); the
+-- statistics ('repoExif') must be those of the library's folders.
+-- Any other search is asked of the folders, and of their pictures
+-- where a folder can't answer for them.
+findsInLibrary :: Repository -> Atom -> Bool
+findsInLibrary repo = finds
+  where
+    dirs = Map.elems (repoDirs repo)
+    hasValue = libraryHasValue repo
+    finds atom = fromMaybe (foldersFind atom) (hasValue atom)
+    -- A folder that the search finds is one whose pictures may match
+    -- (see 'folderMayMatch'), so a folder that fails that test is
+    -- asked nothing more: for most terms, one test of each folder
+    -- says that an alternative finds nothing.
+    foldersFind atom =
+      let folder = folderSearchFunction atom
+          picture = imageSearchFunction atom
+          mayMatch = folderMayMatch atom
+      in any (\dir -> mayMatch dir &&
+                      (folder dir || any picture (pdImages dir))) dirs
+
 -- | A search without the alternatives that find nothing in the
--- library. Of each list of alternatives in it, those stay that match
--- a picture or a folder, each asked on its own, whatever the other
--- terms of the search are; where none of them does, they all stay.
--- The result is in the canonical form if the search is.
+-- library. Of each list of alternatives in it, those stay that find
+-- something ('findsInLibrary'); where none of them does, they all
+-- stay. The result is in the canonical form if the search is.
 --
 -- The lists are those among the terms that must all match, and those
 -- under a negation. An alternative is asked as it is, and a list
@@ -1853,25 +1980,14 @@ searchFindsFolders atom = any (folderSearchFunction atom)
 --
 -- The result matches the same pictures and folders as the search, as
 -- an alternative that matches nothing adds nothing to its list. It
--- is not for running in its place, though: it is for what depends on
--- the terms of a search and not on its results (see
--- 'atomShowsPictures'), where a plain word is a list of all the
--- fields that it is searched in, of which the library has it in a
--- few.
+-- is for what depends on the terms of a search and not on its
+-- results (see 'atomShowsPictures'), where a plain word is a list of
+-- all the fields that it is searched in, of which the library has it
+-- in a few. A search runs as 'withoutUnfound' gives it.
 foundAlternatives :: Repository -> Atom -> Atom
 foundAlternatives repo = found
   where
-    dirs = Map.elems (repoDirs repo)
-    -- A folder that the search finds is one whose pictures may match
-    -- (see 'folderMayMatch'), so a folder that fails that test is
-    -- asked nothing more: for most terms, one test of each folder
-    -- says that an alternative finds nothing.
-    finds atom =
-      let folder = folderSearchFunction atom
-          picture = imageSearchFunction atom
-          mayMatch = folderMayMatch atom
-      in any (\dir -> mayMatch dir &&
-                      (folder dir || any picture (pdImages dir))) dirs
+    finds = findsInLibrary repo
     found atom =
       case atomParts atom of
         SymbolValue _ _ -> atom
@@ -1880,6 +1996,48 @@ foundAlternatives repo = found
         AnyOf subs      -> case filter finds subs of
                              []      -> atom
                              finding -> anyAtom finding
+
+-- | The search that runs in the place of a search: without the
+-- alternatives that find nothing in the library, in the same lists
+-- as 'foundAlternatives' looks into. Unlike there, a list of which no
+-- alternative finds anything is left empty, which matches nothing: a
+-- word that the library doesn't have is then answered without a look
+-- at its pictures.
+--
+-- Of the terms that must all match, each is only worked out when a
+-- picture or a folder is first asked about it, which is when it
+-- matches all the terms before: the alternatives of a word are not
+-- asked of the library when nothing gets as far as that word. So
+-- these terms are left as they come, not brought to the canonical
+-- form: that compares the terms with each other, which works a term
+-- out before anything is asked about it (the second one always, to
+-- tell one term from several, and every word that nothing has, as
+-- they all come to the same empty list).
+--
+-- The result matches the same pictures and folders as the search,
+-- provided that the library's statistics are those of its folders
+-- (see 'findsInLibrary'): otherwise an alternative that the folders
+-- have is left out, and the search finds less. It is not the search
+-- that was asked, though, and what depends on the terms of a search
+-- is not asked of it: the page that the search leads to is chosen by
+-- 'foundAlternatives', and the pictures shown for a hidden one
+-- ('imagesShownForAtom'), the text of the search and its key in the
+-- cache are those of the search as it was asked.
+--
+-- An alternative on a field that only the pictures answer (a file
+-- name, a physical focal length) is asked of all the pictures of the
+-- library when it finds nothing, also where the other terms of the
+-- search would have left few pictures to test.
+withoutUnfound :: Repository -> Atom -> Atom
+withoutUnfound repo = run
+  where
+    finds = findsInLibrary repo
+    run atom =
+      case atomParts atom of
+        SymbolValue _ _ -> atom
+        Negated sub     -> notAtom (run sub)
+        AllOf subs      -> All (map run subs)
+        AnyOf subs      -> anyAtom (filter finds subs)
 
 -- | A value that a search can step to: its label, the atom that
 -- searches for it, and its folders, which are all those in which a

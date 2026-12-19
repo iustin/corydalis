@@ -768,6 +768,62 @@ spec = parallel $ do
           AnyOf alternatives -> Just (a, alternatives)
           _                  -> Nothing
         genCanonical = canonicalForm <$> genSearchAtom
+        -- The symbols whose values are text that the statistics keep.
+        textStatistics = [ TCountry, TProvince, TCity, TLocation, TPerson
+                         , TKeyword, TTitle, TCaption, TCamera, TLens
+                         , TFlashMode ]
+        genTextTerm values = oneof (map snd (statsAtomGens values))
+          `suchThat` (any (`elem` textStatistics) . atomSymbols)
+        -- A list of alternatives, of terms on these fields.
+        genTextList values =
+          (anyAtom <$> listOf (genTextTerm values))
+            `suchThatMap` withAlternatives
+        -- The fields that the library's index of values has.
+        indexedFields = [ Country, Province, City, Location, Person
+                        , Keyword, Title, Caption, Camera, Lens, Folder
+                        , Event ]
+        -- A list of alternatives, of terms that ask one of these
+        -- fields to contain a text of a generator.
+        genContainsList genText =
+          (anyAtom <$> listOf (elements indexedFields <*>
+                               (OpFuzzy . makeFuzzy <$> genText)))
+            `suchThatMap` withAlternatives
+        -- A folder whose name, event and pictures' values are texts
+        -- of a generator.
+        genFolderOf genText = do
+          name <- TS.fromText <$> genText
+          dir <- genNamedFolder name
+                   (genStatsExif genText arbitrary arbitrary)
+          curation <- oneof
+            [ genEventCuration
+            , Tagged "c.yaml" . (`explicitEvent` []) . TS.fromText
+                <$> genText ]
+          return dir { pdEvent = curation }
+        -- A short text of two letters and a line break, so that such
+        -- texts often contain each other, line breaks included.
+        genOfFew = Text.pack <$> resize 3 (listOf (elements "ab\n"))
+        -- The names of folders, the names of their events and the
+        -- texts of their pictures.
+        libraryTexts dirs =
+          concat [ TS.toText (pdName dir)
+                   : maybe [] (pure . TS.toText . eventName)
+                       (taggedEvent (pdEvent dir))
+                   ++ folderTexts dir
+                 | dir <- dirs ]
+        -- A part of one of the given texts, in the same case or in
+        -- another, or any short text.
+        genPartOf texts = oneof $
+          anyShortText :
+          [ do text <- elements texts
+               part <- elements (Text.inits text) >>= elements . Text.tails
+               recase <- elements [id, Text.toUpper, Text.toLower]
+               return (recase part)
+          | not (null texts) ]
+        leavesFound library (atom, alternatives) =
+          foundAlternatives library atom ===
+            case filter (finds library) alternatives of
+              []      -> atom
+              finding -> anyAtom finding
     it "drops the alternatives that find nothing" $ do
       foundAlternatives repo (Any [chile, laos, peru])
         `shouldBe` Any [chile, peru]
@@ -808,6 +864,121 @@ spec = parallel $ do
       folders mixed (Not chile) `shouldBe` []
       images mixed (Not chile) `shouldSatisfy` (not . null)
       foundAlternatives mixed (Any [Not chile, laos]) `shouldBe` Not chile
+    it "asks the library's statistics about a text field, and the folders about a year" $ do
+      -- With the statistics of another library, which has Laos alone,
+      -- in 2020.
+      let elsewhere = yearsRepo [(2020, [(2020, "Laos")])]
+          mismatched = setRepoExif (repoExif elsewhere) repo
+      foundAlternatives mismatched (Any [chile, laos, peru]) `shouldBe` laos
+      foundAlternatives mismatched (Any [chile, year 2014, year 2020])
+        `shouldBe` year 2014
+    it "asks the library's statistics about each text field that they keep" $ do
+      -- With the statistics of another library, of one picture that
+      -- has a value of its own in each of these fields.
+      let rich = testRepo [yearsDir "rich" 2020 [richExif]]
+          mismatched = setRepoExif (repoExif rich) repo
+          fields =
+            [ (Country, ["Spain"]), (Province, ["Andalusia"])
+            , (City, ["Seville"]), (Location, ["Alcazar"])
+            , (Person, ["Jane"]), (Keyword, ["castle"])
+            , (Title, ["Summer trip"]), (Caption, ["A hot day"])
+            , (Camera, ["Nikon Z6"]), (Lens, ["Summicron", "50mm f/2"])
+            , (FlashMode, ["On"]) ]
+          -- Also the country of the folders, which is not found.
+          values = "Chile" : concatMap snd fields
+      forM_ fields $ \(field, own) ->
+        foundAlternatives mismatched (Any (map (field . OpEqual) values))
+          `shouldBe` anyAtom (map (field . OpEqual) own)
+    it "asks the folders about a file name, a problem and a status" $ do
+      let rich = testRepo [yearsDir "rich" 2020 [richExif]]
+          named = FileName . OpFuzzy . makeFuzzy
+          problem = Problem . OpFuzzy . makeFuzzy
+      foundAlternatives rich (Any [named "1.jpg", named "nine", laos])
+        `shouldBe` named "1.jpg"
+      foundAlternatives rich (Any [problem "truncated", problem "blurry", laos])
+        `shouldBe` problem "truncated"
+      foundAlternatives rich
+        (Any [Status ImageStandalone, Status ImageOrphaned, laos])
+        `shouldBe` Status ImageStandalone
+    prop "leaves of the terms on the text fields of the statistics those that find something, or all" $
+      forAll genLibrary $ \library ->
+      forAll (genTextList pooledValues) (leavesFound library)
+    prop "does the same for any values of these fields" $
+      let genAnyExif = genStatsExif anyShortText arbitrary arbitrary
+      in forAll (mapM (`genNamedFolder` genAnyExif) ["a", "b"]) $ \dirs ->
+         forAll (elements dirs >>= genTextList . anyValues)
+           (leavesFound (testRepo dirs))
+    it "asks the library's own values whether a field contains a text" $ do
+      -- With the statistics of another library, and so with the
+      -- index of their values: of one picture that has a value of its
+      -- own in each of these fields. Each text is a part of one of
+      -- them, in any case.
+      let rich = testRepo [yearsDir "rich" 2020 [richExif]]
+          mismatched = setRepoExif (repoExif rich) repo
+          containing = OpFuzzy . makeFuzzy
+          fields =
+            [ (Country, ["PAI"]), (Province, ["dalus"])
+            , (City, ["SEVILLE"]), (Location, ["zar"])
+            , (Person, ["jan"]), (Keyword, ["CAST"])
+            , (Title, ["mer t"]), (Caption, ["HOT"])
+            , (Camera, ["z6"]), (Lens, ["cron", "MM F/"]) ]
+          -- Also a part of the country of the folders, which is not
+          -- found.
+          parts = "hil" : concatMap snd fields
+      forM_ fields $ \(field, own) ->
+        foundAlternatives mismatched (Any (map (field . containing) parts))
+          `shouldBe` anyAtom (map (field . containing) own)
+    it "finds a part of the name of a folder and of an event, in any case" $ do
+      let named = Folder . OpFuzzy . makeFuzzy
+          event = Event . OpFuzzy . makeFuzzy
+          library = testRepo [spainDir, blankDir]
+      foundAlternatives library
+        (Any [named "PAI", named "joh", named "lan", laos])
+        `shouldBe` Any [named "PAI", named "lan"]
+      foundAlternatives library (Any [event "JOH", event "pai", laos])
+        `shouldBe` event "JOH"
+    it "finds a text with a line break in a value that has it, and not across two values" $ do
+      let caption = Caption . OpFuzzy . makeFuzzy
+          named = Folder . OpFuzzy . makeFuzzy
+          event = Event . OpFuzzy . makeFuzzy
+          lines2 = def { exifCaption = Just (mkSym "At dusk\nby the sea") }
+          -- A folder and an event with a line break in their names,
+          -- and two more folders, of which one has an event.
+          tomAndJerry = Tagged "c.yaml" (explicitEvent "Tom\nJerry" [])
+          broken = (yearsDir "up\ndown" 2020 [lines2])
+                     { pdEvent = tomAndJerry }
+          library = testRepo [ broken, yearsDir "b" 2020 [richExif]
+                             , spainDir ]
+      -- The other caption is "A hot day": the second and the third
+      -- text are found in no caption, but from the end of one to the
+      -- start of the other, in either order.
+      foundAlternatives library
+        (Any [ caption "DUSK\nby", caption "sea\na hot"
+             , caption "day\nat dusk", caption "sea" ])
+        `shouldBe` Any [caption "DUSK\nby", caption "sea"]
+      -- The other folders are "2020-01-01 b" and "spain".
+      foundAlternatives library
+        (Any [named "UP\ndo", named "down\n2020", named "b\n2020", laos])
+        `shouldBe` named "UP\ndo"
+      foundAlternatives library
+        (Any [named "down\nspain", named "b\nspain", laos])
+        `shouldBe` Any [named "down\nspain", named "b\nspain", laos]
+      -- The other event is "John".
+      foundAlternatives library
+        (Any [event "TOM\nj", event "jerry\njohn", event "john\ntom", laos])
+        `shouldBe` event "TOM\nj"
+    prop "leaves, of terms that ask a field to contain a text, those that find something, or all" $
+      forAll genLibrary $ \library ->
+      forAll (genContainsList
+                (elements ["an", "o", "x", "A", "RO", "b", "", "b\n", "n\n"]))
+        (leavesFound library)
+    prop "does the same for any folders, events and values, and parts of them" $
+      forAll (listOf (genFolderOf anyShortText)) $ \dirs ->
+      forAll (genContainsList (genPartOf (libraryTexts dirs)))
+        (leavesFound (testRepo dirs))
+    prop "does the same for texts with line breaks that often contain each other" $
+      forAll (listOf (genFolderOf genOfFew)) $ \dirs ->
+      forAll (genContainsList genOfFew) (leavesFound (testRepo dirs))
     it "keeps a search without alternatives, whatever it finds" $
       forM_ [ConstTrue, laos, Not laos, All [laos, year 2030], Any []] $
         \atom -> foundAlternatives repo atom `shouldBe` atom
@@ -845,6 +1016,8 @@ spec = parallel $ do
         let library = picturesRepo dirs
             left = foundAlternatives library atom
         in conjoin [ matched library left === matched library atom
+                   , matched library (withoutUnfound library atom)
+                       === matched library atom
                    , (folders library left, images library left)
                        === (folders library atom, images library atom)
                    , counterexample "not canonical" (isCanonical left) ]
@@ -852,6 +1025,68 @@ spec = parallel $ do
       forAll genLibrary $ \library ->
       forAll genCanonical $ \atom ->
         foundAlternatives library atom `shouldSatisfy` isCanonical
+
+    describe "withoutUnfound" $ do
+      it "drops the alternatives that find nothing" $
+        withoutUnfound repo (Any [chile, laos, peru])
+          `shouldBe` Any [chile, peru]
+      it "leaves no alternative when none finds anything" $ do
+        withoutUnfound repo (Any [laos, year 2030]) `shouldBe` Any []
+        withoutUnfound repo (All [year 2014, Any [laos, year 2030]])
+          `shouldBe` All [year 2014, Any []]
+        withoutUnfound repo (Not (Any [laos, year 2030]))
+          `shouldBe` Not (Any [])
+      prop "leaves of a list the alternatives that find something" $
+        forAll genLibrary $ \library ->
+        forAll (genList `suchThatMap` withAlternatives) $
+          \(atom, alternatives) ->
+            withoutUnfound library atom ===
+              anyAtom (filter (finds library) alternatives)
+      it "doesn't work out a term that nothing gets to" $ do
+        -- Nothing is in Laos or of 2030, and Peru and Chile are in no
+        -- folder together.
+        let unasked = Any [chile, error "a term was worked out"]
+            unreached = [ All [Any [laos, year 2030], unasked]
+                        , All [peru, chile, unasked] ]
+        forM_ unreached $ \atom -> do
+          folders repo atom `shouldBe` []
+          images repo atom `shouldBe` []
+          map pdName (foldersFoundByDay atom repo) `shouldBe` []
+        -- A folder of Chile gets to it.
+        evaluate (folders repo (All [chile, unasked]))
+          `shouldThrow` anyErrorCall
+      prop "matches the same pictures and folders as the search" $
+        forAll genLibrary $ \library ->
+        forAll (oneof [genCanonical, genList]) $ \atom ->
+          matched library (withoutUnfound library atom)
+            === matched library atom
+      it "is what the searches for pictures and for folders run" $ do
+        -- With the statistics of another library, which has Laos
+        -- alone: Chile, which the folders have, is then left out.
+        let elsewhere = yearsRepo [(2020, [(2020, "Laos")])]
+            mismatched = setRepoExif (repoExif elsewhere) repo
+            either2014 = Any [chile, year 2014]
+        folders repo (Any [chile, laos])
+          `shouldBe` ["2014-01-01 d1", "2015-01-01 d2"]
+        folders mismatched (Any [chile, laos]) `shouldBe` []
+        folders mismatched either2014 `shouldBe` ["2014-01-01 d1"]
+        map pdName (foldersFoundByDay either2014 mismatched)
+          `shouldBe` ["2014-01-01 d1"]
+        images mismatched (Any [chile, laos]) `shouldBe` []
+        length (images mismatched either2014) `shouldBe` 1
+        -- Within a folder too: of its two pictures of Chile, the one
+        -- of 2014.
+        let twoYears = yearsRepo [(2014, [(2014, "Chile"), (2015, "Chile")])]
+        length (images twoYears either2014) `shouldBe` 2
+        length (images (setRepoExif (repoExif elsewhere) twoYears) either2014)
+          `shouldBe` 1
+      prop "finds the folders that match the search as it was asked, in both orders" $
+        forAll genLibrary $ \library ->
+        forAll genSearchAtom $ \atom ->
+          let asked = fst (matched library atom)
+          in conjoin
+               [ folders library atom === asked
+               , sort (map pdName (foldersFoundByDay atom library)) === asked ]
 
 
   describe "pictureDay and the parts of a day" $ do
@@ -1992,6 +2227,10 @@ spec = parallel $ do
       -- exif (they aren't in the cache), a problem: only the hidden
       -- components have none.
       found config (Problem OpMissing) `shouldMatchList` ["d_01", "d_03"]
+    it "shows the hidden components by the search as it was asked" $ \config ->
+      -- An alternative about the files that finds nothing still makes
+      -- the search one about the files.
+      found config (Any [iso 100, FileName (OpEqual "d_09")]) `shouldBe` ["d_01"]
     it "hides the components of a composite image without an output yet" $ \config -> do
       -- The composite image is only a sidecar: it still hides its
       -- components, and is shown itself.

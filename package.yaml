@@ -178,6 +178,7 @@ library:
     - Repository.Scan
     - Repository.Share
     - Repository.State
+    - Repository.ValueIndex
     - SearchLanguage
     - SearchLanguage.Fields
     - SearchLanguage.Parser
