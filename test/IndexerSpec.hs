@@ -350,6 +350,12 @@ genSearchExif = do
   return exif { exifCreateDate = exifCreateDate dated
               , exifWarning = Set.fromList warnings }
 
+-- | An exif with any warnings, of any texts.
+genWarningsExif :: Gen Exif
+genWarningsExif = do
+  warnings <- resize 4 (listOf anyShortText)
+  return def { exifWarning = Set.fromList (map TS.fromText warnings) }
+
 -- | A folder of a name, of pictures with exifs of 'genSearchExif', of
 -- any type and status, with any event, and with or without untracked
 -- files.
@@ -1722,6 +1728,15 @@ spec = parallel $ do
            (found <$> atom) `shouldBe` Just counted
 
   describe "getAtoms and maps" $ do
+    prop "counts the pictures of each problem, and those without any" $
+      forAll (oneof [ mapM genSearchFolder ["a", "b"]
+                    , mapM (`genNamedFolder` genWarningsExif) ["a", "b"] ]) $ \dirs ->
+        let counted imgs = Map.fromListWith (+)
+              [ (problem, 1) | img <- imgs
+                             , let problems = Set.toList (imgProblems img)
+                             , problem <- if null problems then [Nothing] else map Just problems ]
+        in (map pdProblems dirs, repoProblems (testRepo dirs)) ===
+             (map (counted . Map.elems . pdImages) dirs, counted (concatMap (Map.elems . pdImages) dirs))
     prop "counts the pictures of each status that its search finds" $
       forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
         let found status = length [ img | dir <- dirs, img <- Map.elems (pdImages dir)
