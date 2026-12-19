@@ -1095,8 +1095,12 @@ imageSearchFunction (PhysicalFocalLength f) =
 imageSearchFunction (FileName f) =
   evalStr f . Just . unImageName . imgName
 
-imageSearchFunction (Status v) =
-  (== v) . imgStatus
+-- Only pictures are searched by status, as only they are counted by
+-- it (see 'updateStatsWithPic'): the status that a movie or an entry
+-- of unknown type has says nothing of its processing (a movie alone
+-- is processed, one with a JPEG file standalone).
+imageSearchFunction (Status v) = \img ->
+  imgType img == MediaImage && imgStatus img == v
 
 -- Not implemented yet, see docs/todo.md.
 imageSearchFunction (FClass _) = const False
