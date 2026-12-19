@@ -83,8 +83,9 @@ data SearchCache = SearchCache
     -- ^ The generation of the repository's data, increased each time
     -- new data is published (see 'flushSearchCache').
   , scResults    :: !(WeightedLRU Text SearchEntry)
-    -- ^ The results, by search (see 'searchKey'), each weighing about
-    -- the number of pictures whose memory it takes (see 'entryWeight').
+    -- ^ The results, by search (see 'searchKey'). Each search has a
+    -- weight, roughly the number of pictures it holds (see
+    -- 'entryWeight').
   }
 
 -- | The key of a search in the cache: the search itself, as its atoms
@@ -137,12 +138,12 @@ entryWeight :: Text -> SearchEntry -> Int
 entryWeight key entry =
   Map.size (fst (seResults entry)) + 2 + length key `div` 100
 
--- | An empty search cache, whose results may weigh the given size, all
--- searches together (see 'entryWeight'): about how many pictures they
--- hold. The least recently used searches are dropped to make room. A
--- search weighing more than this (as many pictures or more) is still
--- kept, alone, dropping all the others, so that its pages don't search
--- again. The size must not be negative.
+-- | An empty search cache of the given size. The size is the most that
+-- its searches may weigh together (see 'entryWeight'), which is
+-- roughly the number of pictures they hold. When a new search doesn't
+-- fit, the least recently used ones are dropped. A search that weighs
+-- more than the whole size is still kept, alone, so that its pages
+-- don't search again. The size must not be negative.
 emptySearchCache :: Int -> SearchCache
 emptySearchCache = SearchCache 0 . LRU.empty LRU.KeepAlone
 
