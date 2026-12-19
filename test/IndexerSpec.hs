@@ -800,7 +800,7 @@ spec = parallel $ do
       -- With the statistics of another library, which has Laos alone,
       -- in 2020.
       let elsewhere = yearsRepo [(2020, [(2020, "Laos")])]
-          mismatched = repo { repoExif = repoExif elsewhere }
+          mismatched = setRepoExif (repoExif elsewhere) repo
       foundAlternatives mismatched (Any [chile, laos, peru]) `shouldBe` laos
       foundAlternatives mismatched (Any [chile, year 2014, year 2020])
         `shouldBe` year 2014
@@ -808,7 +808,7 @@ spec = parallel $ do
       -- With the statistics of another library, of one picture that
       -- has a value of its own in each of these fields.
       let rich = testRepo [yearsDir "rich" 2020 [richExif]]
-          mismatched = repo { repoExif = repoExif rich }
+          mismatched = setRepoExif (repoExif rich) repo
           fields =
             [ (Country, ["Spain"]), (Province, ["Andalusia"])
             , (City, ["Seville"]), (Location, ["Alcazar"])
@@ -925,7 +925,7 @@ spec = parallel $ do
         -- With the statistics of another library, which has Laos
         -- alone: Chile, which the folders have, is then left out.
         let elsewhere = yearsRepo [(2020, [(2020, "Laos")])]
-            mismatched = repo { repoExif = repoExif elsewhere }
+            mismatched = setRepoExif (repoExif elsewhere) repo
             either2014 = Any [chile, year 2014]
         folders repo (Any [chile, laos])
           `shouldBe` ["2014-01-01 d1", "2015-01-01 d2"]
@@ -939,7 +939,7 @@ spec = parallel $ do
         -- of 2014.
         let twoYears = yearsRepo [(2014, [(2014, "Chile"), (2015, "Chile")])]
         length (images twoYears either2014) `shouldBe` 2
-        length (images twoYears { repoExif = repoExif elsewhere } either2014)
+        length (images (setRepoExif (repoExif elsewhere) twoYears) either2014)
           `shouldBe` 1
       prop "finds the folders that match the search as it was asked, in both orders" $
         forAll genLibrary $ \library ->

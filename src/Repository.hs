@@ -64,10 +64,12 @@ module Repository
   , RepoDirs
   , RepoStatus(..)
   , repoStatusBusy
-  , Repository(repoStats, repoExif, repoStatus, repoSerial)
+  , Repository(repoStats, repoStatus, repoSerial)
   , repoDirs
   , repoDirsByDay
   , setRepoDirs
+  , repoExif
+  , setRepoExif
   , FoldersByDay
   , folderDayKey
   , startupRepository
@@ -604,7 +606,8 @@ data Repository = Repository
   , foldersByDay  :: !FoldersByDay
     -- ^ The same folders in another order: see 'setRepoDirs'.
   , repoStats     :: !RepoStats
-  , repoExif      :: !GroupExif
+  , libraryExif   :: !GroupExif
+    -- ^ The statistics of all the pictures: see 'setRepoExif'.
   , repoStatus    :: !RepoStatus
   , repoSerial    :: !Int
   } deriving (Show)
@@ -628,6 +631,17 @@ setRepoDirs dirs repo =
            Map.fromList [ (folderDayKey dir, dir) | dir <- Map.elems dirs ]
        }
 
+-- | The statistics of all the pictures of the library.
+repoExif :: Repository -> GroupExif
+repoExif = libraryExif
+
+-- | Sets the statistics of all the pictures of the library. This is
+-- the only way to set them. They are to be those of its folders
+-- ('repoGlobalExif'), which searches rely on (see
+-- 'Indexer.findsInLibrary').
+setRepoExif :: GroupExif -> Repository -> Repository
+setRepoExif exif repo = repo { libraryExif = exif }
+
 instance NFData Repository where
   rnf Repository{..} =
     rnf foldersByName `seq`
@@ -635,7 +649,7 @@ instance NFData Repository where
     -- left.
     Map.foldrWithKey (\key _ rest -> rnf key `seq` rest) () foldersByDay `seq`
     rnf repoStats `seq`
-    rnf repoExif `seq`
+    rnf libraryExif `seq`
     rnf repoStatus `seq`
     rnf repoSerial
 
@@ -647,7 +661,7 @@ startupRepository =
    Repository { foldersByName = Map.empty
               , foldersByDay  = Map.empty
               , repoStats     = def
-              , repoExif      = def
+              , libraryExif   = def
               , repoStatus    = def
               , repoSerial    = 0
               }
@@ -685,7 +699,7 @@ fromStored stored =
     Repository { foldersByName = Map.empty
                , foldersByDay  = Map.empty
                , repoStats     = srStats stored
-               , repoExif      = srExif stored
+               , libraryExif   = srExif stored
                , repoStatus    = srStatus stored
                , repoSerial    = srSerial stored
                }

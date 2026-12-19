@@ -58,7 +58,7 @@ import           Repository                     (File (..), Image (..),
                                                  epochDate, folderDaySpan,
                                                  mkImage,
                                                  repoDirs, repoGlobalExif,
-                                                 setRepoDirs,
+                                                 setRepoDirs, setRepoExif,
                                                  startupRepository)
 import           Repository.Build               (addDirToRepo,
                                                  buildFolderFromInodes,
@@ -670,10 +670,8 @@ simpleRawImage config =
 
 mkRepository :: RepoDirs -> Repository
 mkRepository dirs =
-  setRepoDirs dirs startupRepository
-                    { repoStats = computeRepoStats dirs
-                    , repoExif = repoGlobalExif dirs
-                    }
+  setRepoExif (repoGlobalExif dirs) . setRepoDirs dirs $
+    startupRepository { repoStats = computeRepoStats dirs }
 
 -- | The directories of a folder named "f", built as a scan does, from
 -- the files (name and size) of its source and output directories,
@@ -889,11 +887,10 @@ injectImages images = do
     let newDirs = foldl' addImageToRepo (repoDirs repo) images
         newStats = computeRepoStats newDirs
         newExif = repoGlobalExif newDirs
-        newRepo = setRepoDirs newDirs repo
-                       { repoStats = newStats
-                       , repoExif = newExif
-                       , repoSerial = repoSerial repo + 1
-                       }
+        newRepo = setRepoExif newExif . setRepoDirs newDirs $
+                    repo { repoStats = newStats
+                         , repoSerial = repoSerial repo + 1
+                         }
     writeTVar (ctxRepo ctx) newRepo
 
 -- | Changes a folder of the repository, and finishes it again.
@@ -902,11 +899,10 @@ changeFolder name change = do
   app <- getTestYesod
   liftIO . atomically $ modifyTVar' (ctxRepo (appContext app)) $ \repo ->
     let dirs = Map.adjust (finishFolder . change) name (repoDirs repo)
-    in setRepoDirs dirs repo
-            { repoStats = computeRepoStats dirs
-            , repoExif = repoGlobalExif dirs
-            , repoSerial = repoSerial repo + 1
-            }
+    in setRepoExif (repoGlobalExif dirs) . setRepoDirs dirs $
+         repo { repoStats = computeRepoStats dirs
+              , repoSerial = repoSerial repo + 1
+              }
 
 -- | A folder's declaration of an event of the given kind.
 declaredEvent :: EventKind -> EventCuration
@@ -995,10 +991,8 @@ insertJpeg ctx jpeg = do
   let config = ctxConfig ctx
       img = mkImage config "a" "folder" Nothing Nothing [jpeg] Nothing [] [] Nothing MediaImage def
       dirs = addImageToRepo (repoDirs repo) img
-      repo' = setRepoDirs dirs repo
-                   { repoStats = computeRepoStats dirs
-                   , repoExif = repoGlobalExif dirs
-                   }
+      repo' = setRepoExif (repoGlobalExif dirs) . setRepoDirs dirs $
+                repo { repoStats = computeRepoStats dirs }
   atomically $ writeTVar (ctxRepo ctx) repo'
   return (repo', img)
 
