@@ -204,10 +204,10 @@ differently: loading a cache computes the folders' values again, but not
 the repository's own (`repoStats` and `repoExif`, e.g. the folders
 counted per class), which would no longer match them. (The hints that a
 folder looks like an event are not stored at all, so their rules can
-change freely; nor are the folders by day, so `folderDayKey` can change
-freely too.) A change to how a file's exif is read needs a new
-`BExifRevision` too (see below), as a scan reads the binary exif cache
-first.
+change freely; nor are the folders by day and the index of values, so
+`folderDayKey` and `Repository.ValueIndex` can change freely too.) A
+change to how a file's exif is read needs a new `BExifRevision` too (see
+below), as a scan reads the binary exif cache first.
 
 The names of library types are part of the shape too, so a resolver
 upgrade can change the hash with no change to the code; update it then

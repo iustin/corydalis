@@ -70,6 +70,7 @@ module Repository
   , setRepoDirs
   , repoExif
   , setRepoExif
+  , repoValueIndex
   , FoldersByDay
   , folderDayKey
   , startupRepository
@@ -147,6 +148,7 @@ import           System.Posix.Types
 import           Compat.Orphans          ()
 import           Exif
 import           Import.NoFoundation     hiding (fileName, fileSize, path)
+import           Repository.ValueIndex
 import           Stats                   (CameraInfo (..), DateRange,
                                           Occurrence (..), mergeMinMaxPair,
                                           ocFromSize)
@@ -608,6 +610,9 @@ data Repository = Repository
   , repoStats     :: !RepoStats
   , libraryExif   :: !GroupExif
     -- ^ The statistics of all the pictures: see 'setRepoExif'.
+  , libraryValues :: !ValueIndex
+    -- ^ The distinct values of the text fields, from the folders and
+    -- from the statistics: see 'repoValueIndex'.
   , repoStatus    :: !RepoStatus
   , repoSerial    :: !Int
   } deriving (Show)
@@ -620,7 +625,8 @@ repoDirs = foldersByName
 repoDirsByDay :: Repository -> FoldersByDay
 repoDirsByDay = foldersByDay
 
--- | Sets the folders of a repository, in both orders. This is the only
+-- | Sets the folders of a repository, in both orders, and their names
+-- and those of their events in the index of values. This is the only
 -- way to set them. The folders must be keyed by their names
 -- ('pdName'), as 'Repository.Build.addDirToRepo' keys them: the
 -- folders by day are keyed by those names too.
@@ -628,19 +634,41 @@ setRepoDirs :: RepoDirs -> Repository -> Repository
 setRepoDirs dirs repo =
   repo { foldersByName = dirs
        , foldersByDay =
-           Map.fromList [ (folderDayKey dir, dir) | dir <- Map.elems dirs ]
+           Map.fromList [ (folderDayKey dir, dir) | dir <- folders ]
+       , libraryValues =
+           indexEventNames (Set.toList events) .
+           indexFolderNames (map pdName folders) $ libraryValues repo
        }
+  where
+    folders = Map.elems dirs
+    -- Each name once, however many folders declare the event.
+    events = Set.fromList [ eventName event
+                          | dir <- folders
+                          , Just event <- [taggedEvent (pdEvent dir)] ]
 
 -- | The statistics of all the pictures of the library.
 repoExif :: Repository -> GroupExif
 repoExif = libraryExif
 
--- | Sets the statistics of all the pictures of the library. This is
--- the only way to set them. They are to be those of its folders
--- ('repoGlobalExif'), which searches rely on (see
--- 'Indexer.findsInLibrary').
+-- | Sets the statistics of all the pictures of the library, and their
+-- values in the index of values. This is the only way to set them.
+-- They are to be those of its folders ('repoGlobalExif'), which
+-- searches rely on (see 'Indexer.findsInLibrary').
 setRepoExif :: GroupExif -> Repository -> Repository
-setRepoExif exif repo = repo { libraryExif = exif }
+setRepoExif exif repo =
+  repo { libraryExif   = exif
+       , libraryValues = indexStatistics exif (libraryValues repo)
+       }
+
+-- | The distinct values of the text fields of the library, for a
+-- search that asks whether any value of a field contains a text.
+--
+-- The index is always that of the library's folders and statistics:
+-- 'setRepoDirs' and 'setRepoExif' are the only ways to set those, and
+-- each sets its part of the index. It is not kept in the repository
+-- cache: a library read from there gets it from the same two.
+repoValueIndex :: Repository -> ValueIndex
+repoValueIndex = libraryValues
 
 instance NFData Repository where
   rnf Repository{..} =
@@ -650,6 +678,7 @@ instance NFData Repository where
     Map.foldrWithKey (\key _ rest -> rnf key `seq` rest) () foldersByDay `seq`
     rnf repoStats `seq`
     rnf libraryExif `seq`
+    rnf libraryValues `seq`
     rnf repoStatus `seq`
     rnf repoSerial
 
@@ -662,15 +691,17 @@ startupRepository =
               , foldersByDay  = Map.empty
               , repoStats     = def
               , libraryExif   = def
+              , libraryValues = def
               , repoStatus    = def
               , repoSerial    = 0
               }
 
 -- | What the repository cache holds of a repository: all of it but the
--- folders by day, which 'fromStored' builds again from the folders by
--- name. A new field of 'Repository' is stored only if it gets a field
--- here too; 'fromStored' names every field of 'Repository', so that
--- the compiler asks where a new one comes from.
+-- folders by day and the index of values, which 'fromStored' builds
+-- again from the folders by name and from the statistics. A new field
+-- of 'Repository' is stored only if it gets a field here too;
+-- 'fromStored' names every field of 'Repository', so that the
+-- compiler asks where a new one comes from.
 data StoredRepository = StoredRepository
   { srDirs   :: !RepoDirs
   , srStats  :: !RepoStats
@@ -691,15 +722,17 @@ toStored repo =
                    , srSerial = repoSerial repo
                    }
 
--- | The repository that the cache holds, with its folders by day.
+-- | The repository that the cache holds, with its folders by day and
+-- its index of values.
 fromStored :: StoredRepository -> Repository
 fromStored stored =
   -- Every field is named, so that the compiler asks for a new one.
-  setRepoDirs (srDirs stored)
+  setRepoExif (srExif stored) . setRepoDirs (srDirs stored) $
     Repository { foldersByName = Map.empty
                , foldersByDay  = Map.empty
                , repoStats     = srStats stored
-               , libraryExif   = srExif stored
+               , libraryExif   = def
+               , libraryValues = def
                , repoStatus    = srStatus stored
                , repoSerial    = srSerial stored
                }
@@ -1112,9 +1145,9 @@ repoProblems =
 -- such as 'Repository.Build.guessedDates') are loaded as they are,
 -- and wouldn't match them. (A change to how a file's exif is read
 -- needs a new 'Exif.BExifRevision' too, as a scan reads the binary
--- exif cache first.) The folders by day aren't stored, but built
--- again on every load, so a change to 'folderDayKey' needs no
--- renaming.
+-- exif cache first.) The folders by day and the index of values
+-- aren't stored, but built again on every load, so a change to
+-- 'folderDayKey' or to "Repository.ValueIndex" needs no renaming.
 data CacheRevision = CacheRevision4
   deriving (Show, Eq, Generic, Data)
 

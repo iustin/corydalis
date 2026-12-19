@@ -28,8 +28,10 @@ import           Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Map         as Map
 import qualified Data.Store
 
+import           Exif               (GroupExif (..))
 import           Repository
 import           Repository.Encoding
+import           Repository.ValueIndex
 import           TestImport
 import           Utils.Timestamp (Timestamp (..))
 
@@ -83,6 +85,18 @@ spec = parallel $ withConfig $ do
           decoded = either (const Nothing) (Just . fromStored . snd)
                       (decodeRepository (encodeRepository (config, repo)))
       map pdName . Map.elems . repoDirsByDay <$> decoded `shouldBe` Just ["c", "b", "a"]
+    it "build the index of values again" $ \config -> do
+      -- With a value from each of its sources: a folder's name, its
+      -- event, and the statistics.
+      let exif = def { gExifCities = Map.singleton (Just (mkSym "Oslo")) 1 }
+          repo = setRepoExif exif (snd (sampleRepository config))
+          values = repoValueIndex repo
+          decoded = either (const Nothing) (Just . fromStored . snd)
+                      (decodeRepository (encodeRepository (config, repo)))
+      map (\field -> field values == foldedValues [])
+          [viFolders, viEvents, viCities]
+        `shouldBe` [False, False, False]
+      repoValueIndex <$> decoded `shouldBe` Just values
     it "refuse another format version" $ \config -> do
       let encoded = encodeRepository (sampleRepository config)
       decodeShown (otherCacheVersion encoded) `shouldBe` Nothing
