@@ -249,7 +249,9 @@ and not with its table:
 An alternative that finds something stops at the first picture or
 folder found. One that finds nothing is asked of every folder, and of
 the pictures where the folders can't answer for them (a negation, a
-type, a status, a file name), which is most of the cost. So the most
+type, a status, a file name), which is most of the cost. (Since
+2026-12-19 the folders answer for the type, the status and the
+problems too, from their counts and statistics.) So the most
 that choosing costs is for a search at the limit of its size with
 alternatives that find nothing: about 1.5 s for fifteen words, and
 2.4 s for the values of a field. The search itself costs most when

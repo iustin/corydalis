@@ -822,6 +822,13 @@ nameStatsSearch (OpEqual v) =
 nameStatsSearch (OpFuzzy f) =
   statsHasKey (fuzzyMatch f . deSymbolizeItem')
 
+-- | NameStats search function for texts, as 'nameStatsSearch' for
+-- symbolized ones.
+textStatsSearch :: StrOp -> NameStats ShortText -> Bool
+textStatsSearch OpMissing   = statsAnyKey isNothing
+textStatsSearch (OpEqual v) = statsHasKey (== v)
+textStatsSearch (OpFuzzy f) = statsHasKey (fuzzyMatch f)
+
 -- | Whether a value present in the statistics (with a count above
 -- zero) passes a test, the missing value counting as 'Nothing'. The
 -- fold stops at the first value that does.
@@ -956,9 +963,8 @@ folderSearchFunction (Iso n) =
 folderSearchFunction (FocalLength n) =
   numStatsSearch n . gExifFocalLengths . pdExif
 
--- TODO: cache folder problems?
-folderSearchFunction a@(Problem _) =
-  imagesMatchAtom a . pdImages
+folderSearchFunction (Problem p) =
+  textStatsSearch p . pdProblems
 
 -- A folder is of unknown type also if it has untracked files, which
 -- 'typeCount' counts with the entries of unknown type.
@@ -1778,9 +1784,9 @@ folderMayMatch (Any as) =
 -- it, which its negation finds.
 folderMayMatch (Not _)        = const True
 folderMayMatch ConstTrue      = const True
-folderMayMatch (Problem _)    = const True
 folderMayMatch (FileName _)   = const True
 folderMayMatch (PhysicalFocalLength _) = const True
+folderMayMatch a@(Problem _)  = folderSearchFunction a
 folderMayMatch a@(Type _)     = folderSearchFunction a
 folderMayMatch a@(Status _)   = folderSearchFunction a
 folderMayMatch a@(Country _)  = folderSearchFunction a
