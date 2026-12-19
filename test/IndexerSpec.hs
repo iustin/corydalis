@@ -1338,11 +1338,19 @@ spec = parallel $ do
       it ("finds a folder by its " <> name <> " statistics as its pictures, for any values") $
         forAll (genStatsFolder (genStatsExif anyShortText arbitrary arbitrary)) $ \dir ->
         forAll (atomOf (anyValues dir)) (findsAsPictures dir)
-    prop "finds a folder by type or status exactly when one of its pictures matches" $
+    prop "finds a folder by problem as its pictures, for any warnings" $
+      forAll (genNamedFolder "a" genWarningsExif) $ \dir ->
+      -- The folder's own problems, and any texts.
+      let names = [ p | img <- Map.elems (pdImages dir), p <- Set.toList (imgProblems img) ]
+          value = oneof (fmap TS.fromText anyShortText : map return names)
+      in forAll (oneof [ Problem . OpEqual <$> value
+                       , Problem . OpFuzzy . makeFuzzy . TS.toText <$> value
+                       , return (Problem OpMissing) ]) $ \atom ->
+           folderSearchFunction atom dir `shouldBe` any (imageSearchFunction atom) (pdImages dir)
+    prop "finds a folder by type, status or problem exactly when one of its pictures matches" $
       withMaxSuccess 500 $
       forAll (genSearchFolder "a") $ \dir ->
-      forAll (oneof [ Type <$> elements [MediaUnknown, MediaImage, MediaMovie]
-                    , Status <$> elements [minBound .. maxBound] ]) $ \atom ->
+      forAll (genSearchTerm `suchThat` (any (`elem` [TType, TStatus, TProblem]) . atomSymbols)) $ \atom ->
         -- A folder is also of unknown type for its untracked files.
         folderSearchFunction atom dir `shouldBe`
           (atom == Type MediaUnknown && not (null (pdUntracked dir)))
@@ -1620,7 +1628,7 @@ spec = parallel $ do
       withMaxSuccess 1000 $
       forAll (genSearchFolder "a") $ \dir ->
       -- The terms on which it gives no answer ('True').
-      let answered = (`notElem` [[TPhysicalFocalLength], [TProblem]]) . atomSymbols
+      let answered = (/= [TPhysicalFocalLength]) . atomSymbols
       in forAll (genSearchTerm `suchThat` answered) $ \atom ->
            folderMayMatch atom dir === folderSearchFunction atom dir
     prop "leaves the pictures found by a search as when testing each of them" $
