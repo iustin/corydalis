@@ -1359,13 +1359,8 @@ typeStats repo =
 -- | Gets status stastics from repository statistics.
 statusStats :: Repository -> NameStats Text
 statusStats (rsPicStats . repoStats -> stats) =
-  Map.fromList . map (\(s, f) -> (Just $ showImageStatus s,
-                                  fromIntegral $ f stats)) $
-  [ (ImageOrphaned,    sOrphaned)
-  , (ImageStandalone,  sStandalone)
-  , (ImageUnprocessed, sRaw)
-  , (ImageProcessed,   sProcessed)
-  ]
+  Map.fromList [ (Just (showImageStatus s), fromIntegral (statusCount s stats))
+               | s <- [minBound .. maxBound] ]
 
 fClassStats :: Repository -> NameStats Text
 fClassStats =

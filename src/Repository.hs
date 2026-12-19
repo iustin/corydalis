@@ -84,6 +84,7 @@ module Repository
   , zeroStats
   , totalStatsSize
   , totalStatsCount
+  , statusCount
   , sumStats
   , updateStatsWithPic
   , computeImagesStats
@@ -781,6 +782,15 @@ totalStatsCount stats =
   sRaw stats + sStandalone stats + sProcessed stats
          + sOrphaned stats + sUntracked stats
          + sMovies stats
+
+-- | The number of pictures of a status in the statistics. Movies and
+-- entries of unknown type are not counted by status (see
+-- 'updateStatsWithPic').
+statusCount :: ImageStatus -> Stats -> Int
+statusCount ImageOrphaned    = sOrphaned
+statusCount ImageStandalone  = sStandalone
+statusCount ImageUnprocessed = sRaw
+statusCount ImageProcessed   = sProcessed
 
 sumStats :: Stats -> Stats -> Stats
 sumStats (Stats r1 s1 p1 h1 u1 m1 rs1 ps1 ss1 sd1 us1 ms1 sc1 sl1 sp1 sdr1)
