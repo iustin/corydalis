@@ -751,6 +751,47 @@ spec = parallel $ do
         genTextList values =
           (anyAtom <$> listOf (genTextTerm values))
             `suchThatMap` withAlternatives
+        -- The fields that the library's index of values has.
+        indexedFields = [ Country, Province, City, Location, Person
+                        , Keyword, Title, Caption, Camera, Lens, Folder
+                        , Event ]
+        -- A list of alternatives, of terms that ask one of these
+        -- fields to contain a text of a generator.
+        genContainsList genText =
+          (anyAtom <$> listOf (elements indexedFields <*>
+                               (OpFuzzy . makeFuzzy <$> genText)))
+            `suchThatMap` withAlternatives
+        -- A folder whose name, event and pictures' values are texts
+        -- of a generator.
+        genFolderOf genText = do
+          name <- TS.fromText <$> genText
+          dir <- genNamedFolder name
+                   (genStatsExif genText arbitrary arbitrary)
+          curation <- oneof
+            [ genEventCuration
+            , Tagged "c.yaml" . (`explicitEvent` []) . TS.fromText
+                <$> genText ]
+          return dir { pdEvent = curation }
+        -- A short text of two letters and a line break, so that such
+        -- texts often contain each other, line breaks included.
+        genOfFew = Text.pack <$> resize 3 (listOf (elements "ab\n"))
+        -- The names of folders, the names of their events and the
+        -- texts of their pictures.
+        libraryTexts dirs =
+          concat [ TS.toText (pdName dir)
+                   : maybe [] (pure . TS.toText . eventName)
+                       (taggedEvent (pdEvent dir))
+                   ++ folderTexts dir
+                 | dir <- dirs ]
+        -- A part of one of the given texts, in the same case or in
+        -- another, or any short text.
+        genPartOf texts = oneof $
+          anyShortText :
+          [ do text <- elements texts
+               part <- elements (Text.inits text) >>= elements . Text.tails
+               recase <- elements [id, Text.toUpper, Text.toLower]
+               return (recase part)
+          | not (null texts) ]
         leavesFound library (atom, alternatives) =
           foundAlternatives library atom ===
             case filter (finds library) alternatives of
@@ -840,6 +881,77 @@ spec = parallel $ do
       in forAll (mapM (`genNamedFolder` genAnyExif) ["a", "b"]) $ \dirs ->
          forAll (elements dirs >>= genTextList . anyValues)
            (leavesFound (testRepo dirs))
+    it "asks the library's own values whether a field contains a text" $ do
+      -- With the statistics of another library, and so with the
+      -- index of their values: of one picture that has a value of its
+      -- own in each of these fields. Each text is a part of one of
+      -- them, in any case.
+      let rich = testRepo [yearsDir "rich" 2020 [richExif]]
+          mismatched = setRepoExif (repoExif rich) repo
+          containing = OpFuzzy . makeFuzzy
+          fields =
+            [ (Country, ["PAI"]), (Province, ["dalus"])
+            , (City, ["SEVILLE"]), (Location, ["zar"])
+            , (Person, ["jan"]), (Keyword, ["CAST"])
+            , (Title, ["mer t"]), (Caption, ["HOT"])
+            , (Camera, ["z6"]), (Lens, ["cron", "MM F/"]) ]
+          -- Also a part of the country of the folders, which is not
+          -- found.
+          parts = "hil" : concatMap snd fields
+      forM_ fields $ \(field, own) ->
+        foundAlternatives mismatched (Any (map (field . containing) parts))
+          `shouldBe` anyAtom (map (field . containing) own)
+    it "finds a part of the name of a folder and of an event, in any case" $ do
+      let named = Folder . OpFuzzy . makeFuzzy
+          event = Event . OpFuzzy . makeFuzzy
+          library = testRepo [spainDir, blankDir]
+      foundAlternatives library
+        (Any [named "PAI", named "joh", named "lan", laos])
+        `shouldBe` Any [named "PAI", named "lan"]
+      foundAlternatives library (Any [event "JOH", event "pai", laos])
+        `shouldBe` event "JOH"
+    it "finds a text with a line break in a value that has it, and not across two values" $ do
+      let caption = Caption . OpFuzzy . makeFuzzy
+          named = Folder . OpFuzzy . makeFuzzy
+          event = Event . OpFuzzy . makeFuzzy
+          lines2 = def { exifCaption = Just (mkSym "At dusk\nby the sea") }
+          -- A folder and an event with a line break in their names,
+          -- and two more folders, of which one has an event.
+          tomAndJerry = Tagged "c.yaml" (explicitEvent "Tom\nJerry" [])
+          broken = (yearsDir "up\ndown" 2020 [lines2])
+                     { pdEvent = tomAndJerry }
+          library = testRepo [ broken, yearsDir "b" 2020 [richExif]
+                             , spainDir ]
+      -- The other caption is "A hot day": the second and the third
+      -- text are found in no caption, but from the end of one to the
+      -- start of the other, in either order.
+      foundAlternatives library
+        (Any [ caption "DUSK\nby", caption "sea\na hot"
+             , caption "day\nat dusk", caption "sea" ])
+        `shouldBe` Any [caption "DUSK\nby", caption "sea"]
+      -- The other folders are "2020-01-01 b" and "spain".
+      foundAlternatives library
+        (Any [named "UP\ndo", named "down\n2020", named "b\n2020", laos])
+        `shouldBe` named "UP\ndo"
+      foundAlternatives library
+        (Any [named "down\nspain", named "b\nspain", laos])
+        `shouldBe` Any [named "down\nspain", named "b\nspain", laos]
+      -- The other event is "John".
+      foundAlternatives library
+        (Any [event "TOM\nj", event "jerry\njohn", event "john\ntom", laos])
+        `shouldBe` event "TOM\nj"
+    prop "leaves, of terms that ask a field to contain a text, those that find something, or all" $
+      forAll genLibrary $ \library ->
+      forAll (genContainsList
+                (elements ["an", "o", "x", "A", "RO", "b", "", "b\n", "n\n"]))
+        (leavesFound library)
+    prop "does the same for any folders, events and values, and parts of them" $
+      forAll (listOf (genFolderOf anyShortText)) $ \dirs ->
+      forAll (genContainsList (genPartOf (libraryTexts dirs)))
+        (leavesFound (testRepo dirs))
+    prop "does the same for texts with line breaks that often contain each other" $
+      forAll (listOf (genFolderOf genOfFew)) $ \dirs ->
+      forAll (genContainsList genOfFew) (leavesFound (testRepo dirs))
     it "keeps a search without alternatives, whatever it finds" $
       forM_ [ConstTrue, laos, Not laos, All [laos, year 2030], Any []] $
         \atom -> foundAlternatives repo atom `shouldBe` atom

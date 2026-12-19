@@ -124,6 +124,7 @@ import           Exif.StepGroup
 import           Indexer.Atom
 import           Repository
 import           Repository.State
+import           Repository.ValueIndex
 
 import           Types                       hiding (Event (..))
 import           Types                       (eventName)
@@ -1843,42 +1844,68 @@ foldersFoundByDay atom repo =
 searchFindsFolders :: Atom -> [PicDir] -> Bool
 searchFindsFolders atom = any (folderSearchFunction atom)
 
--- | Whether a term on a text field whose values the statistics keep
--- finds anything, by the library's own statistics ('repoExif') and
--- without going over its folders: whether the library has the value
--- asked for, or, for a missing value, a picture without one. No
--- answer ('Nothing') for any other term, which the folders are to be
--- asked.
+-- | Whether a term on a text field finds anything, where the
+-- library's index of values or its statistics can tell without going
+-- over its folders: whether the library has the value asked for, or,
+-- for a missing value, a picture without one. No answer ('Nothing')
+-- for any other term, which the folders are to be asked.
 --
--- A folder answers each of these terms from its statistics alone
--- ('folderSearchFunction'), which are those of its pictures, and the
--- library's statistics are the sum of its folders'
--- ('Repository.repoGlobalExif', set by the scan). So the answer is
--- that of asking every folder and every picture. A value that many
--- folders share is tested once, and a value that the library doesn't
--- have is known to be missing without a pass over the folders.
+-- A term that asks a field to contain a text is answered by the
+-- library's index of values ('repoValueIndex'), which has the values
+-- of the field with their case folded, as one text. The index has
+-- the fields whose values the statistics keep, except the flash
+-- mode, and the names of the folders and of their declared events.
+-- It has no answer for a text with a line break ('valuesContain'),
+-- which is then asked as any other term of its field.
+--
+-- Any other term on a field whose values the statistics keep is
+-- answered by the library's statistics ('repoExif'), value by value.
+--
+-- A folder answers each of these terms from its statistics, its name
+-- or its event alone ('folderSearchFunction'). The library's
+-- statistics are the sum of its folders' ('Repository.repoGlobalExif',
+-- set by the scan), and its index is that of its statistics and
+-- folders. So the answer is that of asking every folder and every
+-- picture. A value that many folders share is tested once, and a
+-- value that the library doesn't have is known to be missing without
+-- a pass over the folders.
 libraryHasValue :: Repository -> Atom -> Maybe Bool
 libraryHasValue repo = has
   where
     exif = repoExif repo
-    among field op = Just (nameStatsSearch op (field exif))
-    has (Country loc)    = among gExifCountries loc
-    has (Province loc)   = among gExifProvinces loc
-    has (City loc)       = among gExifCities loc
-    has (Location loc)   = among gExifLocations loc
-    has (Person who)     = among gExifPeople who
-    has (Keyword k)      = among gExifKeywords k
-    has (Title t)        = among gExifTitles t
-    has (Caption c)      = among gExifCaptions c
-    has (Camera c)       = among gExifCameras c
-    has (Lens l)         = Just (nameStatsSearch l (gExifLenses exif) ||
-                                 nameStatsSearch l (gExifLensSpecs exif))
-    has (FlashMode m)    = among gExifFlashMode m
-    -- The other text fields, which no statistics keep: a folder is
-    -- asked by its name and by its event, and each picture by its
-    -- problems and by its file name.
-    has (Folder _)       = Nothing
-    has (Event _)        = Nothing
+    indexed = repoValueIndex repo
+    -- The answer of a field of the index, for a term that asks to
+    -- contain a text.
+    contained field (OpFuzzy typed) =
+      valuesContain (unFuzzyToText typed) (field indexed)
+    contained _ (OpEqual _)         = Nothing
+    contained _ OpMissing           = Nothing
+    among stats field op =
+      Just (fromMaybe (nameStatsSearch op (stats exif)) (contained field op))
+    has (Country loc)    = among gExifCountries viCountries loc
+    has (Province loc)   = among gExifProvinces viProvinces loc
+    has (City loc)       = among gExifCities viCities loc
+    has (Location loc)   = among gExifLocations viLocations loc
+    has (Person who)     = among gExifPeople viPeople who
+    has (Keyword k)      = among gExifKeywords viKeywords k
+    has (Title t)        = among gExifTitles viTitles t
+    has (Caption c)      = among gExifCaptions viCaptions c
+    has (Camera c)       = among gExifCameras viCameras c
+    has (Lens l)         =
+      Just (fromMaybe (nameStatsSearch l (gExifLenses exif) ||
+                       nameStatsSearch l (gExifLensSpecs exif))
+                      (contained viLenses l))
+    -- A field of a few fixed words, which a plain word is not
+    -- searched in: the index doesn't have it.
+    has (FlashMode m)    = Just (nameStatsSearch m (gExifFlashMode exif))
+    -- The names of the folders and of their events, which no
+    -- statistics keep: the index has them, and any other term on
+    -- them is asked of the folders.
+    has (Folder name)    = contained viFolders name
+    has (Event name)     = contained viEvents name
+    -- The other text fields, which neither the statistics nor the
+    -- index keep: each picture is asked by its problems and by its
+    -- file name.
     has (Problem _)      = Nothing
     has (FileName _)     = Nothing
     -- The fields whose values are not text are asked of the folders:
@@ -1913,11 +1940,11 @@ libraryHasValue repo = has
 -- search, each on its own, whatever the other terms of the search
 -- are (see 'foundAlternatives' and 'withoutUnfound').
 --
--- A term on a text field that the statistics keep is asked of the
--- library's statistics ('repoExif'), which must be those of its
--- folders (see 'libraryHasValue'); any other search is asked of the
--- folders, and of their pictures where a folder can't answer for
--- them.
+-- A term on a text field that the library's index of values or its
+-- statistics keep is asked of them (see 'libraryHasValue'); the
+-- statistics ('repoExif') must be those of the library's folders.
+-- Any other search is asked of the folders, and of their pictures
+-- where a folder can't answer for them.
 findsInLibrary :: Repository -> Atom -> Bool
 findsInLibrary repo = finds
   where

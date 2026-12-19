@@ -3,7 +3,8 @@
 Date: 2026-12-17. Status: accepted. Extended on 2026-12-17 with [the
 alternatives that find
 nothing](#the-alternatives-that-find-nothing-2026-12-17), and on
-2026-12-19 with the library's statistics and the search that runs.
+2026-12-19 with the library's statistics, the search that runs and
+the index of values.
 
 ## Context
 
@@ -292,7 +293,7 @@ where every picture has one:
 
 With a caption on every picture, the captions are most of the
 library's distinct values, and each of them is still read and
-compared for every word.
+compared for every word. (The index of values, below, ends that.)
 
 **Since 2026-12-19, a search also runs without the alternatives that
 find nothing.** The searches that list the pictures and the folders
@@ -332,6 +333,72 @@ as pictures where they took 105 to 222 ms. The last row is the kind
 of search that stays slow: nearly all its alternatives find
 something, so little is left out.
 
+**Since 2026-12-19, an index of the library's distinct values
+answers whether a field has a value that contains a text.** A plain
+word is that question for each of twelve text fields: the ten whose
+values the statistics keep (all those above but the flash mode), the
+names of the folders and the names of their declared events. For
+each of the twelve the library keeps its distinct values as one
+text: each value with its case folded once, as a search folds it,
+and with a line break after it (`Repository.ValueIndex`). The
+question is then one search of the typed text in the text of the
+field, where the statistics fold and compare each value again for
+every word, and where the folders were asked one by one about their
+names and their events.
+
+The line breaks keep a text from being found across two values. A
+text that has a line break itself gets no answer from the index, as
+a value may have line breaks too: such a term is asked of the
+statistics or of the folders, as are the terms that compare a value
+whole and those that ask for a missing value.
+
+The index is a part of the library in memory. The functions that set
+the folders and the statistics of a library (`setRepoDirs`,
+`setRepoExif`) are the only ways to set them, and each sets its part
+of the index, so the index is always that of the library that holds
+it. The repository cache doesn't store it: a library read from the
+cache gets its index from the same two functions, so the format of
+the cache is as it was.
+
+One text for each field was chosen over an index of the words of the
+values. Both were measured on 200,000 generated values, for a list
+of the values that contain what is being typed, which the search box
+may show later: the index of words answered somewhat faster, but
+took 1.2 seconds to build and 58 MB, where the texts took 49 ms and
+less than 10 MB. The texts are searched by the `text` library's own
+search.
+
+Choosing, on the generated library of the tables above. The column
+of the statistics is that of the table above; the column of the
+index is a later run of the same program on the same library:
+
+| Search | Captions | With the statistics | With the index |
+|--------|----------|---------------------|----------------|
+| One plain word, of nine tried | on one in four | 0.4 to 10 ms | 0.4 ms at most |
+| One plain word, of nine tried | on all | 0.4 to 50 ms | 2.0 ms at most |
+| Eleven words that the library has | on one in four | 45 ms | 2.7 ms |
+| Eleven words that the library has | on all | 283 ms | 12 ms |
+| Fifteen words that nothing has | on one in four | 53 ms | 5.1 ms |
+| Fifteen words that nothing has | on all | 400 ms | 23 ms |
+
+A search that runs asks its alternatives the same question, so its
+first run gains as well. With a caption on one picture in four
+(pictures, then folders; the first column is that of the table
+above, the second is from the later run):
+
+| Search | With the statistics | With the index |
+|--------|---------------------|----------------|
+| A plain word that is a country, of 6,700 pictures in 134 folders | 24 ms, 9 ms | 9 ms, 0.8 ms |
+| A word that nothing has | 9 ms, 9 ms | 0.2 ms, 0.1 ms |
+| Eleven words that the library has, but nothing has together | 9 ms, 8 ms | 1.8 ms, 1.2 ms |
+| Fifteen words that nothing has | 6 ms, 5 ms | 0.7 ms, 0.6 ms |
+
+Building the index took 17 ms where one picture in four has a
+caption (27,350 distinct values, 1 MB of text) and 63 ms where every
+picture has one (103,350 values, 4 MB). It is built when a scan
+ends, before its library is shown, and when a library is read from
+the cache.
+
 ### Consequences
 
 - A search without alternatives is chosen for without looking at the
@@ -340,7 +407,9 @@ something, so little is left out.
 - A typed word costs a look at the library for each of its fields
   before its page is chosen, about a fifth of what the quick search
   takes for the same; the pages of the search after that don't choose
-  again. (Since 2026-12-19 the search that runs asks its alternatives
-  once more, which the timings of that date include.)
+  again. (Since 2026-12-19 the library's statistics, and then its
+  index of values, answer most of these looks, and the search that
+  runs asks its alternatives once more: the tables of that date have
+  what both cost.)
 - Where a search with alternatives leads can change as the library
   does. What it finds doesn't depend on that.
