@@ -1834,11 +1834,79 @@ foldersFoundByDay atom =
 searchFindsFolders :: Atom -> [PicDir] -> Bool
 searchFindsFolders atom = any (folderSearchFunction atom)
 
+-- | Whether a term on a text field whose values the statistics keep
+-- finds anything, by the library's own statistics ('repoExif') and
+-- without going over its folders: whether the library has the value
+-- asked for, or, for a missing value, a picture without one. No
+-- answer ('Nothing') for any other term, which the folders are to be
+-- asked.
+--
+-- A folder answers each of these terms from its statistics alone
+-- ('folderSearchFunction'), which are those of its pictures, and the
+-- library's statistics are the sum of its folders'
+-- ('Repository.repoGlobalExif', set by the scan). So the answer is
+-- that of asking every folder and every picture. A value that many
+-- folders share is tested once, and a value that the library doesn't
+-- have is known to be missing without a pass over the folders.
+libraryHasValue :: Repository -> Atom -> Maybe Bool
+libraryHasValue repo = has
+  where
+    exif = repoExif repo
+    among field op = Just (nameStatsSearch op (field exif))
+    has (Country loc)    = among gExifCountries loc
+    has (Province loc)   = among gExifProvinces loc
+    has (City loc)       = among gExifCities loc
+    has (Location loc)   = among gExifLocations loc
+    has (Person who)     = among gExifPeople who
+    has (Keyword k)      = among gExifKeywords k
+    has (Title t)        = among gExifTitles t
+    has (Caption c)      = among gExifCaptions c
+    has (Camera c)       = among gExifCameras c
+    has (Lens l)         = Just (nameStatsSearch l (gExifLenses exif) ||
+                                 nameStatsSearch l (gExifLensSpecs exif))
+    has (FlashMode m)    = among gExifFlashMode m
+    -- The other text fields, which no statistics keep: a folder is
+    -- asked by its name and by its event, and each picture by its
+    -- problems and by its file name.
+    has (Folder _)       = Nothing
+    has (Event _)        = Nothing
+    has (Problem _)      = Nothing
+    has (FileName _)     = Nothing
+    -- The fields whose values are not text are asked of the folders:
+    -- of them, a plain word is searched in the dates and in the kinds
+    -- of events alone, which a folder answers cheaply.
+    has (Year _)         = Nothing
+    has (Season _)       = Nothing
+    has (Month _)        = Nothing
+    has (Day _)          = Nothing
+    has (FStop _)        = Nothing
+    has (ShutterSpeed _) = Nothing
+    has (Iso _)          = Nothing
+    has (FocalLength _)  = Nothing
+    has (PhysicalFocalLength _) = Nothing
+    has (Type _)         = Nothing
+    has (Status _)       = Nothing
+    has (FClass _)       = Nothing
+    has (Rating _)       = Nothing
+    has (PplCnt _)       = Nothing
+    has (KwdCnt _)       = Nothing
+    has (FlashSrc _)     = Nothing
+    has (Megapixels _)   = Nothing
+    has (EventKind _)    = Nothing
+    -- Not a term on a field: a negation or a list is asked as it is.
+    has (Not _)          = Nothing
+    has (All _)          = Nothing
+    has (Any _)          = Nothing
+    has ConstTrue        = Nothing
+
 -- | A search without the alternatives that find nothing in the
 -- library. Of each list of alternatives in it, those stay that match
 -- a picture or a folder, each asked on its own, whatever the other
 -- terms of the search are; where none of them does, they all stay.
--- The result is in the canonical form if the search is.
+-- The result is in the canonical form if the search is. A term on a
+-- text field that the statistics keep is asked of the library's
+-- statistics ('repoExif'), which must be those of its folders (see
+-- 'libraryHasValue').
 --
 -- The lists are those among the terms that must all match, and those
 -- under a negation. An alternative is asked as it is, and a list
@@ -1857,11 +1925,16 @@ foundAlternatives :: Repository -> Atom -> Atom
 foundAlternatives repo = found
   where
     dirs = Map.elems (repoDirs repo)
+    hasValue = libraryHasValue repo
+    -- A term on a text field whose values the statistics keep is
+    -- answered by the library's statistics (see 'libraryHasValue'),
+    -- any other alternative by the folders.
+    finds atom = fromMaybe (foldersFind atom) (hasValue atom)
     -- A folder that the search finds is one whose pictures may match
     -- (see 'folderMayMatch'), so a folder that fails that test is
     -- asked nothing more: for most terms, one test of each folder
     -- says that an alternative finds nothing.
-    finds atom =
+    foldersFind atom =
       let folder = folderSearchFunction atom
           picture = imageSearchFunction atom
           mayMatch = folderMayMatch atom

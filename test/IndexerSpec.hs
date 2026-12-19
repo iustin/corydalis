@@ -741,6 +741,21 @@ spec = parallel $ do
           AnyOf alternatives -> Just (a, alternatives)
           _                  -> Nothing
         genCanonical = canonicalForm <$> genSearchAtom
+        -- The symbols whose values are text that the statistics keep.
+        textStatistics = [ TCountry, TProvince, TCity, TLocation, TPerson
+                         , TKeyword, TTitle, TCaption, TCamera, TLens
+                         , TFlashMode ]
+        genTextTerm values = oneof (map snd (statsAtomGens values))
+          `suchThat` (any (`elem` textStatistics) . atomSymbols)
+        -- A list of alternatives, of terms on these fields.
+        genTextList values =
+          (anyAtom <$> listOf (genTextTerm values))
+            `suchThatMap` withAlternatives
+        leavesFound library (atom, alternatives) =
+          foundAlternatives library atom ===
+            case filter (finds library) alternatives of
+              []      -> atom
+              finding -> anyAtom finding
     it "drops the alternatives that find nothing" $ do
       foundAlternatives repo (Any [chile, laos, peru])
         `shouldBe` Any [chile, peru]
@@ -781,6 +796,50 @@ spec = parallel $ do
       folders mixed (Not chile) `shouldBe` []
       images mixed (Not chile) `shouldSatisfy` (not . null)
       foundAlternatives mixed (Any [Not chile, laos]) `shouldBe` Not chile
+    it "asks the library's statistics about a text field, and the folders about a year" $ do
+      -- With the statistics of another library, which has Laos alone,
+      -- in 2020.
+      let elsewhere = yearsRepo [(2020, [(2020, "Laos")])]
+          mismatched = repo { repoExif = repoExif elsewhere }
+      foundAlternatives mismatched (Any [chile, laos, peru]) `shouldBe` laos
+      foundAlternatives mismatched (Any [chile, year 2014, year 2020])
+        `shouldBe` year 2014
+    it "asks the library's statistics about each text field that they keep" $ do
+      -- With the statistics of another library, of one picture that
+      -- has a value of its own in each of these fields.
+      let rich = testRepo [yearsDir "rich" 2020 [richExif]]
+          mismatched = repo { repoExif = repoExif rich }
+          fields =
+            [ (Country, ["Spain"]), (Province, ["Andalusia"])
+            , (City, ["Seville"]), (Location, ["Alcazar"])
+            , (Person, ["Jane"]), (Keyword, ["castle"])
+            , (Title, ["Summer trip"]), (Caption, ["A hot day"])
+            , (Camera, ["Nikon Z6"]), (Lens, ["Summicron", "50mm f/2"])
+            , (FlashMode, ["On"]) ]
+          -- Also the country of the folders, which is not found.
+          values = "Chile" : concatMap snd fields
+      forM_ fields $ \(field, own) ->
+        foundAlternatives mismatched (Any (map (field . OpEqual) values))
+          `shouldBe` anyAtom (map (field . OpEqual) own)
+    it "asks the folders about a file name, a problem and a status" $ do
+      let rich = testRepo [yearsDir "rich" 2020 [richExif]]
+          named = FileName . OpFuzzy . makeFuzzy
+          problem = Problem . OpFuzzy . makeFuzzy
+      foundAlternatives rich (Any [named "1.jpg", named "nine", laos])
+        `shouldBe` named "1.jpg"
+      foundAlternatives rich (Any [problem "truncated", problem "blurry", laos])
+        `shouldBe` problem "truncated"
+      foundAlternatives rich
+        (Any [Status ImageStandalone, Status ImageOrphaned, laos])
+        `shouldBe` Status ImageStandalone
+    prop "leaves of the terms on the text fields of the statistics those that find something, or all" $
+      forAll genLibrary $ \library ->
+      forAll (genTextList pooledValues) (leavesFound library)
+    prop "does the same for any values of these fields" $
+      let genAnyExif = genStatsExif anyShortText arbitrary arbitrary
+      in forAll (mapM (`genNamedFolder` genAnyExif) ["a", "b"]) $ \dirs ->
+         forAll (elements dirs >>= genTextList . anyValues)
+           (leavesFound (testRepo dirs))
     it "keeps a search without alternatives, whatever it finds" $
       forM_ [ConstTrue, laos, Not laos, All [laos, year 2030], Any []] $
         \atom -> foundAlternatives repo atom `shouldBe` atom

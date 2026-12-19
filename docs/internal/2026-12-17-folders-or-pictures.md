@@ -264,6 +264,35 @@ first and the pictures after, as a first version did, took about
 twice as long in the same run: 148 to 308 ms for one word, and 2.7 s
 for the fifteen.
 
+**Since 2026-12-19, the library's statistics answer for the text
+fields that they keep.** An alternative on the country, the
+province, the city, the location, a person, a keyword, the title,
+the caption, the camera, the lens or the flash mode is no longer
+asked of the folders. A folder answers such a term from its
+statistics alone, and the statistics of the whole library are the
+sum of its folders', so the same test on them gives the same answer.
+A value that many folders share is then tested once, and a value
+that the library doesn't have costs no pass over the folders. Every
+other alternative is asked as above.
+
+Choosing, on a generated library of the same size in a run of its
+own (so these compare with each other, not with the table above),
+once where one picture in four has a caption of its own, and once
+where every picture has one:
+
+| Search | Captions | Before | With the statistics |
+|--------|----------|--------|---------------------|
+| One plain word, of nine tried | on one in four | 40 to 91 ms | 0.4 to 10 ms |
+| One plain word, of nine tried | on all | 70 to 150 ms | 0.4 to 50 ms |
+| Eleven words that the library has | on one in four | 648 ms | 45 ms |
+| Eleven words that the library has | on all | 1,046 ms | 283 ms |
+| Fifteen words that nothing has | on one in four | 945 ms | 53 ms |
+| Fifteen words that nothing has | on all | 1,605 ms | 400 ms |
+
+With a caption on every picture, the captions are most of the
+library's distinct values, and each of them is still read and
+compared for every word.
+
 ### Consequences
 
 - A search without alternatives is chosen for without looking at the
