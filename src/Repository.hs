@@ -85,6 +85,7 @@ module Repository
   , totalStatsSize
   , totalStatsCount
   , statusCount
+  , typeCount
   , sumStats
   , updateStatsWithPic
   , computeImagesStats
@@ -791,6 +792,14 @@ statusCount ImageOrphaned    = sOrphaned
 statusCount ImageStandalone  = sStandalone
 statusCount ImageUnprocessed = sRaw
 statusCount ImageProcessed   = sProcessed
+
+-- | The number of entries of a type in the statistics: the pictures
+-- of every status, the movies, or the entries of unknown type together
+-- with the untracked files of the folders (see 'addUntrackedFiles').
+typeCount :: MediaType -> Stats -> Int
+typeCount MediaImage   stats = sum [ statusCount s stats | s <- [minBound .. maxBound] ]
+typeCount MediaMovie   stats = sMovies stats
+typeCount MediaUnknown stats = sUntracked stats
 
 sumStats :: Stats -> Stats -> Stats
 sumStats (Stats r1 s1 p1 h1 u1 m1 rs1 ps1 ss1 sd1 us1 ms1 sc1 sl1 sp1 sdr1)

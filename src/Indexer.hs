@@ -960,11 +960,10 @@ folderSearchFunction (FocalLength n) =
 folderSearchFunction a@(Problem _) =
   imagesMatchAtom a . pdImages
 
-folderSearchFunction (Type MediaUnknown) =
-  \p -> not (null (pdUntracked p)) || imagesMatchAtom (Type MediaUnknown) (pdImages p)
-
-folderSearchFunction a@(Type _) =
-  imagesMatchAtom a . pdImages
+-- A folder is of unknown type also if it has untracked files, which
+-- 'typeCount' counts with the entries of unknown type.
+folderSearchFunction (Type t) =
+  (> 0) . typeCount t . pdStats
 
 folderSearchFunction (Folder f) =
   evalStr f . Just . pdName
@@ -978,9 +977,10 @@ folderSearchFunction a@(FileName _) =
 folderSearchFunction a@(PhysicalFocalLength _) =
   imagesMatchAtom a . pdImages
 
--- TODO: make status smarter based on folder class?
-folderSearchFunction a@(Status _) =
-  imagesMatchAtom a . pdImages
+-- The counts are of pictures only, which alone the search by status
+-- finds (see 'imageSearchFunction').
+folderSearchFunction (Status s) =
+  (> 0) . statusCount s . pdStats
 
 folderSearchFunction (FClass c) =
   (== c) . folderClass
@@ -1779,10 +1779,10 @@ folderMayMatch (Any as) =
 folderMayMatch (Not _)        = const True
 folderMayMatch ConstTrue      = const True
 folderMayMatch (Problem _)    = const True
-folderMayMatch (Type _)       = const True
 folderMayMatch (FileName _)   = const True
 folderMayMatch (PhysicalFocalLength _) = const True
-folderMayMatch (Status _)     = const True
+folderMayMatch a@(Type _)     = folderSearchFunction a
+folderMayMatch a@(Status _)   = folderSearchFunction a
 folderMayMatch a@(Country _)  = folderSearchFunction a
 folderMayMatch a@(Province _) = folderSearchFunction a
 folderMayMatch a@(City _)     = folderSearchFunction a
