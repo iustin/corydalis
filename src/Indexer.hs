@@ -1351,16 +1351,14 @@ getAtoms TMegapixels   = stepGroupBuilder megapixelGroup . gExifMegapixels . rep
 getAtoms TEvent        = stBuilder . eventStats
 getAtoms TEventKind = simpleBuilder eventKindKeyword . eventKindStats
 
--- | Computes type statistics.
+-- | Gets type statistics from repository statistics (see 'typeCount'),
+-- without the types that nothing has.
 typeStats :: Repository -> NameStats MediaType
-typeStats repo =
-  Map.foldl' addUntracked (computePicStats (\i -> [Just $ imgType i]) repo)
-             (repoDirs repo)
-  where
-    addUntracked stats dir =
-      let n = fromIntegral (length (pdUntracked dir))
-      in if n == 0 then stats
-         else Map.insertWith (+) (Just MediaUnknown) n stats
+typeStats (rsPicStats . repoStats -> stats) =
+  Map.fromList [ (Just t, fromIntegral n)
+               | t <- [MediaUnknown, MediaImage, MediaMovie]
+               , let n = typeCount t stats
+               , n > 0 ]
 
 -- | Gets status stastics from repository statistics.
 statusStats :: Repository -> NameStats Text

@@ -1745,6 +1745,12 @@ spec = parallel $ do
                              , problem <- if null problems then [Nothing] else map Just problems ]
         in (map pdProblems dirs, repoProblems (testRepo dirs)) ===
              (map (counted . Map.elems . pdImages) dirs, counted (concatMap (Map.elems . pdImages) dirs))
+    prop "counts the entries of each type, the untracked files as unknown, and no type without any" $
+      forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
+        let counted = Map.fromListWith (+) $
+              [ (showMedia (imgType img), 1) | dir <- dirs, img <- Map.elems (pdImages dir) ] ++
+              [ (showMedia MediaUnknown, 1) | dir <- dirs, _ <- pdUntracked dir ]
+        in Map.fromList [ (k, c) | (Just k, _, _, c) <- getAtoms TType (testRepo dirs) ] === counted
     prop "counts the pictures of each status that its search finds" $
       forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
         let found status = length [ img | dir <- dirs, img <- Map.elems (pdImages dir)
@@ -1811,7 +1817,7 @@ spec = parallel $ do
       [k | (Just k, _, _, _) <- getAtoms TFlashSrc (testRepo [blankDir])]
         `shouldBe` ["none", "external", "any"]
       getAtoms TType populatedRepo `shouldSatisfy` (not . null)
-      let unknownDir = (createTestPicDir "u") { pdUntracked = [simpleFile "SHA1SUMS"] }
+      let unknownDir = finishFolder (createTestPicDir "u") { pdUntracked = [simpleFile "SHA1SUMS"] }
       [c | (Just "unknown", _, _, c) <- getAtoms TType (testRepo [unknownDir])]
         `shouldBe` [1]
       getAtoms TStatus populatedRepo `shouldSatisfy` (not . null)
