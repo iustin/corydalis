@@ -787,7 +787,10 @@ data GroupExif = GroupExif
   , gExifLensSpecs  :: !(NameStats SymbolizedItem)
     -- ^ The specifications of the lenses, which the searches by lens
     -- match as well as their names (see 'gExifLenses').
-  -- TODO: add warnings?
+  , gExifWarnings   :: !(NameStats ShortText)
+    -- ^ The warnings, the pictures without any under 'Nothing', from
+    -- which the problems of the folders and of the library are named
+    -- (see 'Repository.problemStats').
   } deriving (Show, Generic, Data)
 
 instance Store GroupExif
@@ -815,14 +818,15 @@ instance NFData GroupExif where
                       rnf gExifIsos      `seq`
                       rnf gExifFocalLengths `seq`
                       rnf gExifRatings   `seq`
-                      rnf gExifLensSpecs
+                      rnf gExifLensSpecs `seq`
+                      rnf gExifWarnings
 
 instance Default GroupExif where
   def = GroupExif Map.empty Map.empty Map.empty Map.empty
         Map.empty Map.empty Map.empty Map.empty Map.empty Map.empty
         Map.empty Map.empty Map.empty Map.empty Map.empty Map.empty
         Map.empty Map.empty Map.empty Map.empty Map.empty Map.empty
-        Map.empty
+        Map.empty Map.empty
 
 exifLocalCreateDate :: Exif -> Maybe LocalTime
 exifLocalCreateDate = fmap etLocal . exifCreateDate
@@ -853,6 +857,7 @@ addExifToGroup g exif@Exif{..} =
     , gExifFocalLengths = count1 (gExifFocalLengths g) (exifFL35mm >>= equivalentFocalLength)
     , gExifRatings    = count1 (gExifRatings g) exifRating
     , gExifLensSpecs  = count1 (gExifLensSpecs g) (Just $ liSpec exifLens)
+    , gExifWarnings   = foldSet (gExifWarnings g) exifWarning
     }
     where count1 :: (Ord k, Num v) => Map.Map k v -> k -> Map.Map k v
           count1 m k = Map.insertWith (+) k 1 m
@@ -887,6 +892,7 @@ instance Semigroup GroupExif where
     , gExifFocalLengths = gExifFocalLengths g1 `merge` gExifFocalLengths g2
     , gExifRatings    = gExifRatings    g1 `merge` gExifRatings    g2
     , gExifLensSpecs  = gExifLensSpecs  g1 `merge` gExifLensSpecs  g2
+    , gExifWarnings   = gExifWarnings   g1 `merge` gExifWarnings   g2
     }
     where
       merge :: (Ord k, Num v) => Map.Map k v -> Map.Map k v -> Map.Map k v

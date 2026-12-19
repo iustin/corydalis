@@ -26,8 +26,10 @@ module Repository.EncodingSpec (spec) where
 import           Data.Default
 import           Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Map         as Map
+import qualified Data.Set         as Set
 import qualified Data.Store
 
+import           Exif             (Exif (exifWarning))
 import           Repository
 import           Repository.Encoding
 import           TestImport
@@ -43,8 +45,13 @@ sampleRepository config =
                                             , fileCTime = Timestamp c }
       image name files range =
         mkImage config name "test" Nothing Nothing (map file files) Nothing [] [] range MediaImage def
+      -- With a warning, to check that the statistics of the warnings
+      -- are encoded too.
+      warned (name, m, c) =
+        (file (name, m, c)) { fileExif = def { exifWarning = Set.singleton "bad" } }
       dirs = foldl' addImageToRepo Map.empty
-               [ image "d_01" [("d_01.jpg", 1_795_901_627_123_456_789, -1)] Nothing
+               [ mkImage config "d_01" "test" Nothing Nothing
+                   [warned ("d_01.jpg", 1_795_901_627_123_456_789, -1)] Nothing [] [] Nothing MediaImage def
                , image "d_01-02" [("d_01-02.jpg", minBound, maxBound)]
                    (Just (ImageRange "d_" 1 2 2))
                ]
@@ -57,7 +64,8 @@ sampleRepository config =
                       { pdEvent = DayToDay "/src/day/corydalis.yaml"
                       , pdEventErrors = [ EventFileUnused "/out/day/corydalis.yaml"
                                         , EventFileIgnored "/out2/day/corydalis.yaml" "bad" ] })
-  in (config, setRepoDirs declared startupRepository { repoSerial = 5 })
+  in (config, setRepoDirs declared startupRepository { repoSerial = 5
+                                                    , repoExif = repoGlobalExif declared })
 
 -- | Decodes a repository cache, keeping only whether it worked, and
 -- what was decoded, shown (as 'Repository' has no 'Eq' instance).
@@ -73,6 +81,7 @@ spec = parallel $ withConfig $ do
           roles = map imgRole . Map.elems . pdImages =<< Map.elems (repoDirs repo)
       -- The sample has the links, to check that they are encoded.
       roles `shouldMatchList` [ComponentOf ("d_01-02" :| []), CompositeOf (ImageRange "d_" 1 2 2) ["d_01"]]
+      repoProblems repo `shouldBe` Map.fromList [(Nothing, 1), (Just "exif: bad", 1)]
       decodeShown (encodeRepository (c, repo)) `shouldBe` Just (c, show repo)
     it "build the folders by day again" $ \config -> do
       -- Names in the opposite order of the days.
