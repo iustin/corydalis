@@ -1706,6 +1706,12 @@ spec = parallel $ do
            (found <$> atom) `shouldBe` Just counted
 
   describe "getAtoms and maps" $ do
+    prop "counts the pictures of each status that its search finds" $
+      forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
+        let found status = length [ img | dir <- dirs, img <- Map.elems (pdImages dir)
+                                        , imageSearchFunction (Status status) img ]
+        in List.sort [ (k, c) | (Just k, _, _, c) <- getAtoms TStatus (testRepo dirs) ] ===
+             List.sort [ (showImageStatus s, fromIntegral (found s)) | s <- [minBound .. maxBound] ]
     it "lists the focal lengths by the classes of lenses, each with its search and note" $ do
       let img n fl35 = mkImg n "f" def { exifFL35mm = fl35, exifFocalLength = Just 10 }
           repo = testRepo [picDirWith "f"
