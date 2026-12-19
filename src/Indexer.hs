@@ -983,8 +983,10 @@ folderSearchFunction a@(FileName _) =
 folderSearchFunction a@(PhysicalFocalLength _) =
   imagesMatchAtom a . pdImages
 
--- The counts are of pictures only, which alone the search by status
--- finds (see 'imageSearchFunction').
+-- A folder has pictures of a status when its count of that status is
+-- above zero. The counts leave out movies and entries of unknown type,
+-- and so does the search of the pictures by status (see
+-- 'imageSearchFunction').
 folderSearchFunction (Status s) =
   (> 0) . statusCount s . pdStats
 
