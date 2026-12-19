@@ -535,7 +535,8 @@ The search atoms are:
 - filename (string): matches image name (with any intermediate
   sub-paths)
 - status (set): the image status, i.e. unprocessed, processed,
-  standalone or orphaned (see [Image status](#image-status))
+  standalone or orphaned (see [Image status](#image-status)); it finds
+  pictures only, not movies or files of an unknown type
 - folder-class (set): the folder class, i.e. empty, raw, unprocessed,
   processed, standalone or mixed (see [Folders](#folders)); this only
   matches folders, not images
@@ -728,9 +729,12 @@ categorised as follows:
 - _standalone_ if we have a processed file but no raw file
 - _orphaned_ if we only have a sidecar file
 
-Note that movies are always considered processed; a proper fix would
-be to track their status as well, but it doesn't seem needed to me
-(given my workflow).
+Note that movies get a status from the files of the same name (a
+movie alone is processed, one with a JPEG file standalone), which says
+nothing of their processing; a proper fix would be to track their
+status as well, but it doesn't seem needed to me (given my workflow).
+The search by status and the counts of each status leave movies, and
+files of an unknown type, out: they are about pictures only.
 
 A sidecar file is what image processing programs generate to store
 metadata and/or history of changes; usually these are `.xmp` files.

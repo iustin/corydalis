@@ -113,6 +113,9 @@
   to come out of order.
 - The list of flash sources links its row of the pictures without
   flash information to their search; the link led to an error.
+- A search by status finds pictures only, as the list of statuses
+  counts them; it also found movies and files of an unknown type.
+  `is:movie` finds the movies.
 - A capture time that the file gives without a time zone (many
   cameras record none) is shown without one, no longer as a time in
   UTC.

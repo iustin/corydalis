@@ -1165,6 +1165,13 @@ spec = parallel $ do
       showMedia MediaUnknown `shouldBe` "unknown"
 
   describe "imageSearchFunction" $ do
+    it "finds the pictures of a status, and no movie or entry of unknown type" $ do
+      let entry n t = (mkImg n "s" def) { imgType = t, imgStatus = ImageProcessed }
+          picture = entry "pic.jpg" MediaImage
+          others = [entry "mov.mp4" MediaMovie, entry "doc.txt" MediaUnknown]
+          processed = Status ImageProcessed
+      map (imageSearchFunction processed) (picture : others) `shouldBe` [True, False, False]
+      folderSearchFunction processed (picDirWith "s" others) `shouldBe` False
     it "finds an exposure setting by its marking, whatever exact value the file gives" $ do
       -- The exact values of the APEX tags for 1/250 s, f/2.8 and ISO
       -- 6400 (which is exact).
