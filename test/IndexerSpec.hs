@@ -1986,12 +1986,13 @@ spec = parallel $ do
               [ (showMedia (imgType img), 1) | dir <- dirs, img <- Map.elems (pdImages dir) ] ++
               [ (showMedia MediaUnknown, 1) | dir <- dirs, _ <- pdUntracked dir ]
         in Map.fromList [ (k, c) | (Just k, _, _, c) <- getAtoms TType (testRepo dirs) ] === counted
-    prop "counts the pictures of each status that its search finds" $
+    prop "counts the pictures of each status that its search finds, and no status without any" $
       forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
         let found status = length [ img | dir <- dirs, img <- Map.elems (pdImages dir)
                                         , imageSearchFunction (Status status) img ]
         in List.sort [ (k, c) | (Just k, _, _, c) <- getAtoms TStatus (testRepo dirs) ] ===
-             List.sort [ (showImageStatus s, fromIntegral (found s)) | s <- [minBound .. maxBound] ]
+             List.sort [ (showImageStatus s, fromIntegral (found s))
+                       | s <- [minBound .. maxBound], found s > 0 ]
     it "lists the focal lengths by the classes of lenses, each with its search and note" $ do
       let img n fl35 = mkImg n "f" def { exifFL35mm = fl35, exifFocalLength = Just 10 }
           repo = testRepo [picDirWith "f"
