@@ -1766,7 +1766,7 @@ searchFindsImages atom = any finds
 -- through each picture, and negations, give no answer ('True').
 --
 -- So a folder that the folder search finds always passes this test,
--- which 'foundAlternatives' relies on.
+-- which 'findsInLibrary' relies on.
 folderMayMatch :: Atom -> PicDir -> Bool
 -- The tests of the sub-terms are built once, not for each folder.
 folderMayMatch (All as) =
@@ -1899,36 +1899,21 @@ libraryHasValue repo = has
     has (Any _)          = Nothing
     has ConstTrue        = Nothing
 
--- | A search without the alternatives that find nothing in the
--- library. Of each list of alternatives in it, those stay that match
--- a picture or a folder, each asked on its own, whatever the other
--- terms of the search are; where none of them does, they all stay.
--- The result is in the canonical form if the search is. A term on a
--- text field that the statistics keep is asked of the library's
--- statistics ('repoExif'), which must be those of its folders (see
--- 'libraryHasValue').
+-- | Whether a search finds anything in the library: a picture or a
+-- folder that it matches. It is asked of the alternatives of a
+-- search, each on its own, whatever the other terms of the search
+-- are (see 'foundAlternatives').
 --
--- The lists are those among the terms that must all match, and those
--- under a negation. An alternative is asked as it is, and a list
--- inside it is left as it is: each part of the search is then tried
--- on the library once at most, however the search is nested. A search
--- with no such list is returned without looking at the library.
---
--- The result matches the same pictures and folders as the search, as
--- an alternative that matches nothing adds nothing to its list. It
--- is not for running in its place, though: it is for what depends on
--- the terms of a search and not on its results (see
--- 'atomShowsPictures'), where a plain word is a list of all the
--- fields that it is searched in, of which the library has it in a
--- few.
-foundAlternatives :: Repository -> Atom -> Atom
-foundAlternatives repo = found
+-- A term on a text field that the statistics keep is asked of the
+-- library's statistics ('repoExif'), which must be those of its
+-- folders (see 'libraryHasValue'); any other search is asked of the
+-- folders, and of their pictures where a folder can't answer for
+-- them.
+findsInLibrary :: Repository -> Atom -> Bool
+findsInLibrary repo = finds
   where
     dirs = Map.elems (repoDirs repo)
     hasValue = libraryHasValue repo
-    -- A term on a text field whose values the statistics keep is
-    -- answered by the library's statistics (see 'libraryHasValue'),
-    -- any other alternative by the folders.
     finds atom = fromMaybe (foldersFind atom) (hasValue atom)
     -- A folder that the search finds is one whose pictures may match
     -- (see 'folderMayMatch'), so a folder that fails that test is
@@ -1940,6 +1925,28 @@ foundAlternatives repo = found
           mayMatch = folderMayMatch atom
       in any (\dir -> mayMatch dir &&
                       (folder dir || any picture (pdImages dir))) dirs
+
+-- | A search without the alternatives that find nothing in the
+-- library. Of each list of alternatives in it, those stay that find
+-- something ('findsInLibrary'); where none of them does, they all
+-- stay. The result is in the canonical form if the search is.
+--
+-- The lists are those among the terms that must all match, and those
+-- under a negation. An alternative is asked as it is, and a list
+-- inside it is left as it is: each part of the search is then tried
+-- on the library once at most, however the search is nested. A search
+-- with no such list is returned without looking at the library.
+--
+-- The result matches the same pictures and folders as the search, as
+-- an alternative that matches nothing adds nothing to its list. It
+-- is for what depends on the terms of a search and not on its
+-- results (see 'atomShowsPictures'), where a plain word is a list of
+-- all the fields that it is searched in, of which the library has it
+-- in a few. It is not for running in the place of the search.
+foundAlternatives :: Repository -> Atom -> Atom
+foundAlternatives repo = found
+  where
+    finds = findsInLibrary repo
     found atom =
       case atomParts atom of
         SymbolValue _ _ -> atom
