@@ -335,21 +335,36 @@ matchesDate (Day Weekend) = (== Just Weekend) . fmap weekdayToEnd . picDay
 matchesDate (Day d) = (== Just d) . picDay
 matchesDate atom = error $ "not a search by date: " <> show atom
 
--- | An exif with the fields of 'genStatsExif' (from its pools) and a
--- date of 'genDateExif'.
+-- | The warnings that 'genSearchExif' gives pictures, from which
+-- their problems are named (see 'imgProblems').
+searchWarnings :: [ShortText]
+searchWarnings = ["bad", "truncated"]
+
+-- | An exif with the fields of 'genStatsExif' (from its pools), a date
+-- of 'genDateExif' and some of 'searchWarnings'.
 genSearchExif :: Gen Exif
 genSearchExif = do
   exif <- genStatsExif (elements statsTexts) (elements pooledReals) (elements pooledIsos)
   dated <- genDateExif pooledDay
-  return exif { exifCreateDate = exifCreateDate dated }
+  warnings <- sublistOf searchWarnings
+  return exif { exifCreateDate = exifCreateDate dated
+              , exifWarning = Set.fromList warnings }
 
--- | A folder of a name, of pictures with exifs of 'genSearchExif',
--- with any event.
+-- | A folder of a name, of pictures with exifs of 'genSearchExif', of
+-- any type and status, with any event, and with or without untracked
+-- files.
 genSearchFolder :: ShortText -> Gen PicDir
 genSearchFolder name = do
   dir <- genNamedFolder name genSearchExif
+  images <- mapM withAnyKind (pdImages dir)
+  untracked <- elements [[], [simpleFile "notes.txt"]]
   curation <- genEventCuration
-  return dir { pdEvent = curation }
+  return (finishFolder dir { pdImages = images, pdUntracked = untracked })
+           { pdEvent = curation }
+  where withAnyKind img = do
+          mediaType <- elements [MediaUnknown, MediaImage, MediaMovie]
+          status <- elements [minBound .. maxBound]
+          return img { imgType = mediaType, imgStatus = status }
 
 -- | A search of terms of most symbols, combined in any way.
 genSearchAtom :: Gen Atom
@@ -367,7 +382,13 @@ genSearchTerm = oneof $
                        , OpFuzzy . makeFuzzy <$> elements ["o", "x"]
                        , return OpMissing ]
      , EventKind <$> elements kindOps
-     , PhysicalFocalLength <$> genNumOp (svReal pooledValues) ]
+     , PhysicalFocalLength <$> genNumOp (svReal pooledValues)
+     , Status <$> elements [minBound .. maxBound]
+     -- A problem is found by its name, which the warning alone is
+     -- not: "bad" finds nothing.
+     , Problem <$> oneof [ OpEqual <$> elements ["exif: bad", "exif: truncated", "bad"]
+                         , OpFuzzy . makeFuzzy <$> elements ["trunc", "x"]
+                         , return OpMissing ] ]
 
 -- | A search of the terms of a generator, combined in any way.
 genSearchOf :: Gen Atom -> Gen Atom
