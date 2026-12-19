@@ -877,6 +877,8 @@ spec = parallel $ do
         let library = picturesRepo dirs
             left = foundAlternatives library atom
         in conjoin [ matched library left === matched library atom
+                   , matched library (withoutUnfound library atom)
+                       === matched library atom
                    , (folders library left, images library left)
                        === (folders library atom, images library atom)
                    , counterexample "not canonical" (isCanonical left) ]
@@ -884,6 +886,68 @@ spec = parallel $ do
       forAll genLibrary $ \library ->
       forAll genCanonical $ \atom ->
         foundAlternatives library atom `shouldSatisfy` isCanonical
+
+    describe "withoutUnfound" $ do
+      it "drops the alternatives that find nothing" $
+        withoutUnfound repo (Any [chile, laos, peru])
+          `shouldBe` Any [chile, peru]
+      it "leaves no alternative when none finds anything" $ do
+        withoutUnfound repo (Any [laos, year 2030]) `shouldBe` Any []
+        withoutUnfound repo (All [year 2014, Any [laos, year 2030]])
+          `shouldBe` All [year 2014, Any []]
+        withoutUnfound repo (Not (Any [laos, year 2030]))
+          `shouldBe` Not (Any [])
+      prop "leaves of a list the alternatives that find something" $
+        forAll genLibrary $ \library ->
+        forAll (genList `suchThatMap` withAlternatives) $
+          \(atom, alternatives) ->
+            withoutUnfound library atom ===
+              anyAtom (filter (finds library) alternatives)
+      it "doesn't work out a term that nothing gets to" $ do
+        -- Nothing is in Laos or of 2030, and Peru and Chile are in no
+        -- folder together.
+        let unasked = Any [chile, error "a term was worked out"]
+            unreached = [ All [Any [laos, year 2030], unasked]
+                        , All [peru, chile, unasked] ]
+        forM_ unreached $ \atom -> do
+          folders repo atom `shouldBe` []
+          images repo atom `shouldBe` []
+          map pdName (foldersFoundByDay atom repo) `shouldBe` []
+        -- A folder of Chile gets to it.
+        evaluate (folders repo (All [chile, unasked]))
+          `shouldThrow` anyErrorCall
+      prop "matches the same pictures and folders as the search" $
+        forAll genLibrary $ \library ->
+        forAll (oneof [genCanonical, genList]) $ \atom ->
+          matched library (withoutUnfound library atom)
+            === matched library atom
+      it "is what the searches for pictures and for folders run" $ do
+        -- With the statistics of another library, which has Laos
+        -- alone: Chile, which the folders have, is then left out.
+        let elsewhere = yearsRepo [(2020, [(2020, "Laos")])]
+            mismatched = repo { repoExif = repoExif elsewhere }
+            either2014 = Any [chile, year 2014]
+        folders repo (Any [chile, laos])
+          `shouldBe` ["2014-01-01 d1", "2015-01-01 d2"]
+        folders mismatched (Any [chile, laos]) `shouldBe` []
+        folders mismatched either2014 `shouldBe` ["2014-01-01 d1"]
+        map pdName (foldersFoundByDay either2014 mismatched)
+          `shouldBe` ["2014-01-01 d1"]
+        images mismatched (Any [chile, laos]) `shouldBe` []
+        length (images mismatched either2014) `shouldBe` 1
+        -- Within a folder too: of its two pictures of Chile, the one
+        -- of 2014.
+        let twoYears = yearsRepo [(2014, [(2014, "Chile"), (2015, "Chile")])]
+        length (images twoYears either2014) `shouldBe` 2
+        length (images twoYears { repoExif = repoExif elsewhere } either2014)
+          `shouldBe` 1
+      prop "finds the folders that match the search as it was asked, in both orders" $
+        forAll genLibrary $ \library ->
+        forAll genSearchAtom $ \atom ->
+          let asked = fst (matched library atom)
+          in conjoin
+               [ folders library atom === asked
+               , sort (map pdName (foldersFoundByDay atom library)) === asked ]
 
 
   describe "pictureDay and the parts of a day" $ do
@@ -1972,6 +2036,10 @@ spec = parallel $ do
       -- exif (they aren't in the cache), a problem: only the hidden
       -- components have none.
       found config (Problem OpMissing) `shouldMatchList` ["d_01", "d_03"]
+    it "shows the hidden components by the search as it was asked" $ \config ->
+      -- An alternative about the files that finds nothing still makes
+      -- the search one about the files.
+      found config (Any [iso 100, FileName (OpEqual "d_09")]) `shouldBe` ["d_01"]
     it "hides the components of a composite image without an output yet" $ \config -> do
       -- The composite image is only a sidecar: it still hides its
       -- components, and is shown itself.

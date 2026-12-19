@@ -2,7 +2,8 @@
 
 Date: 2026-12-17. Status: accepted. Extended on 2026-12-17 with [the
 alternatives that find
-nothing](#the-alternatives-that-find-nothing-2026-12-17).
+nothing](#the-alternatives-that-find-nothing-2026-12-17), and on
+2026-12-19 with the library's statistics and the search that runs.
 
 ## Context
 
@@ -293,6 +294,44 @@ With a caption on every picture, the captions are most of the
 library's distinct values, and each of them is still read and
 compared for every word.
 
+**Since 2026-12-19, a search also runs without the alternatives that
+find nothing.** The searches that list the pictures and the folders
+of a search (`buildImageMap`, `buildFolderMap`, `foldersFoundByDay`)
+match by the search that `withoutUnfound` gives: of each list of
+alternatives those that find something, as above, and an empty list,
+which matches nothing, where none does. What the search finds is the
+same. Whatever depends on the terms of a search is not asked of that
+search: the page that a search leads to is chosen as above, where a
+list of which nothing is found stays whole, and what is shown for a
+hidden picture, the text in the address and in the search box, and
+the place in the cache of the searches are those of the search as it
+was asked.
+
+Of the terms that must all match, each is worked out only when a
+picture or a folder gets to it, so the words after one that no
+picture has are not asked of the library at all. An alternative on a
+field that only the pictures answer (a file name, a problem, a type,
+a status) is asked of all the pictures when it finds nothing, also
+where the other terms of the search would have left few to test:
+such a search can take longer than before.
+
+The first run of a search, in the same run as the table above, with
+a caption on one picture in four (pictures, then folders):
+
+| Search | Before | Without what finds nothing |
+|--------|--------|----------------------------|
+| A plain word that is a country, of 6,700 pictures in 134 folders | 63 ms, 65 ms | 24 ms, 9 ms |
+| A plain word that is a keyword, of 4,000 pictures | 220 ms, 47 ms | 66 ms, 22 ms |
+| A word that nothing has | 75 ms, 76 ms | 9 ms, 9 ms |
+| Eleven words that the library has, but nothing has together | 58 ms, 51 ms | 9 ms, 8 ms |
+| Fifteen words that nothing has | 62 ms, 59 ms | 6 ms, 5 ms |
+| The numbers 1 to 12 as words, of 53 pictures | 409 ms, 30 ms | 397 ms, 33 ms |
+
+With a caption on every picture, the first five take 37 to 113 ms
+as pictures where they took 105 to 222 ms. The last row is the kind
+of search that stays slow: nearly all its alternatives find
+something, so little is left out.
+
 ### Consequences
 
 - A search without alternatives is chosen for without looking at the
@@ -301,6 +340,7 @@ compared for every word.
 - A typed word costs a look at the library for each of its fields
   before its page is chosen, about a fifth of what the quick search
   takes for the same; the pages of the search after that don't choose
-  again.
+  again. (Since 2026-12-19 the search that runs asks its alternatives
+  once more, which the timings of that date include.)
 - Where a search with alternatives leads can change as the library
   does. What it finds doesn't depend on that.

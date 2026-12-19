@@ -868,7 +868,9 @@ the single shot, so by its terms alone it would always be shown as
 pictures (part 5). The alternatives that find nothing in the library
 now don't count for that choice, as in the quick search. Unlike the
 quick search, they stay in the search: the address that `/search`
-redirects to has the whole search, as it was asked. That rule, its
+redirects to has the whole search, as it was asked. (Since
+2026-12-19 the search runs without them, which changes nothing of
+what it finds.) That rule, its
 alternatives and what it costs are in [Folders or
 pictures](2026-12-17-folders-or-pictures.md#the-alternatives-that-find-nothing-2026-12-17).
 
@@ -933,6 +935,9 @@ the fields that find something costs up to 0.1 s. More words that
 are not found together cost no more, since a picture that the first
 word doesn't find is not asked about the others. The costly searches
 are the ones that find most pictures through many alternatives.
+Since 2026-12-19 a search runs on the alternatives that find
+something, which is the second row of the table (see [Folders or
+pictures](2026-12-17-folders-or-pictures.md#the-alternatives-that-find-nothing-2026-12-17)).
 
 What reading a text costs, before any search is run: 79 ms for 2,000
 different words (12,000 characters), 1.4 s for 8,000 (48,000
