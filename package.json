@@ -10,7 +10,7 @@
     "@types/infinite-scroll": "^4.0.4",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^24.19.5",
-    "@types/plotly.js": "^3.0.15",
+    "@types/plotly.js": "^3.0.16",
     "bootstrap": "^5.3.9",
     "c8": "^12.0.0",
     "clang-format": "^1.8.0",
