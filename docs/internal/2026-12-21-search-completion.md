@@ -80,9 +80,12 @@ others. After a field's name, ten of its values are offered.
 **What a row says.** A field is offered with what a search by it is
 for, in a few words that each field's definition has (`sdSearchBy`:
 "search by province or state"), because the name alone tells nothing
-to someone who doesn't know the language. A value is offered with
-its field, its count (pictures, or folders for an event), and the
-typed part marked.
+to someone who doesn't know the language. A field is offered by its
+own name; where the typed word is the start of another of its names
+only, the row says that name too (`sta` offers `rating:` with "search
+by rating (also written stars:)"). A value is offered with its
+field, its count (pictures, or folders for an event), and the typed
+part marked.
 
 **What a pick writes.** The exact term and a space: `city=Kyoto`, in
 quotes where the value needs them, written by the language's printer

@@ -171,13 +171,22 @@ termOffers allowed values (UnfinishedValue name comparison text) =
 -- (@has@, @no@, @is@), then the others in their order. Picking one
 -- writes its own name and a colon, after which its values or words
 -- are offered.
+--
+-- A field is offered by its own name. Where the word is the start of
+-- another of its names only (@sta@ of @stars@, for the rating), what
+-- the field is for also says that name, so that the offer explains
+-- itself.
 fieldOffers :: (Symbol -> Bool) -> Text -> [(Offer, Text)]
 fieldOffers allowed word =
-  [ (OfferField name purpose, name <> ":")
+  [ (OfferField name (purpose <> alsoWritten name started), name <> ":")
   | (name, purpose, names) <- aboutFields ++ ofSymbols
-  , any (lowered `isPrefixOf`) names ]
+  , let started = filter (lowered `isPrefixOf`) names
+  , not (null started) ]
   where
     lowered = Text.toLower word
+    alsoWritten name started = case started of
+      other : _ | name `notElem` started -> " (also written " <> other <> ":)"
+      _                                  -> ""
     aboutFields = [ (name, purpose, [name])
                   | (name, purpose) <- wordFieldsHelp ]
     ofSymbols = [ (fhName field, fhPurpose field, fieldNamesOf field)
