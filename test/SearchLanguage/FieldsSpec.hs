@@ -68,9 +68,9 @@ data FieldKind = OfText | OfNumbers | OfFixedValues
 
 kindOf :: Symbol -> FieldKind
 kindOf symbol = case symbolAtoms symbol of
-  TextAtoms _     -> OfText
-  NumberAtoms _ _ -> OfNumbers
-  ChoiceAtoms _ _ -> OfFixedValues
+  TextAtoms _       -> OfText
+  NumberAtoms _ _   -> OfNumbers
+  ChoiceAtoms {}    -> OfFixedValues
 
 fields :: [Symbol]
 fields = [minBound .. maxBound]
@@ -439,19 +439,24 @@ genNumberText = oneof
   , sformat (fixed 1) <$> choose (0, 1000 :: Double)
   , ("1/" <>) . tshow <$> choose (1, 100000 :: Integer) ]
 
--- | The fixed values of the fields, as they are shown: every value of
--- each of their types, also the ones that stand for no value.
+-- | The fixed values of each field that has them, as they are shown
+-- and in their order: every value of the field's type, also the one
+-- that stands for no value.
+fixedValueNames :: [(Text, [Text])]
+fixedValueNames =
+  [ ("season", map showSeason [minBound .. maxBound])
+  , ("month", map showMonth [minBound .. maxBound])
+  , ("day", map showDay [ Monday, Tuesday, Wednesday, Thursday, Friday
+                        , Saturday, Sunday, Weekday, Weekend, DayUnknown ])
+  , ("flash-source", map showFlash [minBound .. maxBound])
+  , ("type", map showMedia [MediaImage, MediaMovie, MediaUnknown])
+  , ("status", map showImageStatus [minBound .. maxBound])
+  , ("folder-class", map showFolderClass [minBound .. maxBound])
+  , ("kind", map kindOpKeyword kindOps) ]
+
+-- | The fixed values of all the fields, as they are shown.
 fixedValueTexts :: [Text]
-fixedValueTexts = concat
-  [ map showSeason [minBound .. maxBound]
-  , map showMonth [minBound .. maxBound]
-  , map showDay [ Monday, Tuesday, Wednesday, Thursday, Friday, Saturday
-                , Sunday, Weekday, Weekend, DayUnknown ]
-  , map showFlash [minBound .. maxBound]
-  , map showMedia [MediaImage, MediaMovie, MediaUnknown]
-  , map showImageStatus [minBound .. maxBound]
-  , map showFolderClass [minBound .. maxBound]
-  , map kindOpKeyword kindOps ]
+fixedValueTexts = concatMap snd fixedValueNames
 
 -- | A text that may be one of the fixed values of a field: one of
 -- them, a text of the pool, or a number, as the months and the days
@@ -485,7 +490,7 @@ genAtomOf text symbol =
         [OpEqual . TS.fromText <$> text, holding <$> text]
       NumberAtoms number atom -> atom <$> genNumberSearch
         ((number <$> genNumberText) `suchThatMap` either (const Nothing) Just)
-      ChoiceAtoms value atom ->
+      ChoiceAtoms _ value atom ->
         atom <$> ((value . Text.toCaseFold <$> genFixedText) `suchThatMap` id)
 
 -- | A search that a text can mean, of atoms of every symbol and of
@@ -1270,6 +1275,60 @@ spec = parallel $ do
       isExtraWords `shouldBe` ["weekday", "weekend"] ++ isWordsOfNoField
       forM_ isExtraWords $ \word ->
         termAtom (TermField "is" Colon [Single word]) `shouldSatisfy` isRight
+
+  describe "ownWords" $ do
+    let ownWordFields = [ field | field <- fieldsHelp
+                                , fhValues field == ValuesAreFixed ]
+        named = map fhName ownWordFields ++ ["has", "no", "is"]
+        readsAs name word = termAtom (TermField name Colon [Single word])
+
+    it "lists the words of a field in the order of its values" $ do
+      ownWords "season" `shouldBe` ["spring", "summer", "autumn", "winter"]
+      take 3 (ownWords "month") `shouldBe` ["january", "february", "march"]
+      length (ownWords "month") `shouldBe` 12
+
+    -- The names are those that the values are shown with, in the
+    -- order of the values. Another spelling that a field reads (the
+    -- number of a month, a day of the month) is no word of it.
+    it "has the name of every value of a field, but the one for none" $ do
+      map fst fixedValueNames `shouldMatchList` map fhName ownWordFields
+      forM_ ownWordFields $ \field -> do
+        let name = fhName field
+            none = buildMissingAtom (fhSymbol field)
+            shown = [ Text.toCaseFold text
+                    | text <- concat (lookup name fixedValueNames)
+                    , Right atom <- [readsAs name text]
+                    , Just atom /= none ]
+        (name, ownWords name) `shouldBe` (name, shown)
+
+    it "has only words that the field reads, each once and in lower case" $
+      forM_ named $ \name -> do
+        let offered = ownWords name
+        (name, offered) `shouldSatisfy` (not . null . snd)
+        (name, offered) `shouldBe` (name, List.nub offered)
+        (name, offered) `shouldBe` (name, map Text.toLower offered)
+        forM_ offered $ \word ->
+          (name, word, readsAs name word) `shouldSatisfy`
+            (\(_, _, atom) -> isRight atom)
+
+    it "has the same words under another name of the field" $
+      ownWords "flash" `shouldBe` ownWords "flash-source"
+
+    it "has none for a field of text or of numbers, nor for no field" $ do
+      forM_ fieldsHelp $ \field ->
+        (fhName field, null (ownWords (fhName field)))
+          `shouldBe` (fhName field, fhValues field /= ValuesAreFixed)
+      ownWords "nosuchfield" `shouldBe` []
+      ownWords "" `shouldBe` []
+
+    it "lists after has: and no: the fields that something can be without" $ do
+      let canLack = [ fhName field | field <- fieldsHelp, fhCanLack field ]
+      ownWords "has" `shouldBe` canLack
+      ownWords "no" `shouldBe` canLack
+
+    it "lists after is: the words of its fields, then its own" $
+      ownWords "is" `shouldBe`
+        concatMap (ownWords . symbolName) isSymbols ++ isExtraWords
 
   describe "misuseText" $
     prop "names what the misuse is about" $

@@ -76,6 +76,7 @@ module SearchLanguage.Fields
   , fieldsHelp
   , isSymbols
   , isExtraWords
+  , ownWords
   ) where
 
 import           ClassyPrelude
@@ -187,6 +188,14 @@ lacksValue _ choice                 = any Text.null (choiceEnds choice)
 fieldAtoms :: Text -> Maybe AtomBuilder
 fieldAtoms name = lookup name wordFields <|> (symbolAtoms <$> fieldSymbol name)
 
+-- | The words that a field has for its values, as a search writes
+-- them and in the order in which to offer them: those of a field
+-- with a fixed set of values, under any of its names (@month@), and
+-- of @has@, @no@ and @is@. Any other field has none, and so has a
+-- name that is no field's.
+ownWords :: Text -> [Text]
+ownWords = maybe [] builderWords . fieldAtoms
+
 -- | The symbol that a field names, by the symbol's own name or by
 -- one of the other names.
 fieldSymbol :: Text -> Maybe Symbol
@@ -220,10 +229,16 @@ otherNames =
 -- 'whatItIs').
 wordFields :: [(Text, AtomBuilder)]
 wordFields =
-  [ ("has", ChoiceAtoms missingAtom Not)
-  , ("no", ChoiceAtoms missingAtom id)
-  , ("is", ChoiceAtoms whatItIs id)
+  [ ("has", ChoiceAtoms canLack missingAtom Not)
+  , ("no", ChoiceAtoms canLack missingAtom id)
+  , ("is", ChoiceAtoms isWords whatItIs id)
   ]
+  where
+    -- The fields under their own names; the other names are read too.
+    canLack = [ name | (symbol, name) <- symbolNames
+                     , isJust (buildMissingAtom symbol) ]
+    isWords = concatMap (builderWords . symbolAtoms) isSymbols
+              ++ map fst extraWordAtoms
 
 -- | The atom for what has no value of the field of that name (any of
 -- its names), if the field's symbol has such an atom. A field that
@@ -273,9 +288,9 @@ extraWordAtoms =
 -- | The atom of a symbol with fixed values for one of them.
 fixedAtom :: Symbol -> Text -> Maybe Atom
 fixedAtom symbol value = case symbolAtoms symbol of
-  ChoiceAtoms fixed atom -> atom <$> fixed value
-  TextAtoms _            -> Nothing
-  NumberAtoms _ _        -> Nothing
+  ChoiceAtoms _ fixed atom -> atom <$> fixed value
+  TextAtoms _              -> Nothing
+  NumberAtoms _ _          -> Nothing
 
 -- | A search as the tree of a text that means it, which
 -- 'SearchLanguage.Printer.printSearch' writes: the other direction of
@@ -365,9 +380,9 @@ valueTerm symbol search = case search of
   where
     field = TermField (symbolName symbol)
     wholeValue = case symbolAtoms symbol of
-      TextAtoms _     -> Equal
-      NumberAtoms _ _ -> Colon
-      ChoiceAtoms _ _ -> Colon
+      TextAtoms _       -> Equal
+      NumberAtoms _ _   -> Colon
+      ChoiceAtoms {}    -> Colon
 
 -- | The term for the negation of an atom: a term on a field where the
 -- language has one for it ('negatedValueTerm'), and the atom's own
@@ -391,9 +406,9 @@ negatedValueTerm :: Symbol -> ValueSearch -> Maybe Term
 negatedValueTerm symbol search = case search of
   ValueMissing     -> Just (TermField "has" Colon [Single name])
   ValueIs text     -> case symbolAtoms symbol of
-    TextAtoms _     -> Just (TermField name NotEqual [Single text])
-    ChoiceAtoms _ _ -> Just (TermField name NotEqual [Single text])
-    NumberAtoms _ _ -> Nothing
+    TextAtoms _       -> Just (TermField name NotEqual [Single text])
+    ChoiceAtoms {}    -> Just (TermField name NotEqual [Single text])
+    NumberAtoms _ _   -> Nothing
   ValueHolds _     -> Nothing
   ValueOther _     -> Nothing
   ValueBelow _     -> Nothing
@@ -446,9 +461,9 @@ fieldsHelp =
 
 -- | What the values are that a builder of atoms reads.
 builderValues :: AtomBuilder -> FieldValues
-builderValues (TextAtoms _)     = ValuesAreText
-builderValues (NumberAtoms _ _) = ValuesAreNumbers
-builderValues (ChoiceAtoms _ _) = ValuesAreFixed
+builderValues (TextAtoms _)       = ValuesAreText
+builderValues (NumberAtoms _ _)   = ValuesAreNumbers
+builderValues ChoiceAtoms {}      = ValuesAreFixed
 
 -- | The words that @is:@ takes besides the values of some fields (see
 -- 'isSymbols' and 'whatItIs').
@@ -514,7 +529,7 @@ choiceAtom field builder comparison choice =
       text <- single
       named (Right (atom (OpFuzzy (makeFuzzy text))))
             (Right (atom (OpEqual (TS.fromText text))))
-    ChoiceAtoms fixed atom -> do
+    ChoiceAtoms _ fixed atom -> do
       text <- single
       -- In any case, as a text field compares its values.
       let value = maybe (unreadable text) (Right . atom)

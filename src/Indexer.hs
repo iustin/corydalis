@@ -33,6 +33,7 @@ module Indexer ( Symbol(..)
                , symbolName
                , parseSymbol
                , symbolAtoms
+               , builderWords
                , symbolFindsFiles
                , symbolAsFolders
                , symbolOrdered
@@ -210,8 +211,11 @@ data AtomBuilder where
   -- their groups of numbers.
   NumberAtoms :: (Ord a) => (Text -> Either Text a) -> (NumOp a -> Atom)
               -> AtomBuilder
-  -- | From one of a fixed set of values, given their parser.
-  ChoiceAtoms :: (Text -> Maybe v) -> (v -> Atom) -> AtomBuilder
+  -- | From one of a fixed set of values, given the words for them
+  -- and their parser. The words are how a search writes the values,
+  -- in lower case and in the order in which to offer them; the parser
+  -- reads each of them, and may read other spellings too.
+  ChoiceAtoms :: [Text] -> (Text -> Maybe v) -> (v -> Atom) -> AtomBuilder
 
 -- | What defines a symbol, apart from the code that evaluates,
 -- describes and lists its atoms. Each symbol has one definition
@@ -382,7 +386,8 @@ symbolDef TSeason = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = False
-  , sdAtoms      = ChoiceAtoms parseSeason Season
+  , sdAtoms      = ChoiceAtoms ["spring", "summer", "autumn", "winter"]
+                     parseSeason Season
   , sdMissing    = Just (Season SeasonUnknown, "taken in an unknown season")
   }
 symbolDef TMonth = SymbolDef
@@ -394,7 +399,11 @@ symbolDef TMonth = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = False
-  , sdAtoms      = ChoiceAtoms parseMonth Month
+  , sdAtoms      = ChoiceAtoms
+                     [ "january", "february", "march", "april", "may"
+                     , "june", "july", "august", "september", "october"
+                     , "november", "december" ]
+                     parseMonth Month
   , sdMissing    = Just (Month MonthUnknown, "taken in an unknown month")
   }
 symbolDef TDay = SymbolDef
@@ -406,7 +415,13 @@ symbolDef TDay = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = False
-  , sdAtoms      = ChoiceAtoms parseDay Day
+  , sdAtoms      = ChoiceAtoms
+                     -- The days of a month (1st to 31st) are read as
+                     -- well, and are no words to offer.
+                     [ "monday", "tuesday", "wednesday", "thursday"
+                     , "friday", "saturday", "sunday", "weekday"
+                     , "weekend" ]
+                     parseDay Day
   , sdMissing    = Just (Day DayUnknown, "taken on an unknown day")
   }
 symbolDef TCamera = SymbolDef
@@ -518,7 +533,7 @@ symbolDef TType = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = True
-  , sdAtoms      = ChoiceAtoms parseType Type
+  , sdAtoms      = ChoiceAtoms ["image", "movie"] parseType Type
   , sdMissing    = Just (Type MediaUnknown, "is of unknown type")
   }
 symbolDef TFolder = SymbolDef
@@ -554,7 +569,9 @@ symbolDef TStatus = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = True
-  , sdAtoms      = ChoiceAtoms parseImageStatus Status
+  , sdAtoms      = ChoiceAtoms
+                     ["orphaned", "standalone", "unprocessed", "processed"]
+                     parseImageStatus Status
   , sdMissing    = Nothing
   }
 symbolDef TFClass = SymbolDef
@@ -566,7 +583,10 @@ symbolDef TFClass = SymbolDef
   , sdAsFolders  = True
   , sdOrdered    = False
   , sdNamedOnly  = True
-  , sdAtoms      = ChoiceAtoms parseFolderClass FClass
+  , sdAtoms      = ChoiceAtoms
+                     [ "empty", "raw", "standalone", "unprocessed"
+                     , "processed", "mixed" ]
+                     parseFolderClass FClass
   , sdMissing    = Nothing
   }
 symbolDef TRating = SymbolDef
@@ -614,7 +634,8 @@ symbolDef TFlashSrc = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
-  , sdAtoms      = ChoiceAtoms parseFlash FlashSrc
+  , sdAtoms      = ChoiceAtoms ["none", "internal", "external", "any"]
+                     parseFlash FlashSrc
   , sdMissing    = Just ( FlashSrc FlashUnknown
                         , "does not have flash information" )
   }
@@ -664,7 +685,8 @@ symbolDef TEventKind = SymbolDef
   , sdAsFolders  = True
   , sdOrdered    = True
   , sdNamedOnly  = False
-  , sdAtoms      = ChoiceAtoms readKindOp EventKind
+  , sdAtoms      = ChoiceAtoms (map kindOpKeyword kindOps) readKindOp
+                     EventKind
   -- A folder declares no kind exactly when it declares no event,
   -- which the missing form of the event symbol already says.
   , sdMissing    = Nothing
@@ -732,6 +754,13 @@ symbolMissingText = fmap snd . sdMissing . symbolDef
 symbolAtoms :: Symbol -> AtomBuilder
 symbolAtoms = sdAtoms . symbolDef
 
+-- | The words for the values of a builder with a fixed set of them,
+-- as a search writes them; none for any other builder.
+builderWords :: AtomBuilder -> [Text]
+builderWords (TextAtoms _)             = []
+builderWords (NumberAtoms _ _)         = []
+builderWords (ChoiceAtoms offered _ _) = offered
+
 -- | Builds the atom of a symbol for a value as the lists of the
 -- symbol's values have it (see 'getAtoms'): the whole text of a text
 -- symbol, whatever its characters; a number, or a comparison with one
@@ -739,9 +768,9 @@ symbolAtoms = sdAtoms . symbolDef
 buildAtom :: Symbol -> Text -> Maybe Atom
 buildAtom s v =
   case symbolAtoms s of
-    TextAtoms atom          -> Just (atom (OpEqual (TS.fromText v)))
-    NumberAtoms number atom -> atom <$> numParser number v
-    ChoiceAtoms choice atom -> atom <$> choice v
+    TextAtoms atom            -> Just (atom (OpEqual (TS.fromText v)))
+    NumberAtoms number atom   -> atom <$> numParser number v
+    ChoiceAtoms _ choice atom -> atom <$> choice v
 
 -- | What the values of a symbol are called, within a sentence (e.g.
 -- "countries").
