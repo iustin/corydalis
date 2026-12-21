@@ -1,0 +1,16 @@
+$# The suggestions for a search that is being typed: a list for the
+$# script of the search box to put under the box. Each row says in
+$# `data-writes` what the text of the box is, up to where the typing
+$# was, once the row is picked; the script needs nothing else of it.
+<ul #search-suggestions role="listbox" aria-label="Suggestions for the search">
+  $forall (number, row) <- rows
+    <li #search-suggestion-#{number} role="option" data-writes="#{srWrites row}">
+      <span .suggestion-field>#{srField row}
+      $maybe (ahead, typed, behind) <- srValue row
+        $# On one line, so that no white space gets into the value.
+        $if null typed
+          <span .suggestion-value>#{ahead}#{behind}
+        $else
+          <span .suggestion-value>#{ahead}<mark>#{typed}</mark>#{behind}
+      $maybe note <- srNote row
+        <span .suggestion-note>#{note}

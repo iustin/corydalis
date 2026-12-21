@@ -27,19 +27,24 @@ module Handler.Search ( getSearchFoldersByYearR
                       , getSearchFoldersNoYearR
                       , getSearchR
                       , getSearchHelpR
+                      , getSearchCompleteR
                       , getSearchViewR
                       , getBestHandler
                       , searchExamples
                       ) where
 
 import qualified Data.Map.Strict as Map
+import           Text.Hamlet (hamletFile)
 
+import           Handler.List (counted)
 import           Handler.Utils
 import           Handler.Widgets (noItemsFound)
 import           Import
 import           Indexer
-import           Repository (imgName, imgParent)
+import           Repository (imgName, imgParent, repoValueIndex)
 import           SearchLanguage (maxSearchSize)
+import           SearchLanguage.Completion (Offer (..), Suggestion (..),
+                                            suggestions)
 import           SearchLanguage.Fields (FieldHelp (..), FieldValues (..),
                                         fieldsHelp, isSymbols, isExtraWords)
 
@@ -161,3 +166,52 @@ getSearchHelpR = do
     setHtmlTitle "how to write a search"
     $(widgetFile "searchhelp")
 
+-- | A suggestion as a row of the list that shows it.
+data SuggestionRow = SuggestionRow
+  { srField  :: !Text
+  , srValue  :: !(Maybe (Text, Text, Text))
+    -- ^ A value or a word, in three parts, of which the middle one is
+    -- marked as what was typed. A word is whole in the first part,
+    -- and so is a value in which the typed text can't be told.
+  , srNote   :: !(Maybe Text)
+  , srWrites :: !Text
+    -- ^ The text of the search once the suggestion is picked.
+  }
+
+-- | The row of a suggestion. A field is shown with its colon and
+-- with what a search by it is for; a word after its field; a value
+-- after its field and with its count, which is of folders for an
+-- event and of pictures for anything else.
+suggestionRow :: Suggestion -> SuggestionRow
+suggestionRow (Suggestion offer writes) = case offer of
+  OfferField name purpose ->
+    SuggestionRow (name <> ":") Nothing (Just purpose) writes
+  OfferWord name word ->
+    SuggestionRow (name <> ":") (Just (word, "", "")) Nothing writes
+  OfferValue symbol parts number ->
+    SuggestionRow (symbolName symbol) (Just parts)
+      (Just (countNoun symbol number)) writes
+  where
+    countNoun TEvent number = counted number "folder" "folders"
+    countNoun _ number      = counted number "picture" "pictures"
+
+-- | The suggestions for a search that is being typed, as the piece
+-- of a page that lists them (see "SearchLanguage.Completion"): the
+-- text of the search box up to where the typing is comes as the
+-- search does, and a request without it gets an empty list.
+--
+-- The list is for the script of the search box, which puts it under
+-- the box and writes the text of a picked row into the box. It is a
+-- piece of a page and not data, so that what a row shows is decided
+-- here, where the search language is.
+--
+-- A visitor is offered only the fields that they can search by, and
+-- the values of those (see 'getSymbolAccess').
+getSearchCompleteR :: Handler Html
+getSearchCompleteR = do
+  typed <- fromMaybe "" <$> lookupGetParam searchTextParam
+  allowed <- getSymbolAccess
+  values <- repoValueIndex <$> getPics
+  let rows = zip [0 :: Int ..] . map suggestionRow $
+               suggestions allowed values typed
+  withUrlRenderer $(hamletFile "templates/searchcomplete.hamlet")

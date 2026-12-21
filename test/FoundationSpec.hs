@@ -193,6 +193,7 @@ breadcrumbSpec = withApp $ describe "breadcrumbs" $ do
         , (RobotsR, ("Robots", Nothing))
         , (SearchFoldersByYearR "2020", ("2020", Nothing))
         , (SearchR, ("Search", Nothing))
+        , (SearchCompleteR, ("Search suggestions", Nothing))
         , (FlaggedImagesListR, ("Flagged images list", Just FlaggedImagesR))
         , (StatusErrorsR, ("Errors", Just StatusR))
         , (StatusLiveR, ("Live", Just StatusR))
@@ -228,7 +229,7 @@ authenticationSpec = describe "authentication" $ do
     it ("is always required for " ++ show route) $
       alwaysRequiresAuthentication route `shouldBe` True
   forM_ [ HomeR, CurateR, FolderR "a", ViewR "a" "b", AboutR
-        , SearchHelpR ] $ \route ->
+        , SearchHelpR, SearchCompleteR ] $ \route ->
     it ("depends on the build for " ++ show route) $
       alwaysRequiresAuthentication route `shouldBe` False
   withApp $ describe "repository status" $ do
