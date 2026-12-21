@@ -232,11 +232,11 @@ otherNames =
 -- 'fhPurpose' has it of the other fields.
 wordFields :: [(Text, (Text, AtomBuilder))]
 wordFields =
-  [ ("has", ( "search for what has a value of a field"
+  [ ("has", ( "search where a field is set, such as has:person"
             , ChoiceAtoms canLack missingAtom Not ))
-  , ("no", ( "search for what has no value of a field"
+  , ("no", ( "search where a field is missing, such as no:country"
            , ChoiceAtoms canLack missingAtom id ))
-  , ("is", ( "search by what something is, such as a movie or a trip"
+  , ("is", ( "search by type, status or kind of event, such as is:movie"
            , ChoiceAtoms isWords whatItIs id ))
   ]
   where
