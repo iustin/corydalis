@@ -61,21 +61,23 @@ function errorText(err: unknown): string {
 }
 
 /**
- * Sends a request expecting a JSON reply, and returns the parsed reply.
+ * Sends a request and returns its response, which is a successful one
+ * (2xx). `accept` is the kind of reply to ask for. `init` has further
+ * options of the request, such as `redirect` or `signal`; its `method`,
+ * `headers` and `credentials` are not used.
  *
- * State-changing requests to the page's origin carry the CSRF token. The
- * request asks for JSON (via the Accept header), so that the server
- * replies with JSON rather than HTML, also for errors such as a missing
- * session (401).
+ * State-changing requests to the page's origin carry the CSRF token.
  *
- * @throws RequestError if the request fails, or the reply isn't JSON
+ * @throws RequestError if the request fails
  */
-export async function requestJSON<T>(
+async function send(
   method: Method,
   url: string,
-  env: RequestEnv = {},
-): Promise<T> {
-  const headers: Record<string, string> = { Accept: 'application/json' };
+  accept: string,
+  env: RequestEnv,
+  init: RequestInit = {},
+): Promise<Response> {
+  const headers: Record<string, string> = { Accept: accept };
   if (needsCsrfToken(method, url, env.pageUrl ?? document.baseURI)) {
     const token = (env.csrfToken ?? csrfTokenFromPage)();
     if (token !== null) {
@@ -86,6 +88,7 @@ export async function requestJSON<T>(
   let response: Response;
   try {
     response = await doFetch(url, {
+      ...init,
       method,
       headers,
       credentials: 'same-origin',
@@ -96,6 +99,24 @@ export async function requestJSON<T>(
   if (!response.ok) {
     throw new RequestError(response.status, 'error', response.statusText);
   }
+  return response;
+}
+
+/**
+ * Sends a request expecting a JSON reply, and returns the parsed reply.
+ *
+ * The request asks for JSON (via the Accept header), so that the server
+ * replies with JSON rather than HTML, also for errors such as a missing
+ * session (401).
+ *
+ * @throws RequestError if the request fails, or the reply isn't JSON
+ */
+export async function requestJSON<T>(
+  method: Method,
+  url: string,
+  env: RequestEnv = {},
+): Promise<T> {
+  const response = await send(method, url, 'application/json', env);
   try {
     return (await response.json()) as T;
   } catch (err) {
