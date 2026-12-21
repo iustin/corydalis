@@ -126,6 +126,13 @@ address needs a login where the search does, and offers a visitor
 only the fields that they can search by, with their values. A text
 of more than 500 characters is offered nothing.
 
+**Without a login.** A visitor who must log in first gets 401 from
+the address, and no redirect to the login page (`isPagePart` in
+`Foundation`). When a request for a page is redirected to the login
+page, the server stores the request's address as the place to go to
+after the login. A visitor whose session ended while a search box
+was open would then land on the bare list after logging in again.
+
 ## Alternatives
 
 - **The script works the offers out**, from the lists of values sent

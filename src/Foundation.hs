@@ -55,6 +55,7 @@ module Foundation
   , isWithinRoot
   , setSameOriginUltDestReferer
   , alwaysRequiresAuthentication
+  , isPagePart
   , hasAccessToStoragePaths
   , hstsHeaderValue
   , makeDummyLoginUser
@@ -328,7 +329,8 @@ instance Yesod App where
     -- Forms embed the token in a hidden field, and JavaScript reads it from
     -- the csrf-token meta tag in the page layout; no CSRF cookie is set.
     -- For details, see the CSRF documentation in the Yesod.Core.Handler module of the yesod-core package.
-    yesodMiddleware = defaultYesodMiddleware . defaultCsrfCheckMiddleware
+    yesodMiddleware =
+      pagePartMiddleware . defaultYesodMiddleware . defaultCsrfCheckMiddleware
 
     defaultLayout widget = do
         is_auth <- isJust <$> maybeAuthId
@@ -814,6 +816,30 @@ alwaysRequiresAuthentication StatusErrorsR            = True
 alwaysRequiresAuthentication StatusLiveR              = True
 alwaysRequiresAuthentication StatusRescanR            = True
 alwaysRequiresAuthentication _                        = False
+
+-- | Whether a route answers with a part of a page: HTML that a script
+-- asks for and puts into the page it runs in.
+isPagePart :: Route App -> Bool
+isPagePart SearchCompleteR = True
+isPagePart _               = False
+
+-- | Runs before the other middleware. A request for a part of a page
+-- ('isPagePart') from a visitor who must log in first gets 401, and
+-- the handler does not run.
+--
+-- 'defaultYesodMiddleware' treats such a request as one for a page:
+-- it redirects to the login page, and remembers the address in the
+-- session as the place to go to after the login. The script that
+-- asked has no use for the login page, and the visitor's next login
+-- would land on the bare part.
+pagePartMiddleware :: Handler a -> Handler a
+pagePartMiddleware handler = do
+  route <- getCurrentRoute
+  access <- case route of
+    Just part | isPagePart part -> isAuthorized part False
+    _                           -> return Authorized
+  when (access == AuthenticationRequired) notAuthenticated
+  handler
 
 -- | Whether the user can see where the pictures are stored on the
 -- server, i.e. the paths of the configured picture directories, and so

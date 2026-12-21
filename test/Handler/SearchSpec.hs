@@ -598,10 +598,10 @@ handlerSpec = parallel $ withApp $ do
         inSpan :: LByteString -> LByteString -> LByteString
         inSpan part inside =
           "<span class=\"suggestion-" <> part <> "\">" <> inside <> "</span>"
-    it "need a login where the search does" $ do
+    it "need a login where the search does, without a redirect to it" $ do
       get (SearchCompleteR, [("q", "cou")])
-      statusIs 303
-      assertHeader "Location" "http://localhost:3000/auth/login"
+      statusIs 401
+      bodyNotContains "role=\"option\""
     it "are a list without a page around it" $ do
       login
       suggest "cou"
