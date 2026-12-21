@@ -1,7 +1,6 @@
 # Suggestions for a search that is being typed
 
-Date: 2026-12-21. Status: accepted. The server side is built; the
-script of the search box that shows the suggestions follows.
+Date: 2026-12-21. Status: accepted.
 
 ## Context
 
@@ -158,6 +157,14 @@ page a redirect leads to is never shown as a list.
 The script asks nothing for a text of one character. The server
 suggests nothing for one: a plain word gets suggestions from two
 characters on, and the shortest field with its sign has two.
+
+**Which boxes.** Every search box: the navigation bar's on every
+page, the home page's, and the one of the page that says what is
+wrong in a search. The templates give each box the address of the
+lists in `data-suggest-url`. The navigation bar's box gets it only
+for a visitor who may ask for suggestions (`maySuggest` in
+`Foundation`). The login page has that box too, and each request
+from there would be refused.
 
 **Without a login.** A visitor who must log in first gets 401 from
 the address, and no redirect to the login page (`isPagePart` in

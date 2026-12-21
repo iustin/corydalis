@@ -26,10 +26,12 @@ import { showPageNotices } from './notices';
 import { notify } from './notify';
 import { whenReady } from './ready';
 import { setupRescanForms } from './rescan';
+import { setupSearchSuggestions } from './suggest';
 import { startViewer } from './viewer-app';
 
 showPageNotices(notify);
 setupRescanForms({ notify });
+setupSearchSuggestions();
 setupLiveUpdates(document, { notify });
 
 whenReady(function () {

@@ -201,6 +201,16 @@ test.describe('anonymous visitor', () => {
     });
   }
 
+  test('the search box suggests to a visitor without a login', async ({
+    page,
+  }) => {
+    await page.goto('/search/folders/list');
+    await page.locator('nav #entry').pressSequentially('ky');
+    await expect(page.locator('nav [role=option]').first()).toContainText(
+      'Kyoto',
+    );
+  });
+
   test('the browser loads the viewer', async ({ page }) => {
     const resp = await page.goto('/search/images/view?q=country:Japan', {
       waitUntil: 'networkidle',

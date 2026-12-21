@@ -9,9 +9,11 @@
           <p #search-mistake-what>
             #{asSentence wrong}
           $# The text as it was typed, to be corrected in place.
+          $# `data-suggest-url` makes js/suggest.ts show suggestions
+          $# for this box, as for the other search boxes.
           <form action=@{SearchR}>
             <div .input-group>
-              <input type="text" .form-control aria-label="The search, to correct" name="q" value=#{typed} autofocus #search-again>
+              <input type="text" .form-control aria-label="The search, to correct" name="q" value=#{typed} autofocus data-suggest-url=@{SearchCompleteR} #search-again>
               <button .btn .btn-secondary type="submit">
                 Search again
           <a .small .link-secondary href=@{SearchHelpR}>How to write a search

@@ -54,11 +54,13 @@ $maybe msg <- homeMessage
 
 <form action=@{SearchR} .form-horizontal>
       <div .row .row-cols-auto>
-        $# Not `entry`, the id of the navigation bar's search box, which
-        $# this page has too.
+        $# The id is `home-entry` because this page also has the
+        $# navigation bar's search box, whose id is `entry`.
+        $# `data-suggest-url` makes js/suggest.ts show suggestions for
+        $# this box.
         <label for="home-entry" .col-form-label .col-sm-2 .text-end .d-none .d-sm-inline-block>Search
         <div .col-12 .col-sm-8>
-          <input type="text" .form-control #home-entry name="q" placeholder="Switzerland 2018">
+          <input type="text" .form-control #home-entry name="q" placeholder="Switzerland 2018" data-suggest-url=@{SearchCompleteR}>
           <a .small .link-secondary href=@{SearchHelpR}>How to write a search
         <div .col-sm-2 .d-none .d-sm-inline-block>
           <button type="submit" .btn .btn-light>

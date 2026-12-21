@@ -25,10 +25,12 @@ import { setupLiveUpdates } from './live-update';
 import { showPageNotices } from './notices';
 import { notify } from './notify';
 import { setupRescanForms } from './rescan';
+import { setupSearchSuggestions } from './suggest';
 import { setupSortableTables } from './tablesort';
 
 showPageNotices(notify);
 setupRescanForms({ notify });
+setupSearchSuggestions();
 setupFlagActions(notify);
 // The tables first: the folders list marks the rows that its table is
 // to leave out and tells it so with an event, which the table should

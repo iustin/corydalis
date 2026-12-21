@@ -394,6 +394,11 @@ instance Yesod App where
         -- does, so that is what the pages of a search show; a text
         -- that can't be read is there as it was typed.
         searchText <- fromMaybe "" <$> lookupGetParam searchTextParam
+        -- Whether the navigation bar's search box gets the address
+        -- of the suggestions. A visitor who must log in first gets
+        -- none: the login page has the box too, and 'SearchCompleteR'
+        -- would refuse each of its requests.
+        maySuggest <- (== Authorized) <$> isAuthorized SearchCompleteR False
         -- Read last, so that all the page's notices are included, also
         -- those added above (e.g. the expired login, found by
         -- maybeAuthId) or by the page's widget.

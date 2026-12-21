@@ -697,6 +697,22 @@ handlerSpec = parallel $ withApp $ do
       page <- anonymousPage [("q", "problem:")] getSearchCompleteR
       liftIO $ page `shouldSatisfy` not . ("<li" `isInfixOf`)
 
+    it "have their address in the search boxes of a page" $ do
+      login
+      checkRoute HomeR
+      htmlCount "nav input#entry[name=q][data-suggest-url$=/search/complete]" 1
+      htmlCount "#main input#home-entry[data-suggest-url$=/search/complete]" 1
+      get (SearchR, [("q", "countri:italy")])
+      statusIs 400
+      htmlCount "nav input#entry[data-suggest-url$=/search/complete]" 1
+      htmlCount "input#search-again[data-suggest-url$=/search/complete]" 1
+
+    it "have no address in a page for a visitor who must log in first" $ do
+      get $ AuthR LoginR
+      statusIs 200
+      htmlCount "nav input#entry[name=q]" 1
+      htmlCount "[data-suggest-url]" 0
+
   describe "problems" $ do
     it "searches by them for logged in users" $ do
       injectProblemImage
