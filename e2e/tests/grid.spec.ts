@@ -19,7 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // in css/basic.css): the pictures are in rows that fill the width, in
 // the order of the search, and further pages are loaded as needed.
 
-import { test, expect, FOLDER, type Page } from './fixtures';
+import { test, expect, FOLDER, requestsInFlight, type Page } from './fixtures';
 
 const GRID_URL = '/search/images/grid/0';
 /** The number of images per page (`pagesize` in the sample settings). */
@@ -582,15 +582,6 @@ test('stops at the last page', async ({ page }) => {
   await page.waitForLoadState('networkidle');
   expect(further).toEqual([last]);
 });
-
-/** The requests of the page that have no reply yet. */
-function requestsInFlight(page: Page): Set<unknown> {
-  const pending = new Set<unknown>();
-  page.on('request', (request) => pending.add(request));
-  page.on('requestfinished', (request) => pending.delete(request));
-  page.on('requestfailed', (request) => pending.delete(request));
-  return pending;
-}
 
 test('a page that fails to load is not taken for the last one', async ({
   page,
