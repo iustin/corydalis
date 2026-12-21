@@ -74,6 +74,7 @@ module SearchLanguage.Fields
   , FieldValues (..)
   , FieldHelp (..)
   , fieldsHelp
+  , wordFieldsHelp
   , isSymbols
   , isExtraWords
   , ownWords
@@ -186,7 +187,8 @@ lacksValue _ choice                 = any Text.null (choiceEnds choice)
 -- | How the atoms of a field are built: as those of the symbol that
 -- it names, or as one of the 'wordFields' says.
 fieldAtoms :: Text -> Maybe AtomBuilder
-fieldAtoms name = lookup name wordFields <|> (symbolAtoms <$> fieldSymbol name)
+fieldAtoms name =
+  (snd <$> lookup name wordFields) <|> (symbolAtoms <$> fieldSymbol name)
 
 -- | The words that a field has for its values, as a search writes
 -- them and in the order in which to offer them: those of a field
@@ -226,12 +228,16 @@ otherNames =
 -- | The fields that are no symbols, each with fixed values of
 -- its own: @has@ and @no@ take the name of a field (@has:person@,
 -- @no:country@, see 'missingAtom'), and @is@ takes a word (see
--- 'whatItIs').
-wordFields :: [(Text, AtomBuilder)]
+-- 'whatItIs'). Each comes with what a search by it is for, as
+-- 'fhPurpose' has it of the other fields.
+wordFields :: [(Text, (Text, AtomBuilder))]
 wordFields =
-  [ ("has", ChoiceAtoms canLack missingAtom Not)
-  , ("no", ChoiceAtoms canLack missingAtom id)
-  , ("is", ChoiceAtoms isWords whatItIs id)
+  [ ("has", ( "search for what has a value of a field"
+            , ChoiceAtoms canLack missingAtom Not ))
+  , ("no", ( "search for what has no value of a field"
+           , ChoiceAtoms canLack missingAtom id ))
+  , ("is", ( "search by what something is, such as a movie or a trip"
+           , ChoiceAtoms isWords whatItIs id ))
   ]
   where
     -- The fields under their own names; the other names are read too.
@@ -437,6 +443,9 @@ data FieldHelp = FieldHelp
     -- ^ The field's own name.
   , fhOtherNames :: ![Text]
     -- ^ The other names that it can be written with.
+  , fhPurpose    :: !Text
+    -- ^ What a search by the field is for, in a few words for the
+    -- one who doesn't know its name: @search by province or state@.
   , fhValues     :: !FieldValues
   , fhPlainWord  :: !Bool
     -- ^ Whether a word without a field is searched in it.
@@ -453,11 +462,17 @@ fieldsHelp =
       { fhSymbol     = symbol
       , fhName       = name
       , fhOtherNames = [ other | (other, named) <- otherNames, named == symbol ]
+      , fhPurpose    = "search by " <> symbolSearchBy symbol
       , fhValues     = builderValues (symbolAtoms symbol)
       , fhPlainWord  = not (symbolNamedOnly symbol)
       , fhCanLack    = isJust (missingAtom name)
       }
   | (symbol, name) <- symbolNames ]
+
+-- | The fields that name no symbol (@has@, @no@ and @is@), each with
+-- what a search by it is for, as 'fhPurpose' has it of the others.
+wordFieldsHelp :: [(Text, Text)]
+wordFieldsHelp = [ (name, purpose) | (name, (purpose, _)) <- wordFields ]
 
 -- | What the values are that a builder of atoms reads.
 builderValues :: AtomBuilder -> FieldValues
