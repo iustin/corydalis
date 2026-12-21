@@ -613,9 +613,9 @@ test('a page that fails to load is not taken for the last one', async ({
   const further = furtherPages(page);
   await page.goto(GRID_URL);
   const count = await expectLoadedAhead(page, further);
-  // The session ends (as when it expires): the server answers the
-  // request for the next page with a redirect to the login page, which
-  // has no pictures, as the last page has none after it.
+  // The session ends (as when it expires): the server refuses the
+  // request for the next page (401). The grid must say that loading
+  // failed, not that there are no more pictures.
   //
   // Each reply of the server renews the session cookie, so a reply that
   // arrives after the cookies are cleared (a picture's, the rescan

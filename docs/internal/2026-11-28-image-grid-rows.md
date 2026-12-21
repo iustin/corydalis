@@ -286,7 +286,10 @@ in the page to get the numbers: 23 ms for 2,500 pictures, 30 ms for
   only one is to the login page, once the session has ended, and that
   page, having no pictures and no link to a next page, would be taken
   for the last one. The grid shows that loading failed instead, and
-  asks for nothing more until it is loaded again.
+  asks for nothing more until it is loaded again. (Since 2026-12-21
+  the server answers such a request with 401 instead of the redirect,
+  see "Without a login" in the record of the
+  [suggestions for a search](2026-12-21-search-completion.md).)
 - Without scripts, the link to the next page gives a document with
   all the pictures so far, from the top, not the next page alone.
 - The frontend has two libraries less, and the image grid script

@@ -268,9 +268,11 @@ export function setupImageGrid(libs: GridLibs, doc: Document = document): void {
     path: pagePathTemplate(settings.onePageUrl),
     append: '.grid-item',
     fetchOptions: {
-      // A page is only answered with a redirect to the login page (the
-      // session has ended), which has no images: followed, it would
-      // count as the last page, and the grid would say "no more images".
+      // A redirect counts as a failed request. Followed, it would lead
+      // to a page without images, which would count as the last page:
+      // the grid would say "no more images". The server answers a
+      // request for a page with 401 once the session has ended (see
+      // `isPagePart` in `src/Foundation.hs`), so this is a second guard.
       redirect: 'error',
     },
     // The script keeps the address itself (see above).
