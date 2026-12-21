@@ -126,6 +126,24 @@ address needs a login where the search does, and offers a visitor
 only the fields that they can search by, with their values. A text
 of more than 500 characters is offered nothing.
 
+**The box.** The script of the search boxes (`js/suggest.ts`, its
+logic in `js/suggest-logic.ts`) asks the server for suggestions for
+the text up to the caret, once the typing has paused for 120 ms. A
+letter typed before the answer arrives stops that request. Each box
+remembers its last 50 answers until the page is left, so a letter
+typed and deleted needs no request. Escape closes the list, and so
+does leaving the box.
+
+The list opens under its box. When it does not fit there and there
+is more room over the box, it opens over the box. That is the case
+on the home page, whose box is at the end of the page. The script
+measures this and tells the style sheet how much room the list has to
+the edges of the window.
+
+A request that fails shows no list, and the box works as it does
+without suggestions. The request refuses a redirect, so that the
+page a redirect leads to is never shown as a list.
+
 **Without a login.** A visitor who must log in first gets 401 from
 the address, and no redirect to the login page (`isPagePart` in
 `Foundation`). When a request for a page is redirected to the login
@@ -155,6 +173,11 @@ The image grid's script asks for its further pages the same way
   text inside a word. The one folded text was there already, is built
   in milliseconds, and answers fast enough for the values that are
   offered (see the table below).
+- **Scroll the page to a list that has no room under its box.** The
+  page grows by the list and shrinks again when the list goes. A
+  press on the home page's search button closes the list, the page
+  jumps, and the button is no longer under the mouse when it is
+  released. The end-to-end tests found this.
 - **Suggestions from the first character.** They cost nothing more,
   which is no reason to show them: one character matches most of the
   library. After a field's name the field is known, and its most
