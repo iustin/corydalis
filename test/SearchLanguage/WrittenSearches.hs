@@ -27,6 +27,11 @@ module SearchLanguage.WrittenSearches
   ( signs
   , genSearchText
   , genSearch
+  , genBlank
+  , genWord
+  , genPhrase
+  , genBareValue
+  , genField
   ) where
 
 import qualified Data.Char             as Char
@@ -75,13 +80,16 @@ genPhrase = do
 
 -- | A value of a field, written bare or as a phrase.
 genValue :: Gen (Text, Text)
-genValue = oneof [(\v -> (v, v)) <$> bare, genPhrase]
-  where bare = do
-          -- No sign of a comparison first, which would be read with
-          -- the field's own; dots only inside, and one at a time.
-          start <- elements "abc123é"
-          parts <- listOf1 (pack <$> listOf1 (elements "abc123/-:=<>!_é"))
-          return (cons start (intercalate "." parts))
+genValue = oneof [(\v -> (v, v)) <$> genBareValue, genPhrase]
+
+-- | A value of a field that is no phrase.
+genBareValue :: Gen Text
+genBareValue = do
+  -- No sign of a comparison first, which would be read with the
+  -- field's own; dots only inside, and one at a time.
+  start <- elements "abc123é"
+  parts <- listOf1 (pack <$> listOf1 (elements "abc123/-:=<>!_é"))
+  return (cons start (intercalate "." parts))
 
 genChoice :: Gen (Text, Choice)
 genChoice = do

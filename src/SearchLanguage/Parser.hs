@@ -20,6 +20,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE TupleSections     #-}
 
 -- | The search language as text: the tree of a search as it was
 -- written, and the parser that reads it.
@@ -65,6 +66,8 @@ module SearchLanguage.Parser
   , Mistake (..)
   , parseSearch
   , mistakeText
+  , Unfinished (..)
+  , unfinishedTerm
   ) where
 
 import           ClassyPrelude        hiding (many, some, try)
@@ -75,11 +78,12 @@ import qualified Data.Set             as Set
 import qualified Data.Text            as Text
 import           Text.Megaparsec      (ErrorFancy (..), ParseError (..),
                                        ParseErrorBundle (..), Parsec, anySingle,
-                                       choice, customFailure, eof, lookAhead,
-                                       many, notFollowedBy, option, parse,
-                                       satisfy, some, takeWhile1P, takeWhileP,
-                                       try)
-import           Text.Megaparsec.Char (char, space, string, string')
+                                       atEnd, choice, customFailure, eof,
+                                       getOffset, lookAhead, many,
+                                       notFollowedBy, option, parse, parseMaybe,
+                                       satisfy, skipMany, some, takeWhile1P,
+                                       takeWhileP, try)
+import           Text.Megaparsec.Char (char, space, space1, string, string')
 
 -- | A search as it was written.
 data Term
@@ -358,3 +362,98 @@ bareValue = pack <$> some valueChar
     -- and doesn't hide the mistake of a range without ends (see
     -- 'orMistake').
     singleDot = notFollowedBy (string "..") *> char '.'
+
+-- | The term that a text ends with, when it may still be typed: what
+-- a list of suggestions is for.
+data Unfinished
+  = UnfinishedWord Text
+    -- ^ A plain word, or a phrase that is not closed, without its
+    -- quote.
+  | UnfinishedValue Text Comparison Text
+    -- ^ A term on a field with a single value or none yet: the
+    -- field's name in lower case, the comparison, and the value so
+    -- far, without the quote of a phrase that is not closed.
+  deriving (Show, Eq)
+
+-- | Splits a text into what stands before its last term and that
+-- term, if the text ends with a term that may still be typed.
+--
+-- It does not when the text ends otherwise: with white space, a
+-- parenthesis or the minus of a negation; with a phrase that is
+-- closed, as a word or as a value; with one of the words that are
+-- operators (@or@, @and@, @not@); or with a term on a field that has
+-- several values or a range. Nor does it when the text has a mistake
+-- in the values of a field, or when the last term follows another
+-- one with nothing between them (@rome\"kyo@, which is the word and
+-- a phrase): what replaces it would run into the term before it.
+--
+-- The text is the start of a search and not a whole one, so an
+-- operator may lack its terms and a parenthesis its other half.
+-- The terms are read as 'parseSearch' reads them: by the same readers
+-- of a field and of a phrase, and with the same characters of a word.
+unfinishedTerm :: Text -> Maybe (Text, Unfinished)
+unfinishedTerm text = do
+  (start, unfinished) <- join (parseMaybe lastPiece text)
+  return (take start text, unfinished)
+
+-- | The last term of a text and how many characters stand before it,
+-- if the text ends with one that may still be typed.
+lastPiece :: Parser (Maybe (Int, Unfinished))
+lastPiece = lastPieceAfter True
+
+-- | 'lastPiece' of the rest of a text, given whether its first term
+-- would stand apart from what is before the rest: nothing is, or
+-- what is between terms.
+lastPieceAfter :: Bool -> Parser (Maybe (Int, Unfinished))
+lastPieceAfter apart = do
+  from <- getOffset
+  skipMany betweenTerms
+  start <- getOffset
+  nothingLeft <- atEnd
+  if nothingLeft
+    then return Nothing
+    else do
+      piece <- termPiece
+      wasLast <- atEnd
+      if wasLast
+        then return $ if apart || start > from
+                        then (,) start <$> piece
+                        else Nothing
+        else lastPieceAfter False
+
+-- | What stands between the terms of a search, and before one: white
+-- space, parentheses and the minus of a negation. A minus is only
+-- met where a term starts, as a term takes the ones inside it.
+betweenTerms :: Parser ()
+betweenTerms = space1 <|> void (satisfy (`elem` ['(', ')', '-']))
+
+-- | A term, and what it is when it may still be typed.
+termPiece :: Parser (Maybe Unfinished)
+termPiece = choice
+  [ fieldPiece
+  , openPhrase <$> phraseEnd
+  , typedWord <$> takeWhile1P Nothing wordChar
+  ]
+  where
+    openPhrase (text, closed)
+      | closed    = Nothing
+      | otherwise = Just (UnfinishedWord text)
+    typedWord text
+      | Text.toLower text `elem` ["or", "and", "not"] = Nothing
+      | otherwise = Just (UnfinishedWord text)
+
+-- | A term on a field. It may still be typed when the text ends with
+-- it and it has no value yet, or a single one that is no closed
+-- phrase; any other is read to its end as 'field' reads it.
+fieldPiece :: Parser (Maybe Unfinished)
+fieldPiece = do
+  (name, comparison) <- fieldSign
+  try (singleValue name comparison) <|> (Nothing <$ fieldChoices)
+  where
+    singleValue name comparison = do
+      (text, closed) <- option ("", False) (phraseEnd <|> typed)
+      eof
+      return $ if closed
+                 then Nothing
+                 else Just (UnfinishedValue name comparison text)
+    typed = (, False) <$> bareValue

@@ -24,7 +24,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module SearchLanguage.ParserSpec (spec) where
 
 import qualified Data.Text                      as Text
-import           Test.QuickCheck                (forAll)
+import           Test.QuickCheck                (NonNegative (..), arbitrary,
+                                                 forAll)
 
 import           SearchLanguage.Parser
 import           SearchLanguage.WrittenSearches
@@ -257,6 +258,135 @@ spec = parallel $ do
       forAll genSearch $ \(text, term) ->
         parseSearch text `shouldBe` Right term
 
+  describe "unfinishedTerm" $ do
+    let typing = unfinishedTerm
+        aWord ahead text = Just (ahead, UnfinishedWord text)
+        aValue ahead name comparison text =
+          Just (ahead, UnfinishedValue name comparison text)
+
+    it "gives a word that a text ends with, and what stands before it" $ do
+      typing "kyo" `shouldBe` aWord "" "kyo"
+      typing "italy 2018 kyo" `shouldBe` aWord "italy 2018 " "kyo"
+      typing "italy\tor\nfra" `shouldBe` aWord "italy\tor\n" "fra"
+      typing "12:30" `shouldBe` aWord "" "12:30"
+      typing "notable" `shouldBe` aWord "" "notable"
+
+    it "leaves a minus and a parenthesis before the word" $ do
+      typing "-fra" `shouldBe` aWord "-" "fra"
+      typing "italy --fra" `shouldBe` aWord "italy --" "fra"
+      typing "(italy or (fra" `shouldBe` aWord "(italy or (" "fra"
+      typing "(italy) fra" `shouldBe` aWord "(italy) " "fra"
+      typing "not fra" `shouldBe` aWord "not " "fra"
+      -- A minus inside a word is a part of it.
+      typing "2019-04-kyo" `shouldBe` aWord "" "2019-04-kyo"
+
+    it "gives a phrase that is not closed, without its quote" $ do
+      typing "\"new y" `shouldBe` aWord "" "new y"
+      typing "italy \"new (y or" `shouldBe` aWord "italy " "new (y or"
+      typing "\"say \\\"hi" `shouldBe` aWord "" "say \"hi"
+      typing "\"" `shouldBe` aWord "" ""
+
+    it "gives a term on a field with no value yet or with one" $ do
+      typing "country:" `shouldBe` aValue "" "country" Colon ""
+      typing "year:2018 Country:ja" `shouldBe`
+        aValue "year:2018 " "country" Colon "ja"
+      typing "-(city=ky" `shouldBe` aValue "-(" "city" Equal "ky"
+      typing "country!=" `shouldBe` aValue "" "country" NotEqual ""
+      typing "iso:>=32" `shouldBe` aValue "" "iso" GreaterEqual "32"
+      typing "person:\"ann l" `shouldBe` aValue "" "person" Colon "ann l"
+      typing "person:\"" `shouldBe` aValue "" "person" Colon ""
+      typing "title:a.b" `shouldBe` aValue "" "title" Colon "a.b"
+
+    it "gives nothing where no term is being typed" $
+      forM_ [ "", " ", "kyo ", "kyo\t", "(", "(kyo)", "kyo -", "-"
+            , "country:ja ", "(country:ja)" ] $ \text ->
+        (text, typing text) `shouldBe` (text, Nothing)
+
+    it "gives nothing for a closed phrase and for an operator" $
+      forM_ [ "\"kyo\"", "\"new york\"", "country:\"japan\""
+            , "person=\"\"", "italy or", "italy OR", "italy and", "not"
+            , "italy Not" ] $ \text ->
+        (text, typing text) `shouldBe` (text, Nothing)
+
+    it "gives nothing for several values, a range or a mistake in them" $
+      forM_ [ "country:italy,fra", "country:italy,", "country:,"
+            , "year:2015..", "year:2015..20", "year:..20", "year:.."
+            , "country:\"italy\",fra", "country:italy,\"fra"
+            , "city:\"new\"york", "year:2015..2018..20" ] $ \text ->
+        (text, typing text) `shouldBe` (text, Nothing)
+
+    it "gives nothing for a term that runs into the one before it" $ do
+      -- A word and a phrase, or a phrase and a word: two terms with
+      -- nothing between them.
+      forM_ [ "rome\"kyo", "rome-\"kyo", "\"italy\"fra", "\"italy\"\"fra"
+            , "year:2018 rome\"kyo" ] $ \text ->
+        (text, typing text) `shouldBe` (text, Nothing)
+      -- What may stand between terms keeps them apart.
+      typing "\"italy\"-fra" `shouldBe` aWord "\"italy\"-" "fra"
+      typing "rome(\"kyo" `shouldBe` aWord "rome(" "kyo"
+      typing "(rome)kyo" `shouldBe` aWord "(rome)" "kyo"
+
+    it "gives nothing after a mistake in the values of an earlier field" $
+      forM_ ["country:, kyo", "city:\"new\"york kyo", "year:2015..2018..20 k"]
+        $ \text -> (text, typing text) `shouldBe` (text, Nothing)
+
+    it "reads a phrase among the values to its end" $
+      -- The word is inside the phrase, and no word of its own.
+      typing "country:italy,\"new y" `shouldBe` Nothing
+
+    prop "gives a word typed after any search" $
+      forAll ((,,) <$> genSearch <*> genBlank <*> genWord) $
+        \((search, _), blank, typed) ->
+          unfinishedTerm (search <> blank <> typed) `shouldBe`
+            Just (search <> blank, UnfinishedWord typed)
+
+    prop "gives a phrase opened after any search, whatever it holds" $
+      forAll ((,,) <$> genSearch <*> genBlank <*> genPhrase) $
+        \((search, _), blank, (written, held)) ->
+          -- The phrase as it is written, without the quote that
+          -- closes it.
+          unfinishedTerm (search <> blank <> dropEnd 1 written) `shouldBe`
+            Just (search <> blank, UnfinishedWord held)
+
+    prop "gives a field with one value typed after any search" $
+      forAll ((,,,) <$> genSearch <*> genBlank <*> genField <*> genBareValue) $
+        \((search, _), blank, (_, onField), typed) ->
+          case onField of
+            TermField name comparison _ ->
+              let sign = fromMaybe ":" (lookup comparison (map swap signs))
+              in unfinishedTerm (search <> blank <> name <> sign <> typed)
+                   `shouldBe` Just ( search <> blank
+                                   , UnfinishedValue name comparison typed )
+            other -> expectationFailure ("no field: " ++ show other)
+
+    -- Every start of a search that is written: where one is read as
+    -- a search, the term that is being typed is its last one.
+    prop "gives the last term of the tree that the parser reads" $
+      forAll ((,) <$> genSearch <*> arbitrary) $
+        \((search, _), NonNegative cut) ->
+          let text = take (cut `mod` (length search + 1)) search
+          in case (parseSearch text, unfinishedTerm text) of
+               (Right tree, Just (ahead, typed)) -> do
+                 ahead `shouldSatisfy` (`isPrefixOf` text)
+                 (text, lastTerm tree) `shouldSatisfy` (isTyped typed . snd)
+               _ -> return ()
+
+    prop "gives what stands before the term as a start of the text" $
+      forAll genSearchText $ \text ->
+        case unfinishedTerm text of
+          Nothing          -> return ()
+          Just (ahead, _) -> ahead `shouldSatisfy` (`isPrefixOf` text)
+
+    -- Whatever the text, also one that is no search: the term is the
+    -- same when nothing stands before it.
+    prop "gives the same term for the rest of the text alone" $
+      forAll genSearchText $ \text ->
+        case unfinishedTerm text of
+          Nothing -> return ()
+          Just (ahead, typed) ->
+            unfinishedTerm (drop (length ahead) text)
+              `shouldBe` Just ("", typed)
+
   describe "mistakeText" $ do
     let mistakes = map LoneOperator ["or", "and", "not", "-"] ++
           [ LoneComma, RangeWithoutEnds, UnseparatedValue, EmptyParentheses
@@ -274,3 +404,19 @@ spec = parallel $ do
     it "says something different for each mistake" $ do
       map mistakeText mistakes `shouldSatisfy` (not . any null)
       length (ordNub (map mistakeText mistakes)) `shouldBe` length mistakes
+
+-- | The last term of a tree, if it has any.
+lastTerm :: Term -> Maybe Term
+lastTerm (TermAll terms) = lastMay terms >>= lastTerm
+lastTerm (TermAny terms) = lastMay terms >>= lastTerm
+lastTerm (TermNot term)  = lastTerm term
+lastTerm term            = Just term
+
+-- | Whether a term of a tree is the one that is being typed.
+isTyped :: Unfinished -> Maybe Term -> Bool
+isTyped (UnfinishedWord typed) (Just (TermWord text)) = typed == text
+isTyped (UnfinishedValue name comparison typed)
+        (Just (TermField field sign choices)) =
+  name == field && comparison == sign &&
+  (choices == [Single typed] || (null typed && null choices))
+isTyped _ _ = False
