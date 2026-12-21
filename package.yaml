@@ -180,6 +180,7 @@ library:
     - Repository.State
     - Repository.ValueIndex
     - SearchLanguage
+    - SearchLanguage.Completion
     - SearchLanguage.Fields
     - SearchLanguage.Parser
     - SearchLanguage.Printer
