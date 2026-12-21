@@ -1243,6 +1243,21 @@ spec = parallel $ do
       | field <- fieldsHelp, other <- fhOtherNames field ]
         `shouldMatchList` ownNameOfOthers
 
+    it "says of every field what a search by it is for" $ do
+      let purposes = [ (fhName field, fhPurpose field) | field <- fieldsHelp ]
+      lookup "country" purposes `shouldBe` Just "search by country name"
+      lookup "f-stop" purposes `shouldBe` Just "search by aperture"
+      forM_ fieldsHelp $ \field ->
+        (fhName field, fhPurpose field) `shouldBe`
+          (fhName field, "search by " <> symbolSearchBy (fhSymbol field))
+
+    it "says what a search by has, by no and by is is for" $ do
+      map fst wordFieldsHelp `shouldBe` wordFields
+      forM_ wordFieldsHelp $ \(name, purpose) ->
+        (name, purpose) `shouldSatisfy` (("search " `Text.isPrefixOf`) . snd)
+      let purposes = map snd wordFieldsHelp ++ map fhPurpose fieldsHelp
+      purposes `shouldBe` List.nub purposes
+
     it "says that a field takes numbers when it can be compared" $
       forM_ fieldsHelp $ \field -> do
         let name = fhName field

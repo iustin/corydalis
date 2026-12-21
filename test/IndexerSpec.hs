@@ -634,6 +634,23 @@ spec = parallel $ do
     it "has none for a symbol that always has a value" $
       symbolMissingText TFolder `shouldBe` Nothing
 
+  describe "symbolSearchBy" $ do
+    it "says in a few words what a search by a symbol is by" $ do
+      symbolSearchBy TProvince `shouldBe` "province or state"
+      symbolSearchBy TPerson `shouldBe` "who is in the picture"
+      symbolSearchBy TFStop `shouldBe` "aperture"
+
+    it "says something of every symbol, and of each something else" $ do
+      let said = map symbolSearchBy [minBound .. maxBound]
+      filter Text.null said `shouldBe` []
+      said `shouldBe` List.nub said
+
+    it "says it as a part of a sentence, with no full stop" $
+      forM_ [minBound .. maxBound] $ \s -> do
+        let said = symbolSearchBy s
+        (s, said) `shouldSatisfy` (not . ("." `Text.isSuffixOf`) . snd)
+        (s, said) `shouldBe` (s, Text.strip said)
+
   describe "atomSymbols" $ do
     it "names the symbol of each simple atom" $
       forM_ [minBound .. maxBound] $ \s -> do
