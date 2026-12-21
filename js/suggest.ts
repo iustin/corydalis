@@ -96,7 +96,8 @@ export function suggestInBox(
   env: SuggestEnv = {},
 ): void {
   const url = input.getAttribute('data-suggest-url');
-  if (url === null) {
+  // An empty address would be the page's own address.
+  if (!url) {
     throw new TypeError('The search box has no address for its suggestions');
   }
   const doc = input.ownerDocument;

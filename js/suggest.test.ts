@@ -265,6 +265,13 @@ describe('suggestInBox', () => {
     assert.throws(() => suggestInBox(input, 'x'), TypeError);
     assert.equal(input.hasAttribute('role'), false);
   });
+
+  it('refuses a box with an empty address', () => {
+    const doc = new JSDOM('<input data-suggest-url="">').window.document;
+    const input = doc.querySelector('input')!;
+    assert.throws(() => suggestInBox(input, 'x'), TypeError);
+    assert.equal(input.hasAttribute('role'), false);
+  });
 });
 
 describe('asking for suggestions', () => {
