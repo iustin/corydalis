@@ -628,25 +628,27 @@ repoDirsByDay :: Repository -> FoldersByDay
 repoDirsByDay = foldersByDay
 
 -- | Sets the folders of a repository, in both orders, and their names
--- and those of their events in the index of values. This is the only
--- way to set them. The folders must be keyed by their names
--- ('pdName'), as 'Repository.Build.addDirToRepo' keys them: the
--- folders by day are keyed by those names too.
+-- and those of their events, with their counts, in the index of
+-- values. This is the only way to set them. The folders must be keyed
+-- by their names ('pdName'), as 'Repository.Build.addDirToRepo' keys
+-- them: the folders by day are keyed by those names too.
 setRepoDirs :: RepoDirs -> Repository -> Repository
 setRepoDirs dirs repo =
   repo { foldersByName = dirs
        , foldersByDay =
            Map.fromList [ (folderDayKey dir, dir) | dir <- folders ]
        , libraryValues =
-           indexEventNames (Set.toList events) .
-           indexFolderNames (map pdName folders) $ libraryValues repo
+           indexEventNames (Map.toList events) .
+           indexFolderNames [ (pdName dir, numPics dir) | dir <- folders ] $
+             libraryValues repo
        }
   where
     folders = Map.elems dirs
-    -- Each name once, however many folders declare the event.
-    events = Set.fromList [ eventName event
-                          | dir <- folders
-                          , Just event <- [taggedEvent (pdEvent dir)] ]
+    -- Each name once, with how many folders declare the event.
+    events = Map.fromListWith (+)
+               [ (eventName event, 1 :: Int)
+               | dir <- folders
+               , Just event <- [taggedEvent (pdEvent dir)] ]
 
 -- | The statistics of all the pictures of the library.
 repoExif :: Repository -> GroupExif
