@@ -58,11 +58,11 @@ answersAsOneByOne typed values =
 -- | A short text of a few characters, so that texts made of them
 -- often contain each other: in upper and lower case, with a letter
 -- whose folded form is two letters, with a letter and a sign whose
--- encodings are longer than one unit, and with a line break.
+-- encodings are longer than one unit, and with both line breaks.
 genShortOfFew :: Gen Text
 genShortOfFew = do
   size <- choose (0, 4)
-  Text.pack <$> vectorOf size (elements "abAB\223\233\8242 \n")
+  Text.pack <$> vectorOf size (elements "abAB\223\233\8242 \n\r")
 
 -- | Some values, and a text taken from where one value ends and the
 -- next begins, which no value contains unless by chance.
@@ -153,6 +153,7 @@ heldOneByOne most wanted folded given
       take wanted . List.sortOn rank $
         [ HeldValue bestPlace pictures value ahead
         | (number, value, pictures) <- numbered
+        , isOffered (TS.toText value)
         , let places = [ place | (holder, place) <- reached
                                , holder == number ]
         , (bestPlace, ahead) <- take 1 (List.sort places) ]
@@ -168,6 +169,8 @@ heldOneByOne most wanted folded given
     -- The values come in the order given, which a stable sort keeps
     -- among those of one place and one count.
     rank found = (hvPlace found, Down (hvCount found))
+    isOffered value =
+      not (Text.null value) && Text.all (`notElem` ("\n\r" :: String)) value
 
 -- | The values of some held values, in their order.
 spelled :: [HeldValue] -> [ShortText]
@@ -290,9 +293,19 @@ spec = parallel $ do
     it "gives nothing for a text with a line break" $ do
       holding 5 "me\nos" [("Rome\nOslo", 1)] `shouldBe` []
       holding 5 "\n" [("Rome\nOslo", 1)] `shouldBe` []
-    it "finds a text inside a value that has line breaks" $
-      holding 5 "os" [("Rome\nOslo", 1), ("Lima", 1)]
-        `shouldBe` [HeldValue AtWordStart 1 "Rome\nOslo" 5]
+    it "gives no value that has a line break, of either kind" $ do
+      holding 5 "os" [("Rome\nOslo", 1), ("Lima", 1)] `shouldBe` []
+      holding 5 "os" [("Rome\rOslo", 1), ("Lima", 1)] `shouldBe` []
+      spelled (holding 5 "" [("Rome\nOslo", 9), ("Lima", 1)])
+        `shouldBe` ["Lima"]
+      -- The value after it is still found where it is.
+      holding 5 "im" [("Rome\nOslo", 1), ("Lima", 1)]
+        `shouldBe` [HeldValue InsideWord 1 "Lima" 1]
+    it "doesn't give the empty text as a value" $
+      spelled (holding 5 "" [("", 9), ("Lima", 1)]) `shouldBe` ["Lima"]
+    it "gives as many values as wanted beside those that it can't give" $
+      spelled (holding 2 "" [("", 9), ("A\nb", 8), ("Lima", 3), ("Oslo", 2)])
+        `shouldBe` ["Lima", "Oslo"]
     it "gives a value that was given twice as often" $
       holding 5 "ro" [("Rome", 1), ("Rome", 4)]
         `shouldBe` [ HeldValue AtValueStart 4 "Rome" 0

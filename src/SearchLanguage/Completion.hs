@@ -38,6 +38,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 --
 -- Nothing is offered in a list of values (@month:june,ju@) or in a
 -- range, after a phrase that is closed, and for a field of numbers.
+-- A value that is the empty text or has a line break is not offered
+-- either (see 'canBeOffered').
 --
 -- Why the suggestions are worked out here, what is offered and what
 -- is not, and what was measured, is in the design record of the
@@ -225,18 +227,9 @@ namedFieldOffers values field comparison text =
     (ValuesAreText, Just ofField) ->
       [ valueOffer (fhSymbol field) sign folded held
       | sign <- toList (wholeValueSign comparison)
-      , held <- valuesHolding maxValuesOffered folded (ofField values)
-      , canBeWritten held ]
+      , held <- valuesHolding maxValuesOffered folded (ofField values) ]
     _ -> []
   where folded = Text.toCaseFold text
-
--- | Whether a term can find exactly this value: the empty text can't
--- be written as a value, as a term with it asks for what has no
--- value (see 'SearchLanguage.Fields.missingAtom'). Only a field that
--- is named with nothing after it is offered such a value: a plain
--- word has characters, which the empty text doesn't hold.
-canBeWritten :: HeldValue -> Bool
-canBeWritten = not . TS.null . hvValue
 
 -- | The sign that a value picked after a sign is written with, if
 -- that sign takes a text.
