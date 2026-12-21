@@ -24,7 +24,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
  * which the server completes (see `getSearchCompleteR`). Null when
  * nothing is to be asked:
  *
- * - nothing is typed before the caret;
+ * - fewer than two characters are typed before the caret, not
+ *   counting spaces around them. The server suggests nothing for one
+ *   character: a plain word gets suggestions from two characters on,
+ *   and the shortest field with its sign has two (`f:`);
  * - a part of the text is selected;
  * - the caret is directly before a character other than a space or a
  *   closing parenthesis: inside a word, or right before one. A picked
@@ -46,7 +49,7 @@ export function textToComplete(
   }
   const typed = value.slice(0, start);
   const behind = value.slice(start);
-  if (typed.trim() === '' || !/^(\s|\)|$)/u.test(behind)) {
+  if (typed.trim().length < 2 || !/^(\s|\)|$)/u.test(behind)) {
     return null;
   }
   return typed;

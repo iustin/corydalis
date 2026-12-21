@@ -56,6 +56,16 @@ describe('textToComplete', () => {
     assert.equal(textToComplete(' kyo', 1, 1), null);
   });
 
+  it('is nothing for one character, which gets no suggestions', () => {
+    assert.equal(textToComplete('k', 1, 1), null);
+    assert.equal(textToComplete(' k ', 3, 3), null);
+    // Two are enough: a word, or a field and its sign.
+    assert.equal(textToComplete('ky', 2, 2), 'ky');
+    assert.equal(textToComplete('f:', 2, 2), 'f:');
+    // The text counts, not its last word.
+    assert.equal(textToComplete('italy k', 7, 7), 'italy k');
+  });
+
   it('is nothing when a part of the text is selected', () => {
     assert.equal(textToComplete('kyo to', 0, 3), null);
     assert.equal(textToComplete('kyo', 0, 3), null);

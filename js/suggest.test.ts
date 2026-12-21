@@ -309,9 +309,10 @@ describe('asking for suggestions', () => {
     h.type('k');
     h.type('ky');
     h.type('kyo');
+    // The first letter alone is not asked for.
     assert.deepEqual(
       h.pauses.map((p) => p.cancelled),
-      [true, true, false],
+      [true, false],
     );
     h.pause();
     assert.deepEqual(h.asked(), ['kyo']);
