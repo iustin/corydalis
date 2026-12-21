@@ -131,8 +131,19 @@ logic in `js/suggest-logic.ts`) asks the server for suggestions for
 the text up to the caret, once the typing has paused for 120 ms. A
 letter typed before the answer arrives stops that request. Each box
 remembers its last 50 answers until the page is left, so a letter
-typed and deleted needs no request. Escape closes the list, and so
-does leaving the box.
+typed and deleted needs no request. The arrow keys move through the
+rows. Enter or a click writes a row into the box. With no active
+row, Enter runs the search, as in a box without suggestions. Escape
+closes the list, and so does leaving the box.
+
+Each row has the text that replaces the text up to the caret when
+the row is picked. That text is only right for the text that the
+list was asked for. So the script acts on a list only while the text
+up to the caret is still the same. After another letter, the old
+list stays visible until the new one arrives, but neither Enter nor a
+click picks one of its rows. Nothing is asked with the caret inside a
+word either: a pick replaces only the text up to the caret, and the
+rest of the word would be left after the written term.
 
 The list opens under its box. When it does not fit there and there
 is more room over the box, it opens over the box. That is the case
@@ -177,6 +188,10 @@ The image grid's script asks for its further pages the same way
   text inside a word. The one folded text was there already, is built
   in milliseconds, and answers fast enough for the values that are
   offered (see the table below).
+- **Hide the list at every letter**, until the one for the new text
+  is there. Then no older list could be picked from, and the script
+  would not need the rule above. But the list would disappear and
+  come back at each letter of a word typed slowly.
 - **Scroll the page to a list that has no room under its box.** The
   page grows by the list and shrinks again when the list goes. A
   press on the home page's search button closes the list, the page
