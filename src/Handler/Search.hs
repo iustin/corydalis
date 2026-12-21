@@ -212,6 +212,5 @@ getSearchCompleteR = do
   typed <- fromMaybe "" <$> lookupGetParam searchTextParam
   allowed <- getSymbolAccess
   values <- repoValueIndex <$> getPics
-  let rows = zip [0 :: Int ..] . map suggestionRow $
-               suggestions allowed values typed
+  let rows = map suggestionRow (suggestions allowed values typed)
   withUrlRenderer $(hamletFile "templates/searchcomplete.hamlet")
