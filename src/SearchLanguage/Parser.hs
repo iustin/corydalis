@@ -271,11 +271,15 @@ word = do
 -- character as it is. A phrase that is never closed runs to the end
 -- of the text.
 phrase :: Parser Text
-phrase = do
+phrase = fst <$> phraseEnd
+
+-- | A phrase, and whether it is closed.
+phraseEnd :: Parser (Text, Bool)
+phraseEnd = do
   void (char '"')
   text <- many (escaped <|> satisfy (`notElem` ['"', '\\']))
-  void (char '"') <|> eof
-  return (pack text)
+  closed <- (True <$ char '"') <|> (False <$ eof)
+  return (pack text, closed)
   where escaped = char '\\' *> option '\\' anySingle
 
 -- | A term on a field: a name directly followed by a comparison, and
@@ -283,14 +287,29 @@ phrase = do
 -- Anything else with a colon in it (@12:30@) is a plain word.
 field :: Parser Term
 field = do
-  (name, comparison) <- try ((,) <$> fieldName <*> comparisonSign)
-  notFollowedBy (char ',') `orMistake` LoneComma
-  choices <- option [] ((:) <$> fieldChoice <*> many (char ',' *> nextChoice))
-  notFollowedBy (satisfy valueGoesOn) `orMistake` UnseparatedValue
+  (name, comparison) <- fieldSign
+  choices <- fieldChoices
   space
   return (TermField name comparison choices)
+
+-- | What a term on a field starts with: the field's name and the
+-- comparison. Nothing is read of a text that starts otherwise.
+fieldSign :: Parser (Text, Comparison)
+fieldSign = try ((,) <$> fieldName <*> comparisonSign)
+
+-- | The values of a term on a field, after its comparison: up to
+-- white space, a closing parenthesis or the end.
+fieldChoices :: Parser [Choice]
+fieldChoices = do
+  notFollowedBy (char ',') `orMistake` LoneComma
+  choices <- option [] ((:) <$> fieldChoice <*> many (char ',' *> nextChoice))
+  notFollowedBy (satisfy (not . endsField)) `orMistake` UnseparatedValue
+  return choices
   where nextChoice = fieldChoice `orMistake` LoneComma
-        valueGoesOn c = not (isSpace c) && c /= ')'
+
+-- | Whether a term on a field ends before a character.
+endsField :: Char -> Bool
+endsField c = isSpace c || c == ')'
 
 -- | The name of a field, in lower case. It is lowered letter by
 -- letter, so that it stays a name: the lower case of a whole text can
@@ -328,7 +347,11 @@ fieldChoice = upTo <|> fromValue
 -- | A value of a field: a phrase, or the characters of a word up to a
 -- comma or to the two dots of a range.
 value :: Parser Text
-value = phrase <|> (pack <$> some valueChar)
+value = phrase <|> bareValue
+
+-- | A value of a field that is no phrase.
+bareValue :: Parser Text
+bareValue = pack <$> some valueChar
   where
     valueChar = satisfy (\c -> wordChar c && c /= ',' && c /= '.') <|> singleDot
     -- Looking ahead before the dot, so that a failure is at the dot
