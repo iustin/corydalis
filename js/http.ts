@@ -15,9 +15,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 */
 
-// JSON requests to the server. All requests from the frontend go through
-// here (the linter forbids using fetch directly elsewhere), so that
-// state-changing ones always carry the CSRF token, see csrf.ts.
+// Requests to the server, for JSON or for a part of a page. All requests
+// from the frontend go through here (the linter forbids using fetch
+// directly elsewhere), so that state-changing ones always carry the CSRF
+// token, see csrf.ts.
 
 // With the extension, as the unit tests run this file directly in Node.
 import { CSRF_HEADER, csrfTokenFromPage, needsCsrfToken } from './csrf.ts';
@@ -28,8 +29,9 @@ export type Method = 'GET' | 'POST' | 'PUT' | 'DELETE';
 /**
  * A failed request.
  *
- * - `status` is the HTTP status, or 0 if there was no response (e.g. a
- *   network error);
+ * - `status` is the HTTP status, or 0 if there was no response (a
+ *   network error, a refused redirect); `getPagePart` also gives 0
+ *   for a reply that broke off;
  * - `kind` is `error` for a failed request (a network error, or an HTTP
  *   status other than 2xx), or `parsererror` if the reply wasn't JSON;
  * - the message holds the details: the HTTP status text, or the error.
@@ -46,7 +48,10 @@ export class RequestError extends Error {
   }
 }
 
-/** Dependencies of requestJSON, replaceable in the tests. */
+/**
+ * Dependencies of a request (`requestJSON`, `getPagePart`), replaceable
+ * in the tests.
+ */
 export type RequestEnv = {
   /** The fetch implementation; defaults to the browser's. */
   fetch?: typeof fetch;
@@ -127,6 +132,49 @@ export async function requestJSON<T>(
 /** Gets a JSON document, see requestJSON. */
 export function getJSON<T>(url: string, env: RequestEnv = {}): Promise<T> {
   return requestJSON<T>('GET', url, env);
+}
+
+/** Dependencies of getPagePart: those of a request, and a way to stop it. */
+export type PagePartEnv = RequestEnv & {
+  /** Stops the request when aborted. */
+  signal?: AbortSignal;
+};
+
+/**
+ * Gets a part of a page: HTML that a script puts into the page it runs
+ * in, returned as text.
+ *
+ * A redirect counts as a failed request, with status 0. `fetch` would
+ * follow it and return the page that it leads to, and that page is
+ * not the part that was asked for. (The server answers a request for
+ * a part with 401 when a login is needed, see `isPagePart` in
+ * `src/Foundation.hs`, so this is a second guard.)
+ *
+ * @throws RequestError if the request fails; if it was stopped by
+ *   `env.signal`, the error of the signal instead (an `AbortError`,
+ *   unless the signal was aborted with another reason)
+ */
+export async function getPagePart(
+  url: string,
+  env: PagePartEnv = {},
+): Promise<string> {
+  const { signal } = env;
+  try {
+    const response = await send('GET', url, 'text/html', env, {
+      redirect: 'error',
+      signal,
+    });
+    return await response.text();
+  } catch (err) {
+    if (signal?.aborted) {
+      throw signal.reason;
+    }
+    if (err instanceof RequestError) {
+      throw err;
+    }
+    // The reply ended before all of it arrived.
+    throw new RequestError(0, 'error', errorText(err));
+  }
 }
 
 /**
