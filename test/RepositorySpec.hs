@@ -345,8 +345,21 @@ spec = parallel $ do
         forAll genDatedFolders $ \old -> forAll genDatedFolders $ \dirs ->
           let repo = setRepoDirs old startupRepository
               values = repoValueIndex (setRepoDirs dirs repo)
-          in viFolders values `shouldBe` foldedValues (Map.keys dirs)
-      it "indexes the names of their declared events, each once" $ \_ -> do
+          in map fst (valuesWithCounts (viFolders values))
+               `shouldBe` Map.keys dirs
+      it "counts each folder with its pictures" $ \ctx -> do
+        let config = ctxConfig ctx
+            two = picDirWith "two" [ exifImage config "two" "m" id
+                                   , exifImage config "two" "n" id ]
+            dirs = Map.fromList [ ("none", createTestPicDir "none")
+                                , ("one", picDirWith "one"
+                                            [exifImage config "one" "n" id])
+                                , ("two", two) ]
+            values = repoValueIndex (setRepoDirs dirs startupRepository)
+        valuesWithCounts (viFolders values)
+          `shouldBe` [("none", 0), ("one", 1), ("two", 2)]
+      it "indexes the names of their declared events, each once with the\
+         \ number of folders that declare it" $ \_ -> do
         let declaring name event =
               (name, (createTestPicDir name) { pdEvent = declared event })
             dayToDay = (createTestPicDir "d") { pdEvent = DayToDay "c.yaml" }
@@ -355,18 +368,19 @@ spec = parallel $ do
                      , declaring "c" "Wedding"
                      , ("d", dayToDay), ("e", createTestPicDir "e") ]
             values = repoValueIndex (setRepoDirs dirs startupRepository)
-        viEvents values `shouldBe` foldedValues ["Reunion", "Wedding"]
+        valuesWithCounts (viEvents values)
+          `shouldBe` [("Reunion", 1), ("Wedding", 2)]
         -- And no longer those of the folders that it had.
         let other = Map.fromList [declaring "a" "Graduation"]
             replaced = repoValueIndex . setRepoDirs other $
                          setRepoDirs dirs startupRepository
-        viEvents replaced `shouldBe` foldedValues ["Graduation"]
+        viEvents replaced `shouldBe` countedValues [("Graduation", 1)]
       it "leaves the index of the statistics' values" $ \_ -> do
         let exif = def { gExifCities = Map.singleton (Just (mkSym "Oslo")) 1 }
             repo = setRepoDirs (Map.singleton "a" (createTestPicDir "a")) $
                      setRepoExif exif startupRepository
         repoValueIndex repo `shouldBe`
-          indexFolderNames ["a"] (indexStatistics exif def)
+          indexFolderNames [("a", 0)] (indexStatistics exif def)
 
     describe "setRepoExif" $ do
       let exif = def { gExifCities = Map.singleton (Just (mkSym "Oslo")) 1
@@ -379,14 +393,14 @@ spec = parallel $ do
                       , gExifTitles = Map.singleton (Just (mkSym "Dusk")) 1 }
             repo = setRepoExif exif (setRepoExif had startupRepository)
         repoValueIndex repo `shouldBe` indexStatistics exif def
-        viCities (repoValueIndex repo) `shouldBe` foldedValues ["Oslo"]
+        viCities (repoValueIndex repo) `shouldBe` countedValues [("Oslo", 1)]
       it "leaves the index of the folders' names and events" $ \_ -> do
         let dir = (createTestPicDir "a") { pdEvent = declared "Wedding" }
             repo = setRepoExif exif $
                      setRepoDirs (Map.singleton "a" dir) startupRepository
         repoValueIndex repo `shouldBe`
-          indexEventNames ["Wedding"]
-            (indexFolderNames ["a"] (indexStatistics exif def))
+          indexEventNames [("Wedding", 1)]
+            (indexFolderNames [("a", 0)] (indexStatistics exif def))
 
     describe "imageNeighbours" $ do
       -- The folders of the images, all of one day unless given one.

@@ -102,7 +102,7 @@ spec = parallel $ withConfig $ do
           values = repoValueIndex repo
           decoded = either (const Nothing) (Just . fromStored . snd)
                       (decodeRepository (encodeRepository (config, repo)))
-      map (\field -> field values == foldedValues [])
+      map (\field -> null (valuesWithCounts (field values)))
           [viFolders, viEvents, viCities]
         `shouldBe` [False, False, False]
       repoValueIndex <$> decoded `shouldBe` Just values

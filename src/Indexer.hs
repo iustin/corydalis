@@ -1960,27 +1960,28 @@ libraryHasValue repo = has
     contained _ OpMissing           = Nothing
     among stats field op =
       Just (fromMaybe (nameStatsSearch op (stats exif)) (contained field op))
-    has (Country loc)    = among gExifCountries viCountries loc
-    has (Province loc)   = among gExifProvinces viProvinces loc
-    has (City loc)       = among gExifCities viCities loc
-    has (Location loc)   = among gExifLocations viLocations loc
-    has (Person who)     = among gExifPeople viPeople who
-    has (Keyword k)      = among gExifKeywords viKeywords k
+    counted field = valuesAsFolded . field
+    has (Country loc)    = among gExifCountries (counted viCountries) loc
+    has (Province loc)   = among gExifProvinces (counted viProvinces) loc
+    has (City loc)       = among gExifCities (counted viCities) loc
+    has (Location loc)   = among gExifLocations (counted viLocations) loc
+    has (Person who)     = among gExifPeople (counted viPeople) who
+    has (Keyword k)      = among gExifKeywords (counted viKeywords) k
     has (Title t)        = among gExifTitles viTitles t
     has (Caption c)      = among gExifCaptions viCaptions c
-    has (Camera c)       = among gExifCameras viCameras c
+    has (Camera c)       = among gExifCameras (counted viCameras) c
     has (Lens l)         =
       Just (fromMaybe (nameStatsSearch l (gExifLenses exif) ||
                        nameStatsSearch l (gExifLensSpecs exif))
-                      (contained viLenses l))
+                      (contained (counted viLenses) l))
     -- A field of a few fixed words, which a plain word is not
     -- searched in: the index doesn't have it.
     has (FlashMode m)    = Just (nameStatsSearch m (gExifFlashMode exif))
     -- The names of the folders and of their events, which no
     -- statistics keep: the index has them, and any other term on
     -- them is asked of the folders.
-    has (Folder name)    = contained viFolders name
-    has (Event name)     = contained viEvents name
+    has (Folder name)    = contained (counted viFolders) name
+    has (Event name)     = contained (counted viEvents) name
     -- The other text fields, which the index doesn't have: a folder
     -- answers for the problems of its pictures from its own
     -- statistics, and each picture is asked by its file name.

@@ -96,16 +96,31 @@ ownValues = def
   , gExifLensSpecs = counted ["50mm f/2"]
   }
 
--- | The fields of the index, each with a name for a failed test.
-indexFields :: [(String, ValueIndex -> FoldedValues)]
-indexFields =
+-- | The fields of the index whose values are counted, each with a
+-- name for a failed test.
+countedFields :: [(String, ValueIndex -> CountedValues)]
+countedFields =
   [ ("countries", viCountries), ("provinces", viProvinces)
   , ("cities", viCities), ("locations", viLocations)
   , ("people", viPeople), ("keywords", viKeywords)
-  , ("titles", viTitles), ("captions", viCaptions)
   , ("cameras", viCameras), ("lenses", viLenses)
   , ("folders", viFolders), ("events", viEvents)
   ]
+
+-- | The fields of the index as the texts of their folded values, each
+-- with a name for a failed test.
+indexFields :: [(String, ValueIndex -> FoldedValues)]
+indexFields =
+  [ (name, valuesAsFolded . field) | (name, field) <- countedFields ]
+  ++ [("titles", viTitles), ("captions", viCaptions)]
+
+-- | Values with their counts: often of a few characters and counts,
+-- so that values are given twice, and sometimes any.
+genCounted :: Gen [(ShortText, Int)]
+genCounted = listOf ((,) <$> oneof [few, anyText] <*> oneof [low, arbitrary])
+  where few = TS.fromText <$> genShortOfFew
+        anyText = TS.fromText . Text.pack <$> arbitrary
+        low = choose (0, 3)
 
 -- | The names of the fields of an index that have a value.
 fieldsWith :: Text -> ValueIndex -> [String]
@@ -147,6 +162,24 @@ spec = parallel $ do
     prop "does so for a text from the end of a value and the start of another" $
       forAll genAcrossValues (uncurry answersAsOneByOne)
 
+  describe "countedValues" $ do
+    it "keeps each value as it is spelled, with its count" $
+      valuesWithCounts (countedValues [("Rome", 3), ("OSLO", 0), ("lima", 12)])
+        `shouldBe` [("Rome", 3), ("OSLO", 0), ("lima", 12)]
+    prop "keeps the values in the order given, also one given twice" $
+      forAll genCounted $ \given ->
+        valuesWithCounts (countedValues given) === given
+    prop "has the same folded values as without the counts" $
+      forAll genCounted $ \given ->
+        valuesAsFolded (countedValues given)
+          === foldedValues (map fst given)
+    it "answers whether a value contains a text as the folded values do" $ do
+      let cities = valuesAsFolded (countedValues [("Rome", 3), ("Oslo", 1)])
+      valuesContain "me" cities `shouldBe` Just True
+      valuesContain "meos" cities `shouldBe` Just False
+    it "has no values when given none" $
+      valuesWithCounts (countedValues []) `shouldBe` []
+
   describe "indexStatistics" $ do
     let own = indexStatistics ownValues def
     it "reads each field from its own statistics" $ do
@@ -156,9 +189,9 @@ spec = parallel $ do
       fieldsWith "Alcazar" own `shouldBe` ["locations"]
       fieldsWith "Jane" own `shouldBe` ["people"]
       fieldsWith "castle" own `shouldBe` ["keywords"]
+      fieldsWith "Nikon Z6" own `shouldBe` ["cameras"]
       fieldsWith "Summer trip" own `shouldBe` ["titles"]
       fieldsWith "A hot day" own `shouldBe` ["captions"]
-      fieldsWith "Nikon Z6" own `shouldBe` ["cameras"]
     it "reads the lenses from their names and from their specifications" $ do
       fieldsWith "Summicron" own `shouldBe` ["lenses"]
       fieldsWith "50mm f/2" own `shouldBe` ["lenses"]
@@ -174,14 +207,45 @@ spec = parallel $ do
           cities = indexStatistics def { gExifCities = stats } def
       fieldsWith "Rome" cities `shouldBe` []
       fieldsWith "Oslo" cities `shouldBe` ["cities"]
-      viCities cities `shouldBe` foldedValues ["Oslo"]
+      viCities cities `shouldBe` countedValues [("Oslo", 2)]
+    it "counts each value with the pictures that have it" $ do
+      let stats = Map.fromList [ (Just (mkSym "Lima"), 7)
+                               , (Just (mkSym "Oslo"), 2) ]
+          cities = indexStatistics def { gExifCities = stats } def
+      valuesWithCounts (viCities cities)
+        `shouldBe` [("Lima", 7), ("Oslo", 2)]
+    it "counts the names of the lenses and their specifications" $ do
+      let lenses = indexStatistics
+                     def { gExifLenses = Map.fromList
+                             [ (Just (mkSym "Summicron"), 3)
+                             , (Just (mkSym "Elmarit"), 4) ]
+                         , gExifLensSpecs = Map.fromList
+                             [(Just (mkSym "50mm f/2"), 5)] } def
+      valuesWithCounts (viLenses lenses)
+        `shouldBe` [("50mm f/2", 5), ("Elmarit", 4), ("Summicron", 3)]
+    -- A lens without a name of its own is named by its specification
+    -- (see 'Exif.lensInfoFromObject').
+    it "counts a text that names a lens and specifies one a single time" $ do
+      let named = Map.fromList [ (Just (mkSym "50mm f/2"), 3)
+                               , (Just (mkSym "Summicron"), 5) ]
+          specified = Map.fromList [ (Just (mkSym "50mm f/2"), 8)
+                                   , (Just (mkSym "Summicron"), 2) ]
+          lenses = indexStatistics
+                     def { gExifLenses = named, gExifLensSpecs = specified }
+                     def
+      valuesWithCounts (viLenses lenses)
+        `shouldBe` [("50mm f/2", 8), ("Summicron", 5)]
+    it "keeps the titles and the captions without their counts" $ do
+      viTitles own `shouldBe` foldedValues ["Summer trip"]
+      viCaptions own `shouldBe` foldedValues ["A hot day"]
     it "replaces the values that these fields had" $ do
       let redone = indexStatistics def { gExifCities = counted ["Oslo"] } own
       fieldsWith "Seville" redone `shouldBe` []
       fieldsWith "Spain" redone `shouldBe` []
       fieldsWith "Oslo" redone `shouldBe` ["cities"]
     it "leaves the names of the folders and of the events" $ do
-      let named = indexEventNames ["Wedding"] (indexFolderNames ["2014 f"] def)
+      let named = indexEventNames [("Wedding", 1)] $
+                    indexFolderNames [("2014 f", 9)] def
           both = indexStatistics ownValues named
       fieldsWith "2014 f" both `shouldBe` ["folders"]
       fieldsWith "Wedding" both `shouldBe` ["events"]
@@ -192,10 +256,17 @@ spec = parallel $ do
     -- it is built, not when it is first asked: a library is built in
     -- full before it is shown (see 'Repository.Scan').
     it "is built in full with the names of the folders" $
-      evaluate (rnf (indexFolderNames ["a", error "poisoned name"] def))
+      evaluate (rnf (indexFolderNames
+                       [("a", 1), (error "poisoned name", 1)] def))
         `shouldThrow` anyErrorCall
     it "is built in full with the names of the events" $
-      evaluate (rnf (indexEventNames ["a", error "poisoned name"] def))
+      evaluate (rnf (indexEventNames
+                       [("a", 1), (error "poisoned name", 1)] def))
+        `shouldThrow` anyErrorCall
+    it "is built in full with the counts of the names" $ do
+      evaluate (rnf (indexFolderNames [("a", error "poisoned count")] def))
+        `shouldThrow` anyErrorCall
+      evaluate (rnf (indexEventNames [("a", error "poisoned count")] def))
         `shouldThrow` anyErrorCall
     it "is built in full with the values of the statistics" $ do
       -- A map of one key, which is built without a look at the key.
@@ -207,20 +278,20 @@ spec = parallel $ do
 
   describe "indexFolderNames and indexEventNames" $ do
     it "set the names of the folders, and nothing else" $ do
-      let named = indexFolderNames ["2014 f", "2015 g"] def
+      let named = indexFolderNames [("2014 f", 3), ("2015 g", 0)] def
       fieldsWith "2014 f" named `shouldBe` ["folders"]
       fieldsWith "2015 g" named `shouldBe` ["folders"]
       named { viFolders = viFolders def } `shouldBe` def
     it "set the names of the events, and nothing else" $ do
-      let named = indexEventNames ["Wedding", "Trip"] def
+      let named = indexEventNames [("Wedding", 2), ("Trip", 1)] def
       fieldsWith "Wedding" named `shouldBe` ["events"]
       fieldsWith "Trip" named `shouldBe` ["events"]
       named { viEvents = viEvents def } `shouldBe` def
     it "replace the names that were there, and leave the statistics" $ do
-      let full = indexStatistics ownValues . indexEventNames ["Reunion"] $
-                   indexFolderNames ["2014 f"] def
-          renamed = indexEventNames ["Wedding"] $
-                      indexFolderNames ["2015 g"] full
+      let full = indexStatistics ownValues . indexEventNames [("Reunion", 1)] $
+                   indexFolderNames [("2014 f", 1)] def
+          renamed = indexEventNames [("Wedding", 1)] $
+                      indexFolderNames [("2015 g", 1)] full
       fieldsWith "2014 f" renamed `shouldBe` []
       fieldsWith "Reunion" renamed `shouldBe` []
       fieldsWith "2015 g" renamed `shouldBe` ["folders"]
