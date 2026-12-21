@@ -180,8 +180,8 @@ export async function getPagePart(
 /**
  * Whether a failed request was rejected for lack of a valid session:
  * the user logged out, or the session expired. The server replies with
- * 401 to JSON requests in that case, instead of redirecting to the
- * login page as it does for pages.
+ * 401 to a request for JSON or for a part of a page in that case,
+ * instead of redirecting to the login page as it does for pages.
  */
 export function isSessionExpired(status: number): boolean {
   return status === 401;
