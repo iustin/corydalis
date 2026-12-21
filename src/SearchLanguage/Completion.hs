@@ -58,7 +58,7 @@ import           ClassyPrelude
 import qualified Data.Text              as Text
 import qualified Data.Text.Short        as TS
 
-import           Indexer                (Symbol (..), symbolName)
+import           Indexer                (Symbol (..), atomSymbols, symbolName)
 import           Repository.ValueIndex
 import           SearchLanguage.Fields
 import           SearchLanguage.Parser
@@ -150,16 +150,19 @@ termOffers allowed values (UnfinishedWord word)
   | otherwise = fieldOffers allowed word ++ wordValueOffers allowed values word
 termOffers allowed values (UnfinishedValue name comparison text) =
   case find ((== name) . fst) wordFieldsHelp of
-    Just _  -> ownWordOffers name comparison text (filter mayBeNamed offered)
+    Just _  -> ownWordOffers name comparison text (filter mayBeAsked offered)
     Nothing -> case find (isNamed name) fieldsHelp of
       Just field | allowed (fhSymbol field) ->
         namedFieldOffers values field comparison text
       _ -> []
   where
     offered = ownWords name
-    -- After has: and no: the words are the names of fields.
-    mayBeNamed word =
-      all (allowed . fhSymbol) (find ((== word) . fhName) fieldsHelp)
+    -- A word after has:, no: or is: stands for a field or for a value
+    -- of one. It is offered when the search that it writes may be
+    -- asked, by the symbols that the pages check a search by.
+    mayBeAsked word =
+      either (const False) (all allowed . atomSymbols)
+        (termAtom (TermField name Colon [Single word]))
 
 -- | The fields whose name starts with a word, under any of their
 -- names: first those that are about other fields or about several

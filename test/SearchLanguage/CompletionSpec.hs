@@ -354,6 +354,15 @@ spec = parallel $ do
       wordsOf (suggestions (/= TProblem) library "no:")
         `shouldBe` filter (/= "problem") (ownWords "no")
 
+    it "offers after is only words of fields that may be searched by" $ do
+      wordsOf (suggested "is:mo") `shouldBe` ["movie"]
+      wordsOf (suggestions (/= TType) library "is:mo") `shouldBe` []
+      wordsOf (suggested "is:week") `shouldBe` ["weekday", "weekend"]
+      wordsOf (suggestions (/= TDay) library "is:week") `shouldBe` []
+      wordsOf (suggestions (/= TEventKind) library "is:")
+        `shouldBe` filter (`notElem` ownWords "kind") (ownWords "is")
+      wordsOf (suggestions (/= TProblem) library "is:") `shouldBe` ownWords "is"
+
   describe "suggestions" $ do
     it "offers nothing where no term is being typed" $ do
       suggested "" `shouldBe` []
