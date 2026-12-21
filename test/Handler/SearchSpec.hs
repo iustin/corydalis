@@ -582,8 +582,22 @@ handlerSpec = parallel $ withApp $ do
           statusIs 200
         -- The list is the whole answer, and a query finds only what
         -- is inside it.
-        isList = bodyContains "<ul id=\"search-suggestions\" role=\"listbox\""
+        isList = bodyContains
+                   "<ul class=\"search-suggestions\" role=\"listbox\""
         rows = htmlCount "li[role=option]"
+        -- The rows are these many, and each in turn has its pieces of
+        -- markup.
+        rowsHold :: [[LByteString]] -> YesodExample App ()
+        rowsHold pieces = do
+          found <- htmlQuery "li[role=option]"
+          liftIO $ do
+            length found `shouldBe` length pieces
+            forM_ (zip found pieces) $ \(row, expected) ->
+              forM_ expected $ \piece ->
+                (piece, row) `shouldSatisfy` uncurry isInfixOf
+        inSpan :: LByteString -> LByteString -> LByteString
+        inSpan part inside =
+          "<span class=\"suggestion-" <> part <> "\">" <> inside <> "</span>"
     it "need a login where the search does" $ do
       get (SearchCompleteR, [("q", "cou")])
       statusIs 303
@@ -599,24 +613,24 @@ handlerSpec = parallel $ withApp $ do
     it "offer a field with what a search by it is for" $ do
       login
       suggest "cou"
-      rows 1
-      htmlAllContain "#search-suggestion-0 .suggestion-field" "country:"
-      htmlAllContain "#search-suggestion-0 .suggestion-note"
-        "search by country name"
-      htmlCount "#search-suggestion-0 .suggestion-value" 0
+      rowsHold [[ inSpan "field" "country:"
+                , inSpan "note" "search by country name" ]]
+      htmlCount ".suggestion-value" 0
       bodyContains "data-writes=\"country:\""
+    it "have no ids, which the lists of two boxes on a page would share" $ do
+      injectCities
+      login
+      suggest "york"
+      rows 2
+      bodyNotContains " id="
     it "offer the values of the library, each with its count" $ do
       injectCities
       login
       suggest "york"
       -- First the value that starts with the word.
-      rows 2
-      htmlAllContain "#search-suggestion-0 .suggestion-field" "city"
-      htmlAllContain "#search-suggestion-0 .suggestion-value" "ton"
-      htmlAllContain "#search-suggestion-0 .suggestion-note" "1 picture"
-      htmlNoneContain "#search-suggestion-0 .suggestion-note" "pictures"
-      htmlAllContain "#search-suggestion-1 .suggestion-value" "New "
-      htmlAllContain "#search-suggestion-1 .suggestion-note" "2 pictures"
+      rowsHold
+        [ [inSpan "field" "city", "ton</span>", inSpan "note" "1 picture"]
+        , [inSpan "field" "city", ">New <", inSpan "note" "2 pictures"] ]
     it "mark the typed text in a value, and nothing else of it" $ do
       injectCities
       login
@@ -624,20 +638,16 @@ handlerSpec = parallel $ withApp $ do
       bodyContains "><mark>York</mark>ton<"
       bodyContains ">New <mark>York</mark><"
       suggest "city:"
-      rows 2
       htmlCount "mark" 0
-      htmlAllContain "#search-suggestion-0 .suggestion-value" "New York"
+      rowsHold [[inSpan "value" "New York"], [inSpan "value" "Yorkton"]]
     it "count the folders of an event" $ do
       injectCities
       changeFolder "2021 Hike" $ \dir ->
         dir { pdEvent = declaredEvent VacationEvent }
       login
       suggest "outing"
-      rows 1
-      htmlAllContain "#search-suggestion-0 .suggestion-field" "event"
-      bodyContains ">An <mark>outing</mark><"
-      htmlAllContain "#search-suggestion-0 .suggestion-note" "1 folder"
-      htmlNoneContain "#search-suggestion-0 .suggestion-note" "picture"
+      rowsHold [[ inSpan "field" "event", ">An <mark>outing</mark><"
+                , inSpan "note" "1 folder" ]]
     it "say what a picked row writes, which is a search for its value" $ do
       injectCities
       login
@@ -652,10 +662,8 @@ handlerSpec = parallel $ withApp $ do
     it "offer the words of a field, without a note" $ do
       login
       suggest "month:ju"
-      rows 2
-      htmlAllContain ".suggestion-field" "month:"
-      htmlAllContain "#search-suggestion-0 .suggestion-value" "june"
-      htmlAllContain "#search-suggestion-1 .suggestion-value" "july"
+      rowsHold [ [inSpan "field" "month:", inSpan "value" "june"]
+               , [inSpan "field" "month:", inSpan "value" "july"] ]
       htmlCount ".suggestion-note" 0
       htmlCount "mark" 0
       bodyContains "data-writes=\"month:june \""

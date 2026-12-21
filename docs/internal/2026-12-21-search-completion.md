@@ -117,9 +117,11 @@ at once for its count.
 **The address.** `/search/complete?q=…` answers with the list as a
 piece of a page (`templates/searchcomplete.hamlet`): a list box with
 a row for each offer, and in each row's `data-writes` the text that
-a pick writes. It needs a login where the search does, and offers a
-visitor only the fields that they can search by, with their values.
-A text of more than 500 characters is offered nothing.
+a pick writes. The list and its rows carry no ids, as a page can have
+two search boxes: the script names them where it puts the list. The
+address needs a login where the search does, and offers a visitor
+only the fields that they can search by, with their values. A text
+of more than 500 characters is offered nothing.
 
 ## Alternatives
 
