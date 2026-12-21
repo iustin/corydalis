@@ -144,6 +144,10 @@ A request that fails shows no list, and the box works as it does
 without suggestions. The request refuses a redirect, so that the
 page a redirect leads to is never shown as a list.
 
+The script asks nothing for a text of one character. The server
+suggests nothing for one: a plain word gets suggestions from two
+characters on, and the shortest field with its sign has two.
+
 **Without a login.** A visitor who must log in first gets 401 from
 the address, and no redirect to the login page (`isPagePart` in
 `Foundation`). When a request for a page is redirected to the login
