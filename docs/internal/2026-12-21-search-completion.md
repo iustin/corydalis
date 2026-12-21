@@ -132,6 +132,8 @@ the address, and no redirect to the login page (`isPagePart` in
 page, the server stores the request's address as the place to go to
 after the login. A visitor whose session ended while a search box
 was open would then land on the bare list after logging in again.
+The image grid's script asks for its further pages the same way
+(`GridPageR`), and had this fault: those requests get 401 now too.
 
 ## Alternatives
 

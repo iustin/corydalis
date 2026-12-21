@@ -138,6 +138,9 @@
 - A picture whose file gives no 35 mm equivalent focal length, from a
   camera whose crop factor is unknown, no longer shows its physical
   focal length as the 35 mm equivalent.
+- After the session ended while the image grid was open, a login
+  through the navigation bar could lead to a bare page of pictures,
+  without the grid around it; it now leads back to the grid.
 
 ### Internal changes
 

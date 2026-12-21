@@ -312,6 +312,7 @@ authenticationSpec = describe "authentication" $ do
 pageParts :: [(String, Route App, [(Text, Text)])]
 pageParts =
   [ ("a list of suggestions for a search", SearchCompleteR, [("q", "cou")])
+  , ("one page of the image grid", GridPageR 1, [("q", "year:2023")])
   ]
 
 loginAgeSpec :: Spec

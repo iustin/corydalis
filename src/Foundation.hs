@@ -821,6 +821,7 @@ alwaysRequiresAuthentication _                        = False
 -- asks for and puts into the page it runs in.
 isPagePart :: Route App -> Bool
 isPagePart SearchCompleteR = True
+isPagePart GridPageR{}     = True
 isPagePart _               = False
 
 -- | Runs before the other middleware. A request for a part of a page
