@@ -837,7 +837,7 @@ pagePartMiddleware :: Handler a -> Handler a
 pagePartMiddleware handler = do
   route <- getCurrentRoute
   access <- case route of
-    Just part | isPagePart part -> isAuthorized part False
+    Just part | isPagePart part -> isWriteRequest part >>= isAuthorized part
     _                           -> return Authorized
   when (access == AuthenticationRequired) notAuthenticated
   handler
