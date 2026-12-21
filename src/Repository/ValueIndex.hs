@@ -44,25 +44,36 @@ module Repository.ValueIndex
   , countedValues
   , valuesAsFolded
   , valuesWithCounts
+  , Place (..)
+  , HeldValue (..)
+  , valuesHolding
+  , valuesHoldingWithin
+  , maxPlacesRead
   , ValueIndex (..)
   , indexStatistics
   , indexFolderNames
   , indexEventNames
   ) where
 
-import           Control.DeepSeq     (NFData (..))
-import           Data.Default        (Default (..))
-import qualified Data.Map.Strict     as Map
-import           Data.Text           (Text)
-import qualified Data.Text           as Text
-import           Data.Text.Short     (ShortText)
-import qualified Data.Text.Short     as TS
-import qualified Data.Text.Unsafe    as Unsafe
-import qualified Data.Vector.Strict  as Strict
-import qualified Data.Vector.Unboxed as Unboxed
+import           Control.DeepSeq           (NFData (..))
+import           Data.Char                 (isAlphaNum)
+import           Data.Default              (Default (..))
+import           Data.Function             (on)
+import           Data.List                 (insert)
+import qualified Data.List.NonEmpty        as NonEmpty
+import qualified Data.Map.Strict           as Map
+import           Data.Ord                  (Down (..))
+import           Data.Text                 (Text)
+import qualified Data.Text                 as Text
+import           Data.Text.Internal.Search (indices)
+import           Data.Text.Short           (ShortText)
+import qualified Data.Text.Short           as TS
+import qualified Data.Text.Unsafe          as Unsafe
+import qualified Data.Vector.Strict        as Strict
+import qualified Data.Vector.Unboxed       as Unboxed
 
-import           Exif                (GroupExif (..), NameStats)
-import           Types               (SymbolizedItem, deSymbolizeItem')
+import           Exif                      (GroupExif (..), NameStats)
+import           Types                     (SymbolizedItem, deSymbolizeItem')
 
 -- | The values of one field: each with its case folded as a search
 -- folds the values that it compares ('Text.toCaseFold'), and with a
@@ -144,6 +155,136 @@ valuesAsFolded = cvFolded
 valuesWithCounts :: CountedValues -> [(ShortText, Int)]
 valuesWithCounts values =
   zip (Strict.toList (cvSpelled values)) (Unboxed.toList (cvCounts values))
+
+-- | Where a text is in a value that holds it, from the best place
+-- for an offer of the value to the worst: someone who types @ro@
+-- more likely means Rome than Verona.
+data Place
+  = AtValueStart
+    -- ^ The value starts with the text.
+  | AtWordStart
+    -- ^ A later word of the value starts with it: the text follows
+    -- something that is no letter and no digit.
+  | InsideWord
+    -- ^ The text follows a letter or a digit.
+  deriving (Show, Eq, Ord, Enum, Bounded)
+
+-- | A value that holds a text.
+data HeldValue = HeldValue
+  { hvPlace :: !Place
+    -- ^ The best of the places where the value holds the text.
+  , hvCount :: !Int
+  , hvValue :: !ShortText
+    -- ^ The value as it is spelled.
+  , hvAhead :: !Int
+    -- ^ How many characters of the value, with its case folded, are
+    -- ahead of the text at that place (at the first such place, if
+    -- the value holds the text at several as good).
+  } deriving (Show, Eq)
+
+-- | How many places of a text 'valuesHolding' reads in the values of
+-- one field. A short text is in many places of a field with many
+-- values, and the answer is for someone who is still typing: it has
+-- to come at once, and may then miss a better value among those that
+-- were not reached.
+maxPlacesRead :: Int
+maxPlacesRead = 20000
+
+-- | The best few of the values that hold a text, which must have its
+-- case folded as the values have: at most as many as wanted, those
+-- that hold the text in a better place first, among them those that
+-- more pictures have, and among those the ones that were given
+-- earlier. A value that holds the text in several places counts with
+-- its best one.
+--
+-- Every value holds the empty text at its start, so for it these are
+-- the values that the most pictures have. No value is given for a
+-- text with a line break, which 'valuesContain' has no answer for.
+--
+-- The places are those that a search of the text gives, which don't
+-- overlap, and only the first 'maxPlacesRead' of them are read. For
+-- the empty text there are no places to read: every value of the
+-- field is looked at once, however many there are.
+valuesHolding :: Int -> Text -> CountedValues -> [HeldValue]
+valuesHolding = valuesHoldingWithin maxPlacesRead
+
+-- | 'valuesHolding' with a number of places to read at most, given
+-- before the number of values that are wanted. The number doesn't
+-- bound the answer for the empty text.
+valuesHoldingWithin :: Int -> Int -> Text -> CountedValues -> [HeldValue]
+valuesHoldingWithin most wanted folded values
+  | Text.any (== '\n') folded = []
+  | Text.null folded          =
+      best [ (number, (AtValueStart, startOf number))
+           | number <- [0 .. Strict.length (cvSpelled values) - 1] ]
+  | otherwise                 =
+      best . map bestPlace . NonEmpty.groupBy ((==) `on` fst) $
+        [ (number, (placeIn number offset, offset))
+        | offset <- take most (indices folded text)
+        , let number = valueAt (cvStarts values) offset ]
+  where
+    FoldedValues text = cvFolded values
+    startOf number = cvStarts values Unboxed.! number
+    -- The places of one value follow each other; the best one, and
+    -- of several as good the first.
+    bestPlace found = (fst (NonEmpty.head found), minimum (fmap snd found))
+    placeIn number offset
+      | offset == startOf number                 = AtValueStart
+      | isAlphaNum (characterBefore text offset) = InsideWord
+      | otherwise                                = AtWordStart
+    best = map held . foldl' (keepBest wanted) [] . map ranked
+    ranked (number, (place, offset)) =
+      (place, Down (cvCounts values Unboxed.! number), number, offset)
+    held (place, Down count, number, offset) =
+      HeldValue place count (cvSpelled values Strict.! number)
+        (charactersBetween text (startOf number) offset)
+
+-- | A value that was found, as what orders the found values: its
+-- place, its count (more is first), and its number among the values
+-- of its field. The last part is where the text was found in the
+-- text of the folded values; the numbers differ, so it orders
+-- nothing.
+type Found = (Place, Down Int, Int, Int)
+
+-- | Adds a found value to the best few so far, which are in order and
+-- at most as many as wanted. Most values are no better than the last
+-- of a full list, and leave it as it is.
+keepBest :: Int -> [Found] -> Found -> [Found]
+keepBest wanted kept found
+  | isFull && all (< found) (lastOf kept) = kept
+  | otherwise = let longer = take wanted (insert found kept)
+                in length longer `seq` longer
+  where isFull = length kept >= wanted
+        lastOf = take 1 . reverse
+
+-- | The number of the value that a place of the text of the folded
+-- values is in: the last of the values that start at or before it.
+-- The starts have one more entry than there are values, for where
+-- the text ends.
+valueAt :: Unboxed.Vector Int -> Int -> Int
+valueAt starts offset = between 0 (Unboxed.length starts - 1)
+  where
+    -- The value is among those from the first number to before the
+    -- second.
+    between from upTo
+      | upTo - from <= 1                  = from
+      | starts Unboxed.! middle <= offset = between middle upTo
+      | otherwise                         = between from middle
+      where middle = (from + upTo) `div` 2
+
+-- | The character that ends just before a place of a text, which
+-- must not be the text's start. The place is counted as the text's
+-- own search counts ('indices').
+characterBefore :: Text -> Int -> Char
+characterBefore text offset =
+  case Unsafe.reverseIter text (offset - 1) of
+    Unsafe.Iter character _ -> character
+
+-- | How many characters a text has between two of its places, which
+-- are counted as the text's own search counts ('indices').
+charactersBetween :: Text -> Int -> Int -> Int
+charactersBetween text from upTo =
+  Text.length (Unsafe.takeWord8 (upTo - from) (Unsafe.dropWord8 from text))
 
 -- | The values of each text field in which a plain word is searched,
 -- for a whole library. The titles and the captions are only asked

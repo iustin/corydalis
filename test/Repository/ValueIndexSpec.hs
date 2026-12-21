@@ -22,7 +22,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Repository.ValueIndexSpec (spec) where
 
+import           Data.Char             (isAlphaNum)
 import           Data.Default
+import qualified Data.List             as List
 import qualified Data.Map              as Map
 import qualified Data.Text             as Text
 import qualified Data.Text.Short       as TS
@@ -55,11 +57,12 @@ answersAsOneByOne typed values =
 
 -- | A short text of a few characters, so that texts made of them
 -- often contain each other: in upper and lower case, with a letter
--- whose folded form is two letters, and with a line break.
+-- whose folded form is two letters, with a letter and a sign whose
+-- encodings are longer than one unit, and with a line break.
 genShortOfFew :: Gen Text
 genShortOfFew = do
   size <- choose (0, 4)
-  Text.pack <$> vectorOf size (elements "abAB\223 \n")
+  Text.pack <$> vectorOf size (elements "abAB\223\233\8242 \n")
 
 -- | Some values, and a text taken from where one value ends and the
 -- next begins, which no value contains unless by chance.
@@ -128,6 +131,48 @@ fieldsWith value values =
   [ name | (name, field) <- indexFields
          , valuesContain (Text.toCaseFold value) (field values) == Just True ]
 
+-- | The places of a text in one value, as a search of the value on
+-- its own gives them, each with the number of characters ahead of
+-- it. The text must not be empty.
+placesIn :: Text -> Text -> [(Place, Int)]
+placesIn folded value =
+  [ (place (Text.unsnoc ahead), Text.length ahead)
+  | (ahead, _) <- Text.breakOnAll folded (Text.toCaseFold value) ]
+  where place Nothing = AtValueStart
+        place (Just (_, character))
+          | isAlphaNum character = InsideWord
+          | otherwise            = AtWordStart
+
+-- | The best few of the values that hold a text, worked out from the
+-- values one by one: what 'valuesHoldingWithin' is to give, also
+-- when it stops reading.
+heldOneByOne :: Int -> Int -> Text -> [(ShortText, Int)] -> [HeldValue]
+heldOneByOne most wanted folded given
+  | Text.any (== '\n') folded = []
+  | otherwise =
+      take wanted . List.sortOn rank $
+        [ HeldValue bestPlace pictures value ahead
+        | (number, value, pictures) <- numbered
+        , let places = [ place | (holder, place) <- reached
+                               , holder == number ]
+        , (bestPlace, ahead) <- take 1 (List.sort places) ]
+  where
+    numbered = [ (number, value, pictures)
+               | (number, (value, pictures)) <- zip [0 :: Int ..] given ]
+    reached
+      | Text.null folded = [ (number, (AtValueStart, 0))
+                           | (number, _, _) <- numbered ]
+      | otherwise = take most [ (number, place)
+                              | (number, value, _) <- numbered
+                              , place <- placesIn folded (TS.toText value) ]
+    -- The values come in the order given, which a stable sort keeps
+    -- among those of one place and one count.
+    rank found = (hvPlace found, Down (hvCount found))
+
+-- | The values of some held values, in their order.
+spelled :: [HeldValue] -> [ShortText]
+spelled = map hvValue
+
 spec :: Spec
 spec = parallel $ do
   describe "valuesContain" $ do
@@ -179,6 +224,105 @@ spec = parallel $ do
       valuesContain "meos" cities `shouldBe` Just False
     it "has no values when given none" $
       valuesWithCounts (countedValues []) `shouldBe` []
+
+  describe "valuesHolding" $ do
+    let cities = countedValues
+                   [ ("Verona", 100), ("Rome", 2), ("Port Rose", 50)
+                   , ("Rotterdam", 9), ("Oslo", 7) ]
+        holding wanted typed = valuesHolding wanted typed . countedValues
+    it "gives the values that hold a text, with place and count" $
+      valuesHolding 5 "ro" cities `shouldBe`
+        [ HeldValue AtValueStart 9 "Rotterdam" 0
+        , HeldValue AtValueStart 2 "Rome" 0
+        , HeldValue AtWordStart 50 "Port Rose" 5
+        , HeldValue InsideWord 100 "Verona" 2 ]
+    it "gives no more values than wanted, the best ones" $ do
+      spelled (valuesHolding 2 "ro" cities) `shouldBe` ["Rotterdam", "Rome"]
+      spelled (valuesHolding 3 "ro" cities)
+        `shouldBe` ["Rotterdam", "Rome", "Port Rose"]
+      valuesHolding 0 "ro" cities `shouldBe` []
+      valuesHolding (-1) "ro" cities `shouldBe` []
+    it "gives the values of one place by their counts, the highest first" $
+      spelled (holding 5 "a" [("Ab", 1), ("Ac", 30), ("Ad", 2), ("Ae", 30)])
+        `shouldBe` ["Ac", "Ae", "Ad", "Ab"]
+    it "counts a value with the best of its places, and the first such" $ do
+      holding 5 "ro" [("Aro Rosa", 1)]
+        `shouldBe` [HeldValue AtWordStart 1 "Aro Rosa" 4]
+      holding 5 "ro" [("Roro", 1)]
+        `shouldBe` [HeldValue AtValueStart 1 "Roro" 0]
+      holding 5 "ro" [("Aro Bro", 1)]
+        `shouldBe` [HeldValue InsideWord 1 "Aro Bro" 1]
+    it "finds the places of a text that don't overlap" $
+      -- The text is also at the start of the second word, where part
+      -- of the first place is.
+      holding 5 "a a" [("ba a a", 1)]
+        `shouldBe` [HeldValue InsideWord 1 "ba a a" 1]
+    it "counts the characters ahead of the text, not their encoding" $
+      -- Also in a later value, after one with such characters.
+      holding 5 "ch" [("\196rger", 1), ("Z\252rich", 1)]
+        `shouldBe` [HeldValue InsideWord 1 "Z\252rich" 4]
+    it "starts a word after anything but a letter or a digit" $ do
+      let placeOf typed value = map hvPlace (holding 5 typed [(value, 1)])
+      placeOf "mo" "St-Moritz" `shouldBe` [AtWordStart]
+      placeOf "850" "D850" `shouldBe` [InsideWord]
+      placeOf "50" "D850" `shouldBe` [InsideWord]
+      -- After a letter and after a sign that are not ASCII.
+      placeOf "rich" "Z\252rich" `shouldBe` [InsideWord]
+      placeOf "rome" "\171Rome\187" `shouldBe` [AtWordStart]
+    it "gives a value as it is spelled, found by its folded form" $ do
+      spelled (holding 5 "strasse" [("Stra\223e", 1)])
+        `shouldBe` ["Stra\223e"]
+      -- Folded, the value is longer, and so the next one starts later.
+      holding 5 "o" [("Stra\223e", 1), ("Oslo", 1)]
+        `shouldBe` [HeldValue AtValueStart 1 "Oslo" 0]
+    it "doesn't find a text across two values" $ do
+      holding 5 "meos" [("Rome", 1), ("Oslo", 1)] `shouldBe` []
+      spelled (holding 5 "os" [("Rome", 1), ("Oslo", 1)]) `shouldBe` ["Oslo"]
+    it "gives the values with the highest counts for the empty text" $ do
+      spelled (valuesHolding 3 "" cities)
+        `shouldBe` ["Verona", "Port Rose", "Rotterdam"]
+      map hvPlace (valuesHolding 3 "" cities)
+        `shouldBe` [AtValueStart, AtValueStart, AtValueStart]
+      valuesHolding 3 "" (countedValues []) `shouldBe` []
+    it "looks at every value for the empty text, whatever it may read" $
+      spelled (valuesHoldingWithin 0 3 "" cities)
+        `shouldBe` ["Verona", "Port Rose", "Rotterdam"]
+    it "gives nothing for a text with a line break" $ do
+      holding 5 "me\nos" [("Rome\nOslo", 1)] `shouldBe` []
+      holding 5 "\n" [("Rome\nOslo", 1)] `shouldBe` []
+    it "finds a text inside a value that has line breaks" $
+      holding 5 "os" [("Rome\nOslo", 1), ("Lima", 1)]
+        `shouldBe` [HeldValue AtWordStart 1 "Rome\nOslo" 5]
+    it "gives a value that was given twice as often" $
+      holding 5 "ro" [("Rome", 1), ("Rome", 4)]
+        `shouldBe` [ HeldValue AtValueStart 4 "Rome" 0
+                   , HeldValue AtValueStart 1 "Rome" 0 ]
+    it "reads no more places than it is given to read" $ do
+      let given = countedValues [("aa a", 1), ("a", 5), ("ab", 9)]
+      spelled (valuesHoldingWithin 3 5 "a" given) `shouldBe` ["aa a"]
+      spelled (valuesHoldingWithin 4 5 "a" given) `shouldBe` ["a", "aa a"]
+      spelled (valuesHoldingWithin 5 5 "a" given) `shouldBe` ["ab", "a", "aa a"]
+      valuesHoldingWithin 0 5 "a" given `shouldBe` []
+    it "reads a set number of places" $ do
+      -- More values than that, each counted higher than the last.
+      let named pictures = TS.fromText (Text.pack ('a' : show pictures))
+          given = countedValues [ (named pictures, pictures)
+                                | pictures <- [1 .. maxPlacesRead + 1] ]
+      map hvCount (valuesHolding 1 "a" given) `shouldBe` [maxPlacesRead]
+    prop "gives what the values give one by one" $
+      forAll genCounted $ \given ->
+      forAll genShortOfFew $ \typed ->
+      forAll (choose (0, 4)) $ \wanted ->
+      forAll (oneof [choose (0, 6), pure maxBound]) $ \most ->
+        let folded = Text.toCaseFold typed
+        in valuesHoldingWithin most wanted folded (countedValues given)
+             === heldOneByOne most wanted folded given
+    prop "gives the same when it may read every place" $
+      forAll genCounted $ \given ->
+      forAll genShortOfFew $ \typed ->
+        let folded = Text.toCaseFold typed
+        in valuesHolding 3 folded (countedValues given)
+             === valuesHoldingWithin maxBound 3 folded (countedValues given)
 
   describe "indexStatistics" $ do
     let own = indexStatistics ownValues def
