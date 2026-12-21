@@ -72,6 +72,15 @@ async function login(page: Page, project: string): Promise<void> {
     .toBe(FOLDERS[project]);
 }
 
+/** The requests of the page that have no reply yet. */
+export function requestsInFlight(page: Page): Set<unknown> {
+  const pending = new Set<unknown>();
+  page.on('request', (request) => pending.add(request));
+  page.on('requestfinished', (request) => pending.delete(request));
+  page.on('requestfailed', (request) => pending.delete(request));
+  return pending;
+}
+
 type ConsoleErrors = {
   /** Doesn't fail the test for (one) console error matching `re`. */
   allow(re: RegExp): void;
