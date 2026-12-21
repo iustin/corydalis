@@ -19,17 +19,27 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // the server for suggestions for the text up to the caret
 // (`getSearchCompleteR`), and shows the server's list under the box.
 // The list has fields, the fixed words of a field, and values of the
-// library.
+// library. A picked row writes its term into the box, which keeps the
+// focus. Enter runs the search, as in a box without suggestions.
 //
 // A box gets suggestions when it has the address of the lists in a
 // `data-suggest-url` attribute. Without scripts, it is a plain text
 // box.
+//
+// Each row has, in `data-writes`, the text that replaces the text up
+// to the caret when the row is picked. That text is only right for the
+// text that the list was asked for. So the arrow keys, Enter and the
+// mouse act on a list only while the text up to the caret is still the
+// same (`isCurrent`). After another letter, the old list stays visible
+// until the new one arrives, but does nothing.
 
 // With the extension, as the unit tests run this file directly in Node.
 import { type RequestEnv, getPagePart } from './http.ts';
 import {
   RememberedAnswers,
   listPlace,
+  steppedRow,
+  textAfterPick,
   textToComplete,
 } from './suggest-logic.ts';
 
@@ -82,6 +92,14 @@ function readAnswer(doc: Document, html: string): Answer | null {
   return rows.length === 0 ? null : { list, rows };
 }
 
+/** A request that the server has not answered yet. */
+type UnderWay = {
+  /** The text that suggestions were asked for. */
+  text: string;
+  /** Stops the request. */
+  stop: AbortController;
+};
+
 /**
  * Makes a search box show suggestions for the search typed into it.
  *
@@ -116,12 +134,16 @@ export function suggestInBox(
   // The browser's own list of earlier entries would cover this one.
   input.setAttribute('autocomplete', 'off');
 
+  /** The rows of the shown list. */
+  let rows: HTMLElement[] = [];
   /** The text that the shown list was asked for; null without a list. */
   let shownFor: string | null = null;
+  /** The active row of the shown list, if any. */
+  let active: number | null = null;
   /** Cancels the request that waits for a pause in the typing. */
   let cancelPause: (() => void) | null = null;
-  /** Stops the request that the server has not answered yet. */
-  let underWay: AbortController | null = null;
+  /** The request that the server has not answered yet. */
+  let underWay: UnderWay | null = null;
 
   /** The text to ask suggestions for now, if any (`textToComplete`). */
   const typed = () =>
@@ -131,18 +153,39 @@ export function suggestInBox(
       input.selectionEnd ?? input.value.length,
     );
 
+  /** Whether the shown list is for the text as it is now. */
+  const isCurrent = () => shownFor !== null && shownFor === typed();
+
+  function setActive(row: number | null, scroll: boolean): void {
+    active = row;
+    rows.forEach((element, n) => {
+      element.setAttribute('aria-selected', String(n === row));
+    });
+    if (row === null) {
+      input.removeAttribute('aria-activedescendant');
+    } else {
+      input.setAttribute('aria-activedescendant', rows[row].id);
+      if (scroll) {
+        rows[row].scrollIntoView({ block: 'nearest' });
+      }
+    }
+  }
+
   function hide(): void {
     anchor.replaceChildren();
+    rows = [];
     shownFor = null;
+    active = null;
     input.setAttribute('aria-expanded', 'false');
     input.removeAttribute('aria-controls');
+    input.removeAttribute('aria-activedescendant');
   }
 
   /** Drops the request that waits for a pause, and the one under way. */
   function stopAsking(): void {
     cancelPause?.();
     cancelPause = null;
-    underWay?.abort();
+    underWay?.stop.abort();
     underWay = null;
   }
 
@@ -188,16 +231,18 @@ export function suggestInBox(
       row.id = `${name}-row-${n}`;
     });
     anchor.replaceChildren(answer.list);
+    rows = answer.rows;
     shownFor = text;
     input.setAttribute('aria-expanded', 'true');
     input.setAttribute('aria-controls', answer.list.id);
+    setActive(null, false);
     place(answer.list);
   }
 
   /** Asks the server for the suggestions for a text, and shows them. */
   async function request(text: string): Promise<void> {
     const stop = new AbortController();
-    underWay = stop;
+    underWay = { text, stop };
     let html: string;
     try {
       const address = new URL(url!, doc.baseURI);
@@ -223,19 +268,27 @@ export function suggestInBox(
     }
     underWay = null;
     answers.set(text, html);
-    // Not when the caret has moved since the text was asked for: the
-    // answer is then for another text.
     if (typed() === text) {
       show(text, html);
+    } else {
+      // The caret has moved since the text was asked for, so the answer
+      // is for another text. A shown list may be for another text too:
+      // `followCaret` checks.
+      followCaret();
     }
   }
 
   /**
    * Shows the suggestions for the text as it is now: at once if the
-   * list is remembered, else when the typing pauses.
+   * list is remembered or `now` is set, else when the typing pauses.
    */
-  function ask(): void {
+  function ask(now: boolean): void {
     const text = typed();
+    if (text !== null && text === underWay?.text) {
+      // The answer is on its way already (a key that is held down
+      // asks again and again).
+      return;
+    }
     stopAsking();
     if (text === null) {
       hide();
@@ -252,17 +305,62 @@ export function suggestInBox(
         console.error('Showing the suggestions for the search failed:', err);
       });
     };
-    cancelPause = schedule(send, TYPING_PAUSE_MS);
+    if (now) {
+      send();
+    } else {
+      cancelPause = schedule(send, TYPING_PAUSE_MS);
+    }
+  }
+
+  /**
+   * Asks for a new list when the shown one is no longer for the text
+   * up to the caret. A key or a click may have moved the caret without
+   * changing the text.
+   *
+   * It does nothing while a list is being asked for: the key that
+   * typed a letter also ends with a `keyup`, and the list for that
+   * letter is on its way.
+   */
+  function followCaret(): void {
+    if (
+      shownFor !== null &&
+      !isCurrent() &&
+      cancelPause === null &&
+      underWay === null
+    ) {
+      ask(false);
+    }
+  }
+
+  /**
+   * Writes a row of the shown list into the box. The caller has
+   * checked `isCurrent()`.
+   */
+  function pick(row: number): void {
+    const writes = rows[row].getAttribute('data-writes') ?? '';
+    const caret = input.selectionStart ?? input.value.length;
+    const after = textAfterPick(writes, input.value, caret);
+    hide();
+    input.value = after.value;
+    input.setSelectionRange(after.caret, after.caret);
+    // A picked field is followed by its values at once.
+    ask(true);
   }
 
   input.addEventListener('input', () => {
-    // A shown list stays until the one for the new text replaces it.
-    ask();
+    // The list stays until the one for the new text replaces it. Its
+    // rows are for the old text, so none is shown as active
+    // (`isCurrent` keeps Enter and a click from picking one).
+    if (shownFor !== null) {
+      setActive(null, false);
+    }
+    ask(false);
   });
 
   input.addEventListener('keydown', (event) => {
     // While a text is composed (by an input method) or with a
-    // modifier, a key means something else.
+    // modifier, a key means something else (Shift and an arrow key
+    // select text).
     if (
       event.isComposing ||
       event.altKey ||
@@ -272,15 +370,68 @@ export function suggestInBox(
     ) {
       return;
     }
-    if (event.key === 'Escape') {
-      if (shownFor !== null) {
-        event.preventDefault();
-      }
-      close();
+    switch (event.key) {
+      case 'ArrowDown':
+      case 'ArrowUp':
+        if (isCurrent()) {
+          event.preventDefault();
+          const step = event.key === 'ArrowDown' ? 1 : -1;
+          setActive(steppedRow(active, rows.length, step), true);
+        } else if (shownFor !== null || event.key === 'ArrowDown') {
+          // No list is shown for the text as it is now. Ask for one at
+          // once, without the pause. ArrowUp does this only in place
+          // of an older list; ArrowDown also opens a list when none is
+          // shown.
+          if (typed() !== null) {
+            event.preventDefault();
+          }
+          ask(true);
+        }
+        break;
+      case 'Enter':
+        if (isCurrent() && active !== null) {
+          // Enter picks the row; the next Enter runs the search.
+          event.preventDefault();
+          pick(active);
+        } else {
+          close();
+        }
+        break;
+      case 'Escape':
+        if (shownFor !== null) {
+          event.preventDefault();
+        }
+        close();
+        break;
     }
   });
 
+  input.addEventListener('keyup', followCaret);
+  input.addEventListener('click', followCaret);
+
   input.addEventListener('blur', close);
+
+  /** The row of the shown list that an event of the mouse is on. */
+  const rowOf = (event: Event): number | null => {
+    const row = (event.target as Element | null)?.closest<HTMLElement>(ROW);
+    const n = row ? rows.indexOf(row) : -1;
+    return n < 0 ? null : n;
+  };
+  // Pressing the mouse on the list would take the focus from the box,
+  // which closes the list before the click arrives.
+  anchor.addEventListener('mousedown', (event) => event.preventDefault());
+  anchor.addEventListener('click', (event) => {
+    const row = rowOf(event);
+    if (row !== null && isCurrent()) {
+      pick(row);
+    }
+  });
+  anchor.addEventListener('mousemove', (event) => {
+    const row = rowOf(event);
+    if (row !== null && row !== active && isCurrent()) {
+      setActive(row, false);
+    }
+  });
 }
 
 /**

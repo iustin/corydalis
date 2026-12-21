@@ -65,6 +65,7 @@ const PLACES = list(
   row('country=Kyrgyzstan ', 'country'),
 );
 const FIELDS = list(row('country:', 'country:'), row('county:', 'county:'));
+const COUNTRIES = list(row('country=Japan ', 'country'));
 
 /** Lets pending requests, and the handling of their replies, finish. */
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
@@ -92,6 +93,17 @@ function harness(html: string = NAVBAR, stoppable = true) {
   });
   const win = dom.window;
   const doc = win.document;
+  // jsdom has no layout, so it leaves this out.
+  const scrolled: string[] = [];
+  const scrolledHow: unknown[] = [];
+  win.Element.prototype.scrollIntoView = function (
+    this: Element,
+    how?: boolean | ScrollIntoViewOptions,
+  ) {
+    scrolled.push(this.id);
+    scrolledHow.push(how);
+  };
+
   const sent: Waiting[] = [];
   const waiting: Waiting[] = [];
   const fetch = (url: string, init: RequestInit = {}) =>
@@ -137,6 +149,8 @@ function harness(html: string = NAVBAR, stoppable = true) {
     sent,
     waiting,
     pauses,
+    scrolled,
+    scrolledHow,
     /** The texts asked of the server so far. */
     asked: () => sent.map((request) => request.text),
     /** Types a text into a box: the whole text, the caret at its end. */
@@ -180,6 +194,15 @@ function harness(html: string = NAVBAR, stoppable = true) {
       box.dispatchEvent(event);
       return event.defaultPrevented;
     },
+    /** An event of the mouse; returns whether its default was prevented. */
+    mouse(type: string, on: Element): boolean {
+      const event = new win.MouseEvent(type, {
+        bubbles: true,
+        cancelable: true,
+      });
+      on.dispatchEvent(event);
+      return event.defaultPrevented;
+    },
     /** The shown list of a box, if any. */
     shown: (box: HTMLInputElement = input) =>
       doc.getElementById(box.getAttribute('aria-controls') ?? 'no list'),
@@ -188,6 +211,15 @@ function harness(html: string = NAVBAR, stoppable = true) {
       [...doc.querySelectorAll('.search-suggestions-anchor li')].map((li) =>
         li.getAttribute('data-writes'),
       ),
+    /** What the active row writes, by what the box says is active. */
+    active() {
+      const id = input.getAttribute('aria-activedescendant');
+      if (id === null) return null;
+      const li = doc.getElementById(id);
+      assert.ok(li !== null, 'the active row is not in the page');
+      assert.equal(li.getAttribute('aria-selected'), 'true');
+      return li.getAttribute('data-writes');
+    },
   };
 }
 
@@ -373,6 +405,27 @@ describe('asking for suggestions', () => {
     assert.equal(h.shown(), null);
   });
 
+  it('asks once for a text, however often it is asked for', async () => {
+    const h = harness();
+    h.input.focus();
+    h.input.value = 'ky';
+    // As when the key is held down.
+    for (let n = 0; n < 5; n++) {
+      assert.equal(h.key('ArrowDown'), true);
+    }
+    assert.deepEqual(h.asked(), ['ky']);
+    assert.equal(h.sent[0].init.signal?.aborted, false);
+    await h.answer(PLACES);
+    assert.equal(h.rows().length, 3);
+    // Once answered, the text is no longer on its way: after Escape,
+    // another letter and its deletion, it is remembered.
+    h.key('Escape');
+    h.type('kyo');
+    h.type('ky');
+    assert.equal(h.rows().length, 3);
+    assert.equal(h.sent.length, 1);
+  });
+
   it('asks nothing while a part of the text is selected', () => {
     const h = harness();
     h.input.focus();
@@ -380,6 +433,7 @@ describe('asking for suggestions', () => {
     h.input.setSelectionRange(3, 6);
     h.input.dispatchEvent(new h.win.Event('input'));
     assert.equal(h.pauses.length, 0);
+    assert.equal(h.key('ArrowDown'), false);
     assert.equal(h.sent.length, 0);
   });
 
@@ -421,6 +475,17 @@ describe('asking for suggestions', () => {
     h.type('kyo');
     h.pause();
     assert.deepEqual(h.asked(), ['ky', 'kyo', 'kyo']);
+  });
+
+  it('asks again for a text whose request failed', async (t) => {
+    t.mock.method(console, 'warn', () => {});
+    const h = harness();
+    h.type('kyo');
+    h.pause();
+    await h.answer(new TypeError('Failed to fetch'));
+    // The failed request is no longer under way: the key asks anew.
+    assert.equal(h.key('ArrowDown'), true);
+    assert.deepEqual(h.asked(), ['kyo', 'kyo']);
   });
 
   it('logs nothing for a request that was stopped', async (t) => {
@@ -481,7 +546,12 @@ describe('the list of suggestions', () => {
       [...shown.children].map((li) => li.id),
       [0, 1, 2].map((n) => `search-suggestions-1-row-${n}`),
     );
+    assert.deepEqual(
+      [...shown.children].map((li) => li.getAttribute('aria-selected')),
+      ['false', 'false', 'false'],
+    );
     assert.equal(h.input.getAttribute('aria-expanded'), 'true');
+    assert.equal(h.active(), null);
   });
 
   /**
@@ -605,11 +675,13 @@ describe('the list of suggestions', () => {
   it('goes, with the request under way, when the box is left', async () => {
     const h = harness();
     await h.typeFor('ky', PLACES);
+    h.key('ArrowDown');
     h.type('kyo');
     h.pause();
     h.input.blur();
     assert.equal(h.rows().length, 0);
     assert.equal(h.input.getAttribute('aria-expanded'), 'false');
+    assert.equal(h.input.hasAttribute('aria-activedescendant'), false);
     assert.equal(h.sent[1].init.signal?.aborted, true);
   });
 
@@ -625,11 +697,118 @@ describe('the list of suggestions', () => {
 });
 
 describe('the keys of a search box', () => {
+  it('go down and up the rows, round the ends', async () => {
+    const h = harness();
+    await h.typeFor('ky', PLACES);
+    assert.equal(h.key('ArrowDown'), true);
+    assert.equal(h.active(), 'city=Kyoto ');
+    h.key('ArrowDown');
+    assert.equal(h.active(), 'city=Kyiv ');
+    h.key('ArrowDown');
+    h.key('ArrowDown');
+    assert.equal(h.active(), 'city=Kyoto ');
+    assert.equal(h.key('ArrowUp'), true);
+    assert.equal(h.active(), 'country=Kyrgyzstan ');
+    // Only the active row is marked.
+    assert.equal(h.doc.querySelectorAll('[aria-selected=true]').length, 1);
+    // Each one was scrolled to, and no further than needed.
+    assert.deepEqual(
+      h.scrolled,
+      [0, 1, 2, 0, 2].map((n) => `search-suggestions-1-row-${n}`),
+    );
+    assert.deepEqual(
+      h.scrolledHow,
+      h.scrolled.map(() => ({ block: 'nearest' })),
+    );
+  });
+
+  it('start at the last row with the key up', async () => {
+    const h = harness();
+    await h.typeFor('ky', PLACES);
+    h.key('ArrowUp');
+    assert.equal(h.active(), 'country=Kyrgyzstan ');
+  });
+
+  it('write the active row with Enter, and ask again at once', async () => {
+    const h = harness();
+    await h.typeFor(
+      'year:2018 co',
+      list(row('year:2018 country:', 'country:')),
+    );
+    h.key('ArrowDown');
+    assert.equal(h.key('Enter'), true);
+    assert.equal(h.input.value, 'year:2018 country:');
+    assert.equal(h.input.selectionStart, 18);
+    assert.equal(h.input.selectionEnd, 18);
+    assert.equal(h.doc.activeElement, h.input);
+    // The list goes, and the next one is asked for without a pause.
+    assert.equal(h.shown(), null);
+    assert.equal(h.pauses.length, 1);
+    assert.deepEqual(h.asked(), ['year:2018 co', 'year:2018 country:']);
+    await h.answer(COUNTRIES);
+    assert.deepEqual(h.rows(), ['country=Japan ']);
+    assert.equal(h.active(), null);
+  });
+
+  it('keep the text behind the caret when a row is written', async () => {
+    const h = harness();
+    h.input.focus();
+    h.input.value = '(ky) 2018';
+    h.input.setSelectionRange(3, 3);
+    h.input.dispatchEvent(new h.win.Event('input'));
+    h.pause();
+    assert.deepEqual(h.asked(), ['(ky']);
+    await h.answer(list(row('(city=Kyoto ', 'city')));
+    h.key('ArrowDown');
+    h.key('Enter');
+    assert.equal(h.input.value, '(city=Kyoto ) 2018');
+    assert.equal(h.input.selectionStart, 12);
+  });
+
+  it('leave Enter to the form when no row is active', async () => {
+    const h = harness();
+    await h.typeFor('ky', PLACES);
+    assert.equal(h.key('Enter'), false);
+    assert.equal(h.input.value, 'ky');
+    assert.equal(h.shown(), null);
+  });
+
+  it('leave Enter to the form after the caret has moved', async () => {
+    const h = harness();
+    await h.typeFor('ky', PLACES);
+    h.key('ArrowDown');
+    // Moved by the mouse, with no event that the box sees.
+    h.input.setSelectionRange(1, 1);
+    assert.equal(h.key('Enter'), false);
+    assert.equal(h.input.value, 'ky');
+    assert.equal(h.shown(), null);
+  });
+
+  it('leave Enter to the form before a list is there, and ask no more', () => {
+    const h = harness();
+    h.type('ky');
+    assert.equal(h.key('Enter'), false);
+    assert.deepEqual(
+      h.pauses.map((p) => p.cancelled),
+      [true],
+    );
+  });
+
+  it('stop the request under way with Enter', () => {
+    const h = harness();
+    h.type('ky');
+    h.pause();
+    assert.equal(h.key('Enter'), false);
+    assert.equal(h.sent[0].init.signal?.aborted, true);
+  });
+
   it('close the list with Escape', async () => {
     const h = harness();
     await h.typeFor('ky', PLACES);
+    h.key('ArrowDown');
     assert.equal(h.key('Escape'), true);
     assert.equal(h.shown(), null);
+    assert.equal(h.input.hasAttribute('aria-activedescendant'), false);
     assert.equal(h.input.value, 'ky');
     // Without a list, the box leaves Escape alone.
     assert.equal(h.key('Escape'), false);
@@ -648,6 +827,37 @@ describe('the keys of a search box', () => {
     assert.equal(h.shown(), null);
   });
 
+  it('open the list again with the key down, without a pause', async () => {
+    const h = harness();
+    await h.typeFor('ky', PLACES);
+    h.key('Escape');
+    // Remembered, so it is there at once.
+    assert.equal(h.key('ArrowDown'), true);
+    assert.equal(h.rows().length, 3);
+    assert.equal(h.active(), null);
+    assert.equal(h.sent.length, 1);
+  });
+
+  it('ask at once with the key down when there is no list', async () => {
+    const h = harness();
+    h.input.focus();
+    h.input.value = 'ky';
+    assert.equal(h.key('ArrowDown'), true);
+    assert.equal(h.pauses.length, 0);
+    assert.deepEqual(h.asked(), ['ky']);
+    await h.answer(PLACES);
+    assert.equal(h.rows().length, 3);
+  });
+
+  it('leave the key up, and the key down in an empty box, alone', () => {
+    const h = harness();
+    h.input.focus();
+    assert.equal(h.key('ArrowDown'), false);
+    h.input.value = 'ky';
+    assert.equal(h.key('ArrowUp'), false);
+    assert.equal(h.sent.length, 0);
+  });
+
   for (const more of [
     { altKey: true },
     { ctrlKey: true },
@@ -658,6 +868,11 @@ describe('the keys of a search box', () => {
     it(`leave a key with ${Object.keys(more)[0]} alone`, async () => {
       const h = harness();
       await h.typeFor('ky', PLACES);
+      assert.equal(h.key('ArrowDown', more), false);
+      assert.equal(h.active(), null);
+      h.key('ArrowDown');
+      assert.equal(h.key('Enter', more), false);
+      assert.equal(h.input.value, 'ky');
       assert.equal(h.key('Escape', more), false);
       assert.equal(h.rows().length, 3);
     });
@@ -666,8 +881,285 @@ describe('the keys of a search box', () => {
   it('leave other keys alone', async () => {
     const h = harness();
     await h.typeFor('ky', PLACES);
+    h.key('ArrowDown');
     assert.equal(h.key('Tab'), false);
     assert.equal(h.key('a'), false);
+    assert.equal(h.active(), 'city=Kyoto ');
+  });
+});
+
+describe('a list that is no longer for the text up to the caret', () => {
+  /** The list of "ky" with a row active, then one more letter. */
+  async function withOlderList() {
+    const h = harness();
+    await h.typeFor('ky', PLACES);
+    h.key('ArrowDown');
+    h.type('kyi');
+    return h;
+  }
+
+  it('stays, with no active row', async () => {
+    const h = await withOlderList();
+    assert.equal(h.rows().length, 3);
+    assert.equal(h.active(), null);
+    assert.equal(h.doc.querySelectorAll('[aria-selected=true]').length, 0);
+  });
+
+  it('leaves Enter to the form', async () => {
+    const h = await withOlderList();
+    assert.equal(h.key('Enter'), false);
+    assert.equal(h.input.value, 'kyi');
+  });
+
+  it('writes nothing on a click', async () => {
+    const h = await withOlderList();
+    h.mouse('click', h.shown()!.children[0]);
+    assert.equal(h.input.value, 'kyi');
+    h.mouse('mousemove', h.shown()!.children[0]);
+    assert.equal(h.active(), null);
+  });
+
+  it('closes with Escape, which also stops its replacement', async () => {
+    const h = await withOlderList();
+    assert.equal(h.key('Escape'), true);
+    assert.equal(h.shown(), null);
+    assert.equal(h.pauses[1].cancelled, true);
+  });
+
+  it('closes on Enter while a part of the text is selected', async () => {
+    const h = harness();
+    await h.typeFor('ky', PLACES);
+    h.key('ArrowDown');
+    h.input.setSelectionRange(0, 2);
+    assert.equal(h.key('Enter'), false);
+    assert.equal(h.input.value, 'ky');
+    assert.equal(h.shown(), null);
+  });
+
+  it('closes on an arrow key when the caret is in a word', async () => {
+    const h = harness();
+    await h.typeFor('ky', PLACES);
+    // Moved by the mouse, with no event that the box sees.
+    h.input.setSelectionRange(1, 1);
+    assert.equal(h.key('ArrowDown'), false);
+    assert.equal(h.shown(), null);
+    assert.equal(h.sent.length, 1);
+  });
+
+  for (const key of ['ArrowDown', 'ArrowUp']) {
+    it(`is replaced at once with ${key}, with no active row`, async () => {
+      const h = await withOlderList();
+      assert.equal(h.key(key), true);
+      assert.equal(h.active(), null);
+      assert.equal(h.pauses[1].cancelled, true);
+      assert.deepEqual(h.asked(), ['ky', 'kyi']);
+      await h.answer(list(row('city=Kyiv ', 'city')));
+      assert.deepEqual(h.rows(), ['city=Kyiv ']);
+      h.key(key);
+      assert.equal(h.active(), 'city=Kyiv ');
+    });
+  }
+});
+
+describe('the caret of a search box', () => {
+  /** The list of "ky" in the text "ky 2018", the caret after "ky". */
+  async function inFirstTerm() {
+    const h = harness();
+    h.input.focus();
+    h.input.value = 'ky 2018';
+    h.input.setSelectionRange(2, 2);
+    h.input.dispatchEvent(new h.win.Event('input'));
+    h.pause();
+    await h.answer(PLACES);
+    assert.equal(h.rows().length, 3);
+    return h;
+  }
+  const moved = ['keyup', 'click'] as const;
+
+  for (const how of moved) {
+    it(`closes the list when a ${how} leaves it inside a word`, async () => {
+      const h = await inFirstTerm();
+      h.input.setSelectionRange(1, 1);
+      h.input.dispatchEvent(new h.win.Event(how));
+      assert.equal(h.shown(), null);
+      assert.equal(h.pauses.length, 1);
+    });
+
+    it(`gets the list of its new place after a ${how}`, async () => {
+      const h = await inFirstTerm();
+      h.input.setSelectionRange(7, 7);
+      h.input.dispatchEvent(new h.win.Event(how));
+      // The older list stays until the new one is there.
+      assert.equal(h.rows().length, 3);
+      h.pause();
+      assert.deepEqual(h.asked(), ['ky', 'ky 2018']);
+      await h.answer(list(row('ky year:2018 ', 'year')));
+      assert.deepEqual(h.rows(), ['ky year:2018 ']);
+    });
+
+    it(`keeps the list after a ${how} that leaves it in place`, async () => {
+      const h = await inFirstTerm();
+      // As when the key that chose a row goes up.
+      h.key('ArrowDown');
+      h.input.dispatchEvent(new h.win.Event(how));
+      assert.equal(h.rows().length, 3);
+      assert.equal(h.active(), 'city=Kyoto ');
+      assert.equal(h.pauses.length, 1);
+    });
+  }
+
+  it('is followed after a remembered list replaced a pause', async () => {
+    const h = harness();
+    await h.typeFor('co', FIELDS);
+    // A letter and its deletion, before the typing pauses.
+    h.type('cou');
+    h.type('co');
+    assert.equal(h.rows().length, 2);
+    h.input.setSelectionRange(1, 1);
+    h.input.dispatchEvent(new h.win.Event('keyup'));
+    assert.equal(h.shown(), null);
+  });
+
+  it('is followed after a remembered list replaced a request', async () => {
+    const h = harness();
+    await h.typeFor('co', FIELDS);
+    // A letter and its deletion, while the letter's list is asked for.
+    h.type('cou');
+    h.pause();
+    h.type('co');
+    await settle();
+    assert.equal(h.rows().length, 2);
+    h.input.setSelectionRange(1, 1);
+    h.input.dispatchEvent(new h.win.Event('keyup'));
+    assert.equal(h.shown(), null);
+  });
+
+  it('closes an older list after moving while one was asked for', async () => {
+    const h = harness();
+    await h.typeFor('ky', PLACES);
+    h.type('kyo');
+    h.pause();
+    // Into the word, before the answer: the keyup changes nothing yet.
+    h.input.setSelectionRange(2, 2);
+    h.input.dispatchEvent(new h.win.Event('keyup'));
+    assert.equal(h.rows().length, 3);
+    // The answer is for a text that is no longer asked: no list is.
+    await h.answer(list(row('city=Kyoto ', 'city')));
+    assert.equal(h.shown(), null);
+    assert.equal(h.input.getAttribute('aria-expanded'), 'false');
+  });
+
+  it('gets its new list after moving while a list was asked for', async () => {
+    const h = harness();
+    h.input.focus();
+    h.input.value = 'ky 2018';
+    h.input.setSelectionRange(2, 2);
+    h.input.dispatchEvent(new h.win.Event('input'));
+    h.pause();
+    await h.answer(PLACES);
+    // Another letter after "ky", then to the end of the text.
+    h.input.value = 'kyo 2018';
+    h.input.setSelectionRange(3, 3);
+    h.input.dispatchEvent(new h.win.Event('input'));
+    h.pause();
+    h.input.setSelectionRange(8, 8);
+    await h.answer(list(row('city=Kyoto ', 'city')));
+    // The answer for "kyo" is not shown, and the end's list is asked.
+    assert.equal(h.rows().length, 3);
+    h.pause();
+    assert.deepEqual(h.asked(), ['ky', 'kyo', 'kyo 2018']);
+    await h.answer(list(row('kyo year:2018 ', 'year')));
+    assert.deepEqual(h.rows(), ['kyo year:2018 ']);
+  });
+
+  it('does not ask twice while a list is asked for', async () => {
+    const h = harness();
+    await h.typeFor('ky', PLACES);
+    h.type('kyo');
+    // The key that typed the letter goes up.
+    h.input.dispatchEvent(new h.win.Event('keyup'));
+    assert.deepEqual(
+      h.pauses.map((p) => p.cancelled),
+      [true, false],
+    );
+    h.pause();
+    h.input.dispatchEvent(new h.win.Event('keyup'));
+    assert.equal(h.pauses.length, 2);
+    assert.equal(h.sent.length, 2);
+    assert.equal(h.sent[1].init.signal?.aborted, false);
+  });
+
+  it('opens no list for an answer that came after it moved away', async () => {
+    const h = harness();
+    h.input.focus();
+    h.input.value = 'ky 2018';
+    h.input.setSelectionRange(2, 2);
+    h.input.dispatchEvent(new h.win.Event('input'));
+    h.pause();
+    h.input.setSelectionRange(7, 7);
+    await h.answer(PLACES);
+    assert.equal(h.shown(), null);
+    assert.equal(h.sent.length, 1);
+    assert.equal(h.pauses.length, 1);
+  });
+
+  it('opens no list by moving when none is shown', () => {
+    const h = harness();
+    h.input.focus();
+    h.input.value = 'ky';
+    h.input.setSelectionRange(2, 2);
+    h.input.dispatchEvent(new h.win.Event('keyup'));
+    h.input.dispatchEvent(new h.win.Event('click'));
+    assert.equal(h.pauses.length, 0);
+    assert.equal(h.sent.length, 0);
+  });
+});
+
+describe('the mouse on a list of suggestions', () => {
+  it('writes the row that is clicked, also on a part of it', async () => {
+    const h = harness();
+    await h.typeFor('ky', PLACES);
+    // Not the active row: the clicked one.
+    h.key('ArrowDown');
+    const field = h.shown()!.children[1].querySelector('.suggestion-field')!;
+    h.mouse('click', field);
+    assert.equal(h.input.value, 'city=Kyiv ');
+    assert.equal(h.input.selectionStart, 10);
+    assert.equal(h.doc.activeElement, h.input);
+    assert.deepEqual(h.asked(), ['ky', 'city=Kyiv ']);
+  });
+
+  it('keeps the focus in the box when it is pressed on the list', async () => {
+    const h = harness();
+    await h.typeFor('ky', PLACES);
+    assert.equal(h.mouse('mousedown', h.shown()!.children[0]), true);
+    assert.equal(h.mouse('mousedown', h.shown()!), true);
+    // A press elsewhere in the page is left alone.
+    assert.equal(h.mouse('mousedown', h.doc.querySelector('button')!), false);
+  });
+
+  it('makes the row under it the active one, without scrolling', async () => {
+    const h = harness();
+    await h.typeFor('ky', PLACES);
+    h.mouse('mousemove', h.shown()!.children[2]);
+    assert.equal(h.active(), 'country=Kyrgyzstan ');
+    h.mouse('mousemove', h.shown()!.children[1].firstElementChild!);
+    assert.equal(h.active(), 'city=Kyiv ');
+    assert.equal(h.doc.querySelectorAll('[aria-selected=true]').length, 1);
+    assert.deepEqual(h.scrolled, []);
+    // The keys go on from there.
+    h.key('ArrowDown');
+    assert.equal(h.active(), 'country=Kyrgyzstan ');
+  });
+
+  it('does nothing between the rows', async () => {
+    const h = harness();
+    await h.typeFor('ky', PLACES);
+    h.key('ArrowDown');
+    h.mouse('mousemove', h.shown()!);
+    assert.equal(h.active(), 'city=Kyoto ');
+    h.mouse('click', h.shown()!);
+    assert.equal(h.input.value, 'ky');
     assert.equal(h.rows().length, 3);
   });
 });
