@@ -665,7 +665,8 @@ setRepoExif exif repo =
        }
 
 -- | The distinct values of the text fields of the library, for a
--- search that asks whether any value of a field contains a text.
+-- search that asks whether any value of a field contains a text, and
+-- for the values that are offered while a search is typed.
 --
 -- The index is always that of the library's folders and statistics:
 -- 'setRepoDirs' and 'setRepoExif' are the only ways to set those, and

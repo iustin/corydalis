@@ -31,15 +31,16 @@ import           Handler.Cookies
 import           Handler.List     (getBrowseFoldersR, getListFoldersR,
                                    getListImagesR)
 import           Handler.Utils    (asSentence)
-import           Handler.Search   (getSearchHelpR, getSearchR,
-                                   getSearchViewR, getBestHandler,
-                                   searchExamples)
+import           Handler.Search   (getSearchCompleteR, getSearchHelpR,
+                                   getSearchR, getSearchViewR,
+                                   getBestHandler, searchExamples)
 import           Handler.View     (getRandomImageInfoR)
 import           Indexer         (Atom (..), Symbol (TCountry))
-import           Repository       (folderDayKey)
+import           Repository       (PicDir (pdEvent), folderDayKey)
 import           Repository.Scan  (launchScanFileSystem, waitForScan)
 import           Repository.State (SearchEntry (..), getSearchResults)
 import           SearchLanguage        (maxSearchSize, readSearch)
+import           SearchLanguage.Completion (maxCompletedLength)
 import           SearchLanguage.Fields (FieldHelp (..), fieldsHelp,
                                         isExtraWords)
 import           SearchLanguage.Parser (Mistake (..), mistakeText)
@@ -565,6 +566,129 @@ handlerSpec = parallel $ withApp $ do
       get (SearchR, [("q", "countri:italy")])
       statusIs 400
       htmlCount "#search-mistake a[href$=/search/help]" 1
+  describe "the suggestions for a search that is being typed" $ do
+    let -- Three pictures of a folder: two of a city, one of another.
+        injectCities = do
+          config <- ctxConfig . appContext <$> getTestYesod
+          injectImages
+            [ exifImage config "2021 Hike" name $ \e ->
+                e { exifCountry = Just (mkSym "Canada")
+                  , exifCity = Just (mkSym city) }
+            | (name, city) <- [ ("1", "New York"), ("2", "New York")
+                              , ("3", "Yorkton") ] ]
+        suggest :: Text -> YesodExample App ()
+        suggest typed = do
+          get (SearchCompleteR, [("q", typed)])
+          statusIs 200
+        -- The list is the whole answer, and a query finds only what
+        -- is inside it.
+        isList = bodyContains "<ul id=\"search-suggestions\" role=\"listbox\""
+        rows = htmlCount "li[role=option]"
+    it "need a login where the search does" $ do
+      get (SearchCompleteR, [("q", "cou")])
+      statusIs 303
+      assertHeader "Location" "http://localhost:3000/auth/login"
+    it "are a list without a page around it" $ do
+      login
+      suggest "cou"
+      isList
+      htmlCount "ul" 0
+      bodyNotContains "<html"
+      bodyNotContains "<nav"
+      bodyNotContains "<script"
+    it "offer a field with what a search by it is for" $ do
+      login
+      suggest "cou"
+      rows 1
+      htmlAllContain "#search-suggestion-0 .suggestion-field" "country:"
+      htmlAllContain "#search-suggestion-0 .suggestion-note"
+        "search by country name"
+      htmlCount "#search-suggestion-0 .suggestion-value" 0
+      bodyContains "data-writes=\"country:\""
+    it "offer the values of the library, each with its count" $ do
+      injectCities
+      login
+      suggest "york"
+      -- First the value that starts with the word.
+      rows 2
+      htmlAllContain "#search-suggestion-0 .suggestion-field" "city"
+      htmlAllContain "#search-suggestion-0 .suggestion-value" "ton"
+      htmlAllContain "#search-suggestion-0 .suggestion-note" "1 picture"
+      htmlNoneContain "#search-suggestion-0 .suggestion-note" "pictures"
+      htmlAllContain "#search-suggestion-1 .suggestion-value" "New "
+      htmlAllContain "#search-suggestion-1 .suggestion-note" "2 pictures"
+    it "mark the typed text in a value, and nothing else of it" $ do
+      injectCities
+      login
+      suggest "york"
+      bodyContains "><mark>York</mark>ton<"
+      bodyContains ">New <mark>York</mark><"
+      suggest "city:"
+      rows 2
+      htmlCount "mark" 0
+      htmlAllContain "#search-suggestion-0 .suggestion-value" "New York"
+    it "count the folders of an event" $ do
+      injectCities
+      changeFolder "2021 Hike" $ \dir ->
+        dir { pdEvent = declaredEvent VacationEvent }
+      login
+      suggest "outing"
+      rows 1
+      htmlAllContain "#search-suggestion-0 .suggestion-field" "event"
+      bodyContains ">An <mark>outing</mark><"
+      htmlAllContain "#search-suggestion-0 .suggestion-note" "1 folder"
+      htmlNoneContain "#search-suggestion-0 .suggestion-note" "picture"
+    it "say what a picked row writes, which is a search for its value" $ do
+      injectCities
+      login
+      suggest "-new"
+      rows 1
+      bodyContains "data-writes=\"-city=&quot;New York&quot; \""
+      get (ListImagesR, [("q", "city=\"New York\" ")])
+      statusIs 200
+      forM_ [("1", True), ("2", True), ("3", False)] $ \(name, found) ->
+        (if found then bodyContains else bodyNotContains)
+          ("/view/2021%20Hike/" <> name <> "?q")
+    it "offer the words of a field, without a note" $ do
+      login
+      suggest "month:ju"
+      rows 2
+      htmlAllContain ".suggestion-field" "month:"
+      htmlAllContain "#search-suggestion-0 .suggestion-value" "june"
+      htmlAllContain "#search-suggestion-1 .suggestion-value" "july"
+      htmlCount ".suggestion-note" 0
+      htmlCount "mark" 0
+      bodyContains "data-writes=\"month:june \""
+    it "are an empty list where there is nothing to offer" $ do
+      login
+      forM_ [ [], [("q", "")], [("q", "c")], [("q", "zzzz")]
+            , [("q", "iso:")], [("q", "(((")] ] $ \params -> do
+        get (SearchCompleteR, params)
+        statusIs 200
+        isList
+        rows 0
+    it "are none for a text that is too long" $ do
+      login
+      let filled size = replicate (size - 3) ' ' <> "cou"
+      suggest (filled maxCompletedLength)
+      rows 1
+      suggest (filled (maxCompletedLength + 1))
+      rows 0
+    it "leave out what an anonymous visitor can't search by" $ do
+      login
+      suggest "pro"
+      rows 2
+      htmlAnyContain ".suggestion-field" "problem:"
+      suggest "has:pro"
+      htmlAnyContain ".suggestion-value" "problem"
+      forM_ ["pro", "has:pro"] $ \typed -> do
+        page <- anonymousPage [("q", typed)] getSearchCompleteR
+        liftIO $ do
+          page `shouldSatisfy` ("province" `isInfixOf`)
+          page `shouldSatisfy` not . ("problem" `isInfixOf`)
+      page <- anonymousPage [("q", "problem:")] getSearchCompleteR
+      liftIO $ page `shouldSatisfy` not . ("<li" `isInfixOf`)
+
   describe "problems" $ do
     it "searches by them for logged in users" $ do
       injectProblemImage

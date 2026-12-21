@@ -28,6 +28,7 @@
 /search/images/view SearchViewR GET
 /search SearchR GET
 /search/help SearchHelpR GET
+/search/complete SearchCompleteR GET
 /view/#ShortText/+ImageName ViewR GET
 /image/bytes/#ShortText/+ImageName ImageBytesR GET
 /image/movie/#ShortText/+ImageName MovieBytesR GET
