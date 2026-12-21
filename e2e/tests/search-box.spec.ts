@@ -52,8 +52,12 @@ test('a search typed on the home page leads to its results', async ({
   page,
 }) => {
   await page.goto('/');
-  const form = page.locator('#main form', { has: page.locator('#entry') });
-  await form.locator('#entry').fill('zurich');
+  const form = page.locator('#main form', {
+    has: page.locator('#home-entry'),
+  });
+  // Its label leads to it, and not to the navigation bar's box.
+  await page.getByLabel('Search', { exact: true }).last().fill('zurich');
+  await expect(form.locator('#home-entry')).toHaveValue('zurich');
   // A place is about the folder as a whole, so it leads to folders.
   await Promise.all([
     page.waitForURL(/\/search\/folders\/(covers|list)\?q=zurich$/),

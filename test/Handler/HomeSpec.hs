@@ -62,6 +62,14 @@ spec = parallel $ withApp $ do
       htmlAnyContain "div#main" "Locations"
       htmlAnyContain "div#main" "People"
       htmlAnyContain "div#main" "Keywords"
+    it "gives its search box an id other than the navigation bar's" $ do
+      login
+      checkRoute HomeR
+      htmlCount "#entry" 1
+      htmlCount "nav #entry" 1
+      htmlCount "#main input#home-entry[name=q]" 1
+      htmlCount "#main label[for=home-entry]" 1
+
     it "links the searches for today's date and for today's day of the week" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [exifImage config "Cake" "1" id]
