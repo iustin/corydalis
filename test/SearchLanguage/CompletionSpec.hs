@@ -96,7 +96,8 @@ withCities cities =
             | (city, pictures) <- cities ] } def
 
 -- | A value that a library could have: a few characters that mean
--- something to the search language, or any text; not the empty one.
+-- something to the search language, or any text, which may have a
+-- line break; not the empty one.
 genValue :: Gen Text
 genValue = oneof [few, pack <$> arbitrary] `suchThat` (not . Text.null)
   where few = pack <$> listOf1 (elements "ab \"\\:=,.-()\223")
@@ -380,10 +381,21 @@ spec = parallel $ do
       valuesOf (suggestions (const True) def "ro") `shouldBe` []
       suggestions (const True) def "city:" `shouldBe` []
 
-    it "offers no value that is the empty text" $
-      map sgWrites
-          (suggestions (const True) (withCities [("", 5), ("Oslo", 1)]) "city:")
-        `shouldBe` ["city=Oslo "]
+    it "offers no value that is the empty text or has a line break" $ do
+      let cities = withCities [ ("", 5), ("Oslo", 1), ("Rome\nOslo", 3)
+                              , ("Os\rlo", 2) ]
+          offered = written . suggestions (const True) cities
+      offered "city:" `shouldBe` ["city=Oslo "]
+      offered "os" `shouldBe` ["city=Oslo "]
+
+    it "offers as many values as it can beside those" $ do
+      let plain = [ (TS.fromText ("cx" <> tshow number), number)
+                  | number <- [1 .. 12 :: Int] ]
+          cities = withCities (("", 99) : ("cx\n0", 98) : plain)
+      length (suggestions (const True) cities "city:")
+        `shouldBe` maxValuesOffered
+      length (suggestions (const True) cities "city:cx")
+        `shouldBe` maxValuesOffered
 
     prop "writes a value so that it reads as the term for exactly it" $
       forAll genValue $ \value ->
@@ -392,7 +404,8 @@ spec = parallel $ do
           let cities = withCities [(TS.fromText value, 1)]
               found = suggestions (const True) cities ("city" <> sign)
           in map (parseSearch . sgWrites) found ===
-               [Right (TermField "city" exactly [Single value])]
+               [ Right (TermField "city" exactly [Single value])
+               | canBeOffered (TS.fromText value) ]
 
     prop "writes a word of a field so that it reads as the field's term" $
       forAll (elements [ (name, word) | name <- ["month", "is", "has", "kind"]
@@ -444,7 +457,7 @@ spec = parallel $ do
                Text.toCaseFold typed == Text.toCaseFold part)
             isTold _ = False
         in counterexample (show found) $
-             (Text.any (== '\n') part || not (null found))
+             (null found /= canBeOffered (TS.fromText value))
                && all (isTold . sgOffer) found
 
     prop "offers nothing or something for any text, and never fails" $

@@ -63,7 +63,11 @@ library has pictures (3,325 for 100,000 pictures in the generated
 library that was measured, see below). A plain word still finds
 them. File names, problems and the mode of the flash are not searched
 by a plain word and are not text that someone types towards, and the
-fields of numbers have no values to complete.
+fields of numbers have no values to complete. Of the ten fields, a
+value that is the empty text or has a line break is not offered: a
+row would show the one as nothing, and the box of a search holds one
+line and drops the line breaks of a text that is put into it, so the
+pick would search for another value.
 
 **Which order.** A value that starts with the typed text comes before
 one in which a later word starts with it, and that before one that

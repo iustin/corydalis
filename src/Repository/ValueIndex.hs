@@ -42,6 +42,7 @@ module Repository.ValueIndex
   , valuesContain
   , CountedValues
   , countedValues
+  , canBeOffered
   , valuesAsFolded
   , valuesWithCounts
   , Place (..)
@@ -123,6 +124,8 @@ data CountedValues = CountedValues
   , cvCounts  :: !(Unboxed.Vector Int)
     -- ^ How many pictures (or, for the name of an event, folders)
     -- have each value.
+  , cvOffered :: !(Unboxed.Vector Bool)
+    -- ^ Whether each value can be offered ('canBeOffered').
   } deriving (Show, Eq)
 
 instance NFData CountedValues where
@@ -140,11 +143,22 @@ countedValues counted =
     , cvStarts  = Unboxed.fromList (scanl (+) 0 sizes)
     , cvSpelled = Strict.fromList (map fst counted)
     , cvCounts  = Unboxed.fromList (map snd counted)
+    , cvOffered = Unboxed.fromList (map (canBeOffered . fst) counted)
     }
   where
     folded = map (Text.toCaseFold . TS.toText . fst) counted
     -- Each value is followed by its line break.
     sizes = map ((+ 1) . Unsafe.lengthWord8) folded
+
+-- | Whether a value can be offered while a search is typed. The
+-- empty text can't: a list would show it as a row of nothing. Neither
+-- can a text with a line break: the box that a search is typed in
+-- holds one line, and drops the line breaks of a text that is put
+-- into it, so the search would be for another value. A search that
+-- comes another way finds both, as any value.
+canBeOffered :: ShortText -> Bool
+canBeOffered value =
+  not (TS.null value) && not (TS.any (`elem` ['\n', '\r']) value)
 
 -- | The values with their case folded, for the question whether any
 -- of them contains a text ('valuesContain').
@@ -199,7 +213,9 @@ maxPlacesRead = 20000
 --
 -- Every value holds the empty text at its start, so for it these are
 -- the values that the most pictures have. No value is given for a
--- text with a line break, which 'valuesContain' has no answer for.
+-- text with a line break, which 'valuesContain' has no answer for,
+-- and a value that can't be offered ('canBeOffered') is never given,
+-- so that the best few are all values to offer.
 --
 -- The places are those that a search of the text gives, which don't
 -- overlap, and only the first 'maxPlacesRead' of them are read. For
@@ -216,14 +232,17 @@ valuesHoldingWithin most wanted folded values
   | Text.any (== '\n') folded = []
   | Text.null folded          =
       best [ (number, (AtValueStart, startOf number))
-           | number <- [0 .. Strict.length (cvSpelled values) - 1] ]
+           | number <- [0 .. Strict.length (cvSpelled values) - 1]
+           , isOffered number ]
   | otherwise                 =
       best . map bestPlace . NonEmpty.groupBy ((==) `on` fst) $
         [ (number, (placeIn number offset, offset))
         | offset <- take most (indices folded text)
-        , let number = valueAt (cvStarts values) offset ]
+        , let number = valueAt (cvStarts values) offset
+        , isOffered number ]
   where
     FoldedValues text = cvFolded values
+    isOffered number = cvOffered values Unboxed.! number
     startOf number = cvStarts values Unboxed.! number
     -- The places of one value follow each other; the best one, and
     -- of several as good the first.
