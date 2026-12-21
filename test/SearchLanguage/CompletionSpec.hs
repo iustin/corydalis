@@ -155,6 +155,22 @@ spec = parallel $ do
       fieldsOf (suggested "aper") `shouldBe` ["f-stop"]
       written (take 1 (suggested "aper")) `shouldBe` ["f-stop:"]
 
+    it "says which other name of a field the word is the start of" $ do
+      let purposes typed = [ (name, purpose)
+                           | Suggestion (OfferField name purpose) _
+                               <- suggested typed ]
+          plain name = (name, concat [ fhPurpose field | field <- fieldsHelp
+                                                       , fhName field == name ])
+          under other name =
+            (<> " (also written " <> other <> ":)") <$> plain name
+      purposes "sta" `shouldBe`
+        [under "state" "province", plain "status", under "stars" "rating"]
+      purposes "tag" `shouldBe` [under "tag" "keyword"]
+      purposes "coun" `shouldBe` [plain "country"]
+      -- The field's own name starts with it too.
+      purposes "fo" `shouldBe`
+        [plain "focal-length", plain "folder", plain "folder-class"]
+
     it "offers has, no and is before the fields that name a symbol" $ do
       fieldsOf (suggested "is") `shouldBe` ["is", "iso"]
       fieldsOf (suggested "no") `shouldBe` ["no"]
