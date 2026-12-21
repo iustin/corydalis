@@ -408,6 +408,29 @@ which is read as a field and refused when there is no such field:
 `"http://example.org"`. Inside the quotes, a backslash keeps the
 character after it, so `\"` is a quote.
 
+While a search is typed, the box suggests what the term being typed
+could be, in a list under it (over it where there is no room below):
+
+- the fields whose name starts with what is typed, each with a few
+  words on what it searches (`cou` suggests `country:`);
+- after the name of a field that takes fixed words, those words
+  (`month:ju` suggests `june` and `july`);
+- the countries, provinces, cities, locations, people, keywords,
+  cameras, lenses, folders and events of the library that contain
+  what is typed, each with the number of pictures that it finds (for
+  an event, the number of folders). After the name of one of these
+  fields (`country:`), only that field's values are suggested. Right
+  after the colon, before any letter, these are its most frequent
+  values.
+
+The arrow keys or the mouse choose a suggestion, and Enter or a
+click writes it into the box. A value is written as the term that
+finds exactly it, such as `city=Kyoto`; a field is written as its
+name and a colon. The search itself runs with the next Enter, so
+more terms can follow. A plain word gets suggestions from its second
+letter on. Titles, captions, file names and numbers are not
+suggested, and nothing is suggested with the caret inside a word.
+
 A text that can't be read is not searched. The page says what is
 wrong instead: a field that doesn't exist, with the nearest name that
 does (`countri:italy`), a value that the field can't have

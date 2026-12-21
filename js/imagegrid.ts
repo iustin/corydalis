@@ -25,11 +25,13 @@ import { showPageNotices } from './notices';
 import { notify } from './notify-toast';
 import { whenReady } from './ready';
 import { setupRescanForms } from './rescan';
+import { setupSearchSuggestions } from './suggest';
 
 // Only Bootstrap's toasts, for the notifications (see js/notify-toast.ts):
 // the page doesn't use the rest of Bootstrap.
 showPageNotices(notify);
 setupRescanForms({ notify });
+setupSearchSuggestions();
 setupLiveUpdates(document, { notify });
 
 whenReady(() =>

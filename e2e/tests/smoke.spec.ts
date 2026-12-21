@@ -72,6 +72,9 @@ async function loads(page: Page, url: string): Promise<void> {
   // sent there.
   expect(new URL(page.url()).pathname).not.toMatch(/^\/auth\//);
   await expect(page.locator('nav.navbar')).toBeVisible();
+  // The page's bundle has set up the suggestions of the search box
+  // (see js/suggest.ts).
+  await expect(page.locator('nav #entry')).toHaveAttribute('role', 'combobox');
 }
 
 for (const url of PAGES) {

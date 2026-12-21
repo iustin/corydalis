@@ -1289,3 +1289,93 @@ a.folder-tile:hover .tile-name {
         position: static;
     }
 }
+
+/* The suggestions of a search box (see js/suggest.ts). The script puts
+ * an element of no height under the box, and the list hangs from it,
+ * over what follows the box. The script also says how much room the
+ * list has to the edges of the window (--room-width, --room-height). */
+.search-suggestions-anchor {
+    position: relative;
+}
+
+.search-suggestions {
+    position: absolute;
+    top: 0.125rem;
+    left: 0;
+    /* Over the page, the viewer's picture and its controls included. */
+    z-index: 1050;
+    /* At least as wide as the box, and wider when its rows need it. */
+    width: max-content;
+    min-width: 100%;
+    max-width: min(34rem, var(--room-width, 90vw));
+    /* The list scrolls when it has more rows than fit. */
+    max-height: min(22rem, var(--room-height, 60vh));
+    overflow-y: auto;
+    margin: 0;
+    padding: 0.25rem 0;
+    list-style: none;
+    text-align: start;
+    color: var(--bs-body-color);
+    background-color: var(--bs-body-bg);
+    border: 1px solid var(--bs-border-color-translucent);
+    border-radius: var(--bs-border-radius);
+    box-shadow: var(--bs-box-shadow);
+}
+
+/* The script sets `opens-up` on a list that does not fit under its box
+ * and has more room over it, and gives the height of the box in
+ * --box-height. The list then opens over the box. */
+.search-suggestions.opens-up {
+    top: auto;
+    bottom: calc(var(--box-height, 2.5rem) + 0.125rem);
+}
+
+.search-suggestions [role="option"] {
+    display: flex;
+    align-items: baseline;
+    gap: 0.5rem;
+    padding: 0.25rem 0.75rem;
+    white-space: nowrap;
+    cursor: pointer;
+}
+
+.search-suggestions [role="option"][aria-selected="true"] {
+    background-color: var(--bs-secondary-bg);
+}
+
+/* In a row for a value or a word, the field's name has the lighter
+ * colour, because the value is what the row offers. In a row for a
+ * field alone, the name keeps the body colour. */
+.suggestion-field:has(+ .suggestion-value) {
+    color: var(--bs-secondary-color);
+}
+
+/* A long value is cut, so that its count stays in the row. */
+.suggestion-value {
+    overflow: hidden;
+    text-overflow: ellipsis;
+}
+
+.suggestion-value + .suggestion-note {
+    flex-shrink: 0;
+}
+
+/* What was typed, in a value. */
+.suggestion-value mark {
+    padding: 0;
+    color: inherit;
+    background: none;
+    font-weight: 600;
+}
+
+/* The note of a row: what a field is for, or how many pictures a value
+ * finds. It is at the end of the row, and wraps when the row has no
+ * room for it. */
+.suggestion-note {
+    margin-left: auto;
+    padding-left: 1rem;
+    white-space: normal;
+    text-align: end;
+    font-size: 0.875em;
+    color: var(--bs-secondary-color);
+}

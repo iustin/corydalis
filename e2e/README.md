@@ -65,7 +65,11 @@ cases belong in a unit test.
   - `search-box.spec.ts`: the search boxes of the navigation bar and
     of the home page: a typed search leading to its folders or its
     pictures, which tell it and keep it as text, one that can't be
-    read and is corrected in place, and the help page's examples;
+    read and is corrected in place, the help page's examples, and the
+    suggestions for a search that is being typed (picked with the
+    keys and the mouse, the home page's list that opens over its box,
+    the list of each box of the home page, none once the session has
+    ended);
   - `folders.spec.ts`: the two views of the folders (covers and
     list): their layout, also on phones, the filters by name and by
     kind, the switch between the events and all the folders, jumping

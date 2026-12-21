@@ -38,6 +38,12 @@
   is answered with what is wrong in it, ready to be corrected. A help
   page (`/search/help`) has examples and the fields (see also
   "Searching by text" in the user manual).
+- The search boxes suggest fields and values while a search is typed:
+  the names of fields, and the places, people, keywords, cameras,
+  lenses, folders and events of the library that contain the typed
+  text. A chosen value is written into the box as the exact term
+  (such as `city=Kyoto`), and Enter then runs the search (see
+  "Searching by text" in the user manual).
 - Searches, the home page, and the lists of dates, camera settings and
   ratings are much faster: each folder now keeps these values of its
   pictures, a search for pictures skips the folders that can't have
