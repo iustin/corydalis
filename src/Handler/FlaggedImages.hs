@@ -36,7 +36,6 @@ module Handler.FlaggedImages
 where
 
 import qualified Data.Text                 as Text
-import qualified Data.Text.Short           as TS
 import           Database.Esqueleto.Legacy ((?.), (^.))
 import qualified Database.Esqueleto.Legacy as E
 
@@ -63,12 +62,22 @@ getFlaggedImagesR = do
     setHtmlTitle "listing flagged images"
     $(widgetFile "flaggedimages")
 
+-- | The paths of the flagged images' processed files, one per line, for
+-- use by other programs.
+--
+-- Each image is there once, with the processed picture that the viewer
+-- shows. Those without one (unprocessed images, movies with no picture)
+-- are left out, and so are those no longer in the library.
 getFlaggedImagesListR :: Handler Text
 getFlaggedImagesListR = do
   flagged <- runDB $
     selectList [] [Asc FlaggedImageFolder, Asc FlaggedImageName]
-  let flagged' = map entityVal flagged
-  return . Text.unlines . map (TS.toText . flaggedImageFolder) $ flagged'
+  pics <- getPics
+  let images = mapMaybe (\(Entity _ f) ->
+                           lookupImage pics (flaggedImageFolder f) (flaggedImageName f))
+                        flagged
+      processed = mapMaybe (headMay . imgJpegPath) images
+  return . Text.unlines $ map (pack . fileFullPath) processed
 
 flagImageMsg :: Bool -> Text
 flagImageMsg True  = "Image flagged"

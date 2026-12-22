@@ -22,8 +22,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Handler.FlaggedImagesSpec (spec) where
 
+import qualified Data.Text.Short           as TS
 import           Network.HTTP.Types.Header
 
+import           Repository                (Image (..), fileFullPath)
 import           TestImport
 
 -- | Sends a flag request (PUT to flag, DELETE to remove the flag),
@@ -78,6 +80,25 @@ spec = parallel $ withApp $ do
     checkRoute FlaggedImagesR
     bodyContains "1 flagged images"
     bodyContains "Unknown author"
+  it "lists the paths of the processed files of the flagged images" $ do
+    let folder = "2020-01-01-trip"
+    dir <- addScannedFolder folder ["a.jpg", "b.jpg", "c.jpg"]
+    config <- ctxConfig . appContext <$> getTestYesod
+    -- In the same folder, an image with only a raw file, and one with two
+    -- processed files.
+    let image name = exifImage config (TS.toText folder) name id
+        shown = simpleFile "two.jpg"
+    injectImages [ image "raw"
+                 , (image "two")
+                     { imgJpegPath = [shown, simpleFile "two.jpeg"] } ]
+    login
+    Entity uid _ <- createUser "bar"
+    -- Not in order, without "b", and with an image which is gone.
+    runDB . forM_ ["two", "c", "raw", "gone", "a"] $ \name ->
+      insert_ $ FlaggedImage folder name uid
+    get FlaggedImagesListR
+    statusIs 200
+    bodyEquals $ unlines [dir </> "a.jpg", dir </> "c.jpg", fileFullPath shown]
   it "checks that flagging a non-existing image fails" $ do
     loginAndCheckFlagged
     performWithToken "PUT" $ ImageFlagR "a" "b"
