@@ -284,6 +284,12 @@ export function suggestInBox(
    */
   function ask(now: boolean): void {
     const text = typed();
+    if (shownFor !== null && text !== shownFor) {
+      // The shown list is for another text. It stays until the list
+      // for this text replaces it, but none of its rows is shown as
+      // active (`isCurrent` keeps Enter and a click from picking one).
+      setActive(null, false);
+    }
     if (text !== null && text === underWay?.text) {
       // The answer is on its way already (a key that is held down
       // asks again and again).
@@ -347,15 +353,7 @@ export function suggestInBox(
     ask(true);
   }
 
-  input.addEventListener('input', () => {
-    // The list stays until the one for the new text replaces it. Its
-    // rows are for the old text, so none is shown as active
-    // (`isCurrent` keeps Enter and a click from picking one).
-    if (shownFor !== null) {
-      setActive(null, false);
-    }
-    ask(false);
-  });
+  input.addEventListener('input', () => ask(false));
 
   input.addEventListener('keydown', (event) => {
     // While a text is composed (by an input method) or with a
