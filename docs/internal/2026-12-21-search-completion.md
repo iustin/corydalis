@@ -131,9 +131,11 @@ the text up to the caret, once the typing has paused for 120 ms. A
 letter typed before the answer arrives stops that request. Each box
 remembers its last 50 answers until the page is left, so a letter
 typed and deleted needs no request. The arrow keys move through the
-rows. Enter or a click writes a row into the box. With no active
-row, Enter runs the search, as in a box without suggestions. Escape
-closes the list, and so does leaving the box.
+rows. Enter or a click writes a row into the box. A written field
+is followed by the list of its values at once. Any other row writes a
+finished term, and nothing is asked after it. With no active row,
+Enter runs the search, as in a box without suggestions. Escape closes
+the list, and so does leaving the box.
 
 Each row has the text that replaces the text up to the caret when
 the row is picked. That text is only right for the text that the
