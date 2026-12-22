@@ -997,6 +997,19 @@ describe('the caret of a search box', () => {
       assert.deepEqual(h.rows(), ['ky year:2018 ']);
     });
 
+    it(`shows no row as active after a ${how} moved away`, async () => {
+      const h = await inFirstTerm();
+      h.key('ArrowDown');
+      assert.equal(h.active(), 'city=Kyoto ');
+      h.input.setSelectionRange(7, 7);
+      h.input.dispatchEvent(new h.win.Event(how));
+      // The older list stays until the new one is there, without an
+      // active row.
+      assert.equal(h.rows().length, 3);
+      assert.equal(h.active(), null);
+      assert.equal(h.doc.querySelector('[aria-selected=true]'), null);
+    });
+
     it(`keeps the list after a ${how} that leaves it in place`, async () => {
       const h = await inFirstTerm();
       // As when the key that chose a row goes up.
