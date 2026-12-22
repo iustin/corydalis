@@ -1035,6 +1035,50 @@ describe('the caret of a search box', () => {
     });
   }
 
+  it('asks nothing for a text that it left during the pause', async () => {
+    const h = harness();
+    await h.typeFor('ky', PLACES);
+    h.type('kyo');
+    // Into the word, before the typing has paused: the keyup changes
+    // nothing yet.
+    h.input.setSelectionRange(2, 2);
+    h.input.dispatchEvent(new h.win.Event('keyup'));
+    assert.equal(h.rows().length, 3);
+    h.pause();
+    // No request for "kyo", and the older list is closed.
+    assert.deepEqual(h.asked(), ['ky']);
+    assert.equal(h.shown(), null);
+    assert.equal(h.pauses.length, 2);
+  });
+
+  it('asks for its new place after it moved during the pause', async () => {
+    const h = await inFirstTerm();
+    // Another letter after "ky", then to the end of the text.
+    h.input.value = 'kyo 2018';
+    h.input.setSelectionRange(3, 3);
+    h.input.dispatchEvent(new h.win.Event('input'));
+    h.input.setSelectionRange(8, 8);
+    h.pause();
+    // "kyo" is not asked for; the end's text is, after a pause.
+    assert.deepEqual(h.asked(), ['ky']);
+    assert.equal(h.rows().length, 3);
+    h.pause();
+    assert.deepEqual(h.asked(), ['ky', 'kyo 2018']);
+  });
+
+  it('asks nothing after it moved during the pause with no list', () => {
+    const h = harness();
+    h.input.focus();
+    h.input.value = 'ky 2018';
+    h.input.setSelectionRange(2, 2);
+    h.input.dispatchEvent(new h.win.Event('input'));
+    h.input.setSelectionRange(7, 7);
+    h.pause();
+    // Moving the caret opens no list when none is shown.
+    assert.equal(h.sent.length, 0);
+    assert.equal(h.pauses.length, 1);
+  });
+
   it('is followed after a remembered list replaced a pause', async () => {
     const h = harness();
     await h.typeFor('co', FIELDS);

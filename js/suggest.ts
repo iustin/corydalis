@@ -307,6 +307,12 @@ export function suggestInBox(
     }
     const send = () => {
       cancelPause = null;
+      if (typed() !== text) {
+        // The caret has moved during the pause, so this text is no
+        // longer the one to complete.
+        followCaret();
+        return;
+      }
       request(text).catch((err: unknown) => {
         console.error('Showing the suggestions for the search failed:', err);
       });
