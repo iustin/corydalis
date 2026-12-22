@@ -250,6 +250,18 @@ test('a search box suggests nothing once the session has ended', async ({
   page,
   consoleErrors,
 }) => {
+  // The page may load while the server's start-up scan still runs: the
+  // rescan button then follows it, asking the server for its status
+  // again and again. The scan is shown as done, so that the page asks
+  // for nothing by itself once it has loaded (see below for why).
+  await page.route('**/status/rescan', (route) =>
+    route.fulfill({
+      json: {
+        html: '<button class="btn btn-light" type="submit" form="rescan-form">Rescan</button>',
+        active: false,
+      },
+    }),
+  );
   const inFlight = requestsInFlight(page);
   await page.goto('/search/folders/list');
   const entry = page.locator('nav #entry');
@@ -260,8 +272,7 @@ test('a search box suggests nothing once the session has ended', async ({
   //
   // Each reply of the server renews the session cookie, so a reply
   // that arrives after the cookies are cleared would bring the session
-  // back. So nothing may be under way when they are cleared (the
-  // rescan button asks for the status while a scan runs).
+  // back. So nothing may be under way when they are cleared.
   await expect(page.locator('#rescan-status')).toHaveAttribute(
     'data-active',
     'false',
