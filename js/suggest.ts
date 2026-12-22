@@ -349,8 +349,12 @@ export function suggestInBox(
     hide();
     input.value = after.value;
     input.setSelectionRange(after.caret, after.caret);
-    // A picked field is followed by its values at once.
-    ask(true);
+    // A picked field (`country:`) is followed by its values at once.
+    // Every other row writes a finished term, which ends in a space:
+    // the server suggests nothing after one, so nothing is asked.
+    if (!writes.endsWith(' ')) {
+      ask(true);
+    }
   }
 
   input.addEventListener('input', () => ask(false));

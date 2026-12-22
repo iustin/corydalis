@@ -729,7 +729,21 @@ describe('the keys of a search box', () => {
     assert.equal(h.active(), 'country=Kyrgyzstan ');
   });
 
-  it('write the active row with Enter, and ask again at once', async () => {
+  it('write a value with Enter, and ask nothing after it', async () => {
+    const h = harness();
+    await h.typeFor('ky', PLACES);
+    h.key('ArrowDown');
+    assert.equal(h.key('Enter'), true);
+    assert.equal(h.input.value, 'city=Kyoto ');
+    assert.equal(h.shown(), null);
+    // The term is finished: the server suggests nothing after it.
+    assert.deepEqual(h.asked(), ['ky']);
+    assert.equal(h.pauses.length, 1);
+    // The next Enter runs the search.
+    assert.equal(h.key('Enter'), false);
+  });
+
+  it('write a field with Enter, and ask for its values at once', async () => {
     const h = harness();
     await h.typeFor(
       'year:2018 co',
@@ -1139,7 +1153,19 @@ describe('the mouse on a list of suggestions', () => {
     assert.equal(h.input.value, 'city=Kyiv ');
     assert.equal(h.input.selectionStart, 10);
     assert.equal(h.doc.activeElement, h.input);
-    assert.deepEqual(h.asked(), ['ky', 'city=Kyiv ']);
+    // A value is a finished term: nothing is asked after it.
+    assert.equal(h.shown(), null);
+    assert.deepEqual(h.asked(), ['ky']);
+    assert.equal(h.pauses.length, 1);
+  });
+
+  it('asks at once for the values of a field that is clicked', async () => {
+    const h = harness();
+    await h.typeFor('co', FIELDS);
+    h.mouse('click', h.shown()!.children[0]);
+    assert.equal(h.input.value, 'country:');
+    assert.deepEqual(h.asked(), ['co', 'country:']);
+    assert.equal(h.pauses.length, 1);
   });
 
   it('keeps the focus in the box when it is pressed on the list', async () => {
