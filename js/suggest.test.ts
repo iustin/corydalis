@@ -988,7 +988,7 @@ describe('the caret of a search box', () => {
     assert.equal(h.rows().length, 3);
     return h;
   }
-  const moved = ['keyup', 'click'] as const;
+  const moved = ['keyup', 'click', 'select'] as const;
 
   for (const how of moved) {
     it(`closes the list when a ${how} leaves it inside a word`, async () => {
@@ -1076,6 +1076,15 @@ describe('the caret of a search box', () => {
     h.pause();
     // Moving the caret opens no list when none is shown.
     assert.equal(h.sent.length, 0);
+    assert.equal(h.pauses.length, 1);
+  });
+
+  it('closes the list when a part of the text is selected', async () => {
+    const h = await inFirstTerm();
+    // As after a drag that ends outside the box: no click follows.
+    h.input.setSelectionRange(0, 2);
+    h.input.dispatchEvent(new h.win.Event('select'));
+    assert.equal(h.shown(), null);
     assert.equal(h.pauses.length, 1);
   });
 

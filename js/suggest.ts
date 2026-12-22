@@ -326,8 +326,8 @@ export function suggestInBox(
 
   /**
    * Asks for a new list when the shown one is no longer for the text
-   * up to the caret. A key or a click may have moved the caret without
-   * changing the text.
+   * up to the caret. A key, a click or a selection may have moved the
+   * caret without changing the text.
    *
    * It does nothing while a list is being asked for: the key that
    * typed a letter also ends with a `keyup`, and the list for that
@@ -416,6 +416,9 @@ export function suggestInBox(
 
   input.addEventListener('keyup', followCaret);
   input.addEventListener('click', followCaret);
+  // A selection made with the mouse ends with no `click` when the
+  // button is released outside the box.
+  input.addEventListener('select', followCaret);
 
   input.addEventListener('blur', close);
 
