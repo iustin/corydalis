@@ -288,6 +288,29 @@ handlerSpec = parallel $ withApp $ do
       leadsTo "nowhere" "images/grid/0?q=nowhere"
       followRedirectOK
       bodyNotContains "2021%20Hike"
+    it "finds the folders and the pictures of a date, and of a span of days" $ do
+      injectYears
+      login
+      -- A date alone is about the folder as a whole, as a year is.
+      leadsTo "date:2021-06" "folders/covers?q=date%3A2021-06"
+      followRedirectOK
+      bodyContains "2021%20Hike"
+      bodyNotContains "2023%20Walk"
+      -- From the day after the first folder's picture to the day of
+      -- the second folder's picture.
+      leadsTo "date:2021-06-02..2023-06-01"
+        "folders/covers?q=date%3A2021-06-02..2023-06-01"
+      followRedirectOK
+      bodyContains "2023%20Walk"
+      bodyNotContains "2021%20Hike"
+      leadsTo "date<2023 person=Ann" "images/grid/0?q=date%3C2023%20person%3DAnn"
+      followRedirectOK
+      bodyContains "/view/2021%20Hike/1?q=date%3C2023%20person%3DAnn\""
+      bodyNotContains "2023%20Walk"
+    it "writes a date in a search as the shortest one for its days" $ do
+      login
+      leadsTo "date:2021-01-01..2021-12-31" "folders/covers?q=date%3A2021"
+      leadsTo "date>=2021-06-01" "folders/covers?q=date%3E%3D2021-06"
     it "is shown as pictures for a plain word that nothing has" $ do
       injectYears
       login
@@ -332,6 +355,9 @@ handlerSpec = parallel $ withApp $ do
     it "is refused with the sentence of its misuse of a field" $ do
       login
       refuses [("q", "countri:spain")] ["countri", "country"]
+      -- A date in a spelling that is not read, with the ones that are.
+      refuses [("q", "date:06/2021")]
+        ["06/2021", "a day is written as 2019-06-15", "a month as 2019-06 and"]
     it "is refused when it is too large, with the largest size" $ do
       login
       refuses

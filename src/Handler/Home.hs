@@ -61,6 +61,7 @@ specialViews =
   , TSeason
   , TMonth
   , TDay
+  , TDate
   , TRating
   , TPplCnt
   , TKwdCnt

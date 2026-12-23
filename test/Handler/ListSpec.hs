@@ -161,6 +161,23 @@ spec = parallel $ withApp $ do
     htmlCount "#itemlist td[data-sort]" 3
     forM_ (zip [0 :: Int ..] ["February", "March", "April"]) $ \(pos, month) ->
       htmlAllContain ("#itemlist td[data-sort=" ++ tshow pos ++ "]") month
+  it "lists the dates by month, in their order, each with its search" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    injectImages
+      [ dated config "dates" name year month monthDay
+      | (name, year, month, monthDay) <-
+          [("a", 2020, 4, 30), ("b", 2019, 12, 31), ("c", 2020, 4, 1)] ]
+    login
+    checkRoute $ ListItemsR TDate
+    -- Two months for the three days; by their names, April would
+    -- come first.
+    htmlCount "#itemlist td[data-sort]" 2
+    forM_ (zip [0 :: Int ..]
+               [("December 2019", "2019-12"), ("April 2020", "2020-04")]) $
+      \(pos, (month, search)) -> do
+        let row = "#itemlist td[data-sort=" ++ tshow pos ++ "]"
+        htmlAllContain row month
+        htmlCount (row ++ " a[href$=?q=date%3A" ++ search ++ "]") 2
   it "sorts names by the table's own order" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages

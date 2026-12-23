@@ -37,7 +37,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- where it needs them, by the language's printer.
 --
 -- Nothing is offered in a list of values (@month:june,ju@) or in a
--- range, after a phrase that is closed, and for a field of numbers.
+-- range, after a phrase that is closed, and for a field of numbers
+-- or of dates.
 -- A value that is the empty text or has a line break is not offered
 -- either (see 'canBeOffered').
 --
@@ -225,8 +226,8 @@ wordValueOffers allowed values word =
 -- whole: after @:@ and @=@ as the term that finds exactly it, after
 -- @!=@ as the one that finds everything else. Either is written
 -- with the field's own name, whichever of its names was typed. A
--- field of numbers is offered nothing, and neither is any field
--- after a sign that compares numbers.
+-- field of numbers or of dates is offered nothing, and neither is
+-- any field after a sign that compares.
 namedFieldOffers :: ValueIndex -> FieldHelp -> Comparison -> Text
                  -> [(Offer, Text)]
 namedFieldOffers values field comparison text =

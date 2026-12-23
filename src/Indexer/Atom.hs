@@ -41,6 +41,7 @@ import           Data.Text                   (Text)
 import qualified Data.Text                   as Text
 import           Data.Text.Short             (ShortText)
 import qualified Data.Text.Short             as TS
+import           Data.Time.Calendar          (Day)
 
 import           AtomTypes
 import           Exif.EquivalentFocalLength
@@ -93,6 +94,9 @@ data Atom = Country  StrOp
           | Season   SeasonOp
           | Month    MonthOp
           | Day      DayOp
+          -- | Matches the day that a picture was taken on; a span of
+          -- days is a range.
+          | Date     (NumOp Day)
           | Camera   StrOp
           | Lens     StrOp
           | FStop    (NumOp ApertureStop)

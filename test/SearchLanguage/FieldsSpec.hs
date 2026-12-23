@@ -20,6 +20,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE PatternSynonyms   #-}
 {-# LANGUAGE TupleSections     #-}
 
 module SearchLanguage.FieldsSpec (spec) where
@@ -28,6 +29,8 @@ import           Data.Either                    (isRight)
 import qualified Data.List                      as List
 import qualified Data.Text                      as Text
 import qualified Data.Text.Short                as TS
+import           Data.Time.Calendar             (addDays)
+import           Data.Time.Calendar.Month       (pattern YearMonth)
 import           Formatting                     (fixed, sformat)
 import           Test.QuickCheck                (Gen, arbitrary, choose,
                                                  conjoin, elements, forAll,
@@ -41,6 +44,7 @@ import           AtomTypes                      (KindOp (..), kindOpKeyword,
                                                  showMonth, showSeason)
 import           CanonicalSearches
 import           Indexer
+import           Indexer.DateValue
 import           Repository                     (MediaType (..))
 import           SearchLanguage.Fields
 import           SearchLanguage.Parser
@@ -63,7 +67,7 @@ holding :: Text -> StrOp
 holding = OpFuzzy . makeFuzzy
 
 -- | How the values of a field are read and compared.
-data FieldKind = OfText | OfNumbers | OfFixedValues
+data FieldKind = OfText | OfNumbers | OfFixedValues | OfDates
   deriving (Show, Eq)
 
 kindOf :: Symbol -> FieldKind
@@ -71,6 +75,7 @@ kindOf symbol = case symbolAtoms symbol of
   TextAtoms _       -> OfText
   NumberAtoms _ _   -> OfNumbers
   ChoiceAtoms {}    -> OfFixedValues
+  DateAtoms _       -> OfDates
 
 fields :: [Symbol]
 fields = [minBound .. maxBound]
@@ -89,12 +94,14 @@ comparisonsOf :: FieldKind -> [Comparison]
 comparisonsOf OfText        = [Colon, Equal, NotEqual]
 comparisonsOf OfNumbers     = comparisons
 comparisonsOf OfFixedValues = [Colon, Equal, NotEqual]
+comparisonsOf OfDates       = comparisons
 
 -- | Values of the fields that read their values: numbers in the
 -- forms that the fields read, the fixed values of some fields, both
--- also in other cases and with a blank, and numbers at the edges
--- (zero, negative, divided by zero, too large), which some fields
--- read and others refuse.
+-- also in other cases and with a blank, numbers at the edges (zero,
+-- negative, divided by zero, too large), which some fields read and
+-- others refuse, and dates, with some that no calendar has or that
+-- are spelled in another way.
 valuePool :: [Text]
 valuePool =
   [ "1", "3", "5", "12", "24", "100", "400", "2018", "2.8", "f/5.6", "12.5"
@@ -104,7 +111,9 @@ valuePool =
   , "Movie", "None", "JUNE", "Processed", " 2018", "2018 "
   , "F/5.6", "24MM", "30S", "12Mp", "1E3", " june", "movie "
   , "0", "-1", "1/0", "f/0", "0mm", "1e999", "0e1000", "1e-999", "NaN"
-  , "Infinity", "99999999999999999999", "18446744073709551621" ]
+  , "Infinity", "99999999999999999999", "18446744073709551621"
+  , "2019", "2019-06", "2019-06-15", "2019-12-31", "2020-02-29", "0000"
+  , "2019-13", "2019-02-30", "2019-6-5", "06/07/2019", "20190615" ]
 
 -- | Whether a field reads a text as a value, asked of the reader of
 -- a value alone ('buildAtom'), which reads the fixed values of some
@@ -189,14 +198,17 @@ valueWithSign OfNumbers Colon value     = Just value
 valueWithSign OfNumbers sign value      = Just (signText sign <> value)
 valueWithSign OfFixedValues Colon value = Just (Text.toCaseFold value)
 valueWithSign OfFixedValues Equal value = Just (Text.toCaseFold value)
+-- A date alone is all its days, as after a colon or an equals sign.
+valueWithSign OfDates Colon value       = Just value
+valueWithSign OfDates Equal value       = Just value
 valueWithSign _ _ _                     = Nothing
 
--- | A field of numbers or of fixed values, one of its comparisons
--- that the reader of a value alone has as well, a value, and the
--- value as that reader takes the term (see 'valueWithSign').
+-- | A field of numbers, of fixed values or of dates, one of its
+-- comparisons that the reader of a value alone has as well, a value,
+-- and the value as that reader takes the term (see 'valueWithSign').
 genSignedTerm :: Gen (Symbol, Comparison, Text, Text)
 genSignedTerm = do
-  symbol <- elements (fieldsOf [OfNumbers, OfFixedValues])
+  symbol <- elements (fieldsOf [OfNumbers, OfFixedValues, OfDates])
   value <- genPlainValue symbol
   (comparison, written) <- elements
     [ (comparison, written)
@@ -317,16 +329,23 @@ nearTo term@(TermField name _ _) = case termAtom term of
   _                                                  -> Nothing
 nearTo _ = Nothing
 
+-- | The misuse that it is for a field not to read a text: a field
+-- of dates has its own, which says how a date is written.
+unreadBy :: Symbol -> Text -> Misuse
+unreadBy symbol
+  | kindOf symbol == OfDates = UnreadableDate (symbolName symbol)
+  | otherwise                = UnreadableValue (symbolName symbol)
+
 -- | The first of the texts that a field doesn't read, as the misuse
 -- that it is.
 firstUnread :: Symbol -> [Text] -> Maybe Misuse
-firstUnread symbol =
-  map (UnreadableValue (symbolName symbol)) . find (not . readsValue symbol)
+firstUnread symbol = map (unreadBy symbol) . find (not . readsValue symbol)
 
 -- | A misuse of a field, for the field under another name.
 underName :: Text -> Misuse -> Misuse
 underName name (MissingValue _)               = MissingValue name
 underName name (UnreadableValue _ value)      = UnreadableValue name value
+underName name (UnreadableDate _ value)       = UnreadableDate name value
 underName name (UnfitComparison _ comparison) = UnfitComparison name comparison
 underName name (UnfitRange _)                 = UnfitRange name
 underName name (RangeAfterSign _ comparison)  = RangeAfterSign name comparison
@@ -355,8 +374,8 @@ genSymbolField = do
   name <- elements (namesOf symbol)
   comparison <- elements (comparisonsOf (kindOf symbol))
   let value = elements (readValues symbol)
-      choice | kindOf symbol == OfNumbers && comparison `elem` [Colon, Equal] =
-                 genChoice value
+      choice | kindOf symbol `elem` [OfNumbers, OfDates]
+               && comparison `elem` [Colon, Equal] = genChoice value
              | otherwise = Single <$> value
   values <- choose (1, 3)
   TermField name comparison <$> vectorOf values choice
@@ -492,6 +511,49 @@ genAtomOf text symbol =
         ((number <$> genNumberText) `suchThatMap` either (const Nothing) Just)
       ChoiceAtoms _ value atom ->
         atom <$> ((value . Text.toCaseFold <$> genFixedText) `suchThatMap` id)
+      DateAtoms atom -> atom <$> genNumberSearch genWrittenDay
+
+-- | A day that a date writes: of a year of four digits, and often
+-- at an end of a year or of a month, where a date is written
+-- shorter.
+genWrittenDay :: Gen Day
+genWrittenDay = oneof
+  [ ModifiedJulianDay <$> choose (-678941, 2973483)
+  , do year <- choose (2018, 2020)
+       month <- choose (1, 12)
+       -- A day that a month doesn't have is its last one.
+       fromGregorian year month <$> elements [1, 15, 31] ]
+
+-- | A date of a day of the generator as it is written, in any of
+-- its three forms, with its first and its last day.
+genDateText :: Gen Day -> Gen (Text, Day, Day)
+genDateText genDay = do
+  date <- genDay
+  let (year, month, _) = toGregorian date
+  value <- elements
+    [YearValue year, MonthValue (YearMonth year month), DayValue date]
+  return (showDateValue value, firstDay value, lastDay value)
+
+-- | A search by days: any comparison of days, the days of one date,
+-- or the days from the start of a date to the end of a later one.
+genDateSearch :: Gen (NumOp Day)
+genDateSearch = oneof
+  [ genNumberSearch genWrittenDay
+  , do (_, start, end) <- genDateText genWrittenDay
+       (_, _, laterEnd) <- genDateText ((`addDays` end) <$> choose (0, 400))
+       elements [numRange start end, numRange start laterEnd] ]
+
+-- | Whether a search by date finds a picture taken on a day: for
+-- the atoms that a term on a field of dates means, which are a
+-- comparison of days or alternatives of them.
+findsDay :: Atom -> Day -> Bool
+findsDay (Date search) taken = evalNum search (Just taken)
+findsDay (Any searches) taken = any (`findsDay` taken) searches
+findsDay atom _ = error ("not a search by date: " <> show atom)
+
+-- | A day, by its year, its month and its day of the month.
+day :: Integer -> Int -> Int -> Day
+day = fromGregorian
 
 -- | A search that a text can mean, of atoms of every symbol and of
 -- what plain words mean, joined in any way: in canonical form or not,
@@ -560,6 +622,7 @@ genMisuse = do
     , (UnknownField text [name, "iso"], [text, name, "iso"])
     , (MissingValue name, [name])
     , (UnreadableValue name text, [name, text])
+    , (UnreadableDate name text, [name, text])
     , (UnfitComparison name comparison, [name, signText comparison])
     , (UnfitRange name, [name])
     , (RangeAfterSign name comparison, [name, signText comparison]) ]
@@ -605,6 +668,110 @@ spec = parallel $ do
       "year:2018..2018" `means` Year (OpEq 2018)
       "year:2018.." `means` Year (OpGe 2018)
       "year:..2018" `means` Year (OpLe 2018)
+
+    it "finds the days of a date, which is a year, a month or a day" $ do
+      "date:2019" `means` Date (OpRange (day 2019 1 1) (day 2019 12 31))
+      "date=2019" `means` Date (OpRange (day 2019 1 1) (day 2019 12 31))
+      "date:2019-06" `means` Date (OpRange (day 2019 6 1) (day 2019 6 30))
+      "DATE:2020-02" `means` Date (OpRange (day 2020 2 1) (day 2020 2 29))
+      "date:2019-06-15" `means` Date (OpEq (day 2019 6 15))
+      "-date:2019-06-15" `means` Not (Date (OpEq (day 2019 6 15)))
+
+    it "compares with the first or with the last day of a date" $ do
+      "date<2019" `means` Date (OpLt (day 2019 1 1))
+      "date<=2019" `means` Date (OpLe (day 2019 12 31))
+      "date>2019" `means` Date (OpGt (day 2019 12 31))
+      "date>=2019" `means` Date (OpGe (day 2019 1 1))
+      "date<2019-06" `means` Date (OpLt (day 2019 6 1))
+      "date<=2019-06" `means` Date (OpLe (day 2019 6 30))
+      "date>2019-06" `means` Date (OpGt (day 2019 6 30))
+      "date>=2019-06" `means` Date (OpGe (day 2019 6 1))
+      "date<2019-06-15" `means` Date (OpLt (day 2019 6 15))
+      "date:>=2019-06-15" `means` Date (OpGe (day 2019 6 15))
+
+    it "finds after != what is before a date or after it" $ do
+      "date!=2019-06-15" `means` Date (OpNe (day 2019 6 15))
+      "date!=2019" `means`
+        Any [Date (OpLt (day 2019 1 1)), Date (OpGt (day 2019 12 31))]
+      "date!=2019-06" `means`
+        Any [Date (OpLt (day 2019 6 1)), Date (OpGt (day 2019 6 30))]
+      "date!=2019-06-15,2019-06-16" `means`
+        All [Date (OpNe (day 2019 6 15)), Date (OpNe (day 2019 6 16))]
+
+    it "finds the days from the first of a date to the last of another" $ do
+      "date:2019-06..2019-08" `means`
+        Date (OpRange (day 2019 6 1) (day 2019 8 31))
+      "date=2019-12-20..2020-01-05" `means`
+        Date (OpRange (day 2019 12 20) (day 2020 1 5))
+      "date:2018..2019" `means`
+        Date (OpRange (day 2018 1 1) (day 2019 12 31))
+      "date:2019..2019-06-15" `means`
+        Date (OpRange (day 2019 1 1) (day 2019 6 15))
+      "date:2019-06-15..2019" `means`
+        Date (OpRange (day 2019 6 15) (day 2019 12 31))
+      -- The dates in the other order.
+      "date:2020..2019" `means`
+        Date (OpRange (day 2019 1 1) (day 2020 12 31))
+      "date:2019-06-15..2019-06-15" `means` Date (OpEq (day 2019 6 15))
+      "date:2019-06.." `means` Date (OpGe (day 2019 6 1))
+      "date:..2019-06" `means` Date (OpLe (day 2019 6 30))
+      "date:2019,2021-06.." `means`
+        Any [ Date (OpRange (day 2019 1 1) (day 2019 12 31))
+            , Date (OpGe (day 2021 6 1)) ]
+
+    it "refuses a date that is spelled in another way, or that no calendar has" $ do
+      "date:06/07/2019" `misuses` UnreadableDate "date" "06/07/2019"
+      "date:2019-6-5" `misuses` UnreadableDate "date" "2019-6-5"
+      "date:soon" `misuses` UnreadableDate "date" "soon"
+      "date:2019-02-30" `misuses` UnreadableDate "date" "2019-02-30"
+      "date>june" `misuses` UnreadableDate "date" "june"
+      "date:2019..soon" `misuses` UnreadableDate "date" "soon"
+      "date:\"<2019\"" `misuses` UnreadableDate "date" "<2019"
+      "date:\"2018..2019\"" `misuses` UnreadableDate "date" "2018..2019"
+      "date:" `misuses` MissingValue "date"
+      "date>2018..2019" `misuses` RangeAfterSign "date" Greater
+      "date!=2018..2019" `misuses` RangeAfterSign "date" NotEqual
+
+    it "says how a date is written when it can't read one" $
+      misuseText (UnreadableDate "date" "soon") `shouldBe`
+        "\"soon\" is not a date that \"date\" can read: a day is \
+        \written as 2019-06-15, a month as 2019-06 and a year as 2019"
+
+    prop "finds, after each sign, the days that the sign says of a date" $
+      forAll (genDateText genWrittenDay) $ \(text, start, end) ->
+      forAll (oneof [ genWrittenDay
+                    , elements [pred start, start, end, succ end] ]) $ \taken -> do
+        let found comparison =
+              map (`findsDay` taken)
+                  (termAtom (TermField "date" comparison [Single text]))
+        map found comparisons `shouldBe` map Right
+          [ start <= taken && taken <= end   -- Colon
+          , start <= taken && taken <= end   -- Equal
+          , taken < start || taken > end     -- NotEqual
+          , taken < start                    -- Less
+          , taken <= end                     -- LessEqual
+          , taken > end                      -- Greater
+          , taken >= start ]                 -- GreaterEqual
+
+    prop "finds, by a range of dates, the days from one to the other" $
+      forAll (genDateText genWrittenDay) $ \(low, lowFirst, lowLast) ->
+      -- Any date, or one around an end of the first.
+      forAll (genDateText (oneof [ genWrittenDay
+                                 , elements [lowFirst, lowLast] ])) $
+        \(high, highFirst, highLast) ->
+      forAll (oneof [ genWrittenDay
+                    , elements [ pred lowFirst, lowFirst, lowLast
+                               , highFirst, highLast, succ highLast ] ]) $ \taken -> do
+        let found choice =
+              map (`findsDay` taken)
+                  (termAtom (TermField "date" Colon [choice]))
+            -- From the first day of one to the last of the other,
+            -- whichever of the two orders has days.
+            within | lowFirst <= highLast = lowFirst <= taken && taken <= highLast
+                   | otherwise            = highFirst <= taken && taken <= lowLast
+        found (Between low high) `shouldBe` Right within
+        found (From low) `shouldBe` Right (taken >= lowFirst)
+        found (UpTo high) `shouldBe` Right (taken <= highLast)
 
     it "reads a number in the forms that its field reads" $
       -- Each with the field, and the value with its sign as the
@@ -672,11 +839,11 @@ spec = parallel $ do
       forM_ fields $ \symbol ->
         (symbol, length (readValues symbol)) `shouldSatisfy` ((>= 2) . snd)
 
-    prop "means, for a number or a fixed value, what the value with its sign means alone" $
+    prop "means, for a number, a fixed value or a date, what the value with its sign means alone" $
       forAll genSignedTerm $ \(symbol, comparison, value, written) -> do
         let name = symbolName symbol
         termAtom (TermField name comparison [Single value])
-          `shouldBe` maybe (Left (UnreadableValue name value)) Right
+          `shouldBe` maybe (Left (unreadBy symbol value)) Right
                        (buildAtom symbol written)
 
     prop "means by a range what the range in one value means alone" $
@@ -1030,7 +1197,7 @@ spec = parallel $ do
       "iso>=3200.." `misuses` RangeAfterSign "iso" GreaterEqual
 
     prop "refuses a range after every such sign" $
-      forAll (elements (fieldsOf [OfNumbers])) $ \symbol ->
+      forAll (elements (fieldsOf [OfNumbers, OfDates])) $ \symbol ->
       forAll (elements (NotEqual : numberComparisons)) $ \comparison ->
       forAll (genRange (genValueFor symbol)) $ \range ->
         termAtom (TermField (symbolName symbol) comparison [range])
@@ -1096,6 +1263,55 @@ spec = parallel $ do
       Year (OpGt 2018) `writtenAs` "year>2018"
       Year (OpRange 2015 2018) `writtenAs` "year:2015..2018"
       Rating (OpGe 4) `writtenAs` "rating>=4"
+
+    it "writes the days of a year, of a month or of a day as that date" $ do
+      Date (OpRange (day 2019 1 1) (day 2019 12 31)) `writtenAs` "date:2019"
+      Date (OpRange (day 2019 6 1) (day 2019 6 30)) `writtenAs` "date:2019-06"
+      Date (OpRange (day 2020 2 1) (day 2020 2 29)) `writtenAs` "date:2020-02"
+      Date (OpEq (day 2019 6 5)) `writtenAs` "date:2019-06-05"
+      Date (OpNe (day 2019 6 5)) `writtenAs` "date!=2019-06-05"
+
+    it "writes the negation of a date with a minus, and not with !=" $ do
+      -- What is not of a date includes what has no date, which no
+      -- comparison finds.
+      Not (Date (OpEq (day 2019 6 15))) `writtenAs` "-date:2019-06-15"
+      Not (Date (OpRange (day 2019 1 1) (day 2019 12 31)))
+        `writtenAs` "-date:2019"
+      Not (Date (OpNe (day 2019 6 5))) `writtenAs` "-date!=2019-06-05"
+
+    it "writes other days as a range of two dates, both alike" $ do
+      Date (OpRange (day 2018 1 1) (day 2019 12 31))
+        `writtenAs` "date:2018..2019"
+      Date (OpRange (day 2019 6 1) (day 2019 8 31))
+        `writtenAs` "date:2019-06..2019-08"
+      Date (OpRange (day 2019 12 20) (day 2020 1 5))
+        `writtenAs` "date:2019-12-20..2020-01-05"
+      Date (OpRange (day 2019 1 1) (day 2019 1 15))
+        `writtenAs` "date:2019-01-01..2019-01-15"
+
+    it "writes a comparison with the shortest date that means it" $ do
+      Date (OpGe (day 2019 1 1)) `writtenAs` "date>=2019"
+      Date (OpGe (day 2019 6 1)) `writtenAs` "date>=2019-06"
+      Date (OpGe (day 2019 6 15)) `writtenAs` "date>=2019-06-15"
+      Date (OpLt (day 2019 1 1)) `writtenAs` "date<2019"
+      Date (OpLe (day 2019 12 31)) `writtenAs` "date<=2019"
+      Date (OpLe (day 2019 6 30)) `writtenAs` "date<=2019-06"
+      Date (OpGt (day 2019 12 31)) `writtenAs` "date>2019"
+      -- The first day of a year ends no year, and the last starts
+      -- none.
+      Date (OpLe (day 2019 1 1)) `writtenAs` "date<=2019-01-01"
+      Date (OpGt (day 2019 1 1)) `writtenAs` "date>2019-01-01"
+      Date (OpLt (day 2019 12 31)) `writtenAs` "date<2019-12-31"
+      Date (OpGe (day 2019 12 31)) `writtenAs` "date>=2019-12-31"
+
+    it "writes the days of a date for every text that means them" $ do
+      let writtenBack text = map (map textOf) (meaning text)
+      writtenBack "date:2019-01-01..2019-12-31"
+        `shouldBe` Right (Right "date:2019")
+      writtenBack "date>=2019-01-01" `shouldBe` Right (Right "date>=2019")
+      writtenBack "date:2019-06.." `shouldBe` Right (Right "date>=2019-06")
+      writtenBack "date!=2019"
+        `shouldBe` Right (Right "date<2019 or date>2019")
 
     it "writes a colon for one of the fixed values of a field" $ do
       Type MediaMovie `writtenAs` "type:movie"
@@ -1171,6 +1387,11 @@ spec = parallel $ do
         atom `shouldSatisfy` isCanonical
         meaning (textOf atom) `shouldBe` Right (Right atom)
 
+    prop "writes a search by date as a text that reads back as it" $
+      forAll genDateSearch $ \search ->
+      forAll (elements [Date search, Not (Date search)]) $ \atom ->
+        meaning (textOf atom) `shouldBe` Right (Right atom)
+
     prop "writes one text for all the texts that mean a search" $
       forAll genMeantSearch $ \search ->
         case termAtom search of
@@ -1232,6 +1453,9 @@ spec = parallel $ do
       -- No month has such a day.
       Day (MonthDay 32) `writtenAs` "day:32nd"
       "day:32nd" `misuses` UnreadableValue "day" "32nd"
+      -- A date has a year of four digits.
+      Date (OpEq (day 12345 6 15)) `writtenAs` "date:12345-06-15"
+      "date:12345-06-15" `misuses` UnreadableDate "date" "12345-06-15"
 
   describe "fieldsHelp" $ do
     it "tells of every field once, under its own name" $
@@ -1258,12 +1482,19 @@ spec = parallel $ do
       let purposes = map snd wordFieldsHelp ++ map fhPurpose fieldsHelp
       purposes `shouldBe` List.nub purposes
 
-    it "says that a field takes numbers when it can be compared" $
+    it "says that a field takes numbers or dates when it can be compared" $
       forM_ fieldsHelp $ \field -> do
         let name = fhName field
             compared = termAtom (TermField name Greater [Single "?"])
-        (name, fhValues field == ValuesAreNumbers)
+        (name, fhValues field `elem` [ValuesAreNumbers, ValuesAreDates])
           `shouldBe` (name, compared /= Left (UnfitComparison name Greater))
+
+    it "says that a field takes dates when it reads a month of a year" $
+      forM_ fieldsHelp $ \field -> do
+        let name = fhName field
+            month = termAtom (TermField name Greater [Single "2019-06"])
+        (name, fhValues field == ValuesAreDates)
+          `shouldBe` (name, isRight month)
 
     it "says that a field takes text when any text is a value of it" $
       forM_ fieldsHelp $ \field -> do

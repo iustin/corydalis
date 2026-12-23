@@ -1303,3 +1303,124 @@ address.
   definition, next to the atom of the missing value (`sdMissing`).
 - The manual describes one notation; the list of the filters is the
   list of the fields.
+
+## Part 12: the date field (2026-12-23)
+
+### Context
+
+The four fields of a picture's date (`year`, `season`, `month` and
+`day`) each ask about one part of it: `month:june` is every June, and
+`day:25` the 25th of any month. A span of days had no term of its own.
+It could only be pieced together from these fields. `month` and `day`
+take no range, so a span that crossed a month had to list its days:
+the days around a New Year were two groups of terms that name every
+day.
+
+### Decision
+
+**A field `date`, whose values are dates: a year, a month of a year
+or a day** (`DateValue`, in `Indexer.DateValue`). A date is written
+`2019`, `2019-06` or `2019-06-15`, and in no other way: four digits
+for the year, two for the month and for the day of the month. A text
+in another spelling is refused with a sentence that shows the three
+forms (`UnreadableDate`), and so is a date that the calendar doesn't
+have (`2019-02-30`).
+
+**A date stands for all its days, and the atom compares days**
+(`Date (NumOp Day)`). Each sign picks the end of the date that it is
+about:
+
+| Written | Finds the pictures taken |
+| --- | --- |
+| `date:2019-06`, `date=2019-06` | from the first to the last day of June 2019 |
+| `date<2019-06` | before its first day |
+| `date<=2019-06` | on its last day or before |
+| `date>2019-06` | after its last day |
+| `date>=2019-06` | on its first day or after |
+| `date!=2019-06` | before its first day or after its last |
+| `date:2019-06..2019-08` | from the first day of June to the last of August |
+
+A range may name its dates in either order: when the first one starts
+after the second one ends, the range runs from the second to the first
+(`daysFromTo`). A range with one end is a comparison, as for numbers.
+`!=` becomes two alternatives: before the date, or after it. For a
+date of one day, the comparison `OpNe` alone says that.
+
+So a date or a range has one atom, however its days are written:
+`date:2019`, `date:2019-01..2019-12` and
+`date:2019-01-01..2019-12-31` are the same search, with one entry in
+the cache of the searches. Two comparisons can still find the same
+days with two atoms, as `date>2019-05-31` and `date>=2019-06` do.
+
+**The writer gives a short text for the days, with both ends of a
+range alike** (`writtenDays`, and the `AtomValue` instance of
+`DateSearch` in the indexer). A range that is exactly a year, a month
+or a day is that date. Any other range has two dates of one form:
+years when it starts with a year and ends with one, months when it
+starts and ends with a month, and days otherwise. So the first half
+of a January is written `date:2019-01-01..2019-01-15`, and not as the
+shorter `date:2019..2019-01-15`. A comparison names the year, else
+the month, that starts or ends on its day: `date>=2019-01-01` is
+written `date>=2019`.
+
+**Dates are a fourth kind of field** (`DateAtoms`, next to those of
+text, of numbers and of fixed values). A field of numbers reads one
+number from a value and compares with it. A date is a first and a last
+day, and the sign says which of the two is compared.
+
+**A picture is found by the day it was taken on** (`pictureDay`, as
+the four other fields read it). **A folder is found by the days of
+its pictures, and by its own date** (`pdDate`). The folder's own date
+finds a folder without a dated picture. The year has the same rule
+(`folderYearMatches`), so `date:2019` and `year:2019` find the same
+folders and the same pictures. A property of the indexer's tests
+checks that for every comparison. The same test of a folder says
+whether a search for pictures can skip it. A search by date alone is
+shown as folders, as one by year is.
+
+**The list of the field's values is by month** (`dateStats`): a
+month is a date, so each row is a search that finds the pictures it
+counts, and a library has far fewer months than days.
+
+### Alternatives
+
+**An atom that keeps the date as it was typed** (a year, a month or a
+day, as the megapixels keep the digits of a typed count). Rejected:
+one search would have several atoms, each with its own entry in the
+cache, and every code that reads the atom would work out the days
+again.
+
+**Dates as a field of numbers**, with a type for a span of days that
+has an order. Rejected: `<` and `<=` compare with different ends of a
+date, which no order on spans says.
+
+**More spellings**: `15.06.2019`, `06/07/2019`, the names of the
+months, a month or a day of one digit. Rejected: the second is June 7
+to some readers and July 6 to others, and each further spelling is
+one more rule to explain. The one spelling sorts as text and is what
+the folders of many libraries start their names with.
+
+**`!=` as the negation of the date** (`-date:2019`). Rejected: after
+`!=`, a field of numbers finds what has another value, not what has
+none. A picture without a date is found by `no:date`, and by the
+negation.
+
+**A list of every day.** Rejected: thousands of rows for a library of
+some years.
+
+### Consequences
+
+- A year before 0 or after 9999 has no four digits, so the atom for a
+  day of such a year is written as a text that is refused. No text
+  means such an atom.
+- `date!=2019` is written back as `date<2019 or date>2019`. It
+  counts as three parts in the size of a search (two values and what
+  joins them), while `year!=2019` counts as one.
+- A search by year steps to the years before and after it (see the
+  record on the steps of a search). A search by date doesn't step
+  yet.
+- The time of day and dates that depend on today (`last-month`) are
+  no part of the field.
+- The tests of the fields know a fourth kind of field. The reader of
+  a value alone (`buildAtom`) reads a date without a sign, as all its
+  days.

@@ -56,6 +56,7 @@ const PAGES = [
     'keywords',
     'years',
     'months',
+    'dates',
     'cameras',
     'lenses',
     'f-stops',

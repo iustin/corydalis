@@ -160,6 +160,7 @@ atomIcon TYear          = "fa-solid fa-calendar"
 atomIcon TSeason        = "fa-solid fa-leaf"
 atomIcon TMonth         = "fa-solid fa-calendar-days"
 atomIcon TDay           = "fa-solid fa-calendar-day"
+atomIcon TDate          = "fa-solid fa-calendar-week"
 atomIcon TCamera        = "fa-solid fa-camera"
 atomIcon TLens          = "fa-solid fa-circle-dot"
 atomIcon TFStop         = "fa-regular fa-circle" -- FIXME: check font-awesome sometimes
@@ -517,9 +518,9 @@ viewerSearch atom = do
 -- or for what has no value of it: the search as text. The value is
 -- one as the lists of the symbol's values have them ('getAtoms'),
 -- which is what the pages of the application link to: the whole
--- value of a text symbol, whatever its characters, and for a symbol
--- of numbers also a comparison with one or a range of them, as the
--- lists that group their values have.
+-- value of a text symbol, whatever its characters, for a symbol of
+-- numbers also a comparison with one or a range of them, as the
+-- lists that group their values have, and for the dates a month.
 --
 -- No page links to a value that the symbol can't have, but an address
 -- can bring one (that of the folders of a year). Its link says what
