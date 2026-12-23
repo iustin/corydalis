@@ -431,19 +431,26 @@ gridItemAttrs config renderer img =
 -- Each leads to the viewer, with the given parameters (the search of
 -- its page).
 imageGrid :: Config -> UrlParams -> [Image] -> Widget
-imageGrid config params images = do
+imageGrid config params images =
+  [whamlet|
+     <div .grid style="#{gridStyle}">
+       ^{imageGridItems config params images}
+      |]
+
+-- | The items of an 'imageGrid', without the grid around them.
+imageGridItems :: Config -> UrlParams -> [Image] -> Widget
+imageGridItems config params images = do
   renderer <- getUrlRenderParams
   let items = [ (img, gridItemAttrs config renderer img) | img <- images ]
   [whamlet|
-     <div .grid style="#{gridStyle}">
-       $forall (img@Image{imgParent=p}, (itemAttrs, imageAttrs)) <- items
-         <a .grid-item href=@?{(ViewR p (imgName img), params)} *{itemAttrs}>
-           <img
-             .grid-item-image
-             *{imageAttrs}
-             loading="lazy"
-             alt="#{imgName img}"
-             >
+     $forall (img@Image{imgParent=p}, (itemAttrs, imageAttrs)) <- items
+       <a .grid-item href=@?{(ViewR p (imgName img), params)} *{itemAttrs}>
+         <img
+           .grid-item-image
+           *{imageAttrs}
+           loading="lazy"
+           alt="#{imgName img}"
+           >
       |]
 
 noImageSearchPossible :: Text -> Widget
