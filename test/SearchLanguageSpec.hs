@@ -144,6 +144,10 @@ spec = parallel $ do
       writeSearch ConstTrue `shouldBe` ""
     it "writes what a plain word means as the word" $
       map writeSearch (readSearch "Beach 2018") `shouldBe` Right "beach 2018"
+    it "writes a text that a value has to contain without its capitals \
+       \and the accents on its letters, and a whole value as it is" $
+      map writeSearch (readSearch "Tōkyō city:Zürich city=Zürich")
+        `shouldBe` Right "tokyo city:zurich city=Zürich"
     -- The texts made here name few fields: every atom of every field
     -- is written and read back in the tests of the fields.
     prop "writes a search that was read as a text that reads back as it" $

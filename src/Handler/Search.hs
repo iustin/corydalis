@@ -128,9 +128,10 @@ searchExamples =
       \that would mean something else, such as \"or\"." )
   , ( "country:italy"
     , "A field, a colon and a text: the country contains the text, \
-      \in capitals or not." )
+      \in capitals or not, and with or without the accents on its \
+      \letters." )
   , ( "country=Italy"
-    , "The country is exactly this, capitals included." )
+    , "The country is exactly this, capitals and accents included." )
   , ( "country:italy,france"
     , "Any of the values, separated by commas without spaces." )
   , ( "rating>=4"

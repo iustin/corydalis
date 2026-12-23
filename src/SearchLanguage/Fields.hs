@@ -30,10 +30,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- compared ('AtomBuilder'):
 --
 -- * A text field (@country@, @person@, @title@). A colon finds the
---   values that contain the text, in any case (@country:ita@). An
---   equals sign finds the value that is the text, capital letters
---   included (@country=Italy@), and @!=@ finds what doesn't have that
---   value.
+--   values that contain the text, in any case and with or without
+--   accents (@country:ita@). An equals sign finds the value that is
+--   the text, capital letters and accents included
+--   (@country=Italy@), and @!=@ finds what doesn't have that value.
 -- * A number field (@year@, @iso@, @rating@). A colon and an equals
 --   sign mean the same, @!=@ finds the other numbers, and the other
 --   signs compare. A range holds both its ends (@year:2015..2018@),
@@ -105,6 +105,7 @@ import           Indexer.DateValue
 import           SearchLanguage.Parser
 import           SearchLanguage.Printer (signText)
 import           Utils.EditDistance     (editDistance)
+import           Utils.TextFolding      (foldText)
 
 -- | How a search can misuse the fields, whatever its text was. A
 -- field is named by the name that was written, in lower case.
@@ -190,20 +191,26 @@ termAtom (TermField field comparison choices) = do
 -- doesn't have to name ('symbolNamedOnly'), in the order of the
 -- symbols, the atom of the field for the word after a colon, if the
 -- field reads it. A text field reads every word, and finds the
--- values that contain it, in any case; a year reads a number, and a
--- month, a season, a day or a kind of event one of its values. So
--- @2018@ is the year, and also a title or a folder with 2018 in it.
--- The field of dates reads a month of a year and a day (@2018-06@,
--- @2018-06-15@), and leaves a year to the field of years (see
--- 'leavesWord'). The empty phrase (@\"\"@) is a word as any other:
--- every text has it, so it finds what has a value in one of the text
--- fields.
+-- values that contain it, in any case and with or without accents; a
+-- year reads a number, and a month, a season, a day or a kind of
+-- event one of its values. So @2018@ is the year, and also a title
+-- or a folder with 2018 in it. The field of dates reads a month of a
+-- year and a day (@2018-06@, @2018-06-15@), and leaves a year to the
+-- field of years (see 'leavesWord'). The empty phrase (@\"\"@) is a
+-- word as any other: every text has it, so it finds what has a value
+-- in one of the text fields.
+--
+-- The word is folded before any field reads it ('foldText'), so it
+-- means the same with or without its capitals and accents, for every
+-- field. The text of the search has the folded word (see
+-- 'atomTerm').
 --
 -- The library is not asked which of them find something: a word
 -- means the same whatever the library holds.
 plainWordAtoms :: Text -> [Atom]
-plainWordAtoms word = mapMaybe reading [minBound .. maxBound]
+plainWordAtoms typed = mapMaybe reading [minBound .. maxBound]
   where
+    word = foldText typed
     reading symbol
       | symbolNamedOnly symbol = Nothing
       | leavesWord (symbolAtoms symbol) word = Nothing
@@ -620,7 +627,7 @@ choiceAtom field builder comparison choice =
             (Right (atom (OpEqual (TS.fromText text))))
     ChoiceAtoms _ fixed atom -> do
       text <- single
-      -- In any case, as a text field compares its values.
+      -- In any case. An accent counts here.
       let value = maybe (unreadable text) (Right . atom)
                     (fixed (Text.toCaseFold text))
       named value value

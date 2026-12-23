@@ -268,6 +268,28 @@ handlerSpec = parallel $ withApp $ do
       forM_ views $ \route -> do
         get (route, [("q", unwords (map tshow [1 .. 12 :: Int]))])
         statusIs 200
+    it "finds a value whatever the accents on its letters" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages
+        [ exifImage config folder "1" $ \e -> e { exifCity = Just (mkSym city) }
+        | (folder, city) <- [("Far", "Tōkyō"), ("Near", "Zürich")] ]
+      login
+      leadsTo "tokyo" "folders/covers?q=tokyo"
+      followRedirectOK
+      bodyContains "/folder/Far"
+      bodyNotContains "/folder/Near"
+      -- The text is written back as it is compared.
+      leadsTo "city:Zürich" "folders/covers?q=city%3Azurich"
+      followRedirectOK
+      bodyContains "/folder/Near"
+      bodyNotContains "/folder/Far"
+      -- A whole value is compared with its accents.
+      leadsTo "city=Zurich" "folders/covers?q=city%3DZurich"
+      followRedirectOK
+      bodyNotContains "/folder/Near"
+      leadsTo "city=Zürich" "folders/covers?q=city%3DZ%C3%BCrich"
+      followRedirectOK
+      bodyContains "/folder/Near"
     it "is shown by the fields in which a plain word finds something" $ do
       injectYears
       login

@@ -1541,6 +1541,20 @@ spec = parallel $ do
       getAtoms TPhysicalFocalLength repo `shouldBe`
         [ (Nothing, Nothing, "", 1), (Just "4.25", Just "4.25mm", "", 1)
         , (Just "6.86", Just "6.86mm", "", 1) ]
+    it "finds a text in a value whatever the accents on the letters of \
+       \either, and a whole value as it is spelled" $ do
+      let tokyo = mkImg "t.jpg" "japan" $
+            def { exifCity = Just (mkSym "Tōkyō") }
+          inCity = City . OpFuzzy . makeFuzzy
+      forM_ ["tokyo", "TOKYO", "Tōkyō", "tokyō", "ŌKY"] $ \typed -> do
+        imageSearchFunction (inCity typed) tokyo `shouldBe` True
+        folderSearchFunction (inCity typed) (picDirWith "japan" [tokyo])
+          `shouldBe` True
+      imageSearchFunction (inCity "tokio") tokyo `shouldBe` False
+      -- A text with accents finds a value without them.
+      imageSearchFunction (inCity "sévillè") richImg `shouldBe` True
+      imageSearchFunction (City (OpEqual "Tōkyō")) tokyo `shouldBe` True
+      imageSearchFunction (City (OpEqual "Tokyo")) tokyo `shouldBe` False
     it "matches populated image metadata" $ do
       imageSearchFunction (Country (OpEqual "Spain")) richImg `shouldBe` True
       imageSearchFunction (Country (OpFuzzy (makeFuzzy "spa"))) richImg `shouldBe` True

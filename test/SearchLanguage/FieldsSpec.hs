@@ -55,6 +55,7 @@ import           SearchLanguage.Printer         (printSearch, signText)
 import           SearchLanguage.WrittenSearches
 import           TestImport                     hiding (Event (..))
 import           Utils.EditDistance             (editDistance)
+import           Utils.TextFolding               (foldText)
 
 -- | What the text of a search means.
 meaning :: Text -> Either Mistake (Either Misuse Atom)
@@ -458,14 +459,16 @@ colon :: Text -> Text -> Term
 colon field value = TermField field Colon [Single value]
 
 -- | The alternatives that a plain word means: for each field of the
--- list that reads it, the atom of the word after a colon. A word
+-- list that reads it, the atom of the word after a colon. The word
+-- is read without its capitals and accents, by every field. A word
 -- that the field of years reads is not searched as a date as well.
 wordAlternatives :: Text -> [Atom]
-wordAlternatives word =
+wordAlternatives typed =
   [ atom | field <- searchedByWord
          , not (field == "date" && isYear)
          , Right atom <- [termAtom (colon field word)] ]
-  where isYear = isRight (termAtom (colon "year" word))
+  where word = foldText typed
+        isYear = isRight (termAtom (colon "year" word))
 
 -- | What a plain word means.
 plainWord :: Text -> Atom
@@ -709,15 +712,20 @@ genMisuse = do
 spec :: Spec
 spec = parallel $ do
   describe "termAtom" $ do
-    it "finds the values of a text field that hold the text, in any case" $ do
+    it "finds the values of a text field that hold the text, in any \
+       \case and with or without accents" $ do
       "country:ita" `means` Country (holding "ita")
       "country:ITA" `means` Country (holding "ita")
+      "city:Zürich" `means` City (holding "zurich")
+      "city:TŌKYŌ" `means` City (holding "tokyo")
       "Person:\"Ann Lee\"" `means` Person (holding "ann lee")
       "title:\"wait..what\"" `means` Title (holding "wait..what")
 
     it "finds the whole value of a text field after an equals sign" $ do
       "country=Italy" `means` Country (OpEqual "Italy")
       "country=italy" `means` Country (OpEqual "italy")
+      -- A whole value keeps its accents: it is compared as it is.
+      "city=Zürich" `means` City (OpEqual "Zürich")
       "country!=Italy" `means` Not (Country (OpEqual "Italy"))
 
     it "takes an empty text in quotes as a value of a text field" $ do
@@ -1407,6 +1415,9 @@ spec = parallel $ do
       "2018" `means` wordInTexts "2018" [Year (OpEq 2018)]
       "winter" `means` wordInTexts "winter" [Season Winter]
       "June" `means` wordInTexts "june" [Month June]
+      -- With an accent too, which the month's own name doesn't have.
+      "Jüne" `means` wordInTexts "june" [Month June]
+      "month:jüne" `misuses` UnreadableValue "month" "jüne"
       "monday" `means` wordInTexts "monday" [Day Monday]
       "15th" `means` wordInTexts "15th" [Day (MonthDay 15)]
       "7" `means`
@@ -1681,9 +1692,9 @@ spec = parallel $ do
       anyAtom [Year (OpEq 2018), wordInTexts "2018" []]
         `writtenAs` intercalate " or " ("year:2018" : onTextFields)
 
-    prop "writes every word as the word, in the case of the text fields" $
+    prop "writes every word as the word, as the text fields fold it" $
       forAll genAtomText $ \word ->
-        atomTerm (plainWord word) `shouldBe` TermWord (Text.toCaseFold word)
+        atomTerm (plainWord word) `shouldBe` TermWord (foldText word)
 
     prop "writes no word for some of its atoms, or all in another order" $
       forAll (genNearWord genAtomText) $ \atom ->

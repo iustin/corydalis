@@ -33,18 +33,19 @@ import           Test.QuickCheck
 import           Exif
 import           Repository.ValueIndex
 import           TestImport
+import           Utils.TextFolding         (foldText)
 
 -- | Whether any of the values contains a text, asked of the values
 -- one by one, as a search asks a folder or the library's statistics
 -- (see 'Indexer.fuzzyMatch').
 oneByOne :: Text -> [Text] -> Bool
 oneByOne typed =
-  any ((Text.toCaseFold typed `Text.isInfixOf`) . Text.toCaseFold)
+  any ((foldText typed `Text.isInfixOf`) . foldText)
 
 -- | The answer of the index to the same question.
 indexed :: Text -> [Text] -> Maybe Bool
 indexed typed =
-  valuesContain (Text.toCaseFold typed) . foldedValues . map TS.fromText
+  valuesContain (foldText typed) . foldedValues . map TS.fromText
 
 -- | The index answers as the values do one by one, or not at all for
 -- a text with a line break.
@@ -58,11 +59,13 @@ answersAsOneByOne typed values =
 -- | A short text of a few characters, so that texts made of them
 -- often contain each other: in upper and lower case, with a letter
 -- whose folded form is two letters, with a letter and a sign whose
--- encodings are longer than one unit, and with both line breaks.
+-- encodings are longer than one unit, with a letter that folds to a
+-- plain one, with an accent of its own, and with both line breaks.
 genShortOfFew :: Gen Text
 genShortOfFew = do
   size <- choose (0, 4)
-  Text.pack <$> vectorOf size (elements "abAB\223\233\8242 \n\r")
+  Text.pack <$> vectorOf size
+    (elements "abAB\223\233\8242\248\769 \n\r")
 
 -- | Some values, and a text taken from where one value ends and the
 -- next begins, which no value contains unless by chance.
@@ -129,7 +132,7 @@ genCounted = listOf ((,) <$> oneof [few, anyText] <*> oneof [low, arbitrary])
 fieldsWith :: Text -> ValueIndex -> [String]
 fieldsWith value values =
   [ name | (name, field) <- indexFields
-         , valuesContain (Text.toCaseFold value) (field values) == Just True ]
+         , valuesContain (foldText value) (field values) == Just True ]
 
 -- | The places of a text in one value, as a search of the value on
 -- its own gives them, each with the number of characters ahead of
@@ -137,7 +140,7 @@ fieldsWith value values =
 placesIn :: Text -> Text -> [(Place, Int)]
 placesIn folded value =
   [ (place (Text.unsnoc ahead), Text.length ahead)
-  | (ahead, _) <- Text.breakOnAll folded (Text.toCaseFold value) ]
+  | (ahead, _) <- Text.breakOnAll folded (foldText value) ]
   where place Nothing = AtValueStart
         place (Just (_, character))
           | isAlphaNum character = InsideWord
@@ -186,6 +189,13 @@ spec = parallel $ do
     it "folds the case of a value as a search does" $
       -- Folded, the sharp s is two letters.
       indexed "STRASSE" ["Stra\223e"] `shouldBe` Just True
+    it "finds a text inside a value, whatever the accents on the letters \
+       \of either" $ do
+      indexed "tokyo" ["Rome", "Tōkyō"] `shouldBe` Just True
+      indexed "TŌKY" ["Tokyo"] `shouldBe` Just True
+      indexed "zurich" ["Zürich"] `shouldBe` Just True
+      indexed "zuerich" ["Zürich"] `shouldBe` Just False
+      indexed "tokio" ["Tōkyō"] `shouldBe` Just False
     it "doesn't find a text across two values" $ do
       indexed "meos" ["Rome", "Oslo"] `shouldBe` Just False
       indexed "me" ["Rome", "Oslo"] `shouldBe` Just True
@@ -327,13 +337,13 @@ spec = parallel $ do
       forAll genShortOfFew $ \typed ->
       forAll (choose (0, 4)) $ \wanted ->
       forAll (oneof [choose (0, 6), pure maxBound]) $ \most ->
-        let folded = Text.toCaseFold typed
+        let folded = foldText typed
         in valuesHoldingWithin most wanted folded (countedValues given)
              === heldOneByOne most wanted folded given
     prop "gives the same when it may read every place" $
       forAll genCounted $ \given ->
       forAll genShortOfFew $ \typed ->
-        let folded = Text.toCaseFold typed
+        let folded = foldText typed
         in valuesHolding 3 folded (countedValues given)
              === valuesHoldingWithin maxBound 3 folded (countedValues given)
 

@@ -1568,3 +1568,121 @@ the day writes the days into its links.
 - A search that the home page links has the days in its address. A
   bookmark of it shows the same days of the year on any later day.
   The home page has the links for the current day.
+
+## Part 14: text without the accents on its letters (2026-12-23)
+
+### Context
+
+A text was found in a value whatever its capitals: both were case
+folded before they were compared. An accent on a letter still
+counted. `tokyo` did not find `Tōkyō`, and `zurich` did not find
+`Zürich`. Names of places and of people often have such letters, and
+a keyboard often has no key for them.
+
+The filter of the folders list already ignored accents, in the
+browser (`normalise`, in `js/folders-logic.ts`).
+
+### Decision
+
+**One function folds a text for comparing: `foldText`, in
+`Utils.TextFolding`.** It folds the case, takes each letter apart
+into the letter and its marks (the Unicode normalization form NFD),
+drops the accents, and puts the rest together again (the form NFC).
+
+**An accent is a mark of the Unicode block Combining Diacritical
+Marks**, U+0300 to U+036F (`isAccent`). These are the accents of the
+Latin, the Greek and the Cyrillic letters. Any other mark stays on
+its letter: the voiced mark of the Japanese kana and the vowel signs
+of the Indian scripts tell one word from another.
+
+**A few letters have no accent to drop, and fold by a small table**
+(`plainLetters`): `ø` to `o`, `ł` to `l`, `đ` and `ð` to `d`, `ħ` to
+`h`, `ı` to `i`, `æ` to `ae`, `œ` to `oe` and `þ` to `th`. Case
+folding gives `ss` for `ß` already.
+
+**Every comparison of a search's text with a text value now folds
+with `foldText`:**
+
+- the text of a search that a value has to contain (`makeFuzzy`), and
+  each value that is compared with it (`fuzzyMatch`);
+- a plain word, before any field reads it (`plainWordAtoms`), so that
+  the word means the same with and without its accents for every
+  field;
+- the index of the library's distinct values
+  (`Repository.ValueIndex`), which chooses what a plain word is
+  searched in;
+- the suggestions (`SearchLanguage.Completion`), for the text that is
+  typed and for the part of a value that is shown as found.
+
+So a search, the choice of its fields and its suggestions agree on
+what a text finds.
+
+**The filter of the folders list folds in the same way**: the same
+accents and the same table, in `normalise`. It lowers the case and
+the server folds it, so the two still differ for a few rare
+characters, such as the ligature of f and i.
+
+**The names of the fields and their own words are compared as
+before**, with their accents: `month:june` has one spelling.
+
+**A whole value is still compared exactly** (`country=Italy`,
+`city=Zürich`). A suggestion writes a value in this form, with its
+accents.
+
+**A text of plain ASCII characters takes a short way**: it has no
+accents, so only its case is folded. Most values are such a text.
+
+**The marked part of a suggestion is found by position**, in the
+folded value. That is the same position in the value as it is
+spelled when the value folds character by character
+(`foldsByCharacter`). A value that does not (`Straße`, or a value
+with an accent that is a character of its own) is shown without a
+marked part.
+
+### Alternatives
+
+**Every mark dropped**, whatever its script (the Unicode category of
+marks). Rejected: it makes one word of two in scripts whose marks
+are part of the spelling. The filter of the folders list did this
+before.
+
+**Two spellings of a letter** (`ü` as `u` and as `ue`, so that
+`zuerich` finds `Zürich`). Left for later: it needs a second folded
+form of every value with such a letter, and rules for which letters
+have one. This part does not rule it out.
+
+**A library for Unicode collation** (`text-icu`), which compares
+texts by the rules of a language. Rejected: it needs a system
+library, and a search has no language to choose the rules by.
+
+**Folding in the values as they are stored**, once, when the library
+is read. Rejected: the values are shown and compared exactly as they
+are spelled, so each would be kept twice. The values of the index are
+folded once already, when the index is built.
+
+**Accents dropped after `=` too.** Rejected: the equals sign is how a
+search asks for one value and no other, and the lists and the
+suggestions link to a value in this form.
+
+### Consequences
+
+- A text after a colon is written back as it is folded: `city:Zürich`
+  becomes `city:zurich`, as it became `city:zürich` before.
+- A text of Latin, Greek or Cyrillic letters finds more than before,
+  never less: what it found with its accents, it finds without them
+  too.
+- A text is found whether its marks were written as characters of
+  their own or as part of their letters, since both sides are put
+  together in the same way. So a letter no longer finds a value that
+  has this letter with a kept mark written apart, as it never found
+  the value with the two written as one.
+- Two letters of the Cyrillic alphabet fold to others: `й` to `и`,
+  and `ё` to `е`. Their marks are of the same block as the accents.
+- The marks of the Arabic and the Hebrew scripts are kept, though
+  they are often left out in writing.
+- A text of accents alone folds to the empty text, which every value
+  contains.
+- A value with letters outside ASCII takes several times longer to
+  fold than a plain one.
+- The package `unicode-transforms` is a new dependency. It does the
+  normalization in Haskell, without a system library.
