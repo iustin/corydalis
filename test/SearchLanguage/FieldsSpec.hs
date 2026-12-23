@@ -408,7 +408,7 @@ searchedTextsAfterDate =
 
 -- | The fields of a date that a plain word is searched in.
 searchedDateFields :: [Text]
-searchedDateFields = ["year", "season", "month", "day"]
+searchedDateFields = ["year", "season", "month", "day", "date"]
 
 -- | The fields that a plain word is searched in, in their order.
 searchedByWord :: [Text]
@@ -429,11 +429,14 @@ colon :: Text -> Text -> Term
 colon field value = TermField field Colon [Single value]
 
 -- | The alternatives that a plain word means: for each field of the
--- list that reads it, the atom of the word after a colon.
+-- list that reads it, the atom of the word after a colon. A word
+-- that the field of years reads is not searched as a date as well.
 wordAlternatives :: Text -> [Atom]
 wordAlternatives word =
   [ atom | field <- searchedByWord
+         , not (field == "date" && isYear)
          , Right atom <- [termAtom (colon field word)] ]
+  where isYear = isRight (termAtom (colon "year" word))
 
 -- | What a plain word means.
 plainWord :: Text -> Atom
@@ -1217,12 +1220,25 @@ spec = parallel $ do
       "15th" `means` wordInTexts "15th" [Day (MonthDay 15)]
       "7" `means`
         wordInTexts "7" [Year (OpEq 7), Month July, Day (MonthDay 7)]
+      "2018-06" `means`
+        wordInTexts "2018-06" [Date (OpRange (day 2018 6 1) (day 2018 6 30))]
+      "2018-06-15" `means`
+        wordInTexts "2018-06-15" [Date (OpEq (day 2018 6 15))]
+      -- No date that the calendar has, and none in the one spelling.
+      "2018-13" `means` wordInTexts "2018-13" []
+      "15.06.2018" `means` wordInTexts "15.06.2018" []
       "vacation" `means`
         anyAtom [ wordInTexts "vacation" []
                 , EventKind (KindIs VacationEvent) ]
       -- No comparison and no range: these are for a named field.
       ">2018" `means` wordInTexts ">2018" []
       "2015..2018" `means` wordInTexts "2015..2018" []
+
+    it "searches a word that is a year as the year, and not as a date" $ do
+      -- The days of a year find what the year finds.
+      "date:2018" `means` Date (OpRange (day 2018 1 1) (day 2018 12 31))
+      "2018" `means` wordInTexts "2018" [Year (OpEq 2018)]
+      "0000" `means` wordInTexts "0000" [Year (OpEq 0)]
 
     it "joins plain words as any other terms" $ do
       let word text = wordInTexts text []
@@ -1409,6 +1425,8 @@ spec = parallel $ do
     it "writes what a plain word means as the word" $ do
       plainWord "beach" `writtenAs` "beach"
       plainWord "2018" `writtenAs` "2018"
+      plainWord "2018-06" `writtenAs` "2018-06"
+      plainWord "2018-06-15" `writtenAs` "2018-06-15"
       plainWord "new york" `writtenAs` "\"new york\""
       plainWord "or" `writtenAs` "\"or\""
       plainWord "country:italy" `writtenAs` "\"country:italy\""

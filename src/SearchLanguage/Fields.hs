@@ -60,8 +60,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- after @!=@, none of them may.
 --
 -- A plain word, or a phrase in quotes, names no field (@beach@). It
--- is searched in every field that a search doesn't have to name (see
+-- is searched in the fields that a search doesn't have to name (see
 -- 'plainWordAtoms'), as after a colon, and any one of them may match.
+-- A word that is a year is not searched as a date as well.
 --
 -- Everything else that can be written is a 'Misuse' of the fields,
 -- with a sentence for the person who wrote it. None of this needs the
@@ -176,8 +177,11 @@ termAtom (TermField field comparison choices) = do
 -- values that contain it, in any case; a year reads a number, and a
 -- month, a season, a day or a kind of event one of its values. So
 -- @2018@ is the year, and also a title or a folder with 2018 in it.
--- The empty phrase (@\"\"@) is a word as any other: every text has
--- it, so it finds what has a value in one of the text fields.
+-- The field of dates reads a month of a year and a day (@2018-06@,
+-- @2018-06-15@), and leaves a year to the field of years (see
+-- 'leavesWord'). The empty phrase (@\"\"@) is a word as any other:
+-- every text has it, so it finds what has a value in one of the text
+-- fields.
 --
 -- The library is not asked which of them find something: a word
 -- means the same whatever the library holds.
@@ -186,9 +190,25 @@ plainWordAtoms word = mapMaybe reading [minBound .. maxBound]
   where
     reading symbol
       | symbolNamedOnly symbol = Nothing
+      | leavesWord (symbolAtoms symbol) word = Nothing
       | otherwise = either (const Nothing) Just $
           choiceAtom (symbolName symbol) (symbolAtoms symbol) Colon
             (Single word)
+
+-- | Whether a field doesn't search a plain word although it reads
+-- the word as a value. A field of dates leaves a word that is a year
+-- (@2018@) to the field of years. The days of a year find what the
+-- year finds, so the word would have two alternatives that mean the
+-- same.
+leavesWord :: AtomBuilder -> Text -> Bool
+leavesWord (TextAtoms _) _       = False
+leavesWord (NumberAtoms _ _) _   = False
+leavesWord (ChoiceAtoms {}) _    = False
+leavesWord (DateAtoms _) word    = case readDateValue word of
+  Just (YearValue _)  -> True
+  Just (MonthValue _) -> False
+  Just (DayValue _)   -> False
+  Nothing             -> False
 
 -- | Whether a choice of a term lacks a value, or an end: an empty
 -- text is none. Only a text field has it as a value, written in

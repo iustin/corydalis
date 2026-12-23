@@ -463,7 +463,7 @@ symbolDef TDate = SymbolDef
   -- is found by its own date as well.
   , sdAsFolders  = True
   , sdOrdered    = True
-  , sdNamedOnly  = True
+  , sdNamedOnly  = False
   , sdAtoms      = DateAtoms Date
   , sdMissing    = Just (Date OpNa, "does not have date information")
   }
