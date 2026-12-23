@@ -117,13 +117,14 @@ read, and the limit doesn't apply: each value of the field is looked
 at once for its count.
 
 **The address.** `/search/complete?q=…` answers with the list as a
-piece of a page (`templates/searchcomplete.hamlet`): a list box with
-a row for each offer, and in each row's `data-writes` the text that
-a pick writes. The list and its rows carry no ids, as a page can have
-two search boxes: the script names them where it puts the list. The
-address needs a login where the search does, and offers a visitor
-only the fields that they can search by, with their values. A text
-of more than 500 characters is offered nothing.
+piece of a page (`templates/searchcomplete.hamlet`), in the `html`
+field of a JSON reply: a list box with a row for each offer, and in
+each row's `data-writes` the text that a pick writes. The list and its
+rows carry no ids, as a page can have two search boxes: the script
+names them where it puts the list. The address needs a login where the
+search does, and offers a visitor only the fields that they can search
+by, with their values. A text of more than 500 characters is offered
+nothing.
 
 **The box.** The script of the search boxes (`js/suggest.ts`, its
 logic in `js/suggest-logic.ts`) asks the server for suggestions for
@@ -153,8 +154,7 @@ measures this and tells the style sheet how much room the list has to
 the edges of the window.
 
 A request that fails shows no list, and the box works as it does
-without suggestions. The request refuses a redirect, so that the
-page a redirect leads to is never shown as a list.
+without suggestions.
 
 The script asks nothing for a text of one character. The server
 suggests nothing for one: a plain word gets suggestions from two

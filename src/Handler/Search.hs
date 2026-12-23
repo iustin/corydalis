@@ -196,9 +196,10 @@ suggestionRow (Suggestion offer writes) = case offer of
     countNoun _ number      = counted number "picture" "pictures"
 
 -- | The suggestions for a search that is being typed, as the piece
--- of a page that lists them (see "SearchLanguage.Completion"): the
--- text of the search box up to where the typing is comes as the
--- search does, and a request without it gets an empty list.
+-- of a page that lists them (see 'partReply' and
+-- "SearchLanguage.Completion"): the text of the search box up to where
+-- the typing is comes as the search does, and a request without it
+-- gets an empty list.
 --
 -- The list is for the script of the search box, which puts it under
 -- the box and writes the text of a picked row into the box. It is a
@@ -207,10 +208,10 @@ suggestionRow (Suggestion offer writes) = case offer of
 --
 -- A visitor is offered only the fields that they can search by, and
 -- the values of those (see 'getSymbolAccess').
-getSearchCompleteR :: Handler Html
+getSearchCompleteR :: Handler Value
 getSearchCompleteR = do
   typed <- fromMaybe "" <$> lookupGetParam searchTextParam
   allowed <- getSymbolAccess
   values <- repoValueIndex <$> getPics
   let rows = map suggestionRow (suggestions allowed values typed)
-  withUrlRenderer $(hamletFile "templates/searchcomplete.hamlet")
+  partReply (toWidget $(hamletFile "templates/searchcomplete.hamlet")) []
