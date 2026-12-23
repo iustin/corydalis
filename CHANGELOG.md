@@ -70,6 +70,10 @@
   (`date>=2019-06`). A month or a day typed alone, such as `2019-06`,
   is searched as a date too (see "Searching by text" in the user
   manual).
+- A search for a text no longer looks at the accents on letters:
+  `tokyo` finds Tōkyō and `zurich` finds Zürich, as a plain word,
+  after a field's colon and in the suggestions. A whole value after
+  `=` is still compared exactly.
 - The new search field `on` finds the pictures of a day, a month or a
   span of days in every year, such as `on:december-23` or
   `on:december-24..january-6`. The home page links to the pictures
