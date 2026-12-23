@@ -144,6 +144,10 @@ searchExamples =
       \day (2019-12-24), a month (2019-12) or a year (2019), and \
       \stands for all its days: date>=2019-12 is December 2019 and \
       \later." )
+  , ( "on:december-24..january-6"
+    , "These days of every year, both included. A day of the year is \
+      \written as december-24 and a month as december, or shorter as \
+      \dec-24 and dec. A range may run over the end of the year." )
   , ( "no:person"
     , "What has no value of a field; has:person is what has one." )
   , ( "is:movie"
@@ -168,6 +172,7 @@ getSearchHelpR = do
       valuesWord ValuesAreNumbers = "numbers"
       valuesWord ValuesAreFixed   = "its own words"
       valuesWord ValuesAreDates   = "dates"
+      valuesWord ValuesAreCalendarDays = "days of the year"
   defaultLayout $ do
     setHtmlTitle "how to write a search"
     $(widgetFile "searchhelp")

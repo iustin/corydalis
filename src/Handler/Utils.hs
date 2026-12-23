@@ -162,6 +162,7 @@ atomIcon TSeason        = "fa-solid fa-leaf"
 atomIcon TMonth         = "fa-solid fa-calendar-days"
 atomIcon TDay           = "fa-solid fa-calendar-day"
 atomIcon TDate          = "fa-solid fa-calendar-week"
+atomIcon TEveryYear     = "fa-solid fa-calendar-check"
 atomIcon TCamera        = "fa-solid fa-camera"
 atomIcon TLens          = "fa-solid fa-circle-dot"
 atomIcon TFStop         = "fa-regular fa-circle" -- FIXME: check font-awesome sometimes

@@ -25,12 +25,13 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module SearchLanguage.FieldsSpec (spec) where
 
-import           Data.Char                      (isDigit)
+import           Data.Char                      (isAlphaNum, isDigit)
 import           Data.Either                    (isRight)
 import qualified Data.List                      as List
 import qualified Data.Text                      as Text
 import qualified Data.Text.Short                as TS
-import           Data.Time.Calendar             (addDays)
+import           Data.Time.Calendar             (addDays,
+                                                 gregorianMonthLength)
 import           Data.Time.Calendar.Month       (pattern YearMonth)
 import           Formatting                     (fixed, sformat)
 import           Test.QuickCheck                (Gen, arbitrary, choose,
@@ -45,6 +46,7 @@ import           AtomTypes                      (KindOp (..), kindOpKeyword,
                                                  showMonth, showSeason)
 import           CanonicalSearches
 import           Indexer
+import           Indexer.CalendarDay
 import           Indexer.DateValue
 import           Repository                     (MediaType (..))
 import           SearchLanguage.Fields
@@ -68,7 +70,12 @@ holding :: Text -> StrOp
 holding = OpFuzzy . makeFuzzy
 
 -- | How the values of a field are read and compared.
-data FieldKind = OfText | OfNumbers | OfFixedValues | OfDates
+data FieldKind
+  = OfText
+  | OfNumbers
+  | OfFixedValues
+  | OfDates
+  | OfCalendarDays
   deriving (Show, Eq)
 
 kindOf :: Symbol -> FieldKind
@@ -77,6 +84,7 @@ kindOf symbol = case symbolAtoms symbol of
   NumberAtoms _ _   -> OfNumbers
   ChoiceAtoms {}    -> OfFixedValues
   DateAtoms _       -> OfDates
+  CalendarAtoms _   -> OfCalendarDays
 
 fields :: [Symbol]
 fields = [minBound .. maxBound]
@@ -96,13 +104,14 @@ comparisonsOf OfText        = [Colon, Equal, NotEqual]
 comparisonsOf OfNumbers     = comparisons
 comparisonsOf OfFixedValues = [Colon, Equal, NotEqual]
 comparisonsOf OfDates       = comparisons
+comparisonsOf OfCalendarDays = [Colon, Equal, NotEqual]
 
 -- | Values of the fields that read their values: numbers in the
 -- forms that the fields read, the fixed values of some fields, both
 -- also in other cases and with a blank, numbers at the edges (zero,
 -- negative, divided by zero, too large), which some fields read and
--- others refuse, and dates, with some that no calendar has or that
--- are spelled in another way.
+-- others refuse, dates, with some that no calendar has or that are
+-- spelled in another way, and days of the year, alike.
 valuePool :: [Text]
 valuePool =
   [ "1", "3", "5", "12", "24", "100", "400", "2018", "2.8", "f/5.6", "12.5"
@@ -114,7 +123,9 @@ valuePool =
   , "0", "-1", "1/0", "f/0", "0mm", "1e999", "0e1000", "1e-999", "NaN"
   , "Infinity", "99999999999999999999", "18446744073709551621"
   , "2019", "2019-06", "2019-06-15", "2019-12-31", "2020-02-29", "0000"
-  , "2019-13", "2019-02-30", "2019-6-5", "06/07/2019", "20190615" ]
+  , "2019-13", "2019-02-30", "2019-6-5", "06/07/2019", "20190615"
+  , "december", "december-23", "feb-29", "Jan-01", "DEC-31", "february-30"
+  , "06", "12-23", "13", "december-5th", "23.12" ]
 
 -- | Whether a field reads a text as a value, asked of the reader of
 -- a value alone ('buildAtom'), which reads the fixed values of some
@@ -202,14 +213,20 @@ valueWithSign OfFixedValues Equal value = Just (Text.toCaseFold value)
 -- A date alone is all its days, as after a colon or an equals sign.
 valueWithSign OfDates Colon value       = Just value
 valueWithSign OfDates Equal value       = Just value
+-- A day of the year alone reads as it does after a colon or an
+-- equals sign, too.
+valueWithSign OfCalendarDays Colon value = Just value
+valueWithSign OfCalendarDays Equal value = Just value
 valueWithSign _ _ _                     = Nothing
 
--- | A field of numbers, of fixed values or of dates, one of its
--- comparisons that the reader of a value alone has as well, a value,
--- and the value as that reader takes the term (see 'valueWithSign').
+-- | A field of numbers, of fixed values, of dates or of days of the
+-- year, one of its comparisons that the reader of a value alone has
+-- as well, a value, and the value as that reader takes the term (see
+-- 'valueWithSign').
 genSignedTerm :: Gen (Symbol, Comparison, Text, Text)
 genSignedTerm = do
-  symbol <- elements (fieldsOf [OfNumbers, OfFixedValues, OfDates])
+  symbol <- elements
+    (fieldsOf [OfNumbers, OfFixedValues, OfDates, OfCalendarDays])
   value <- genPlainValue symbol
   (comparison, written) <- elements
     [ (comparison, written)
@@ -331,11 +348,17 @@ nearTo term@(TermField name _ _) = case termAtom term of
 nearTo _ = Nothing
 
 -- | The misuse that it is for a field not to read a text: a field
--- of dates has its own, which says how a date is written.
+-- of dates and one of days of the year have their own, which say how
+-- their values are written.
 unreadBy :: Symbol -> Text -> Misuse
-unreadBy symbol
-  | kindOf symbol == OfDates = UnreadableDate (symbolName symbol)
-  | otherwise                = UnreadableValue (symbolName symbol)
+unreadBy symbol = unreadByKind (kindOf symbol) (symbolName symbol)
+
+unreadByKind :: FieldKind -> Text -> Text -> Misuse
+unreadByKind OfText         = UnreadableValue
+unreadByKind OfNumbers      = UnreadableValue
+unreadByKind OfFixedValues  = UnreadableValue
+unreadByKind OfDates        = UnreadableDate
+unreadByKind OfCalendarDays = UnreadableCalendarDay
 
 -- | The first of the texts that a field doesn't read, as the misuse
 -- that it is.
@@ -347,6 +370,8 @@ underName :: Text -> Misuse -> Misuse
 underName name (MissingValue _)               = MissingValue name
 underName name (UnreadableValue _ value)      = UnreadableValue name value
 underName name (UnreadableDate _ value)       = UnreadableDate name value
+underName name (UnreadableCalendarDay _ value) =
+  UnreadableCalendarDay name value
 underName name (UnfitComparison _ comparison) = UnfitComparison name comparison
 underName name (UnfitRange _)                 = UnfitRange name
 underName name (RangeAfterSign _ comparison)  = RangeAfterSign name comparison
@@ -377,6 +402,9 @@ genSymbolField = do
   let value = elements (readValues symbol)
       choice | kindOf symbol `elem` [OfNumbers, OfDates]
                && comparison `elem` [Colon, Equal] = genChoice value
+             -- A field of days of the year takes a range after each
+             -- of its signs.
+             | kindOf symbol == OfCalendarDays = genChoice value
              | otherwise = Single <$> value
   values <- choose (1, 3)
   TermField name comparison <$> vectorOf values choice
@@ -516,6 +544,13 @@ genAtomOf text symbol =
       ChoiceAtoms _ value atom ->
         atom <$> ((value . Text.toCaseFold <$> genFixedText) `suchThatMap` id)
       DateAtoms atom -> atom <$> genNumberSearch genWrittenDay
+      CalendarAtoms atom -> atom . OnDays <$> genCalendarSpan
+
+-- | A span of days of the year. Its ends are often the first or the
+-- last day of a month, so that some spans are written with months.
+genCalendarSpan :: Gen CalendarSpan
+genCalendarSpan = CalendarSpan <$> calendarDay <*> calendarDay
+  where calendarDay = calendarDayOf <$> genWrittenDay
 
 -- | A day that a date writes: of a year of four digits, and often
 -- at an end of a year or of a month, where a date is written
@@ -568,6 +603,35 @@ findsDay atom _ = error ("not a search by date: " <> show atom)
 -- | A day, by its year, its month and its day of the month.
 day :: Integer -> Int -> Int -> Day
 day = fromGregorian
+
+-- | The search for the days of every year from one to another, each
+-- a month and a day of it.
+everyYear :: (Int, Int) -> (Int, Int) -> Atom
+everyYear from to =
+  EveryYear (OnDays (CalendarSpan (inYear from) (inYear to)))
+  where inYear (month, monthDay) = calendarDayOf (day 2000 month monthDay)
+
+-- | A value of a field of days of the year as it is written, made
+-- from a generated day: its month (@june@) or the day itself
+-- (@june-15@), in one of the spellings that are read. It comes with
+-- the first and the last day that the value covers, each as a pair
+-- of month and day. The pairs compare in the order of the year.
+genCalendarText :: Gen Day -> Gen (Text, (Int, Int), (Int, Int))
+genCalendarText genDay = do
+  (_, month, monthDay) <- toGregorian <$> genDay
+  name <- elements (concat [ names | (m, names) <- monthSpellings, m == month ])
+  inCase <- elements [id, Text.toUpper, Text.toTitle]
+  digits <- elements [tshow monthDay, Text.justifyRight 2 '0' (tshow monthDay)]
+  elements
+    [ (inCase name, (month, 1), (month, gregorianMonthLength 2000 month))
+    , (inCase name <> "-" <> digits, (month, monthDay), (month, monthDay)) ]
+
+-- | Whether a search by the day of the year finds a picture taken
+-- on a day: for the atoms that a term on such a field means.
+findsOn :: Atom -> Day -> Bool
+findsOn (EveryYear search) taken = onDays search (Just taken)
+findsOn (Not search) taken = not (findsOn search taken)
+findsOn atom _ = error ("not a search by the day of the year: " <> show atom)
 
 -- | A search that a text can mean, of atoms of every symbol and of
 -- what plain words mean, joined in any way: in canonical form or not,
@@ -637,6 +701,7 @@ genMisuse = do
     , (MissingValue name, [name])
     , (UnreadableValue name text, [name, text])
     , (UnreadableDate name text, [name, text])
+    , (UnreadableCalendarDay name text, [name, text])
     , (UnfitComparison name comparison, [name, signText comparison])
     , (UnfitRange name, [name])
     , (RangeAfterSign name comparison, [name, signText comparison]) ]
@@ -793,6 +858,113 @@ spec = parallel $ do
         found (From low) `shouldBe` Right (taken >= lowFirst)
         found (UpTo high) `shouldBe` Right (taken <= highLast)
 
+    it "reads a month or a day of the year as its days in every year" $ do
+      "on:december-23" `means` everyYear (12, 23) (12, 23)
+      "on=december-23" `means` everyYear (12, 23) (12, 23)
+      "ON:december" `means` everyYear (12, 1) (12, 31)
+      "on:february" `means` everyYear (2, 1) (2, 29)
+      "on:february-29" `means` everyYear (2, 29) (2, 29)
+      "on!=december-23" `means` Not (everyYear (12, 23) (12, 23))
+      "-on:december-23" `means` Not (everyYear (12, 23) (12, 23))
+      "on:december-23,june" `means`
+        Any [everyYear (12, 23) (12, 23), everyYear (6, 1) (6, 30)]
+      "on!=december-23,june" `means`
+        All [ Not (everyYear (12, 23) (12, 23))
+            , Not (everyYear (6, 1) (6, 30)) ]
+
+    it "reads the short name of a month, a name in any case, and a day \
+       \with a zero before it" $ do
+      "on:dec-23" `means` everyYear (12, 23) (12, 23)
+      "on:dec" `means` everyYear (12, 1) (12, 31)
+      "on:December-23" `means` everyYear (12, 23) (12, 23)
+      "on:DEC-23" `means` everyYear (12, 23) (12, 23)
+      "on:june-5" `means` everyYear (6, 5) (6, 5)
+      "on:jun-05" `means` everyYear (6, 5) (6, 5)
+      "on:\"Dec-23\"" `means` everyYear (12, 23) (12, 23)
+
+    it "reads a range of days of the year, which runs over the end of \
+       \the year when its first day comes later" $ do
+      "on:june..august" `means` everyYear (6, 1) (8, 31)
+      "on=june-15..aug" `means` everyYear (6, 15) (8, 31)
+      "on:jun..august-15" `means` everyYear (6, 1) (8, 15)
+      "on:december-24..january-6" `means` everyYear (12, 24) (1, 6)
+      "on:december..february" `means` everyYear (12, 1) (2, 29)
+      "on:june-15..june-15" `means` everyYear (6, 15) (6, 15)
+      "on!=dec-24..jan-06" `means` Not (everyYear (12, 24) (1, 6))
+
+    it "reads a range with one end to the end of the year, or from its \
+       \start" $ do
+      "on:december-24.." `means` everyYear (12, 24) (12, 31)
+      "on:..january-6" `means` everyYear (1, 1) (1, 6)
+      "on:november.." `means` everyYear (11, 1) (12, 31)
+      "on:..february" `means` everyYear (1, 1) (2, 29)
+
+    it "refuses a day of the year that is spelled in another way, or \
+       \that no year has" $ do
+      "on:23.12" `misuses` UnreadableCalendarDay "on" "23.12"
+      "on:23-december" `misuses` UnreadableCalendarDay "on" "23-december"
+      "on:decem-23" `misuses` UnreadableCalendarDay "on" "decem-23"
+      "on:february-30" `misuses` UnreadableCalendarDay "on" "february-30"
+      "on:2019-12-23" `misuses` UnreadableCalendarDay "on" "2019-12-23"
+      "on:december..soon" `misuses` UnreadableCalendarDay "on" "soon"
+      "on:\"june..august\"" `misuses`
+        UnreadableCalendarDay "on" "june..august"
+      "on:" `misuses` MissingValue "on"
+
+    it "refuses a month that is written as a number" $ do
+      "on:12" `misuses` UnreadableCalendarDay "on" "12"
+      "on:12-23" `misuses` UnreadableCalendarDay "on" "12-23"
+      "on:06..08" `misuses` UnreadableCalendarDay "on" "06"
+      "on:december..01-06" `misuses` UnreadableCalendarDay "on" "01-06"
+
+    it "refuses to compare a day of the year, before it reads the value" $ do
+      "on<december" `misuses` UnfitComparison "on" Less
+      "on>=december-23" `misuses` UnfitComparison "on" GreaterEqual
+      "on>soon" `misuses` UnfitComparison "on" Greater
+      "on<=june..august" `misuses` UnfitComparison "on" LessEqual
+
+    it "names the text and the field, and shows a day and a month of \
+       \the year, each as it is written and in a shorter spelling" $ do
+      let text = misuseText (UnreadableCalendarDay "on" "soon")
+          inValue char = isAlphaNum char || char == '-'
+          shown = [ (isDay value, showCalendarValue value == word)
+                  | word <- Text.split (not . inValue) text
+                  , value <- toList (readCalendarValue word) ]
+          isDay (OneDay _)     = True
+          isDay (WholeMonth _) = False
+      forM_ ["\"soon\"", "\"on\""] $ \named ->
+        text `shouldSatisfy` (named `Text.isInfixOf`)
+      List.sort (List.nub shown)
+        `shouldBe` [(False, False), (False, True), (True, False), (True, True)]
+
+    prop "finds, by a day or a month of the year, its days in any year" $
+      forAll (genCalendarText genWrittenDay) $ \(text, start, end) ->
+      forAll genWrittenDay $ \taken -> do
+        let (_, month, monthDay) = toGregorian taken
+            found comparison =
+              map (`findsOn` taken)
+                  (termAtom (TermField "on" comparison [Single text]))
+            its = (month, monthDay)
+            within = start <= its && its <= end
+        map found [Colon, Equal, NotEqual]
+          `shouldBe` map Right [within, within, not within]
+
+    prop "finds, by a range of days of the year, the days from one to \
+         \the other, over the end of the year when the first comes \
+         \later" $
+      forAll (genCalendarText genWrittenDay) $ \(low, lowFirst, _) ->
+      forAll (genCalendarText genWrittenDay) $ \(high, _, highLast) ->
+      forAll genWrittenDay $ \taken -> do
+        let (_, month, monthDay) = toGregorian taken
+            its = (month, monthDay)
+            found choice =
+              map (`findsOn` taken) (termAtom (TermField "on" Colon [choice]))
+            within | lowFirst <= highLast = lowFirst <= its && its <= highLast
+                   | otherwise            = lowFirst <= its || its <= highLast
+        found (Between low high) `shouldBe` Right within
+        found (From low) `shouldBe` Right (its >= lowFirst)
+        found (UpTo high) `shouldBe` Right (its <= highLast)
+
     it "reads a number in the forms that its field reads" $
       -- Each with the field, and the value with its sign as the
       -- reader of a value alone takes them.
@@ -915,7 +1087,8 @@ spec = parallel $ do
           `shouldBe` Left (UnreadableValue name value)
 
     prop "negates the whole value after != on a field without numbers" $
-      forAll (elements (fieldsOf [OfText, OfFixedValues])) $ \symbol ->
+      forAll (elements (fieldsOf [OfText, OfFixedValues, OfCalendarDays])) $
+        \symbol ->
       forAll (genValueFor symbol) $ \value -> do
         let meant comparison =
               termAtom (TermField (symbolName symbol) comparison [Single value])
@@ -1194,7 +1367,8 @@ spec = parallel $ do
       "month>6" `misuses` UnfitComparison "month" Greater
 
     prop "refuses a comparison of numbers on every field that takes none" $
-      forAll (elements (fieldsOf [OfText, OfFixedValues])) $ \symbol ->
+      forAll (elements (fieldsOf [OfText, OfFixedValues, OfCalendarDays])) $
+        \symbol ->
       forAll (elements numberComparisons) $ \comparison ->
       forAll (genValueFor symbol) $ \value ->
         termAtom (TermField (symbolName symbol) comparison [Single value])
@@ -1345,6 +1519,43 @@ spec = parallel $ do
       writtenBack "date:2019-06.." `shouldBe` Right (Right "date>=2019-06")
       writtenBack "date!=2019"
         `shouldBe` Right (Right "date<2019 or date>2019")
+
+    it "writes a day of the year, a month, or a range of two of one \
+       \form" $ do
+      everyYear (12, 23) (12, 23) `writtenAs` "on:december-23"
+      everyYear (12, 1) (12, 31) `writtenAs` "on:december"
+      everyYear (2, 1) (2, 29) `writtenAs` "on:february"
+      everyYear (6, 1) (8, 31) `writtenAs` "on:june..august"
+      everyYear (12, 1) (2, 29) `writtenAs` "on:december..february"
+      everyYear (12, 24) (1, 6) `writtenAs` "on:december-24..january-6"
+      everyYear (6, 1) (8, 15) `writtenAs` "on:june-1..august-15"
+
+    it "writes != for what is not on a day of the year, or not on a \
+       \range of them" $ do
+      Not (everyYear (12, 23) (12, 23)) `writtenAs` "on!=december-23"
+      Not (everyYear (12, 1) (12, 31)) `writtenAs` "on!=december"
+      Not (everyYear (12, 24) (1, 6))
+        `writtenAs` "on!=december-24..january-6"
+
+    it "writes the days of the year for every text that means them" $ do
+      let writtenBack text = map (map textOf) (meaning text)
+      writtenBack "on:december-1..december-31"
+        `shouldBe` Right (Right "on:december")
+      writtenBack "on:june-1..august-31"
+        `shouldBe` Right (Right "on:june..august")
+      writtenBack "on:december-24.."
+        `shouldBe` Right (Right "on:december-24..december-31")
+      writtenBack "on:..february"
+        `shouldBe` Right (Right "on:january..february")
+      writtenBack "-on:december-23" `shouldBe` Right (Right "on!=december-23")
+
+    it "writes the long name of a month in small letters, and a day \
+       \without a zero, whatever the spelling that was read" $ do
+      let writtenBack text = map (map textOf) (meaning text)
+      writtenBack "on:Dec-05" `shouldBe` Right (Right "on:december-5")
+      writtenBack "on:DEC" `shouldBe` Right (Right "on:december")
+      writtenBack "on:jun-01..AUG-15"
+        `shouldBe` Right (Right "on:june-1..august-15")
 
     it "writes a colon for one of the fixed values of a field" $ do
       Type MediaMovie `writtenAs` "type:movie"

@@ -47,6 +47,7 @@ import           AtomTypes
 import           Exif.EquivalentFocalLength
 import           Exif.Exposure
 import           Exif.MegapixelCount
+import           Indexer.CalendarDay         (CalendarOp)
 import           Repository                  (MediaType)
 import           Types                       (FolderClass, ImageStatus)
 
@@ -97,6 +98,9 @@ data Atom = Country  StrOp
           -- | Matches the day that a picture was taken on; a span of
           -- days is a range.
           | Date     (NumOp Day)
+          -- | Matches the day of the year that a picture was taken
+          -- on, whatever the year.
+          | EveryYear CalendarOp
           | Camera   StrOp
           | Lens     StrOp
           | FStop    (NumOp ApertureStop)

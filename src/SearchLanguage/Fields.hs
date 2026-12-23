@@ -45,6 +45,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 --   with the first or the last day of the date: @date<2019-06@ is
 --   before June, and @date<=2019-06@ is June or before. A range runs
 --   from the first day of one date to the last day of the other.
+-- * A field of days of the year, whatever the year (@on@). A value
+--   is a month or a day of a month, written with the month's name
+--   (@december@, @december-23@), and stands for its days in every
+--   year. A colon and an equals sign mean the same, and @!=@ finds
+--   what was not taken on these days, a picture without a date
+--   included. A range runs from the first day of one value to the
+--   last day of the other, and over the end of the year when the
+--   first comes later (@on:december-24..january-6@).
 -- * A field with a fixed set of values (@month@, @type@, @kind@),
 --   which are read in any case. A colon and an equals sign mean the
 --   same, and @!=@ finds what doesn't have that value. Three such
@@ -92,6 +100,7 @@ import qualified Data.Text              as Text
 import qualified Data.Text.Short        as TS
 
 import           Indexer
+import           Indexer.CalendarDay
 import           Indexer.DateValue
 import           SearchLanguage.Parser
 import           SearchLanguage.Printer (signText)
@@ -113,14 +122,17 @@ data Misuse
   | UnreadableDate Text Text
     -- ^ The text is no date, as a field of dates reads them
     -- (@date:06/07/2019@).
+  | UnreadableCalendarDay Text Text
+    -- ^ The text is no day and no month of the year, as a field of
+    -- days of the year reads them (@on:23.12@).
   | UnfitComparison Text Comparison
     -- ^ A comparison of numbers on a field that takes none
     -- (@country<italy@).
   | UnfitRange Text
     -- ^ A range on a field that takes none (@country:a..b@).
   | RangeAfterSign Text Comparison
-    -- ^ A range after a sign that is not a colon or an equals sign
-    -- (@year>2015..2018@).
+    -- ^ A range of numbers or of dates after a sign that is not a
+    -- colon or an equals sign (@year>2015..2018@).
   deriving (Show, Eq)
 
 -- | A misuse in words, for the person who wrote the search.
@@ -137,6 +149,10 @@ misuseText (UnreadableDate field value) =
   inQuotes value <> " is not a date that " <> inQuotes field
   <> " can read: a day is written as 2019-06-15, a month as 2019-06 \
      \and a year as 2019"
+misuseText (UnreadableCalendarDay field value) =
+  inQuotes value <> " is not a day of the year that " <> inQuotes field
+  <> " can read: a day is written as june-15 and a month as june, or \
+     \with the short names as jun-15 and jun"
 misuseText (UnfitComparison field comparison) =
   inQuotes field <> " can't be compared with " <> signText comparison
   <> ", only with : = and !="
@@ -209,6 +225,7 @@ leavesWord (DateAtoms _) word    = case readDateValue word of
   Just (MonthValue _) -> False
   Just (DayValue _)   -> False
   Nothing             -> False
+leavesWord (CalendarAtoms _) _   = False
 
 -- | Whether a choice of a term lacks a value, or an end: an empty
 -- text is none. Only a text field has it as a value, written in
@@ -332,6 +349,7 @@ fixedAtom symbol value = case symbolAtoms symbol of
   TextAtoms _              -> Nothing
   NumberAtoms _ _          -> Nothing
   DateAtoms _              -> Nothing
+  CalendarAtoms _          -> Nothing
 
 -- | A search as the tree of a text that means it, which
 -- 'SearchLanguage.Printer.printSearch' writes: the other direction of
@@ -341,14 +359,15 @@ fixedAtom symbol value = case symbolAtoms symbol of
 -- Of the texts that mean a search, the tree is of one, always the
 -- same. A field is written under its symbol's name. A text field has
 -- @=@ for its whole value and a colon for the values that contain a
--- text; a number, a date or a fixed value follows a colon, a
--- comparison of numbers or of dates has its sign, and a range both
--- its ends. What has no value of a field is @no:@ with the field's
--- name, and its negation @has:@. The negation of a whole value of a
--- text field or of a field with fixed values is written with @!=@,
--- and every other negation with a minus. Several values of a field
--- are written as alternatives, one term each, and not after one name
--- with commas.
+-- text; a number, a date, a day of the year or a fixed value follows
+-- a colon, a comparison of numbers or of dates has its sign, and a
+-- range both its ends. What has no value of a field is @no:@ with
+-- the field's name, and its negation @has:@. Some negations are
+-- written with @!=@ (see 'negatedValueTerm'): that of a whole value
+-- of a text field or of a field with fixed values, and that of a
+-- value or a range of days of the year. Every other negation is
+-- written with a minus. Several values of a field are written as
+-- alternatives, one term each, and not after one name with commas.
 --
 -- The search for everything ('ConstTrue') is the empty search, and
 -- @is:anything@ as a term among others. Alternatives that are all
@@ -426,6 +445,7 @@ valueTerm symbol search = case search of
       NumberAtoms _ _   -> Colon
       ChoiceAtoms {}    -> Colon
       DateAtoms _       -> Colon
+      CalendarAtoms _   -> Colon
 
 -- | The term for the negation of an atom: a term on a field where the
 -- language has one for it ('negatedValueTerm'), and the atom's own
@@ -440,18 +460,20 @@ negationTerm atom = case atomParts atom of
   where minus = TermNot (partTerm atom)
 
 -- | The term on a symbol's field for the negation of a search for a
--- value, where the language has one: @has:@ for what has no value of
--- the field, and @!=@ for a whole value of a text field or of a
--- field with fixed values, whose @!=@ is that negation. The @!=@ of
--- a field of numbers or of dates is a search of its own
--- ('ValueOther', and for a date of several days what is before it or
--- after it), so the negation of its @=@ is not written with it.
+-- value, if the language has one. What has no value of the field is
+-- negated with @has:@. A whole value of a text field or of a field
+-- with fixed values is negated with @!=@. So is a value or a range
+-- of a field of days of the year. The @!=@ of a field of numbers or
+-- of dates is a search of its own ('ValueOther', and for a date of
+-- several days what is before it or after it), so the negation of
+-- its @=@ is not written with it.
 negatedValueTerm :: Symbol -> ValueSearch -> Maybe Term
 negatedValueTerm symbol search = case search of
   ValueMissing     -> Just (TermField "has" Colon [Single name])
   ValueIs text     -> case symbolAtoms symbol of
     TextAtoms _       -> Just (TermField name NotEqual [Single text])
     ChoiceAtoms {}    -> Just (TermField name NotEqual [Single text])
+    CalendarAtoms _   -> Just (TermField name NotEqual [Single text])
     NumberAtoms _ _   -> Nothing
     DateAtoms _       -> Nothing
   ValueHolds _     -> Nothing
@@ -460,7 +482,12 @@ negatedValueTerm symbol search = case search of
   ValueAtMost _    -> Nothing
   ValueAtLeast _   -> Nothing
   ValueAbove _     -> Nothing
-  ValueWithin _ _  -> Nothing
+  ValueWithin low high -> case symbolAtoms symbol of
+    CalendarAtoms _   -> Just (TermField name NotEqual [Between low high])
+    TextAtoms _       -> Nothing
+    ChoiceAtoms {}    -> Nothing
+    NumberAtoms _ _   -> Nothing
+    DateAtoms _       -> Nothing
   where name = symbolName symbol
 
 -- | What the values of a field are, for the one who writes a search.
@@ -474,6 +501,9 @@ data FieldValues
     -- ^ One of the field's own words, such as the names of the months.
   | ValuesAreDates
     -- ^ Years, months of a year and days, which can be compared and
+    -- given as ranges.
+  | ValuesAreCalendarDays
+    -- ^ Months and days of a month, whatever the year, which can be
     -- given as ranges.
   deriving (Show, Eq)
 
@@ -522,6 +552,7 @@ builderValues (TextAtoms _)       = ValuesAreText
 builderValues (NumberAtoms _ _)   = ValuesAreNumbers
 builderValues ChoiceAtoms {}      = ValuesAreFixed
 builderValues (DateAtoms _)       = ValuesAreDates
+builderValues (CalendarAtoms _)   = ValuesAreCalendarDays
 
 -- | The words that @is:@ takes besides the values of some fields (see
 -- 'isSymbols' and 'whatItIs').
@@ -609,6 +640,18 @@ choiceAtom field builder comparison choice =
         From low         -> ranged $ atom . OpGe . firstDay <$> dateOf low
         UpTo high        -> ranged $ atom . OpLe . lastDay <$> dateOf high
         Between low high -> ranged $ between <$> dateOf low <*> dateOf high
+    CalendarAtoms atom ->
+      let valueOf text = maybe (Left (UnreadableCalendarDay field text)) Right
+                           (readCalendarValue text)
+          -- A range with one end runs to the end of the year, or
+          -- from its start.
+          days = case choice of
+            Single value     -> valueSpan <$> valueOf value
+            From low         -> (`spanFromTo` WholeMonth 12) <$> valueOf low
+            UpTo high        -> spanFromTo (WholeMonth 1) <$> valueOf high
+            Between low high -> spanFromTo <$> valueOf low <*> valueOf high
+          onThem = atom . OnDays <$> days
+      in named onThem onThem
   where
     unreadable :: Text -> Either Misuse a
     unreadable = Left . UnreadableValue field
@@ -655,8 +698,9 @@ choiceAtom field builder comparison choice =
       LessEqual    -> atom (OpLe (lastDay date))
       Greater      -> atom (OpGt (lastDay date))
       GreaterEqual -> atom (OpGe (firstDay date))
-    -- A range, which only a colon and an equals sign take. The sign
-    -- is looked at before the ends are read.
+    -- A range of numbers or of dates, which only a colon and an
+    -- equals sign take. The sign is looked at before the ends are
+    -- read.
     ranged range = case comparison of
       Colon        -> range
       Equal        -> range

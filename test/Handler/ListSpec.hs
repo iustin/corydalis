@@ -178,6 +178,24 @@ spec = parallel $ withApp $ do
         let row = "#itemlist td[data-sort=" ++ tshow pos ++ "]"
         htmlAllContain row month
         htmlCount (row ++ " a[href$=?q=date%3A" ++ search ++ "]") 2
+  it "lists the days of the year in their order, each with its search \
+     \in every year" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    injectImages
+      [ dated config "days" name year month monthDay
+      | (name, year, month, monthDay) <-
+          [("a", 2020, 4, 30), ("b", 2019, 2, 1), ("c", 2018, 4, 30)] ]
+    login
+    checkRoute $ ListItemsR TEveryYear
+    -- Two days of the year for the three pictures; by their names,
+    -- April would come first.
+    htmlCount "#itemlist td[data-sort]" 2
+    let rows = [("February 1", "february-1"), ("April 30", "april-30")]
+    forM_ (zip [0 :: Int ..] rows) $
+      \(pos, (name, search)) -> do
+        let row = "#itemlist td[data-sort=" ++ tshow pos ++ "]"
+        htmlAllContain row name
+        htmlCount (row ++ " a[href$=?q=on%3A" ++ search ++ "]") 2
   it "sorts names by the table's own order" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages

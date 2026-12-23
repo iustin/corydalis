@@ -53,6 +53,7 @@ import           Exif.EquivalentFocalLength
 import           Exif.Exposure
 import           Exif.MegapixelCount
 import           Indexer
+import           Indexer.CalendarDay
 import           Repository
 import           Repository.Build    (finishFolder, folderHint, hintMinPics)
 import           SearchLanguage      (readSearch, writeSearch)
@@ -71,7 +72,7 @@ missingAtomSymbols =
 -- | Values to build atoms from: each symbol reads at least one.
 symbolValues :: [Text]
 symbolValues = [ "x", "1", "2..3", "f/2.8", "winter", "movie", "processed", "raw"
-               , "none", "birthday", "2019-06" ]
+               , "none", "birthday", "2019-06", "june-15" ]
 
 -- | Checks that a search is in its canonical form already: built
 -- again from its terms, it is the same.
@@ -325,6 +326,11 @@ picMonthOfYear img = do
   let (y, m, _) = toGregorian $ localDay d
   return $ YearMonth y m
 
+-- | The day of the year of a picture, whatever the year.
+picCalendarDay :: Image -> Maybe CalendarDay
+picCalendarDay img =
+  calendarDayOf . localDay <$> exifLocalCreateDate (imgExif img)
+
 -- | The season of a picture.
 picSeason :: Image -> Maybe SeasonOp
 picSeason img = picMonth img >>= monthToSeason
@@ -343,6 +349,9 @@ matchesDate (Day Weekday) = (== Just Weekday) . fmap weekdayToEnd . picDay
 matchesDate (Day Weekend) = (== Just Weekend) . fmap weekdayToEnd . picDay
 matchesDate (Day d) = (== Just d) . picDay
 matchesDate (Date d) = evalNum d . fmap localDay . exifLocalCreateDate . imgExif
+matchesDate (EveryYear OnUnknownDay) = isNothing . picCalendarDay
+matchesDate (EveryYear (OnDays days)) =
+  maybe False (inSpan days) . picCalendarDay
 matchesDate atom = error $ "not a search by date: " <> show atom
 
 -- | The warnings that 'genSearchExif' gives pictures, from which
@@ -431,8 +440,12 @@ dateAtomGens genYear =
                                      , Friday, Saturday, Sunday, Weekday
                                      , Weekend, DayUnknown ]
                           , MonthDay <$> choose (0, 32) ])
-  , ("date", Date <$> genNumOp genDay) ]
+  , ("date", Date <$> genNumOp genDay)
+  , ("day of the year", EveryYear <$> oneof
+       [ return OnUnknownDay
+       , OnDays <$> (CalendarSpan <$> genCalendarDay <*> genCalendarDay) ]) ]
   where
+    genCalendarDay = calendarDayOf <$> genDay
     -- A day of the years of the generator, often at an end of a year
     -- or of a month. A day that a month doesn't have is its last.
     genDay = fromGregorian <$> genYear
@@ -617,6 +630,18 @@ spec = parallel $ do
       forM_ [">2019", "=2019", "2018..2019", "2019-6", "june", ""] $ \value ->
         (value, namedAtom "date" value) `shouldBe` (value, Nothing)
 
+    it "reads a month or a day of the year as its days in every year" $ do
+      let day month = calendarDayOf . fromGregorian 2000 month
+          everyYear from to = Just (EveryYear (OnDays (CalendarSpan from to)))
+      namedAtom "on" "june" `shouldBe` everyYear (day 6 1) (day 6 30)
+      namedAtom "on" "feb" `shouldBe` everyYear (day 2 1) (day 2 29)
+      namedAtom "on" "june-15" `shouldBe` everyYear (day 6 15) (day 6 15)
+
+    it "reads no range and no other spelling of a day of the year" $
+      forM_ [ "june..august", "june-15..june-20", "06", "06-15", "6"
+            , "2019-06", "today", "" ] $ \value ->
+        (value, namedAtom "on" value) `shouldBe` (value, Nothing)
+
     it "parses f-stop atoms" $ do
       namedAtom "f-stop" "2.8" `shouldBe` Just (FStop (OpEq (apertureAt 2.8)))
       namedAtom "f-stop" ">4" `shouldBe` Just (FStop (OpGt (apertureAt 4.0)))
@@ -753,6 +778,7 @@ spec = parallel $ do
       atomShowsPictures ann `shouldBe` True
       -- A day of the year: a month and a day.
       atomShowsPictures (All [Month June, Day (MonthDay 15)]) `shouldBe` True
+      atomShowsPictures <$> namedAtom "on" "june-15" `shouldBe` Just True
       atomShowsPictures (All [spain, Rating (OpEq 5)]) `shouldBe` True
       atomShowsPictures (All [ann, Year (OpEq 2015)]) `shouldBe` True
       atomShowsPictures (Any [spain, Keyword (OpEqual "Spain")]) `shouldBe` True
@@ -1431,11 +1457,12 @@ spec = parallel $ do
         [ TCountry, TProvince, TCity, TLocation, TYear, TDate, TFolder, TFClass
         , TEvent, TEventKind ]
       filter symbolOrdered symbols `shouldBe`
-        [ TYear, TSeason, TMonth, TDay, TDate, TFStop, TShutterSpeed, TIso
-        , TFocalLength, TPhysicalFocalLength, TRating, TPplCnt, TKwdCnt, TFlashSrc
-        , TMegapixels, TEventKind ]
+        [ TYear, TSeason, TMonth, TDay, TDate, TEveryYear, TFStop
+        , TShutterSpeed, TIso, TFocalLength, TPhysicalFocalLength, TRating
+        , TPplCnt, TKwdCnt, TFlashSrc, TMegapixels, TEventKind ]
       filter symbolNamedOnly symbols `shouldBe`
-        [ TFStop, TShutterSpeed, TIso, TFocalLength, TPhysicalFocalLength
+        [ TEveryYear, TFStop, TShutterSpeed, TIso, TFocalLength
+        , TPhysicalFocalLength
         , TProblem, TType, TFileName, TStatus, TFClass, TRating, TPplCnt, TKwdCnt
         , TFlashSrc, TFlashMode, TMegapixels ]
 
@@ -1996,6 +2023,8 @@ spec = parallel $ do
           seasonStats repo `shouldBe` computePicStats (\i -> [picSeason i]) repo
           monthStats repo `shouldBe` computePicStats (\i -> [picMonth i]) repo
           dateStats repo `shouldBe` computePicStats (\i -> [picMonthOfYear i]) repo
+          calendarStats repo
+            `shouldBe` computePicStats (\i -> [picCalendarDay i]) repo
           -- A picture without a date counts once.
           dayStats repo `shouldBe`
             computePicStats (\i -> maybe [Nothing]
@@ -2020,12 +2049,29 @@ spec = parallel $ do
         , (Just "2018-12", Just "December 2018", "", 1)
         , (Just "2019-06", Just "June 2019", "", 2)
         , (Just "2019-07", Just "July 2019", "", 1) ]
-    prop "finds the pictures that each row of the list of dates counts" $
-      forAll (genDateRepo (oneof [pooledDay, anyDay])) $ \repo ->
-        forM_ (getAtoms TDate repo) $ \(key, _, _, counted) -> do
-          let atom = maybe (buildMissingAtom TDate) (buildAtom TDate) key
-              found a = toInteger (Map.size (fst (buildImageMap a repo)))
-          (key, found <$> atom) `shouldBe` (key, Just counted)
+    it "lists the days of the year in their order, each under its name \
+       \and with the pictures of every year" $ do
+      let dir = picDirWith "d" [ mkImg (tshow n <> ".jpg") "d" exif
+                               | (n, exif) <- zip [1 :: Int ..]
+                                   [ withDate 2019 7 2 def
+                                   , withDate 2020 2 29 def
+                                   , def, withDate 2018 7 2 def
+                                   , withDate 2021 12 31 def
+                                   , withDate 2017 10 5 def ] ]
+      getAtoms TEveryYear (testRepo [dir]) `shouldBe`
+        [ (Nothing, Nothing, "", 1)
+        , (Just "february-29", Just "February 29", "", 1)
+        , (Just "july-2", Just "July 2", "", 2)
+        , (Just "october-5", Just "October 5", "", 1)
+        , (Just "december-31", Just "December 31", "", 1) ]
+    forM_ [TDate, TEveryYear] $ \symbol ->
+      prop ("finds the pictures that each row of the list of "
+            <> unpack (atomTypeDescriptions symbol) <> " counts") $
+        forAll (genDateRepo (oneof [pooledDay, anyDay])) $ \repo ->
+          forM_ (getAtoms symbol repo) $ \(key, _, _, counted) -> do
+            let atom = maybe (buildMissingAtom symbol) (buildAtom symbol) key
+                found a = toInteger (Map.size (fst (buildImageMap a repo)))
+            (key, found <$> atom) `shouldBe` (key, Just counted)
 
   describe "statistics of camera settings, ratings and flash" $ do
     let genStatsRepo genExif = do

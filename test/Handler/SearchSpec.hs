@@ -318,6 +318,34 @@ handlerSpec = parallel $ withApp $ do
       followRedirectOK
       bodyContains "/view/2021%20Hike/1?q=date%3C2023%20person%3DAnn\""
       bodyNotContains "2023%20Walk"
+    it "finds the pictures of a day of the year, in every year" $ do
+      injectYears
+      login
+      -- A day of every year is about the shot, as a month is.
+      leadsTo "on:june-1" "images/grid/0?q=on%3Ajune-1"
+      followRedirectOK
+      bodyContains "/view/2021%20Hike/1?q=on%3Ajune-1\""
+      bodyContains "/view/2023%20Walk/1?q=on%3Ajune-1\""
+      -- A span over the end of the year, which ends on that day.
+      leadsTo "on:december-24..june-1 year:2023"
+        "images/grid/0?q=on%3Adecember-24..june-1%20year%3A2023"
+      followRedirectOK
+      bodyContains "2023%20Walk"
+      bodyNotContains "2021%20Hike"
+      leadsTo "on:june-2..december"
+        "images/grid/0?q=on%3Ajune-2..december-31"
+      followRedirectOK
+      bodyNotContains "2021%20Hike"
+      bodyNotContains "2023%20Walk"
+    it "writes the days of the year in a search as a month when they \
+       \are exactly one" $ do
+      login
+      leadsTo "on:june-1..june-30" "images/grid/0?q=on%3Ajune"
+    it "writes a day of the year with the long name of its month, in \
+       \small letters, and without a zero before the day" $ do
+      login
+      leadsTo "on:Dec-05" "images/grid/0?q=on%3Adecember-5"
+      leadsTo "on:JUN..aug" "images/grid/0?q=on%3Ajune..august"
     it "writes a date in a search as the shortest one for its days" $ do
       login
       leadsTo "date:2021-01-01..2021-12-31" "folders/covers?q=date%3A2021"
@@ -370,6 +398,8 @@ handlerSpec = parallel $ withApp $ do
       -- the ones that are.
       refuses [("q", "date:06/2021")]
         [asSentence (misuseText (UnreadableDate "date" "06/2021"))]
+      refuses [("q", "on:12")]
+        [asSentence (misuseText (UnreadableCalendarDay "on" "12"))]
     it "is refused when it is too large, with the largest size" $ do
       login
       refuses
@@ -572,6 +602,13 @@ handlerSpec = parallel $ withApp $ do
       bodyContains "<td>dates</td>"
       forM_ ["2019-06-15", "2019-06", "2019"] $ \date ->
         bodyContains ("<code>" <> date <> "</code>")
+    it "says that the field of days of the year takes them, and how one \
+       \is written" $ do
+      login
+      checkRoute SearchHelpR
+      bodyContains "<td>days of the year</td>"
+      forM_ ["december-23", "december", "december-24..january-6"] $ \value ->
+        bodyContains ("<code>" <> value <> "</code>")
     it "names the fields of a plain word, and those that can't be missing" $ do
       login
       checkRoute SearchHelpR
