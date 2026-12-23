@@ -30,7 +30,7 @@
       ,
     \ and has to be in one of them; in a field whose values are no
     text, only when it is such a value (as <code>2018</code> is a
-    year).
+    year, and <code>2018-06</code> a date).
 
   <div .table-responsive>
     <table .table .table-sm #search-help-fields>

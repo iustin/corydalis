@@ -1435,7 +1435,7 @@ spec = parallel $ do
         , TFocalLength, TPhysicalFocalLength, TRating, TPplCnt, TKwdCnt, TFlashSrc
         , TMegapixels, TEventKind ]
       filter symbolNamedOnly symbols `shouldBe`
-        [ TDate, TFStop, TShutterSpeed, TIso, TFocalLength, TPhysicalFocalLength
+        [ TFStop, TShutterSpeed, TIso, TFocalLength, TPhysicalFocalLength
         , TProblem, TType, TFileName, TStatus, TFClass, TRating, TPplCnt, TKwdCnt
         , TFlashSrc, TFlashMode, TMegapixels ]
 

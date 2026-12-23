@@ -1382,6 +1382,14 @@ shown as folders, as one by year is.
 month is a date, so each row is a search that finds the pictures it
 counts, and a library has far fewer months than days.
 
+**A month of a year or a day that is typed without the field is
+searched as a date** (`2019-06`, `2019-06-15`): the field is one of
+those that a plain word is searched in (part 5), next to the texts
+that hold the word, such as the name of a folder that starts with its
+date. A year typed alone stays with the field of years
+(`leavesWord`). Its days find what the year finds, so the word would
+be searched twice for the same pictures.
+
 ### Alternatives
 
 **An atom that keeps the date as it was typed** (a year, a month or a
@@ -1407,6 +1415,10 @@ negation.
 
 **A list of every day.** Rejected: thousands of rows for a library of
 some years.
+
+**A date only after the field's name.** Rejected: a text in the one
+spelling of a date is hardly meant as anything else, and the texts
+that hold it are still searched.
 
 ### Consequences
 

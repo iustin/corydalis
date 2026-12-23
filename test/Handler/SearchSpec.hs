@@ -275,6 +275,9 @@ handlerSpec = parallel $ withApp $ do
       leadsTo "2021" "folders/covers?q=2021"
       leadsTo "hike" "folders/covers?q=hike"
       leadsTo "spain 2021" "folders/covers?q=spain%202021"
+      -- A month of a year is a date, which is about the folder too.
+      leadsTo "2021-06" "folders/covers?q=2021-06"
+      leadsTo "spain 2021-06-01" "folders/covers?q=spain%202021-06-01"
       -- A person is about the shot.
       leadsTo "ann" "images/grid/0?q=ann"
       leadsTo "spain ann" "images/grid/0?q=spain%20ann"
@@ -288,6 +291,12 @@ handlerSpec = parallel $ withApp $ do
       leadsTo "nowhere" "images/grid/0?q=nowhere"
       followRedirectOK
       bodyNotContains "2021%20Hike"
+      -- A date typed alone that no text field holds.
+      leadsTo "2023-06" "folders/covers?q=2023-06"
+      followRedirectOK
+      bodyContains "2023%20Walk"
+      bodyNotContains "2021%20Hike"
+      leadsTo "2022-06" "images/grid/0?q=2022-06"
     it "finds the folders and the pictures of a date, and of a span of days" $ do
       injectYears
       login
