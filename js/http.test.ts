@@ -25,7 +25,6 @@ import {
   RequestError,
   SESSION_EXPIRED_MESSAGE,
   getJSON,
-  getPagePart,
   isSessionExpired,
   requestFailureMessage,
   requestJSON,
@@ -193,101 +192,6 @@ describe('requestJSON', () => {
     );
     assert.equal(failure.status, 200);
     assert.equal(failure.kind, 'parsererror');
-  });
-});
-
-describe('getPagePart', () => {
-  const html = (body: string) =>
-    new Response(body, { headers: { 'Content-Type': 'text/html' } });
-
-  it('returns the reply as text', async () => {
-    const { fetch } = fakeFetch(() => html('<ul><li>a</li></ul>'));
-    const part = await getPagePart('/part', { fetch, pageUrl: PAGE });
-    assert.equal(part, '<ul><li>a</li></ul>');
-  });
-
-  it('asks for HTML with the session, and refuses a redirect', async () => {
-    const { fetch, sent } = fakeFetch(() => html(''));
-    await getPagePart('/part?q=a', { fetch, pageUrl: PAGE });
-    assert.equal(sent.length, 1);
-    assert.equal(sent[0].url, '/part?q=a');
-    assert.equal(sent[0].init.method, 'GET');
-    assert.equal(headers(sent[0]).Accept, 'text/html');
-    assert.equal(sent[0].init.credentials, 'same-origin');
-    assert.equal(sent[0].init.redirect, 'error');
-  });
-
-  it('passes the signal to the request', async () => {
-    const { fetch, sent } = fakeFetch(() => html(''));
-    const { signal } = new AbortController();
-    await getPagePart('/part', { fetch, pageUrl: PAGE, signal });
-    assert.equal(sent[0].init.signal, signal);
-  });
-
-  it('fails with the HTTP status on an error reply', async () => {
-    const { fetch } = fakeFetch(
-      () => new Response('no', { status: 404, statusText: 'Not Found' }),
-    );
-    await assert.rejects(
-      getPagePart('/part', { fetch, pageUrl: PAGE }),
-      new RequestError(404, 'error', 'Not Found'),
-    );
-  });
-
-  it('fails with status 0 when the request fails', async () => {
-    // As a refused redirect does.
-    const { fetch } = fakeFetch(() => new TypeError('Failed to fetch'));
-    await assert.rejects(
-      getPagePart('/part', { fetch, pageUrl: PAGE }),
-      new RequestError(0, 'error', 'Failed to fetch'),
-    );
-  });
-
-  it('fails with status 0 when the reply breaks off', async () => {
-    const broken = html('');
-    broken.text = () => Promise.reject(new TypeError('terminated'));
-    const { fetch } = fakeFetch(() => broken);
-    await assert.rejects(
-      getPagePart('/part', { fetch, pageUrl: PAGE }),
-      new RequestError(0, 'error', 'terminated'),
-    );
-  });
-
-  it('fails with the error of the signal when it was stopped', async () => {
-    const stop = new AbortController();
-    // The fake fails when the signal is aborted, as the browser's fetch
-    // does, but with another error. So the test shows that getPagePart
-    // fails with the reason of the signal, and not with fetch's error.
-    const fetch = ((_url: string, init?: RequestInit) =>
-      new Promise((_resolve, reject) => {
-        init?.signal?.addEventListener('abort', () =>
-          reject(new TypeError('some other error')),
-        );
-      })) as typeof globalThis.fetch;
-    const part = getPagePart('/part', {
-      fetch,
-      pageUrl: PAGE,
-      signal: stop.signal,
-    });
-    stop.abort();
-    await assert.rejects(
-      part,
-      (err) => err === stop.signal.reason && !(err instanceof RequestError),
-    );
-  });
-
-  it("fails with the signal's error when the reply is stopped", async () => {
-    const stop = new AbortController();
-    const reply = html('');
-    reply.text = () => {
-      stop.abort();
-      return Promise.reject(new TypeError('terminated'));
-    };
-    const { fetch } = fakeFetch(() => reply);
-    await assert.rejects(
-      getPagePart('/part', { fetch, pageUrl: PAGE, signal: stop.signal }),
-      (err) => err === stop.signal.reason,
-    );
   });
 });
 
