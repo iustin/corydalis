@@ -59,7 +59,13 @@
     <code>!=</code> (is not exactly). A field of numbers takes a
     number after <code>:</code> or <code>=</code>, which mean the
     same, after <code>!=</code> and the comparisons, and a range. A
-    field with its own words takes one of them, in capitals or not.
+    field of dates takes a day, a month or a year, written as
+    <code>2019-06-15</code>, <code>2019-06</code> or
+    <code>2019</code>, after the same signs as a number: a date
+    stands for all its days, so <code>date&lt;2019-06</code> is
+    before June 2019, and <code>date&lt;=2019-06</code> is June 2019
+    or before. A field with its own words takes one of them, in
+    capitals or not.
 
   <p>
     What has no value of a field is found with <code>no:</code> and

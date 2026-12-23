@@ -139,6 +139,11 @@ searchExamples =
   , ( "year:2015..2018"
     , "A range of numbers, both ends included. With one end only, \
       \2015.. is that year and later, and ..2018 that year and earlier." )
+  , ( "date:2019-12-24..2020-01-06"
+    , "The days from one date to another, both included. A date is a \
+      \day (2019-12-24), a month (2019-12) or a year (2019), and \
+      \stands for all its days: date>=2019-12 is December 2019 and \
+      \later." )
   , ( "no:person"
     , "What has no value of a field; has:person is what has one." )
   , ( "is:movie"

@@ -563,6 +563,12 @@ handlerSpec = parallel $ withApp $ do
       forM_ fieldsHelp $ \field ->
         htmlAnyContain "#search-help-fields .field-name code"
           (unpack (fhName field))
+    it "says that the field of dates takes dates, and how one is written" $ do
+      login
+      checkRoute SearchHelpR
+      bodyContains "<td>dates</td>"
+      forM_ ["2019-06-15", "2019-06", "2019"] $ \date ->
+        bodyContains ("<code>" <> date <> "</code>")
     it "names the fields of a plain word, and those that can't be missing" $ do
       login
       checkRoute SearchHelpR

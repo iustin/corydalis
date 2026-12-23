@@ -57,13 +57,19 @@
   the server.
 - A search opens as folders or as pictures depending on what it asks,
   wherever it comes from: as folders when it is only about the place,
-  the year, the folder or the event, such as `country=Italy`, and as
-  pictures when it also says something about the pictures, such as a
-  person, a keyword or a rating (see "Folders or pictures" in the user
-  manual). Of filters that are alternatives, those that find nothing
-  in the library don't count for that.
+  the year or the date, the folder or the event, such as
+  `country=Italy`, and as pictures when it also says something about
+  the pictures, such as a person, a keyword or a rating (see "Folders
+  or pictures" in the user manual). Of filters that are alternatives,
+  those that find nothing in the library don't count for that.
 - A number search can ask for a range of values, both ends included,
   such as `year=2010..2015` or `rating=3..5`.
+- The new search field `date` finds the pictures of a day, a month, a
+  year or a span of days, such as `date:2019-06` or
+  `date:2019-12-24..2020-01-06`, and compares with a date
+  (`date>=2019-06`). A month or a day typed alone, such as `2019-06`,
+  is searched as a date too (see "Searching by text" in the user
+  manual).
 - Searches by aperture, shutter speed and ISO read the values as the
   nearest third of a stop, as cameras set them, so `shutter-speed=1/250`
   also finds the pictures that the files record at 1/256 s. Their lists
