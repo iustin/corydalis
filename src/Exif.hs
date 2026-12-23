@@ -774,7 +774,7 @@ data GroupExif = GroupExif
     -- time (see 'exifLocalCreateDate'), through which folders are
     -- searched (by year only for some tests: see
     -- 'Indexer.folderYearMatches') and pictures counted by year,
-    -- season, month and day.
+    -- season, month, day and date.
   , gExifApertures  :: !(NameStats ApertureStop)
   , gExifShutterSpeeds :: !(NameStats ShutterStop)
   , gExifIsos       :: !(NameStats IsoStop)

@@ -19,6 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
+{-# LANGUAGE PatternSynonyms   #-}
 {-# OPTIONS_GHC -Wno-orphans #-}
 
 module IndexerSpec (spec) where
@@ -29,6 +30,7 @@ import qualified Data.Map            as Map
 import qualified Data.Set            as Set
 import qualified Data.Text           as Text
 import qualified Data.Text.Short     as TS
+import           Data.Time.Calendar.Month (Month, pattern YearMonth)
 import           Data.Time.Calendar.WeekDate (toWeekDate)
 import           Data.Time.LocalTime
 import           Formatting          (fixed, int, sformat)
@@ -69,7 +71,7 @@ missingAtomSymbols =
 -- | Values to build atoms from: each symbol reads at least one.
 symbolValues :: [Text]
 symbolValues = [ "x", "1", "2..3", "f/2.8", "winter", "movie", "processed", "raw"
-               , "none", "birthday" ]
+               , "none", "birthday", "2019-06" ]
 
 -- | Checks that a search is in its canonical form already: built
 -- again from its terms, it is the same.
@@ -316,6 +318,13 @@ picMonth img = do
   let (_, m, _) = toGregorian $ localDay d
   intToMonth m
 
+-- | The month of the year of a picture.
+picMonthOfYear :: Image -> Maybe Month
+picMonthOfYear img = do
+  d <- exifLocalCreateDate $ imgExif img
+  let (y, m, _) = toGregorian $ localDay d
+  return $ YearMonth y m
+
 -- | The season of a picture.
 picSeason :: Image -> Maybe SeasonOp
 picSeason img = picMonth img >>= monthToSeason
@@ -333,6 +342,7 @@ matchesDate (Day md@(MonthDay _)) = (== Just md) . picMonthDay
 matchesDate (Day Weekday) = (== Just Weekday) . fmap weekdayToEnd . picDay
 matchesDate (Day Weekend) = (== Just Weekend) . fmap weekdayToEnd . picDay
 matchesDate (Day d) = (== Just d) . picDay
+matchesDate (Date d) = evalNum d . fmap localDay . exifLocalCreateDate . imgExif
 matchesDate atom = error $ "not a search by date: " <> show atom
 
 -- | The warnings that 'genSearchExif' gives pictures, from which
@@ -420,7 +430,14 @@ dateAtomGens genYear =
   , ("day", Day <$> oneof [ elements [ Monday, Tuesday, Wednesday, Thursday
                                      , Friday, Saturday, Sunday, Weekday
                                      , Weekend, DayUnknown ]
-                          , MonthDay <$> choose (0, 32) ]) ]
+                          , MonthDay <$> choose (0, 32) ])
+  , ("date", Date <$> genNumOp genDay) ]
+  where
+    -- A day of the years of the generator, often at an end of a year
+    -- or of a month. A day that a month doesn't have is its last.
+    genDay = fromGregorian <$> genYear
+               <*> frequency [(1, elements [1, 12]), (2, choose (1, 12))]
+               <*> frequency [(1, elements [1, 31]), (2, choose (1, 31))]
 
 testRepo :: [PicDir] -> Repository
 testRepo dirs = mkRepository $ Map.fromList [(pdName d, d) | d <- dirs]
@@ -588,6 +605,18 @@ spec = parallel $ do
       namedAtom "year" "<2020" `shouldBe` Just (Year (OpLt 2020))
       namedAtom "year" ">=2020" `shouldBe` Just (Year (OpGe 2020))
 
+    it "reads a date as all its days" $ do
+      let day = fromGregorian
+      namedAtom "date" "2019"
+        `shouldBe` Just (Date (OpRange (day 2019 1 1) (day 2019 12 31)))
+      namedAtom "date" "2019-06"
+        `shouldBe` Just (Date (OpRange (day 2019 6 1) (day 2019 6 30)))
+      namedAtom "date" "2019-06-15" `shouldBe` Just (Date (OpEq (day 2019 6 15)))
+
+    it "reads no comparison, no range and no other spelling of a date" $
+      forM_ [">2019", "=2019", "2018..2019", "2019-6", "june", ""] $ \value ->
+        (value, namedAtom "date" value) `shouldBe` (value, Nothing)
+
     it "parses f-stop atoms" $ do
       namedAtom "f-stop" "2.8" `shouldBe` Just (FStop (OpEq (apertureAt 2.8)))
       namedAtom "f-stop" ">4" `shouldBe` Just (FStop (OpGt (apertureAt 4.0)))
@@ -711,6 +740,7 @@ spec = parallel $ do
         ofFolders = all symbolAsFolders . atomSymbols
     it "shows a search about the folder as a whole alone as folders" $ do
       atomShowsPictures (Year (OpEq 2015)) `shouldBe` False
+      atomShowsPictures (Date (OpEq (fromGregorian 2015 6 1))) `shouldBe` False
       atomShowsPictures spain `shouldBe` False
       -- Alternatives, of which one can find pictures.
       atomShowsPictures (Any [vacation, spain]) `shouldBe` False
@@ -1398,16 +1428,16 @@ spec = parallel $ do
       filter (not . symbolFindsFiles) symbols `shouldBe`
         [ TFClass, TEvent, TEventKind ]
       filter symbolAsFolders symbols `shouldBe`
-        [ TCountry, TProvince, TCity, TLocation, TYear, TFolder, TFClass
+        [ TCountry, TProvince, TCity, TLocation, TYear, TDate, TFolder, TFClass
         , TEvent, TEventKind ]
       filter symbolOrdered symbols `shouldBe`
-        [ TYear, TSeason, TMonth, TDay, TFStop, TShutterSpeed, TIso
+        [ TYear, TSeason, TMonth, TDay, TDate, TFStop, TShutterSpeed, TIso
         , TFocalLength, TPhysicalFocalLength, TRating, TPplCnt, TKwdCnt, TFlashSrc
         , TMegapixels, TEventKind ]
       filter symbolNamedOnly symbols `shouldBe`
-        [ TFStop, TShutterSpeed, TIso, TFocalLength, TPhysicalFocalLength, TProblem
-        , TType, TFileName, TStatus, TFClass, TRating, TPplCnt, TKwdCnt, TFlashSrc
-        , TFlashMode, TMegapixels ]
+        [ TDate, TFStop, TShutterSpeed, TIso, TFocalLength, TPhysicalFocalLength
+        , TProblem, TType, TFileName, TStatus, TFClass, TRating, TPplCnt, TKwdCnt
+        , TFlashSrc, TFlashMode, TMegapixels ]
 
     it "reports atomFindsFiles for events and combinators" $ do
       atomFindsFiles (Event (OpEqual "x")) `shouldBe` False
@@ -1609,11 +1639,12 @@ spec = parallel $ do
           || any (imageSearchFunction atom) (pdImages dir)
     forM_ (map fst (dateAtomGens (return 2020))) $ \name -> do
       let atomOf years = fromMaybe (error name) (lookup name (dateAtomGens years))
-          -- A folder is also of its own year (that of its date).
+          -- A folder is also of its own date, and of the year of it.
           findsAsPictures dir atom =
             folderSearchFunction atom dir `shouldBe`
               (case atom of
                  Year y -> evalNum y (Just (pdYear dir))
+                 Date d -> evalNum d (Just (pdDate dir))
                  _      -> False)
               || any (imageSearchFunction atom) (pdImages dir)
           -- A folder whose name holds a day of a year, which is its
@@ -1645,6 +1676,56 @@ spec = parallel $ do
                             any (imageSearchFunction (Year op)) (pdImages dir)
         in [ (op, folderSearchFunction (Year op) dir) | op <- ops ]
              `shouldBe` [ (op, byPictures op) | op <- ops ]
+    prop "finds by the days of years what the search by those years finds" $
+      -- Every test by year, of the years around those of the pictures,
+      -- with the test by date for the days of the same years.
+      forAll genYearsFolder $ \dir ->
+        let jan y = fromGregorian y 1 1
+            dec y = fromGregorian y 12 31
+            years = [2018 .. 2022]
+            tests = (Year OpNa, Date OpNa) : concat
+              [ [ (Year (OpEq y), Date (OpRange (jan y) (dec y)))
+                , (Year (OpNe y), Any [Date (OpLt (jan y)), Date (OpGt (dec y))])
+                , (Year (OpLt y), Date (OpLt (jan y)))
+                , (Year (OpLe y), Date (OpLe (dec y)))
+                , (Year (OpGe y), Date (OpGe (jan y)))
+                , (Year (OpGt y), Date (OpGt (dec y))) ]
+              | y <- years ]
+              ++ [ (Year (OpRange lo hi), Date (OpRange (jan lo) (dec hi)))
+                 | lo <- years, hi <- years, lo < hi ]
+            found atom = ( folderSearchFunction atom dir
+                         , map (imageSearchFunction atom) (Map.elems (pdImages dir)) )
+        in [ (byYear, found byDate) | (byYear, byDate) <- tests ]
+             `shouldBe` [ (byYear, found byYear) | (byYear, _) <- tests ]
+    it "finds a folder by the days of its pictures, and not by those between them" $ do
+      let day = fromGregorian
+          dir = yearsDir "span" 2000 [withDate 2019 6 1 def, withDate 2019 8 20 def]
+          finds op = folderSearchFunction (Date op) dir
+      finds (OpEq (day 2019 6 1)) `shouldBe` True
+      finds (OpEq (day 2019 8 20)) `shouldBe` True
+      finds (OpEq (day 2019 7 1)) `shouldBe` False
+      finds (OpRange (day 2019 8 1) (day 2019 8 31)) `shouldBe` True
+      finds (OpRange (day 2019 6 2) (day 2019 8 19)) `shouldBe` False
+      finds (OpLt (day 2019 6 1)) `shouldBe` False
+      finds (OpLe (day 2019 6 1)) `shouldBe` True
+      finds (OpGt (day 2019 8 20)) `shouldBe` False
+      finds (OpGe (day 2019 8 20)) `shouldBe` True
+      finds (OpNe (day 2019 6 1)) `shouldBe` True
+      finds OpNa `shouldBe` False
+      -- The day in its name is not its date: its pictures have one.
+      finds (OpEq (day 2000 1 1)) `shouldBe` False
+    it "finds a folder without dated pictures by its own date, and its pictures by none" $ do
+      let day = fromGregorian
+          dir = yearsDir "undated" 2000 [def]
+          own = Date (OpRange (day 2000 1 1) (day 2000 12 31))
+      pdDate dir `shouldBe` day 2000 1 1
+      folderSearchFunction own dir `shouldBe` True
+      folderSearchFunction (Date (OpEq (day 2000 1 1))) dir `shouldBe` True
+      folderSearchFunction (Date (OpEq (day 2000 1 2))) dir `shouldBe` False
+      folderSearchFunction (Date OpNa) dir `shouldBe` True
+      map (imageSearchFunction own) (Map.elems (pdImages dir)) `shouldBe` [False]
+      -- Its own date doesn't count as a picture without one.
+      folderSearchFunction (Date OpNa) (yearsDir "none" 2000 []) `shouldBe` False
     it "finds the pictures of a year between a folder's first and last" $ do
       let full = yearsDir "full" 2000 [ withDate y 6 1 def | y <- [2019, 2020, 2021] ]
           gap = yearsDir "gap" 2000 [ withDate y 6 1 def | y <- [2019, 2021] ]
@@ -1662,6 +1743,8 @@ spec = parallel $ do
                                      , (Nothing, 0) ] } }
       folderSearchFunction (Year (OpEq 2020)) dir `shouldBe` False
       folderSearchFunction (Year OpNa) dir `shouldBe` False
+      folderSearchFunction (Date (OpEq (fromGregorian 2020 7 18))) dir `shouldBe` False
+      folderSearchFunction (Date OpNa) dir `shouldBe` False
       folderSearchFunction (Season Summer) dir `shouldBe` False
       folderSearchFunction (Month MonthUnknown) dir `shouldBe` False
       folderSearchFunction (Day Saturday) dir `shouldBe` False
@@ -1912,6 +1995,7 @@ spec = parallel $ do
           yearStats repo `shouldBe` computePicStats (\i -> [imageYear i]) repo
           seasonStats repo `shouldBe` computePicStats (\i -> [picSeason i]) repo
           monthStats repo `shouldBe` computePicStats (\i -> [picMonth i]) repo
+          dateStats repo `shouldBe` computePicStats (\i -> [picMonthOfYear i]) repo
           -- A picture without a date counts once.
           dayStats repo `shouldBe`
             computePicStats (\i -> maybe [Nothing]
@@ -1925,6 +2009,23 @@ spec = parallel $ do
     it "counts a picture without a date once by day" $ do
       let dir = picDirWith "u" [mkImg "u.jpg" "u" def]
       dayStats (testRepo [dir]) `shouldBe` Map.singleton Nothing 1
+    it "lists the dates by month, in their order, under the month's name" $ do
+      let dir = picDirWith "d" [ mkImg (tshow n <> ".jpg") "d" exif
+                               | (n, exif) <- zip [1 :: Int ..]
+                                   [ withDate 2019 7 2 def, withDate 2019 6 1 def
+                                   , def, withDate 2019 6 30 def
+                                   , withDate 2018 12 31 def ] ]
+      getAtoms TDate (testRepo [dir]) `shouldBe`
+        [ (Nothing, Nothing, "", 1)
+        , (Just "2018-12", Just "December 2018", "", 1)
+        , (Just "2019-06", Just "June 2019", "", 2)
+        , (Just "2019-07", Just "July 2019", "", 1) ]
+    prop "finds the pictures that each row of the list of dates counts" $
+      forAll (genDateRepo (oneof [pooledDay, anyDay])) $ \repo ->
+        forM_ (getAtoms TDate repo) $ \(key, _, _, counted) -> do
+          let atom = maybe (buildMissingAtom TDate) (buildAtom TDate) key
+              found a = toInteger (Map.size (fst (buildImageMap a repo)))
+          (key, found <$> atom) `shouldBe` (key, Just counted)
 
   describe "statistics of camera settings, ratings and flash" $ do
     let genStatsRepo genExif = do

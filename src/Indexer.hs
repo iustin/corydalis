@@ -56,6 +56,7 @@ module Indexer ( Symbol(..)
                , notAtom
                , makeFuzzy
                , numRange
+               , daysOfDate
                , buildImageMap
                , atomIsAboutFiles
                , imagesShownForAtom
@@ -87,6 +88,7 @@ module Indexer ( Symbol(..)
                , yearStats
                , monthStats
                , dayStats
+               , dateStats
                , computePicStats
                , flashStats
                , folderMayMatch
@@ -110,8 +112,10 @@ import           Data.Text                   (Text)
 import qualified Data.Text                   as Text
 import           Data.Text.Short             (ShortText)
 import qualified Data.Text.Short             as TS
-import           Data.Time.Calendar          (Day, toGregorian)
+import           Data.Time.Calendar          (Day, dayPeriod, toGregorian)
+import           Data.Time.Calendar.Month    (Month)
 import           Data.Time.Calendar.WeekDate (toWeekDate)
+import           Data.Time.Format            (defaultTimeLocale, formatTime)
 import           Data.Time.LocalTime
 import           Formatting
 import           Yesod                       (PathPiece (..))
@@ -124,6 +128,7 @@ import           Exif.Exposure
 import           Exif.MegapixelCount
 import           Exif.StepGroup
 import           Indexer.Atom
+import           Indexer.DateValue
 import           Repository
 import           Repository.State
 import           Repository.ValueIndex
@@ -144,6 +149,7 @@ data Symbol = TCountry
             | TSeason
             | TMonth
             | TDay
+            | TDate
             | TCamera
             | TLens
             | TFStop
@@ -217,6 +223,11 @@ data AtomBuilder where
   -- in lower case and in the order in which to offer them; the parser
   -- reads each of them, and may read other spellings too.
   ChoiceAtoms :: [Text] -> (Text -> Maybe v) -> (v -> Atom) -> AtomBuilder
+  -- | From a comparison of days. The text of a value is a date: a
+  -- year, a month or a day ('DateValue'), which stands for all its
+  -- days. The caller picks what to compare with: the date's first
+  -- day, its last day, or the range of both ('daysOfDate').
+  DateAtoms :: (NumOp Day -> Atom) -> AtomBuilder
 
 -- | What defines a symbol, apart from the code that evaluates,
 -- describes and lists its atoms. Each symbol has one definition
@@ -243,12 +254,12 @@ data SymbolDef = SymbolDef
   , sdAsFolders  :: !Bool
     -- ^ Whether a search by the symbol alone is shown as folders: the
     -- symbol is about the folder as a whole, about what its pictures
-    -- mostly share (where and in which year it was, the event, the
-    -- folder itself and its class), and not about the single shot
-    -- (who is in it, its keywords and rating, the season, the month
-    -- and the day, the camera and its settings, the file). A search
-    -- with a term about the shot is shown as pictures, see
-    -- 'atomShowsPictures'.
+    -- mostly share (where, in which year and on which dates it was,
+    -- the event, the folder itself and its class), and not about the
+    -- single shot (who is in it, its keywords and rating, the season,
+    -- the month and the day of any year, the camera and its settings,
+    -- the file). A search with a term about the shot is shown as
+    -- pictures, see 'atomShowsPictures'.
   , sdOrdered    :: !Bool
     -- ^ Whether the symbol's values have an order of their own (as
     -- numbers do), in which the list of its values stays; the list of
@@ -440,6 +451,21 @@ symbolDef TDay = SymbolDef
                      , "weekend" ]
                      parseDay Day
   , sdMissing    = Just (Day DayUnknown, "taken on an unknown day")
+  }
+symbolDef TDate = SymbolDef
+  { sdName       = "date"
+  , sdPathPiece  = "dates"
+  , sdPlural     = "dates"
+  , sdHeading    = "Dates"
+  , sdSearchBy   = "date, as a day, a month or a year"
+  , sdFindsFiles = True
+  -- As the year: a span of days is about the occasion, and a folder
+  -- is found by its own date as well.
+  , sdAsFolders  = True
+  , sdOrdered    = True
+  , sdNamedOnly  = True
+  , sdAtoms      = DateAtoms Date
+  , sdMissing    = Just (Date OpNa, "does not have date information")
   }
 symbolDef TCamera = SymbolDef
   { sdName       = "camera"
@@ -803,17 +829,20 @@ builderWords :: AtomBuilder -> [Text]
 builderWords (TextAtoms _)             = []
 builderWords (NumberAtoms _ _)         = []
 builderWords (ChoiceAtoms offered _ _) = offered
+builderWords (DateAtoms _)             = []
 
 -- | Builds the atom of a symbol for a value as the lists of the
 -- symbol's values have it (see 'getAtoms'): the whole text of a text
 -- symbol, whatever its characters; a number, or a comparison with one
--- or a range of them (see 'numParser'); one of a fixed set of values.
+-- or a range of them (see 'numParser'); one of a fixed set of values;
+-- a date, for all its days.
 buildAtom :: Symbol -> Text -> Maybe Atom
 buildAtom s v =
   case symbolAtoms s of
     TextAtoms atom            -> Just (atom (OpEqual (TS.fromText v)))
     NumberAtoms number atom   -> atom <$> numParser number v
     ChoiceAtoms _ choice atom -> atom <$> choice v
+    DateAtoms atom            -> atom . daysOfDate <$> readDateValue v
 
 -- | What the values of a symbol are called, within a sentence (e.g.
 -- "countries").
@@ -1009,6 +1038,9 @@ folderSearchFunction (Caption c) =
 folderSearchFunction (Year y) =
   folderYearMatches y
 
+folderSearchFunction (Date d) =
+  folderDateMatches d
+
 folderSearchFunction (Season s) =
   folderDaysMatch (seasonMatches s)
 
@@ -1133,6 +1165,9 @@ imageSearchFunction (Caption c) =
 imageSearchFunction (Year year) =
   yearMatches year . pictureDay
 
+imageSearchFunction (Date d) =
+  evalNum d . pictureDay
+
 imageSearchFunction (Season s) =
   seasonMatches s . pictureDay
 
@@ -1251,6 +1286,7 @@ atomParts (Year v)                 = SymbolValue TYear v
 atomParts (Season v)               = SymbolValue TSeason v
 atomParts (Month v)                = SymbolValue TMonth v
 atomParts (Day v)                  = SymbolValue TDay v
+atomParts (Date v)                 = SymbolValue TDate (DateSearch v)
 atomParts (Camera v)               = SymbolValue TCamera v
 atomParts (Lens v)                 = SymbolValue TLens v
 atomParts (FStop v)                = SymbolValue TFStop v
@@ -1409,6 +1445,9 @@ getAtoms TYear         = toTextBuilder . yearStats
 getAtoms TSeason       = toTextBuilder . seasonStats
 getAtoms TDay          = toTextBuilder . dayStats
 getAtoms TMonth        = toTextBuilder . monthStats
+getAtoms TDate         =
+  gaBuilder (showDateValue . MonthValue)
+            (Text.pack . formatTime defaultTimeLocale "%B %Y") . dateStats
 getAtoms TProblem      = stBuilder . repoProblems
 getAtoms TType         = toTextBuilder . typeStats
 getAtoms TFolder       = stBuilder .
@@ -1506,6 +1545,12 @@ seasonStats = dayStatsBy $ \d -> [d >>= daySeason]
 monthStats :: Repository -> NameStats MonthOp
 monthStats = dayStatsBy $ \d -> [d >>= dayMonth]
 
+-- | The statistics of the dates, by month: the list of every day of
+-- a library would be long. A month is a date too, so the search for
+-- a row's month finds the pictures that the row counts.
+dateStats :: Repository -> NameStats Month
+dateStats = dayStatsBy $ \d -> [dayPeriod <$> d]
+
 -- | Day statistics: a dated picture counts for its weekday, for the
 -- weekend or the week, and for its day of the month, and a picture
 -- without a date once.
@@ -1527,8 +1572,9 @@ flashStats = statsBy values . gExifFlashSrc . repoExif
     values Nothing                    = [Nothing]
 
 -- | The day on which a picture was taken, in its local time: what the
--- searches and statistics by year, season, month and day read, from
--- the picture or from the exif statistics (see 'gExifDays').
+-- searches and statistics by year, season, month, day and date
+-- read, from the picture or from the exif statistics (see
+-- 'gExifDays').
 pictureDay :: Image -> Maybe Day
 pictureDay = fmap localDay . exifLocalCreateDate . imgExif
 
@@ -1598,6 +1644,23 @@ folderYearMatches op@(OpRange lo hi) = \dir ->
      (start < lo && hi < end && inDays dir)
   where inDays = folderDaysMatch (yearMatches op)
 folderYearMatches OpNa     = folderDaysMatch (yearMatches OpNa)
+
+-- | Whether a folder's own day ('pdDate') passes a test by date, or
+-- the day of one of its pictures does. A folder without a dated
+-- picture is found by its own day. 'folderYearMatches' does the same
+-- for the year, so a search by the days of a year finds the folders
+-- that the search by that year finds. Every folder has a day of its
+-- own, so the test for what has no date ('OpNa') is met by the
+-- pictures alone.
+folderDateMatches :: NumOp Day -> PicDir -> Bool
+folderDateMatches op dir =
+  matches (Just (pdDate dir)) || folderDaysMatch matches dir
+  where matches = evalNum op
+
+-- | The search for the days of a date: one day, or the range from
+-- its first day to its last.
+daysOfDate :: DateValue -> NumOp Day
+daysOfDate date = numRange (firstDay date) (lastDay date)
 
 -- | Whether one of the days of a folder's pictures (see 'gExifDays')
 -- passes a test, a picture without a date counting as 'Nothing'.
@@ -1697,18 +1760,19 @@ showMedia MediaUnknown = "unknown"
 -- text: what the atom says, apart from any notation that writes it.
 data ValueSearch
   = ValueIs Text
-    -- ^ The value itself: a whole text, a number, or one of a fixed
-    -- set of values.
+    -- ^ The value itself: a whole text, a number, a date, or one of
+    -- a fixed set of values.
   | ValueHolds Text
     -- ^ A text that holds this one.
   | ValueOther Text
-    -- ^ A number other than this one.
+    -- ^ A number or a day other than this one.
   | ValueBelow Text
   | ValueAtMost Text
   | ValueAtLeast Text
   | ValueAbove Text
   | ValueWithin Text Text
-    -- ^ A number from the first to the second, both included.
+    -- ^ A number or a date from the first to the second, both
+    -- included.
   | ValueMissing
     -- ^ No value at all.
   deriving (Show, Eq)
@@ -1732,6 +1796,30 @@ instance (ToText a) => AtomValue (NumOp a) where
   valueSearch (OpGt v)        = ValueAbove (toText v)
   valueSearch (OpRange lo hi) = ValueWithin (toText lo) (toText hi)
   valueSearch OpNa            = ValueMissing
+
+-- | A search by date, as the value of its atom: a comparison with
+-- days, which is written with dates (see 'writtenDays').
+newtype DateSearch = DateSearch (NumOp Day)
+
+-- | Each comparison is written with the widest date that means it,
+-- whose text is the shortest. @>=@ and @<@ name the date that starts
+-- on their day: its year, its month or the day itself
+-- ('valueStartingOn'). @<=@ and @>@ name the date that ends on their
+-- day ('valueEndingOn'). A range is one date when its days are
+-- exactly a year, a month or a day, and two dates otherwise.
+instance AtomValue DateSearch where
+  valueSearch (DateSearch search) = case search of
+    OpEq day        -> ValueIs (written (DayValue day))
+    OpNe day        -> ValueOther (written (DayValue day))
+    OpLt day        -> ValueBelow (written (valueStartingOn day))
+    OpLe day        -> ValueAtMost (written (valueEndingOn day))
+    OpGe day        -> ValueAtLeast (written (valueStartingOn day))
+    OpGt day        -> ValueAbove (written (valueEndingOn day))
+    OpRange from to -> case writtenDays from to of
+      OneValue date      -> ValueIs (written date)
+      TwoValues low high -> ValueWithin (written low) (written high)
+    OpNa            -> ValueMissing
+    where written = showDateValue
 
 instance AtomValue MediaType where
   valueSearch = ValueIs . showMedia
@@ -1880,6 +1968,7 @@ folderMayMatch a@(Year _)     = folderSearchFunction a
 folderMayMatch a@(Season _)   = folderSearchFunction a
 folderMayMatch a@(Month _)    = folderSearchFunction a
 folderMayMatch a@(Day _)      = folderSearchFunction a
+folderMayMatch a@(Date _)     = folderSearchFunction a
 folderMayMatch a@(Camera _)   = folderSearchFunction a
 folderMayMatch a@(Lens _)     = folderSearchFunction a
 folderMayMatch a@(FStop _)    = folderSearchFunction a
@@ -1994,6 +2083,7 @@ libraryHasValue repo = has
     has (Season _)       = Nothing
     has (Month _)        = Nothing
     has (Day _)          = Nothing
+    has (Date _)         = Nothing
     has (FStop _)        = Nothing
     has (ShutterSpeed _) = Nothing
     has (Iso _)          = Nothing

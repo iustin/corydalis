@@ -162,6 +162,7 @@ getSearchHelpR = do
       valuesWord ValuesAreText    = "text"
       valuesWord ValuesAreNumbers = "numbers"
       valuesWord ValuesAreFixed   = "its own words"
+      valuesWord ValuesAreDates   = "dates"
   defaultLayout $ do
     setHtmlTitle "how to write a search"
     $(widgetFile "searchhelp")
