@@ -169,6 +169,7 @@ library:
     - Import.NoFoundation
     - Indexer
     - Indexer.Atom
+    - Indexer.CalendarDay
     - Indexer.DateValue
     - Model
     - Pics
