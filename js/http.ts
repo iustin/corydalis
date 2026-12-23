@@ -59,6 +59,11 @@ export type RequestEnv = {
   pageUrl?: string;
   /** Returns the CSRF token; defaults to the one in the page. */
   csrfToken?: () => string | null;
+  /**
+   * Stops the request when aborted. The request then fails as any other
+   * does: the signal tells that it was stopped on purpose.
+   */
+  signal?: AbortSignal;
 };
 
 function errorText(err: unknown): string {
@@ -121,7 +126,9 @@ export async function requestJSON<T>(
   url: string,
   env: RequestEnv = {},
 ): Promise<T> {
-  const response = await send(method, url, 'application/json', env);
+  const response = await send(method, url, 'application/json', env, {
+    signal: env.signal,
+  });
   try {
     return (await response.json()) as T;
   } catch (err) {
@@ -133,12 +140,6 @@ export async function requestJSON<T>(
 export function getJSON<T>(url: string, env: RequestEnv = {}): Promise<T> {
   return requestJSON<T>('GET', url, env);
 }
-
-/** Dependencies of getPagePart: those of a request, and a way to stop it. */
-export type PagePartEnv = RequestEnv & {
-  /** Stops the request when aborted. */
-  signal?: AbortSignal;
-};
 
 /**
  * Gets a part of a page: HTML that a script puts into the page it runs
@@ -156,7 +157,7 @@ export type PagePartEnv = RequestEnv & {
  */
 export async function getPagePart(
   url: string,
-  env: PagePartEnv = {},
+  env: RequestEnv = {},
 ): Promise<string> {
   const { signal } = env;
   try {

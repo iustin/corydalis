@@ -153,6 +153,23 @@ describe('requestJSON', () => {
     );
   });
 
+  it('can be stopped', async () => {
+    const stop = new AbortController();
+    // Fails when the signal is aborted, as the browser's fetch does.
+    const fetch = ((_url: string, init?: RequestInit) =>
+      new Promise((_resolve, reject) => {
+        init?.signal?.addEventListener('abort', () =>
+          reject(new DOMException('stopped', 'AbortError')),
+        );
+      })) as typeof globalThis.fetch;
+    const reply = getJSON('/x', { fetch, pageUrl: PAGE, signal: stop.signal });
+    stop.abort();
+    await assert.rejects(
+      reply,
+      (err) => err instanceof RequestError && err.status === 0,
+    );
+  });
+
   it("defaults to the page's token and the browser's fetch", async (t) => {
     const doc = new JSDOM('<meta name="csrf-token" content="t1">', {
       url: PAGE,
