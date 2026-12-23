@@ -82,10 +82,13 @@ import           Yesod.Core.Unsafe              (fakeHandlerGetLogger)
 import           Yesod.Default.Config2          (loadYamlSettings,
                                                  makeYesodLogger, useEnv)
 import           Yesod.Test                     as X
+import           Yesod.Test.Internal.SIO        (getSIO, putSIO)
 import           Utils.Notices                  (Notice, noticesJson)
 import           Utils.Timestamp                (Timestamp (..))
 
 import qualified Control.Exception              as E
+import           Data.Aeson                     (Object, Value (..))
+import qualified Data.Aeson.KeyMap              as KeyMap
 import qualified Data.ByteString                as BS
 import qualified Data.ByteString.Char8          as BS8
 import qualified Data.Char                      as Char
@@ -104,7 +107,7 @@ import           Data.Time                      (LocalTime (..),
                                                  utc)
 import qualified Data.Text.Short                as TS
 import           Formatting
-import           Network.Wai.Test               (simpleHeaders)
+import           Network.Wai.Test               (SResponse (..))
 import           Data.Time.Clock.POSIX          (POSIXTime)
 import qualified System.Posix.Files             as Files
 import           System.Posix.Types             (FileOffset)
@@ -525,6 +528,34 @@ checkSearchBoxes expected = do
   boxes <- htmlQuery "form[action$=/search] input[name=q]"
   liftIO $ concatMap (attribute "value" . fromDocument . parseLBS) boxes
     `shouldBe` expected
+
+-- | Asks for a part of a page, as a script does (see
+-- 'Handler.Utils.partReply').
+requestPart :: Route App -> [(Text, Text)] -> YesodExample App ()
+requestPart route params = request $ do
+  setUrl (route, params)
+  addRequestHeader ("Accept", "application/json")
+
+-- | Gets a part of a page, as a script does, and returns the fields of
+-- the reply. The part's HTML then takes the place of the reply's body,
+-- so that the checks of a page's HTML apply to it: inside an element, as
+-- it will be in the page, since a query finds only what is inside of the
+-- outermost one.
+getPart :: HasCallStack => Route App -> [(Text, Text)]
+        -> YesodExample App Object
+getPart route params = do
+  requestPart route params
+  statusIs 200
+  fields <- requireJSONResponse
+  html <- case KeyMap.lookup "html" fields of
+    Just (String html) -> return html
+    _ -> liftIO . E.throwIO . userError $
+           "The reply has no HTML: " ++ show fields
+  let body = fromStrict . encodeUtf8 $ "<main>" <> html <> "</main>"
+      showPart r = r { simpleBody = body }
+  state <- getSIO
+  putSIO state { yedResponse = showPart <$> yedResponse state }
+  return fields
 
 -- | Sends the CSRF token as a header, as the frontend code does.
 addCsrfHeader :: Text -> RequestBuilder App ()

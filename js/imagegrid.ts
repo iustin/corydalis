@@ -15,10 +15,9 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 */
 
-// The image grid's entry point: sets up the grid (js/grid.ts) with its
-// library, once the page is ready.
+// The image grid's entry point: sets up the grid (js/grid.ts) once the
+// page is ready.
 
-import InfiniteScroll from 'infinite-scroll';
 import { setupImageGrid } from './grid';
 import { setupLiveUpdates } from './live-update';
 import { showPageNotices } from './notices';
@@ -34,8 +33,4 @@ setupRescanForms({ notify });
 setupSearchSuggestions();
 setupLiveUpdates(document, { notify });
 
-whenReady(() =>
-  setupImageGrid({
-    infiniteScroll: (element, options) => new InfiniteScroll(element, options),
-  }),
-);
+whenReady(() => setupImageGrid());

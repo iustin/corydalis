@@ -18,19 +18,23 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // The image grid of the browse page: rows of pictures laid out by the
 // style sheet (see the .grid rules in css/basic.css). The script only
 // corrects wrong aspect ratios, loads further pages, and keeps the
-// address at the page being looked at. The library
-// (Infinite Scroll) is passed in by js/imagegrid.ts, so that the tests
-// can run this without a browser.
+// address at the page being looked at.
 
-import type InfiniteScroll from 'infinite-scroll';
+// With the extension, as the unit tests run this file directly in Node.
+import { type RequestEnv, getJSON } from './http.ts';
 
-/** The library used by the grid. */
-export type GridLibs = {
-  /** Creates the infinite scrolling. */
-  infiniteScroll: (
-    element: Element,
-    options: InfiniteScroll.Options,
-  ) => Pick<InfiniteScroll, 'on' | 'pageIndex' | 'loadNextPage'>;
+/** Dependencies of the grid, replaceable in the tests. */
+export type GridEnv = {
+  /** For the requests to the server. */
+  request?: RequestEnv;
+};
+
+/** A further page of the grid, as the server sends it (`getGridPageR`). */
+export type GridPage = {
+  /** The HTML of the page's items. */
+  html: string;
+  /** Where the page after it is; null if this is the last one. */
+  next: string | null;
 };
 
 /** The grid settings, from the boot element. */
@@ -38,50 +42,38 @@ export type GridSettings = {
   /** The URL of the first page. */
   pathUrl: string;
   /**
-   * The URL of the first page alone, for the script: an address of its
-   * own, which a browser never loads as a document, so that it can't
-   * answer the script's request with a document it kept (with all the
-   * pages up to that one).
+   * Where the page after the document's last one is; null if there is
+   * none (as `next` in `GridPage`).
    */
-  onePageUrl: string;
+  nextPage: string | null;
   /**
    * The index of the page in the address: the last page the document
    * has (unless it is past the last page of the search).
    */
   pageIndex: number;
-  /** The index of the first page the document has. */
-  firstPage: number;
   /** The number of images in the document. */
   initialCount: number;
   /** The number of images of a page (0 if unknown). */
   pageSize: number;
-  debug: boolean;
 };
 
 /** Reads the grid settings from the boot element's data attributes. */
 export function gridSettings(boot: HTMLElement): GridSettings {
   return {
     pathUrl: boot.dataset.pathUrl || '',
-    onePageUrl: boot.dataset.onePageUrl || '',
+    nextPage: boot.dataset.nextPage || null,
     pageIndex: parseInt(boot.dataset.pageIndex || '0', 10),
-    firstPage: parseInt(boot.dataset.firstPage || '0', 10),
     initialCount: parseInt(boot.dataset.initialCount || '0', 10),
     pageSize: parseInt(boot.dataset.pageSize || '0', 10),
-    debug: boot.dataset.debug === 'true',
   };
 }
 
 /**
- * Returns the path template of the pages: the URL of the first page,
- * with `{{#}}` for the page number.
+ * The address of the grid up to the page with the given index, from the
+ * one of its first page.
  */
-export function pagePathTemplate(pathUrl: string): string {
-  return pathUrl.replace('/0?', '/{{#}}?');
-}
-
-/** The address of the grid up to the page with the given index. */
 export function pageAddress(pathUrl: string, index: number): string {
-  return pagePathTemplate(pathUrl).replace('{{#}}', `${index}`);
+  return pathUrl.replace('/0?', `/${index}?`);
 }
 
 /**
@@ -92,9 +84,8 @@ export type PageStart = { item: Element; path: string };
 
 /**
  * Returns the starts of the pages in a grid as the server sends it: the
- * pages from the document's first one (the first page of the search,
- * for a document loaded by a browser) to the one in the address, in
- * order. Without a page size, the grid counts as one page.
+ * pages from the first one to the one in the address, in order. Without
+ * a page size, the grid counts as one page.
  */
 export function pageStarts(grid: Element, settings: GridSettings): PageStart[] {
   const pathOf = (index: number) => pageAddress(settings.pathUrl, index);
@@ -109,7 +100,7 @@ export function pageStarts(grid: Element, settings: GridSettings): PageStart[] {
   for (let i = 0; i < items.length; i += size) {
     starts.push({
       item: items[i],
-      path: pathOf(settings.firstPage + i / size),
+      path: pathOf(i / size),
     });
   }
   return starts;
@@ -139,9 +130,6 @@ export function pageInView(
  * browsers limit how often a page changes its address.
  */
 const ADDRESS_DELAY = 150;
-
-/** The link to the next page, in a page that has one. */
-const NEXT_PAGE = '.pagination-next';
 
 /**
  * How much of the grid is kept loaded below the window, in window
@@ -174,11 +162,50 @@ export function fixAspectRatio(img: HTMLImageElement): void {
   item.style.setProperty('--ar', actual.toFixed(4));
 }
 
+/** What the grid says about its further pages, by the element saying it. */
+const MESSAGES = {
+  loading: '.grid-loading',
+  end: '.grid-end',
+  failed: '.grid-failed',
+};
+
+/** Shows one of the messages of the grid, or none, and hides the others. */
+function showMessage(doc: Document, shown?: keyof typeof MESSAGES): void {
+  for (const [message, selector] of Object.entries(MESSAGES)) {
+    const element = doc.querySelector<HTMLElement>(selector);
+    if (element) element.hidden = message !== shown;
+  }
+}
+
+/**
+ * Gets a further page of the grid: its items, and where the page after
+ * it is.
+ *
+ * @throws RequestError if the request fails
+ * @throws TypeError if the reply isn't a page of the grid
+ */
+async function getGridPage(
+  url: string,
+  doc: Document,
+  env: GridEnv,
+): Promise<{ items: Element[]; next: string | null }> {
+  const { html, next } = await getJSON<GridPage>(url, env.request);
+  if (typeof html !== 'string' || (next !== null && typeof next !== 'string')) {
+    throw new TypeError('Not a page of the grid');
+  }
+  const holder = doc.createElement('template');
+  holder.innerHTML = html;
+  return { items: [...holder.content.children], next };
+}
+
 /**
  * Sets up the image grid of the page, if it has one, updating the image
  * count (in the `howmany` element) as further pages are loaded.
  */
-export function setupImageGrid(libs: GridLibs, doc: Document = document): void {
+export function setupImageGrid(
+  env: GridEnv = {},
+  doc: Document = document,
+): void {
   const bootdiv = doc.getElementById('boot');
   if (!bootdiv) return;
   const settings = gridSettings(bootdiv);
@@ -211,11 +238,6 @@ export function setupImageGrid(libs: GridLibs, doc: Document = document): void {
   // the grid up to that page, which the browser can scroll to where it
   // was, as the rows have their place before the pictures load. The
   // address is set without its origin, so always within this site.
-  //
-  // (The library can follow the pages itself, its history option, but
-  // it takes the document it started with as one page, and expects a
-  // server that answers an address with that page alone: it scrolls
-  // the window before leaving the page, to where that page would be.)
   const view = doc.defaultView;
   const starts = pageStarts(gridElement, settings);
   // Set below, if the page has a window.
@@ -254,41 +276,61 @@ export function setupImageGrid(libs: GridLibs, doc: Document = document): void {
     );
   }
 
-  // The page shown is the last one: nothing more to load. The library
-  // can't tell: it looks for the link to the next page (checkLastPage)
-  // only in the pages it loads, so it would ask for one more page, as
-  // soon as the end of the grid is near (see loadAhead; right away for a
-  // short grid). Without the library, the page's own "no more images"
-  // stays (see hideNav).
-  if (!doc.querySelector(NEXT_PAGE)) return;
+  // Where the next page is: null after the last one, and after a failed
+  // load. If the page shown is the last one, there is nothing to load,
+  // and the page's own "no more images" stays, as it also does without
+  // this script.
+  let next = settings.nextPage;
+  if (next === null) return;
+  const pagination = doc.querySelector<HTMLElement>('.pagination');
+  if (pagination) pagination.hidden = true;
 
-  const infScroll = libs.infiniteScroll(gridElement, {
-    // The pages alone: the address in pathUrl has all the pages up to
-    // the one asked for.
-    path: pagePathTemplate(settings.onePageUrl),
-    append: '.grid-item',
-    fetchOptions: {
-      // A redirect counts as a failed request. Followed, it would lead
-      // to a page without images, which would count as the last page:
-      // the grid would say "no more images". The server answers a
-      // request for a page with 401 once the session has ended (see
-      // `isPagePart` in `src/Foundation.hs`), so this is a second guard.
-      redirect: 'error',
-    },
-    // The script keeps the address itself (see above).
-    history: false,
-    checkLastPage: NEXT_PAGE,
-    // The script says when to load a page (see loadAhead).
-    loadOnScroll: false,
-    hideNav: '.pagination',
-    // Shows the loading, last page and error messages from the template.
-    status: '.page-load-status',
-    debug: settings.debug,
-  });
-  // The last page of the document: the library only finds it in the
-  // address if that looks exactly like the path above, which a
-  // hand-written query might not.
-  infScroll.pageIndex = settings.pageIndex;
+  let pageIndex = settings.pageIndex;
+  let loading = false;
+
+  const addPage = (items: Element[]) => {
+    gridElement.append(...items);
+    pageIndex += 1;
+    count += items.length;
+    if (howmany) {
+      howmany.textContent = count.toString();
+    }
+    console.log('now viewing', count);
+    if (items.length === 0) return;
+    const [item] = items;
+    // The grid's address up to that page, not the one the page came
+    // from, which has that page alone.
+    starts.push({ item, path: pageAddress(settings.pathUrl, pageIndex) });
+    // A page added in the window (the scrolling got to the end of the
+    // grid before it, or the window is taller than the grid) is now the
+    // last one in view, without any scrolling for the address to
+    // follow. One added below the window changes nothing: on a reload,
+    // the browser may not have scrolled the window back to where it was
+    // yet, which would take the address back to the first page.
+    if (view && item.getBoundingClientRect().top < view.innerHeight) {
+      followAddress();
+    }
+  };
+
+  const loadPage = async (url: string): Promise<void> => {
+    loading = true;
+    showMessage(doc, 'loading');
+    try {
+      const page = await getGridPage(url, doc, env);
+      addPage(page.items);
+      next = page.next;
+      showMessage(doc, next === null ? 'end' : undefined);
+    } catch (err) {
+      // Nothing more is asked for until the grid is loaded again, as the
+      // message says: e.g. the session has ended, which only a reload
+      // (and a login) mends.
+      next = null;
+      showMessage(doc, 'failed');
+      console.error('Failed to load more images from', url, err);
+    }
+    loading = false;
+    loadAhead();
+  };
 
   // Loads another page when less than LOAD_AHEAD window heights of the
   // grid are left below the window, so that the page is there before
@@ -305,54 +347,12 @@ export function setupImageGrid(libs: GridLibs, doc: Document = document): void {
   // other proportions than declared) and when the window changes size.
   // Does nothing while a page is loading, after the last one, or after
   // a failed load.
-  //
-  // The library can load on scrolling itself, but only at a distance in
-  // pixels from the end of the grid (its scrollThreshold, 400 by
-  // default, less than a window), and its option for filling the window
-  // at the start (prefill) doesn't show the loading message: it starts
-  // loading before the part showing the messages is set up, and hides
-  // the message again as each page is added.
   loadAhead = () => {
-    if (!view) return;
+    if (!view || loading || next === null) return;
     const below = gridElement.getBoundingClientRect().bottom - view.innerHeight;
-    if (below < LOAD_AHEAD * view.innerHeight) void infScroll.loadNextPage();
+    if (below < LOAD_AHEAD * view.innerHeight) void loadPage(next);
   };
   view?.addEventListener('resize', loadAhead);
   view?.addEventListener('scroll', loadAhead, { passive: true });
-
-  // Failed page loads are reported via this event (the library catches
-  // the errors itself, so the loading promises never reject). There is
-  // a response only if the server answered, with an error.
-  infScroll.on('error', (error, path, response?: Response) => {
-    const status = response ? `(status ${response.status})` : '';
-    console.error('Failed to load more images from', path, status, error);
-  });
-  infScroll.on('append', (response, path, items) => {
-    count = count + items.length;
-    if (howmany) {
-      howmany.textContent = count.toString();
-    }
-    console.log('now viewing', count);
-    // The grid's address up to that page, not the one the page came
-    // from (see onePageUrl); the library has counted the page by now.
-    if (items[0]) {
-      const item = items[0] as Element;
-      starts.push({
-        item,
-        path: pageAddress(settings.pathUrl, infScroll.pageIndex),
-      });
-      // A page added in the window (the scrolling got to the end of the
-      // grid before it, or the window is taller than the grid) is now
-      // the last one in view, without any scrolling for the address to
-      // follow. One added below the window changes nothing: on a reload,
-      // the browser may not have scrolled the window back to where it
-      // was yet, which would take the address back to the first page.
-      if (view && item.getBoundingClientRect().top < view.innerHeight) {
-        followAddress();
-      }
-    }
-    loadAhead();
-  });
-  // Now that the handlers above are in place.
   loadAhead();
 }

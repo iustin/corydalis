@@ -64,7 +64,7 @@ getWithReferer route referer = request $ do
 htmlPages :: [Route App]
 htmlPages = [ HomeR, CurateR, FlaggedImagesR, CameraStatsR, LensStatsR
             , SettingsR, AboutR, StatusR, ListFoldersR, ListImagesR
-            , BrowseFoldersR, BrowseImagesR 0, GridPageR 0, SearchHelpR
+            , BrowseFoldersR, BrowseImagesR 0, SearchHelpR
             , AuthR LoginR
             ]
 

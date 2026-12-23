@@ -4,10 +4,8 @@
 
 <div #boot
   data-path-url="@?{(BrowseImagesR 0, params)}"
-  data-one-page-url="@?{(GridPageR 0, params)}"
+  :hasNext:data-next-page="@?{(GridPageR nextPage, params)}"
   data-page-index=#{page}
-  data-first-page=#{firstPage}
-  data-debug=#{debug}
   data-initial-count=#{length elems}
   data-page-size=#{pageSize}
   />
@@ -30,21 +28,21 @@
 
        ^{imageGrid config params elems}
 
-       <div .page-load-status .mt-3>
-         <div .infinite-scroll-request .alert .alert-info .py-2>
-           <span .spinner-border .spinner-border-sm .me-2 aria-hidden="true">
-           Loading more images...
-         <div .infinite-scroll-last .alert .alert-secondary .py-2>
-           No more images
-         <div .infinite-scroll-error .alert .alert-danger .py-2>
-           <i .fa-solid .fa-triangle-exclamation .me-2>
-           Failed to load more images; reload the page to try again.
+       $# The script (js/grid.ts) shows one of these at a time.
+       <div .grid-loading .alert .alert-info .mt-3 .py-2 hidden>
+         <span .spinner-border .spinner-border-sm .me-2 aria-hidden="true">
+         Loading more images...
+       <div .grid-end .alert .alert-secondary .mt-3 .py-2 hidden>
+         No more images
+       <div .grid-failed .alert .alert-danger .mt-3 .py-2 hidden>
+         <i .fa-solid .fa-triangle-exclamation .me-2>
+         Failed to load more images; reload the page to try again.
 
        <div .card .pagination>
          <div .card-body>
-           $if null remElems
-             No more images
-           $else
+           $if hasNext
              <a .pagination-next href="@?{(BrowseImagesR nextPage, params)}">load more images</a>
+           $else
+             No more images
    $else
      ^{noImageSearchPossible search_string}
