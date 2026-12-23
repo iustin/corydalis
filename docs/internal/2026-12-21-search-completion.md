@@ -169,13 +169,13 @@ for a visitor who may ask for suggestions (`maySuggest` in
 from there would be refused.
 
 **Without a login.** A visitor who must log in first gets 401 from
-the address, and no redirect to the login page (`isPagePart` in
-`Foundation`). When a request for a page is redirected to the login
-page, the server stores the request's address as the place to go to
-after the login. A visitor whose session ended while a search box
-was open would then land on the bare list after logging in again.
-The image grid's script asks for its further pages the same way
-(`GridPageR`), and had this fault: those requests get 401 now too.
+the address, and no redirect to the login page, as the script asks for
+JSON. A request for HTML would be redirected, and the server would
+remember its address as the place to go to after the login: a visitor
+whose session ended while a search box was open would land on the bare
+list after logging in again. (Until 2026-12-23 the reply was HTML, and
+the server had an exception for such requests, as for those for the
+further pages of the image grid.)
 
 ## Alternatives
 
