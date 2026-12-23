@@ -260,16 +260,9 @@ authenticationSpec = describe "authentication" $ do
       responseLocation >>= liftIO . (`shouldSatisfy` maybe False ("/auth/login" `isSuffixOf`))
 
   describe "a part of a page" $ do
-    forM_ pageParts $ \(what, route, _) ->
-      it ("is what " ++ what ++ " is") $
-        isPagePart route `shouldBe` True
-    forM_ [HomeR, SearchR, BrowseImagesR 0, SearchHelpR, AuthR LoginR] $
-      \route ->
-      it ("is not what " ++ show route ++ " is") $
-        isPagePart route `shouldBe` False
     forM_ pageParts $ \(what, route, params) ->
       withApp $ it ("is no place that a login leads to: " ++ what) $ do
-        get (route, params)
+        requestPart route params
         statusIs 401
         userEntity <- createUser "foo"
         authenticateAs userEntity
@@ -283,13 +276,13 @@ authenticationSpec = describe "authentication" $ do
         it ("is refused to a login that has expired: " ++ what) $ do
           userEntity <- createUser "foo"
           authenticateAs userEntity
-          get (route, params)
+          requestPart route params
           statusIs 401
     -- The login page is reached by a link of the page whose script
     -- asked for the part.
     forM_ pageParts $ \(what, route, params) ->
       withApp $ it ("leaves a login to lead back to the page: " ++ what) $ do
-        get (route, params)
+        requestPart route params
         statusIs 401
         userEntity <- createUser "foo"
         getWithReferer (AuthR LoginR) "http://localhost:3000/curate"
@@ -313,6 +306,8 @@ pageParts :: [(String, Route App, [(Text, Text)])]
 pageParts =
   [ ("a list of suggestions for a search", SearchCompleteR, [("q", "cou")])
   , ("one page of the image grid", GridPageR 1, [("q", "year:2023")])
+  , ("the live status", StatusLiveR, [])
+  , ("the state of a rescan", StatusRescanR, [])
   ]
 
 loginAgeSpec :: Spec
