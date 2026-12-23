@@ -44,6 +44,7 @@ import           Utils.Parsing         (parseDecimal)
 import           Utils.Storage         (relativeStoragePath)
 
 import           Data.Aeson.Key        (fromText)
+import           Data.Aeson.Types      (Pair)
 import qualified Data.Map.Strict       as Map
 import qualified Data.Set              as Set
 import           Data.Prefix.Units
@@ -846,21 +847,28 @@ randomShownImage random repo
         Just i | not (isHiddenComponent i) -> return img
         _                                  -> attempt (k - 1)
 
--- | A part of a page updated in place while the repository is being
--- scanned (see js/live-update.ts), from its widget and whether it still
--- changes: as JSON, with its HTML (without the page around it) and
--- whether to ask for it again.
+-- | The reply to a script that asks for a part of its page: JSON, with
+-- the part's HTML (without a page around it) in @html@, and whatever
+-- else the script has to know in further fields.
+--
+-- The script puts the HTML in the page, so that what a part looks like
+-- is decided by the server only. As the script asks for JSON, a request without
+-- a login gets 401, and not a redirect to the login page.
 --
 -- Only the widget's body is kept: a part can't bring style sheets or
 -- scripts of its own (e.g. a @.lucius@ or @.julius@ file next to its
--- template), as these would be lost at each update.
-liveUpdate :: (Widget, Bool) -> Handler Value
-liveUpdate (part, changes) = do
+-- template), as these would be lost.
+partReply :: Widget -> [Pair] -> Handler Value
+partReply part more = do
   pc <- widgetToPageContent part
   html <- withUrlRenderer $ pageBody pc
-  return $ object [ "html" .= renderHtml html
-                  , "active" .= changes
-                  ]
+  return . object $ ("html" .= renderHtml html) : more
+
+-- | A part of a page updated in place while the repository is being
+-- scanned (see js/live-update.ts), from its widget and whether it still
+-- changes, i.e. whether to ask for it again.
+liveUpdate :: (Widget, Bool) -> Handler Value
+liveUpdate (part, changes) = partReply part ["active" .= changes]
 
 -- | Says what a folder looks like (the kind of event that its hint
 -- suggests), and why.
