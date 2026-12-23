@@ -226,8 +226,8 @@ wordValueOffers allowed values word =
 -- whole: after @:@ and @=@ as the term that finds exactly it, after
 -- @!=@ as the one that finds everything else. Either is written
 -- with the field's own name, whichever of its names was typed. A
--- field of numbers or of dates is offered nothing, and neither is
--- any field after a sign that compares.
+-- field of numbers, of dates or of days of the year is offered
+-- nothing, and neither is any field after a sign that compares.
 namedFieldOffers :: ValueIndex -> FieldHelp -> Comparison -> Text
                  -> [(Offer, Text)]
 namedFieldOffers values field comparison text =

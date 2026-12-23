@@ -315,9 +315,12 @@ spec = parallel $ do
         (sign, suggested ("month" <> sign <> "ju")) `shouldBe` (sign, [])
         (sign, suggested ("is" <> sign <> "mo")) `shouldBe` (sign, [])
 
-    it "offers nothing for a field of numbers or of long texts" $ do
+    it "offers nothing for a field of numbers, of days of the year or \
+       \of long texts" $ do
       suggested "iso:" `shouldBe` []
       suggested "year:20" `shouldBe` []
+      suggested "on:" `shouldBe` []
+      suggested "on:dec" `shouldBe` []
       suggested "title:roof" `shouldBe` []
       suggested "caption:ro" `shouldBe` []
       suggested "filename:" `shouldBe` []

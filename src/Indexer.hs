@@ -89,6 +89,7 @@ module Indexer ( Symbol(..)
                , monthStats
                , dayStats
                , dateStats
+               , calendarStats
                , computePicStats
                , flashStats
                , folderMayMatch
@@ -128,6 +129,7 @@ import           Exif.Exposure
 import           Exif.MegapixelCount
 import           Exif.StepGroup
 import           Indexer.Atom
+import           Indexer.CalendarDay
 import           Indexer.DateValue
 import           Repository
 import           Repository.State
@@ -150,6 +152,7 @@ data Symbol = TCountry
             | TMonth
             | TDay
             | TDate
+            | TEveryYear
             | TCamera
             | TLens
             | TFStop
@@ -228,6 +231,10 @@ data AtomBuilder where
   -- days. The caller picks what to compare with: the date's first
   -- day, its last day, or the range of both ('daysOfDate').
   DateAtoms :: (NumOp Day -> Atom) -> AtomBuilder
+  -- | From a search by the day of the year, whatever the year. The
+  -- text of a value is a month or a day of a month
+  -- ('CalendarValue'), which stands for its days.
+  CalendarAtoms :: (CalendarOp -> Atom) -> AtomBuilder
 
 -- | What defines a symbol, apart from the code that evaluates,
 -- describes and lists its atoms. Each symbol has one definition
@@ -270,9 +277,12 @@ data SymbolDef = SymbolDef
     -- symbols whose search reads every picture, rather than the
     -- folders' statistics, and for those that a word would match by
     -- chance: the numbers other than the dates (@2018@ would also be
-    -- ISO 2000, its nearest third of a stop), and the technical fields
-    -- (problems, types, file names, status, folder classes, flash),
-    -- whose values a word meant for a place or a keyword would match.
+    -- ISO 2000, its nearest third of a stop), the days of the year
+    -- (the long name of a month is searched by the month already,
+    -- and a short one, such as @mar@, is seldom meant as a month),
+    -- and the technical fields (problems, types, file names, status,
+    -- folder classes, flash), whose values a word meant for a place
+    -- or a keyword would match.
   , sdAtoms      :: !AtomBuilder
     -- ^ How the symbol's atoms are built from the text of a value.
   , sdMissing    :: !(Maybe (Atom, Text))
@@ -466,6 +476,23 @@ symbolDef TDate = SymbolDef
   , sdNamedOnly  = False
   , sdAtoms      = DateAtoms Date
   , sdMissing    = Just (Date OpNa, "does not have date information")
+  }
+symbolDef TEveryYear = SymbolDef
+  { sdName       = "on"
+  , sdPathPiece  = "days-of-the-year"
+  , sdPlural     = "days of the year"
+  , sdHeading    = "Days of the year"
+  , sdSearchBy   = "day or month of every year"
+  , sdFindsFiles = True
+  , sdAsFolders  = False
+  , sdOrdered    = True
+  -- The long name of a month that is typed alone is searched by
+  -- the month already ('TMonth'), which finds the same pictures. A
+  -- short name, such as @mar@, is seldom meant as a month.
+  , sdNamedOnly  = True
+  , sdAtoms      = CalendarAtoms EveryYear
+  , sdMissing    = Just ( EveryYear OnUnknownDay
+                        , "does not have date information" )
   }
 symbolDef TCamera = SymbolDef
   { sdName       = "camera"
@@ -830,12 +857,13 @@ builderWords (TextAtoms _)             = []
 builderWords (NumberAtoms _ _)         = []
 builderWords (ChoiceAtoms offered _ _) = offered
 builderWords (DateAtoms _)             = []
+builderWords (CalendarAtoms _)         = []
 
 -- | Builds the atom of a symbol for a value as the lists of the
 -- symbol's values have it (see 'getAtoms'): the whole text of a text
 -- symbol, whatever its characters; a number, or a comparison with one
 -- or a range of them (see 'numParser'); one of a fixed set of values;
--- a date, for all its days.
+-- a date, for all its days; a month or a day of every year.
 buildAtom :: Symbol -> Text -> Maybe Atom
 buildAtom s v =
   case symbolAtoms s of
@@ -843,6 +871,8 @@ buildAtom s v =
     NumberAtoms number atom   -> atom <$> numParser number v
     ChoiceAtoms _ choice atom -> atom <$> choice v
     DateAtoms atom            -> atom . daysOfDate <$> readDateValue v
+    CalendarAtoms atom        ->
+      atom . OnDays . valueSpan <$> readCalendarValue v
 
 -- | What the values of a symbol are called, within a sentence (e.g.
 -- "countries").
@@ -1041,6 +1071,9 @@ folderSearchFunction (Year y) =
 folderSearchFunction (Date d) =
   folderDateMatches d
 
+folderSearchFunction (EveryYear days) =
+  folderDaysMatch (onDays days)
+
 folderSearchFunction (Season s) =
   folderDaysMatch (seasonMatches s)
 
@@ -1168,6 +1201,9 @@ imageSearchFunction (Year year) =
 imageSearchFunction (Date d) =
   evalNum d . pictureDay
 
+imageSearchFunction (EveryYear days) =
+  onDays days . pictureDay
+
 imageSearchFunction (Season s) =
   seasonMatches s . pictureDay
 
@@ -1287,6 +1323,7 @@ atomParts (Season v)               = SymbolValue TSeason v
 atomParts (Month v)                = SymbolValue TMonth v
 atomParts (Day v)                  = SymbolValue TDay v
 atomParts (Date v)                 = SymbolValue TDate (DateSearch v)
+atomParts (EveryYear v)            = SymbolValue TEveryYear v
 atomParts (Camera v)               = SymbolValue TCamera v
 atomParts (Lens v)                 = SymbolValue TLens v
 atomParts (FStop v)                = SymbolValue TFStop v
@@ -1448,6 +1485,8 @@ getAtoms TMonth        = toTextBuilder . monthStats
 getAtoms TDate         =
   gaBuilder (showDateValue . MonthValue)
             (Text.pack . formatTime defaultTimeLocale "%B %Y") . dateStats
+getAtoms TEveryYear    =
+  gaBuilder (showCalendarValue . OneDay) calendarDayName . calendarStats
 getAtoms TProblem      = stBuilder . repoProblems
 getAtoms TType         = toTextBuilder . typeStats
 getAtoms TFolder       = stBuilder .
@@ -1550,6 +1589,13 @@ monthStats = dayStatsBy $ \d -> [d >>= dayMonth]
 -- a row's month finds the pictures that the row counts.
 dateStats :: Repository -> NameStats Month
 dateStats = dayStatsBy $ \d -> [dayPeriod <$> d]
+
+-- | The statistics of the days of the year, whatever the year: one
+-- entry for each day of the year (such as December 23) on which a
+-- picture was taken in any year, and one for the pictures without a
+-- date.
+calendarStats :: Repository -> NameStats CalendarDay
+calendarStats = dayStatsBy $ \d -> [calendarDayOf <$> d]
 
 -- | Day statistics: a dated picture counts for its weekday, for the
 -- weekend or the week, and for its day of the month, and a picture
@@ -1760,8 +1806,8 @@ showMedia MediaUnknown = "unknown"
 -- text: what the atom says, apart from any notation that writes it.
 data ValueSearch
   = ValueIs Text
-    -- ^ The value itself: a whole text, a number, a date, or one of
-    -- a fixed set of values.
+    -- ^ The value itself: a whole text, a number, a date, a month or
+    -- a day of every year, or one of a fixed set of values.
   | ValueHolds Text
     -- ^ A text that holds this one.
   | ValueOther Text
@@ -1772,7 +1818,8 @@ data ValueSearch
   | ValueAbove Text
   | ValueWithin Text Text
     -- ^ A number or a date from the first to the second, both
-    -- included.
+    -- included. Also the days of the year from the first to the
+    -- second, of which the first may come later in the year.
   | ValueMissing
     -- ^ No value at all.
   deriving (Show, Eq)
@@ -1820,6 +1867,15 @@ instance AtomValue DateSearch where
       TwoValues low high -> ValueWithin (written low) (written high)
     OpNa            -> ValueMissing
     where written = showDateValue
+
+-- | A span of days of the year is written with one value or with
+-- a range of two (see 'writtenSpan').
+instance AtomValue CalendarOp where
+  valueSearch (OnDays days) = case writtenSpan days of
+    SpanOf value         -> ValueIs (showCalendarValue value)
+    SpanBetween low high ->
+      ValueWithin (showCalendarValue low) (showCalendarValue high)
+  valueSearch OnUnknownDay  = ValueMissing
 
 instance AtomValue MediaType where
   valueSearch = ValueIs . showMedia
@@ -1969,6 +2025,7 @@ folderMayMatch a@(Season _)   = folderSearchFunction a
 folderMayMatch a@(Month _)    = folderSearchFunction a
 folderMayMatch a@(Day _)      = folderSearchFunction a
 folderMayMatch a@(Date _)     = folderSearchFunction a
+folderMayMatch a@(EveryYear _) = folderSearchFunction a
 folderMayMatch a@(Camera _)   = folderSearchFunction a
 folderMayMatch a@(Lens _)     = folderSearchFunction a
 folderMayMatch a@(FStop _)    = folderSearchFunction a
@@ -2084,6 +2141,7 @@ libraryHasValue repo = has
     has (Month _)        = Nothing
     has (Day _)          = Nothing
     has (Date _)         = Nothing
+    has (EveryYear _)    = Nothing
     has (FStop _)        = Nothing
     has (ShutterSpeed _) = Nothing
     has (Iso _)          = Nothing

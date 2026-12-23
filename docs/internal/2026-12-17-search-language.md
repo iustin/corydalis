@@ -1436,3 +1436,117 @@ that hold it are still searched.
 - The tests of the fields know a fourth kind of field. The reader of
   a value alone (`buildAtom`) reads a date without a sign, as all its
   days.
+
+## Part 13: the days of every year (2026-12-23)
+
+### Context
+
+A search for the same days in every year (a birthday, the days around
+a New Year, today's date in earlier years) had two terms to build on:
+a month (`month:december`) and a day of any month (`day:23`). A span
+of days had to list its days, and a span over two months was two
+groups of terms. The date field (part 12) has spans, but each of its
+dates has a year.
+
+### Decision
+
+**A field `on`, whose values are days of the year without a year: a
+month or a day of a month** (`CalendarValue`, in
+`Indexer.CalendarDay`). A month is written with its English name
+(`december`), and a day as that name, a dash and the day of the month
+(`december-23`). A month stands for all its days. A text that is
+read as neither is refused with a sentence that shows a day and a
+month (`UnreadableCalendarDay`), and so is a day that no year has
+(`february-30`).
+
+**A value is read in more spellings than the one that is written.**
+The short name of a month, of three letters, is read too (`dec-23`).
+A name is read in any case, and a day with a zero before it or
+without (`december-05`, `december-5`). The writer gives the long
+name in small letters, and the day without a zero. So a search that
+was typed as `on:Dec-05` is shown as `on:december-5`.
+
+**The atom holds a span of days of the year**
+(`EveryYear (OnDays (CalendarSpan from to))`), which finds the
+pictures taken on one of these days in any year. A span whose first
+day comes later in the year than its last one runs over the end of
+the year: `on:december-24..january-6` is the last days of a year and
+the first days of one. So the two values of a range stay in the order
+in which they were written. The date field, unlike this one, puts the
+two dates of a range in order. A range with one end runs to the end
+of the year (`on:december-24..`), or from its start
+(`on:..january-6`).
+
+**A day of the year is kept as that day of the year 2000**
+(`CalendarDay`). That year is a leap year, so it has every day that a
+year can have. Two days then compare as they come in a year.
+February 29 is a day as any other: `on:february-29` finds the
+pictures taken on a February 29. A month or a span that holds that
+day finds them too.
+
+**The signs are `:`, `=` and `!=`.** The first two mean the same, and
+`!=` finds what was not taken on these days, for a value and for a
+range. That includes the pictures without a date, as with a month
+(`month!=june`). The comparisons are refused: a year goes round, so
+every day of the year is both before and after any other.
+
+**The writer gives one value for a day or for a month, and two values
+of one form for any other span** (`writtenSpan`): two months when the
+span starts on the first day of a month and ends on the last day of
+one, and two days otherwise. So a range with one end is written back
+with both: `on:december-24..` becomes
+`on:december-24..december-31`. The negation is written with `!=`.
+
+**Days of the year are a fifth kind of field** (`CalendarAtoms`, next
+to those of text, of numbers, of fixed values and of dates).
+
+**A picture is found by the day it was taken on, and a folder by the
+days of its pictures**, as by the month. The folder's own date is not
+asked: it places a folder in a year, not on a day of every year. A
+search by the field is shown as pictures, as one by the month or by
+the day is.
+
+**The list of the field's values has a row for each day of the year
+on which a picture was taken** (`calendarStats`), under its name
+(`December 23`): 366 rows of days at most, in the order of the year,
+and one row for the pictures without a date.
+
+**A plain word is not searched in the field.** The long name of a
+month that is typed alone (`december`) is searched by the `month`
+field already, which finds the same pictures. A short name (`dec`)
+or a day (`december-23`) that is typed alone is searched as text.
+
+### Alternatives
+
+**Days of the year as dates without a year** (`date:12-23`).
+Rejected: the date field compares with `<` and `>`, and puts the ends
+of a range in order. A year that goes round has neither.
+
+**The comparisons of numbers for the atom** (`NumOp`), as the date
+has them. Rejected for the same reason: its range has a lower and an
+upper end, and a span over the end of the year has none.
+
+**No field: a way to write the search with `month` and `day`.**
+Rejected: a span is then a term for every day, and the days around a
+New Year are two groups of them.
+
+**The month by its number** (`on:12`, `on:12-23`), as at the end of
+a date (`2019-12-23`). Rejected: `on:12` can as well be read as the
+twelfth day of every month, and `12-11` leaves open which of the two
+numbers is the month. A name has one reading.
+
+**The number of the day in the year** (1 to 366). Rejected: a day
+after February has one number in a leap year and another in the
+other years.
+
+### Consequences
+
+- `no:on` finds the pictures without a date, which `no:date` and
+  `no:year` find too.
+- The days of a whole year can be written in several ways
+  (`on:january..december`, `on:march..february`), each with its own
+  atom.
+- The names of the months are English, as the values of the `month`
+  field are.
+- The tests of the fields know a fifth kind of field. The reader of a
+  value alone (`buildAtom`) reads a month or a day, and no range.
