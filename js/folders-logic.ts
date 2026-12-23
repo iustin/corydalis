@@ -19,11 +19,43 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // part without the page (see folders.ts).
 
 /**
+ * The plain letters for a small letter that has no accent to drop, as
+ * `plainLetters` in `src/Utils/TextFolding.hs` has them. The last
+ * three are here too: the server folds them with the case, and
+ * lowering the case leaves them.
+ */
+const PLAIN_LETTERS: Record<string, string> = {
+  ø: 'o',
+  ł: 'l',
+  đ: 'd',
+  ð: 'd',
+  ħ: 'h',
+  ı: 'i',
+  æ: 'ae',
+  œ: 'oe',
+  þ: 'th',
+  ß: 'ss',
+  ς: 'σ',
+  ſ: 's',
+};
+
+/**
  * The form in which names and filters are compared: without the case
- * and the accents of the letters.
+ * and the accents of the letters, as a search compares text
+ * (`foldText` in `src/Utils/TextFolding.hs`). The accents are the
+ * combining marks from U+0300 to U+036F. Any other mark stays on its
+ * letter.
+ *
+ * The case is lowered here and folded on the server. The two differ
+ * for a few rare characters, such as the ligature of f and i.
  */
 export function normalise(text: string): string {
-  return text.normalize('NFD').replace(/\p{M}/gu, '').toLowerCase();
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[øłđðħıæœþßςſ]/g, (letter) => PLAIN_LETTERS[letter] ?? letter)
+    .normalize('NFC');
 }
 
 /** What to show of the folders: all of them if nothing is set. */

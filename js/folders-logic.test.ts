@@ -49,6 +49,35 @@ describe('normalise', () => {
     assert.equal(normalise('2024-03-09 Ski_trip'), '2024-03-09 ski_trip');
     assert.equal(normalise('東京'), '東京');
   });
+
+  it('folds the letters that have no accent to drop to plain letters', () => {
+    assert.equal(normalise('Tromsø'), 'tromso');
+    assert.equal(normalise('Łódź'), 'lodz');
+    assert.equal(normalise('Ærø'), 'aero');
+    assert.equal(normalise('Þingvellir'), 'thingvellir');
+    assert.equal(normalise('Straße'), 'strasse');
+    assert.equal(normalise('İstanbul'), 'istanbul');
+    assert.equal(normalise('Diyarbakır'), 'diyarbakir');
+    assert.equal(normalise('Đakovo'), 'dakovo');
+    assert.equal(normalise('Seyðisfjörður'), 'seydisfjordur');
+    assert.equal(normalise('Ħamrun'), 'hamrun');
+    assert.equal(normalise('Œuvre'), 'oeuvre');
+  });
+
+  it('folds the letters that lowering the case leaves', () => {
+    // A sigma at the end of a word, and a long s.
+    assert.equal(normalise('ΝΙΚΟΣ'), normalise('νικοσ'));
+    assert.equal(normalise('ΝΙΚΟΣΙΑ').startsWith(normalise('ΝΙΚΟΣ')), true);
+    assert.equal(normalise('Waſſer'), 'wasser');
+  });
+
+  it('keeps the marks that are no accents, joined to their letters', () => {
+    assert.equal(normalise('が'), 'が');
+    assert.notEqual(normalise('が'), normalise('か'));
+    // The kana ka and the combining voiced mark.
+    assert.equal(normalise('か\u3099'), 'が');
+    assert.notEqual(normalise('की'), normalise('का'));
+  });
 });
 
 describe('filterWords', () => {
