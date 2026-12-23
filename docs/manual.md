@@ -339,10 +339,14 @@ the fields.
 A plain word is searched in the places (country, province, city,
 location), the people, the keywords, the title and the caption, the
 camera and the lens, the folder's name and the event's name. It finds
-the values that contain it, in any case. A word that is a year, a month,
-a season, a day of the week or of the month, or a kind of event is read
-as that as well. So `2018` finds the pictures of that year, and also a
-folder with 2018 in its name, and `12` finds December and every 12th.
+the values that contain it. Capitals don't count, and neither do the
+accents on letters: `tokyo` finds Tōkyō, `zurich` finds Zürich, and
+`tromso` finds Tromsø. An accent is dropped, and never spelled out,
+so `zuerich` does not find Zürich. A word that is a year, a month, a
+season, a day of the week or of the month, or a kind of event is read
+as that as well. So `2018` finds the pictures of that year, and also
+a folder with 2018 in its name, and `12` finds December and every
+12th.
 A month of a year or a day that is written as a date (`2018-06`,
 `2018-06-15`) is read as that date too. Any one of these may match.
 Several words must all match, each wherever it is found. Words in
@@ -361,9 +365,10 @@ on the kind of field:
 
 - A text field (a place, a person, a keyword, a title, a camera and
   so on) finds the values that contain the text after a colon, in any
-  case: `city:york`. An equals sign asks for the whole value, capital
-  letters included (`country=Italy`), and `!=` for what doesn't have
-  that value. A value with spaces goes in double quotes:
+  case and with or without accents: `city:york`, `city:zurich`. An
+  equals sign asks for the whole value, capital letters and accents
+  included (`country=Italy`), and `!=` for what doesn't have that
+  value. A value with spaces goes in double quotes:
   `city="New York"`.
 - A number field (year, rating, ISO, f-stop and so on) finds a number
   after a colon or an equals sign, `!=` finds the other numbers, and
@@ -705,8 +710,9 @@ of their elements matches the search.
 String atoms (all others but `date` and `on`) allow:
 
 - exact match of the whole value (after `=`)
-- fuzzy match (after a colon; does case-insensitive contains check,
-  but not globs/regexes)
+- fuzzy match (after a colon; checks that the value contains the
+  text, ignoring case and the accents on letters, but not
+  globs/regexes)
 
 Both numeric and string atoms support the concept of a "missing"
 value, but with some quirks. A missing atom usually means "this atom
