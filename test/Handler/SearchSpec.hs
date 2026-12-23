@@ -41,8 +41,8 @@ import           Repository.Scan  (launchScanFileSystem, waitForScan)
 import           Repository.State (SearchEntry (..), getSearchResults)
 import           SearchLanguage        (maxSearchSize, readSearch)
 import           SearchLanguage.Completion (maxCompletedLength)
-import           SearchLanguage.Fields (FieldHelp (..), fieldsHelp,
-                                        isExtraWords)
+import           SearchLanguage.Fields (FieldHelp (..), Misuse (..),
+                                        fieldsHelp, isExtraWords, misuseText)
 import           SearchLanguage.Parser (Mistake (..), mistakeText)
 import           TestImport
 import           Web.Cookie       (SetCookie (setCookieValue))
@@ -364,9 +364,10 @@ handlerSpec = parallel $ withApp $ do
     it "is refused with the sentence of its misuse of a field" $ do
       login
       refuses [("q", "countri:spain")] ["countri", "country"]
-      -- A date in a spelling that is not read, with the ones that are.
+      -- A date in a spelling that is not read: the sentence shows
+      -- the ones that are.
       refuses [("q", "date:06/2021")]
-        ["06/2021", "a day is written as 2019-06-15", "a month as 2019-06 and"]
+        [asSentence (misuseText (UnreadableDate "date" "06/2021"))]
     it "is refused when it is too large, with the largest size" $ do
       login
       refuses

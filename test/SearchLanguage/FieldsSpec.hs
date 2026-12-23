@@ -25,6 +25,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module SearchLanguage.FieldsSpec (spec) where
 
+import           Data.Char                      (isDigit)
 import           Data.Either                    (isRight)
 import qualified Data.List                      as List
 import qualified Data.Text                      as Text
@@ -546,6 +547,16 @@ genDateSearch = oneof
        (_, _, laterEnd) <- genDateText ((`addDays` end) <$> choose (0, 400))
        elements [numRange start end, numRange start laterEnd] ]
 
+-- | The three forms of a date.
+data DateForm = DayForm | MonthForm | YearForm
+  deriving (Show, Eq, Ord)
+
+-- | The form of a date.
+formOf :: DateValue -> DateForm
+formOf (YearValue _)  = YearForm
+formOf (MonthValue _) = MonthForm
+formOf (DayValue _)   = DayForm
+
 -- | Whether a search by date finds a picture taken on a day: for
 -- the atoms that a term on a field of dates means, which are a
 -- comparison of days or alternatives of them.
@@ -735,10 +746,16 @@ spec = parallel $ do
       "date>2018..2019" `misuses` RangeAfterSign "date" Greater
       "date!=2018..2019" `misuses` RangeAfterSign "date" NotEqual
 
-    it "says how a date is written when it can't read one" $
-      misuseText (UnreadableDate "date" "soon") `shouldBe`
-        "\"soon\" is not a date that \"date\" can read: a day is \
-        \written as 2019-06-15, a month as 2019-06 and a year as 2019"
+    it "names the text and the field, and shows a date of each form" $ do
+      let text = misuseText (UnreadableDate "date" "soon")
+          -- The dates in the sentence. A day is not taken for the
+          -- month or the year that its text starts with.
+          inDate char = isDigit char || char == '-'
+          shown = mapMaybe readDateValue (Text.split (not . inDate) text)
+      forM_ ["\"soon\"", "\"date\""] $ \named ->
+        text `shouldSatisfy` (named `Text.isInfixOf`)
+      List.sort (List.nub (map formOf shown))
+        `shouldBe` [DayForm, MonthForm, YearForm]
 
     prop "finds, after each sign, the days that the sign says of a date" $
       forAll (genDateText genWrittenDay) $ \(text, start, end) ->
