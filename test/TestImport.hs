@@ -998,6 +998,16 @@ withUnanchoredNameRegexes config =
         mkRegex "(.*)(-([0-9]|Edit))"
     }
 
+-- | The names by which the field @on@ reads a month. Each month has
+-- its number, its long name and its short name of three letters. May
+-- has one name for both.
+monthSpellings :: [(Int, [Text])]
+monthSpellings = zip [1 ..]
+  [ ["january", "jan"], ["february", "feb"], ["march", "mar"]
+  , ["april", "apr"], ["may"], ["june", "jun"], ["july", "jul"]
+  , ["august", "aug"], ["september", "sep"], ["october", "oct"]
+  , ["november", "nov"], ["december", "dec"] ]
+
 datedExif :: Integer -> Int -> Int -> Exif
 datedExif y m d =
   def { exifCreateDate = Just (zonedExifTime (ZonedTime (LocalTime (fromGregorian y m d) midnight) utc)) }
