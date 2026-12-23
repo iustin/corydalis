@@ -37,6 +37,7 @@ import           SearchLanguage.Parser
 import           SearchLanguage.Printer         (printSearch)
 import           SearchLanguage.WrittenSearches
 import           TestImport
+import           Utils.TextFolding              (foldText)
 
 -- | The statistics of a field that count the given values.
 counting :: [(Text, Integer)] -> NameStats SymbolizedItem
@@ -96,11 +97,12 @@ withCities cities =
             | (city, pictures) <- cities ] } def
 
 -- | A value that a library could have: a few characters that mean
--- something to the search language, or any text, which may have a
--- line break; not the empty one.
+-- something to the search language or that fold to others (a letter
+-- with an accent, one that folds to a plain letter, an accent of its
+-- own), or any text, which may have a line break; not the empty one.
 genValue :: Gen Text
 genValue = oneof [few, pack <$> arbitrary] `suchThat` (not . Text.null)
-  where few = pack <$> listOf1 (elements "ab \"\\:=,.-()\223")
+  where few = pack <$> listOf1 (elements "ab \"\\:=,.-()\223\233\248\772")
 
 -- | A value, and a part of it: from any place of the value, of any
 -- length.
@@ -237,6 +239,34 @@ spec = parallel $ do
         `shouldBe` [OfferValue TCity ("Stra\223e", "", "") 1]
       map sgOffer (suggestions (const True) streets "tra")
         `shouldBe` [OfferValue TCity ("Stra\223e", "", "") 1]
+
+    it "offers a value whatever the accents on its letters and on those \
+       \typed, and tells where the word is in it" $ do
+      let cities = withCities [("Tōkyō", 3), ("Zürich", 2)]
+          offered = suggestions (const True) cities
+      map sgOffer (offered "toky")
+        `shouldBe` [OfferValue TCity ("", "Tōky", "ō") 3]
+      map sgOffer (offered "URI")
+        `shouldBe` [OfferValue TCity ("Z", "üri", "ch") 2]
+      map sgOffer (offered "tokyō")
+        `shouldBe` [OfferValue TCity ("", "Tōkyō", "") 3]
+      -- Typed with accents that are characters of their own, so with
+      -- more characters than the part of the value has.
+      map sgOffer (offered "to\772ky")
+        `shouldBe` [OfferValue TCity ("", "Tōky", "ō") 3]
+      map sgOffer (offered "city:u\776RI")
+        `shouldBe` [OfferValue TCity ("Z", "üri", "ch") 2]
+      -- A pick writes the value as it is spelled.
+      written (offered "zur") `shouldBe` ["city=Zürich "]
+      written (offered "city:zur") `shouldBe` ["city=Zürich "]
+      written (offered "city:ZÜR") `shouldBe` ["city=Zürich "]
+      offered "zuer" `shouldBe` []
+
+    it "gives a value whole when an accent is a character of its own" $ do
+      -- An o and a combining macron.
+      let cities = withCities [("To\772kyo", 1)]
+      map sgOffer (suggestions (const True) cities "kyo")
+        `shouldBe` [OfferValue TCity ("To\772kyo", "", "") 1]
 
     it "offers a few values of one field, and some of all together" $ do
       -- Nine values in each of three fields, which all hold the word
@@ -473,7 +503,7 @@ spec = parallel $ do
             isTold (OfferValue _ (ahead, typed, behind) _) =
               ahead <> typed <> behind == value &&
               (Text.null typed && Text.null behind ||
-               Text.toCaseFold typed == Text.toCaseFold part)
+               foldText typed == foldText part)
             isTold _ = False
         in counterexample (show found) $
              (null found /= canBeOffered (TS.fromText value))

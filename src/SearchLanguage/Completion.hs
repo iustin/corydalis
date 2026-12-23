@@ -66,6 +66,7 @@ import           Repository.ValueIndex
 import           SearchLanguage.Fields
 import           SearchLanguage.Parser
 import           SearchLanguage.Printer (printSearch)
+import           Utils.TextFolding      (foldText, foldsByCharacter)
 
 -- | What a suggestion offers.
 data Offer
@@ -211,7 +212,7 @@ wordValueOffers allowed values word =
   [ valueOffer symbol Equal folded held
   | (held, symbol) <- take maxValuesOffered (sortOn bestFirst found) ]
   where
-    folded = Text.toCaseFold word
+    folded = foldText word
     found = [ (held, symbol)
             | (symbol, field) <- valueFields
             , allowed symbol
@@ -239,7 +240,7 @@ namedFieldOffers values field comparison text =
       | sign <- toList (wholeValueSign comparison)
       , held <- valuesHolding maxValuesOffered folded (ofField values) ]
     _ -> []
-  where folded = Text.toCaseFold text
+  where folded = foldText text
 
 -- | The sign that a value picked after a sign is written with, if
 -- that sign takes a text.
@@ -263,8 +264,8 @@ ownWordOffers name comparison text offered =
   , word <- offered
   , Text.toLower text `isPrefixOf` word ]
 
--- | The offer of a value that holds a text, which must have its case
--- folded, written with the given sign.
+-- | The offer of a value that holds a text, which must be folded
+-- ('foldText'), written with the given sign.
 valueOffer :: Symbol -> Comparison -> Text -> HeldValue -> (Offer, Text)
 valueOffer symbol sign folded held =
   ( OfferValue symbol (aroundTyped folded held) (hvCount held)
@@ -280,15 +281,14 @@ writtenTerm name sign value =
 -- value holds it, the part that is the typed text, and what is after
 -- it.
 --
--- The place is known in the value with its case folded. That is the
--- same place in the value as it is spelled when folding keeps the
--- number of characters, as it does for nearly every value: folding
--- never drops a character, so then each one folds to one. A value
--- that folding makes longer (@Straße@) is given whole as the first
--- part.
+-- The place is known in the value as it is folded. That is the same
+-- place in the value as it is spelled when the value folds character
+-- by character ('foldsByCharacter'), as nearly every value does. A
+-- value that doesn't (@Straße@, which folding makes longer) is given
+-- whole as the first part.
 aroundTyped :: Text -> HeldValue -> (Text, Text, Text)
 aroundTyped folded held
-  | length (Text.toCaseFold spelled) /= length spelled = (spelled, "", "")
+  | not (foldsByCharacter spelled) = (spelled, "", "")
   | otherwise = (ahead, typed, behind)
   where
     spelled = TS.toText (hvValue held)

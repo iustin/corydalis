@@ -38,7 +38,6 @@ module Indexer.Atom
   ) where
 
 import           Data.Text                   (Text)
-import qualified Data.Text                   as Text
 import           Data.Text.Short             (ShortText)
 import qualified Data.Text.Short             as TS
 import           Data.Time.Calendar          (Day)
@@ -50,14 +49,15 @@ import           Exif.MegapixelCount
 import           Indexer.CalendarDay         (CalendarOp)
 import           Repository                  (MediaType)
 import           Types                       (FolderClass, ImageStatus)
+import           Utils.TextFolding           (foldText)
 
--- TODO: Replace this with Data.CaseInsensitive from case-insensitive
--- package, once the actual image metadata uses it too.
+-- | A text to look for inside values, whatever their case and the
+-- accents on their letters: the text as 'foldText' folds it.
 newtype FuzzyText = FuzzyText { unFuzzy :: ShortText }
   deriving (Show, Eq)
 
 makeFuzzy :: Text -> FuzzyText
-makeFuzzy = FuzzyText . TS.fromText . Text.toCaseFold
+makeFuzzy = FuzzyText . TS.fromText . foldText
 
 unFuzzyToText :: FuzzyText -> Text
 unFuzzyToText = TS.toText . unFuzzy

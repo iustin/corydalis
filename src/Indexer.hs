@@ -138,6 +138,7 @@ import           Repository.ValueIndex
 import           Types                       hiding (Event (..))
 import           Types                       (eventName)
 import           Utils.Parsing               (parseDecimal, parseReal)
+import           Utils.TextFolding           (foldText)
 
 data Symbol = TCountry
             | TProvince
@@ -176,9 +177,11 @@ data Symbol = TCountry
             | TEventKind
             deriving (Enum, Bounded, Show, Read, Eq)
 
+-- | Whether a value holds a text, whatever the case and the accents
+-- on the letters of either ('foldText').
 fuzzyMatch :: FuzzyText -> ShortText -> Bool
 fuzzyMatch fz =
-  (TS.toText (unFuzzy fz) `Text.isInfixOf`) . Text.toCaseFold . TS.toText
+  (TS.toText (unFuzzy fz) `Text.isInfixOf`) . foldText . TS.toText
 
 evalStr :: StrOp -> Maybe ShortText -> Bool
 evalStr (OpEqual a) = (Just a ==)
@@ -2076,7 +2079,7 @@ searchFindsFolders atom = any (folderSearchFunction atom)
 --
 -- A term that asks a field to contain a text is answered by the
 -- library's index of values ('repoValueIndex'), which has the values
--- of the field with their case folded, as one text. The index has
+-- of the field as a search folds them, as one text. The index has
 -- the fields whose values the statistics keep, except the flash
 -- mode, and the names of the folders and of their declared events.
 -- It has no answer for a text with a line break ('valuesContain'),

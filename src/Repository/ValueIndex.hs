@@ -23,10 +23,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 --
 -- A word typed in the search box asks that of twelve text fields,
 -- and most of them answer no. Asked of the folders, or of the
--- statistics of the library, each answer folds the case of every
--- value of the field again. The index keeps the values of a field
--- with their case already folded, as one text, so that an answer is
--- one search in that text.
+-- statistics of the library, each answer folds every value of the
+-- field again ('foldText': its case, and the accents on its letters).
+-- The index keeps the values of a field already folded, as one text,
+-- so that an answer is one search in that text.
 --
 -- For the fields whose values are offered while a search is typed,
 -- the index also keeps where each value starts in that text, how the
@@ -75,10 +75,11 @@ import qualified Data.Vector.Unboxed       as Unboxed
 
 import           Exif                      (GroupExif (..), NameStats)
 import           Types                     (SymbolizedItem, deSymbolizeItem')
+import           Utils.TextFolding         (foldText)
 
--- | The values of one field: each with its case folded as a search
--- folds the values that it compares ('Text.toCaseFold'), and with a
--- line break after it.
+-- | The values of one field: each folded as a search folds the
+-- values that it compares ('foldText'), and with a line break after
+-- it.
 newtype FoldedValues = FoldedValues Text
   deriving (Show, Eq)
 
@@ -89,10 +90,10 @@ instance NFData FoldedValues where
 -- given twice is kept twice.
 foldedValues :: [ShortText] -> FoldedValues
 foldedValues =
-  FoldedValues . Text.unlines . map (Text.toCaseFold . TS.toText)
+  FoldedValues . Text.unlines . map (foldText . TS.toText)
 
--- | Whether any of the values contains a text, which must have its
--- case folded as the values have.
+-- | Whether any of the values contains a text, which must be folded
+-- as the values are ('foldText').
 --
 -- There is no answer ('Nothing') for a text with a line break in it.
 -- The line breaks between the values are what keeps any other text
@@ -146,7 +147,7 @@ countedValues counted =
     , cvOffered = Unboxed.fromList (map (canBeOffered . fst) counted)
     }
   where
-    folded = map (Text.toCaseFold . TS.toText . fst) counted
+    folded = map (foldText . TS.toText . fst) counted
     -- Each value is followed by its line break.
     sizes = map ((+ 1) . Unsafe.lengthWord8) folded
 
@@ -160,8 +161,8 @@ canBeOffered :: ShortText -> Bool
 canBeOffered value =
   not (TS.null value) && not (TS.any (`elem` ['\n', '\r']) value)
 
--- | The values with their case folded, for the question whether any
--- of them contains a text ('valuesContain').
+-- | The values as they are folded, for the question whether any of
+-- them contains a text ('valuesContain').
 valuesAsFolded :: CountedValues -> FoldedValues
 valuesAsFolded = cvFolded
 
@@ -191,9 +192,9 @@ data HeldValue = HeldValue
   , hvValue :: !ShortText
     -- ^ The value as it is spelled.
   , hvAhead :: !Int
-    -- ^ How many characters of the value, with its case folded, are
-    -- ahead of the text at that place (at the first such place, if
-    -- the value holds the text at several as good).
+    -- ^ How many characters of the value, as it is folded, are ahead
+    -- of the text at that place (at the first such place, if the
+    -- value holds the text at several as good).
   } deriving (Show, Eq)
 
 -- | How many places of a text 'valuesHolding' reads in the values of
@@ -204,12 +205,12 @@ data HeldValue = HeldValue
 maxPlacesRead :: Int
 maxPlacesRead = 20000
 
--- | The best few of the values that hold a text, which must have its
--- case folded as the values have: at most as many as wanted, those
--- that hold the text in a better place first, among them those that
--- more pictures have, and among those the ones that were given
--- earlier. A value that holds the text in several places counts with
--- its best one.
+-- | The best few of the values that hold a text, which must be
+-- folded as the values are: at most as many as wanted, those that
+-- hold the text in a better place first, among them those that more
+-- pictures have, and among those the ones that were given earlier. A
+-- value that holds the text in several places counts with its best
+-- one.
 --
 -- Every value holds the empty text at its start, so for it these are
 -- the values that the most pictures have. No value is given for a

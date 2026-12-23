@@ -56,9 +56,12 @@
     The values that the library has of a field are listed on the page
     that its row links to. A text field takes any text after
     <code>:</code> (contains), <code>=</code> (is exactly) and
-    <code>!=</code> (is not exactly). A field of numbers takes a
-    number after <code>:</code> or <code>=</code>, which mean the
-    same, after <code>!=</code> and the comparisons, and a range. A
+    <code>!=</code> (is not exactly). A text is found in a value
+    whatever the capitals and the accents of either, so
+    <code>city:zurich</code> finds Zürich, and so does the plain word
+    <code>zurich</code>. A field of numbers takes a number after
+    <code>:</code> or <code>=</code>, which mean the same, after
+    <code>!=</code> and the comparisons, and a range. A
     field of dates takes a day, a month or a year, written as
     <code>2019-06-15</code>, <code>2019-06</code> or
     <code>2019</code>, after the same signs as a number: a date
