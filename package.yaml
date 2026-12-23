@@ -107,6 +107,7 @@ dependencies:
   - time
   - transformers
   - typed-process
+  - unicode-transforms
   - unix
   - unliftio
   - unordered-containers
@@ -200,6 +201,7 @@ library:
     - Utils.Session
     - Utils.Socket
     - Utils.Storage
+    - Utils.TextFolding
     - Utils.TimeZone
     - Utils.Timestamp
     - Utils.Tools
