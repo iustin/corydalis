@@ -43,6 +43,8 @@ import           Exif                (formatPerson)
 import           Handler.Utils
 import           Import
 import           Indexer
+import           Indexer.CalendarDay (CalendarOp (..), CurrentSpan (..),
+                                      spanAround)
 import           Repository          (Image (..))
 
 divClassForNoAtom :: Symbol -> Text
@@ -88,12 +90,11 @@ eventsDiv kinds = $(widgetFile "eventsdiv")
 allPicsDiv :: Maybe Image -> Widget
 allPicsDiv randomImage = do
   today <- liftIO localToday
-  let (_, thisMonth, thisDay) = toGregorian today
-      dow = dayOfWeek today
-      -- It's unlikely that we can't resolve the month, but…
-      thisMonthOp = fromMaybe Indexer.January (intToMonth thisMonth)
-      onThisDate = writtenSearchParams $
-        All [Month thisMonthOp, Day (MonthDay thisDay)]
+  let dow = dayOfWeek today
+      -- The search for one of the spans around today, in every
+      -- year. Its link holds the days themselves.
+      onDaysAround which =
+        writtenSearchParams (EveryYear (OnDays (spanAround which today)))
       -- We're lucky here that the Data.Time.Calendar days of week enum
       -- indices are the same as ours.
       onThisDoW = writtenSearchParams . Day . fromMaybe Indexer.Monday .

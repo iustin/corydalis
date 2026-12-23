@@ -1516,6 +1516,12 @@ month that is typed alone (`december`) is searched by the `month`
 field already, which finds the same pictures. A short name (`dec`)
 or a day (`december-23`) that is typed alone is searched as text.
 
+**The home page has three links to searches by this field: for
+today's date, for this week (Monday to Sunday) and for this month.**
+`allPicsDiv` takes the server's day (`localToday`). `spanAround`
+gives the days of each of the three spans, and the link holds these
+days (`on:december-21..december-27`).
+
 ### Alternatives
 
 **Days of the year as dates without a year** (`date:12-23`).
@@ -1539,6 +1545,15 @@ numbers is the month. A name has one reading.
 after February has one number in a leap year and another in the
 other years.
 
+**Words for the days around today** (`on:today`, `on:this-week`,
+`on:this-month`). A bookmark of such a search would show other days
+on each day. Rejected: the same text would mean one search today and
+another tomorrow. `readSearch` would need the day to read it. Or the
+functions that run a search (`imageSearchFunction`,
+`folderSearchFunction`) would need the day, and the cache of results
+too. A search stays a function of its text alone. A page that knows
+the day writes the days into its links.
+
 ### Consequences
 
 - `no:on` finds the pictures without a date, which `no:date` and
@@ -1550,3 +1565,6 @@ other years.
   field are.
 - The tests of the fields know a fifth kind of field. The reader of a
   value alone (`buildAtom`) reads a month or a day, and no range.
+- A search that the home page links has the days in its address. A
+  bookmark of it shows the same days of the year on any later day.
+  The home page has the links for the current day.

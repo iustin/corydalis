@@ -26,11 +26,10 @@ import           TestImport
 
 import qualified Data.Set         as Set
 import qualified Data.Text        as T
-import           Data.Time        (dayOfWeek, getZonedTime, localDay,
+import           Data.Time        (addDays, dayOfWeek, getZonedTime, localDay,
                                    zonedTimeToLocalTime)
 import           Network.Wai.Test (simpleBody)
 
-import           AtomTypes    (intToMonth, showMonth, showOrdinal)
 import           Exif         (Exif (..))
 import           Handler.Home (getHomeR)
 import           Repository   (PicDir (..))
@@ -70,16 +69,28 @@ spec = parallel $ withApp $ do
       htmlCount "#main input#home-entry[name=q]" 1
       htmlCount "#main label[for=home-entry]" 1
 
-    it "links the searches for today's date and for today's day of the week" $ do
+    it "links the searches for today's date, week and month in every \
+       \year, each with its days, and for today's day of the week" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages [exifImage config "Cake" "1" id]
       login
       today <- liftIO $ localDay . zonedTimeToLocalTime <$> getZonedTime
       checkRoute HomeR
-      let (_, month, day) = toGregorian today
-          monthName = maybe "" showMonth (intToMonth month)
-      htmlCount ("a[href$=/search?q=month%3A" <> monthName <> "%20day%3A"
-                 <> showOrdinal day <> "]") 1
+      let monthOf date = concat (lookup month monthSpellings >>= headMay)
+            where (_, month, _) = toGregorian date
+          dayOf date = monthOf date <> "-" <> tshow monthDay
+            where (_, _, monthDay) = toGregorian date
+          -- The week starts on its Monday, the first of the days of
+          -- the week.
+          monday = addDays (1 - toInteger (fromEnum (dayOfWeek today))) today
+          week = dayOf monday <> ".." <> dayOf (addDays 6 monday)
+      forM_ [ (dayOf today, "On this date")
+            , (week, "In this week")
+            , (monthOf today, "In this month") ] $ \(days, label) -> do
+        let button = "a[href$=/search?q=on%3A" <> days <> "]"
+        htmlCount button 1
+        htmlAllContain button label
+      htmlCount "a[href*=/search?q=on%3A]" 3
       htmlCount ("a[href$=/search?q=day%3A" <> tshow (dayOfWeek today) <> "]") 1
     it "links the values of its cards to their searches, which choose the page" $ do
       config <- ctxConfig . appContext <$> getTestYesod
