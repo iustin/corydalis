@@ -36,10 +36,9 @@
   Tech stack: there are a lot of libraries used in this project! On
   the Haskell side, too many to list, but special mentions: yesod,
   aeson, wai, warp, persistent, and so on. On the frontend (JS/CSS)
-  side: bootstrap, plotly,
-  font-awesome, infinite-scroll, screenfull. Run-time dependencies:
-  exiftool, ImageMagick and ffmpeg. Thanks to all the upstream authors
-  for enabling this project!
+  side: bootstrap, plotly, font-awesome, screenfull. Run-time
+  dependencies: exiftool, ImageMagick and ffmpeg. Thanks to all the
+  upstream authors for enabling this project!
 
 <p>
 
@@ -67,7 +66,11 @@
     \<a href="https://masonry.desandro.com/" target="_blank">Masonry</a>
     and
     \<a href="https://imagesloaded.desandro.com/" target="_blank">imagesLoaded</a>,
-    which laid out the image grid from 2019 until 2026.
+    which laid out the image grid from 2019 until 2026;
+  <li>
+    \<a href="https://infinite-scroll.com/" target="_blank">Infinite Scroll</a>,
+    which loaded the further pages of the image grid from 2019 until
+    2026.
 
 <h2>Authors
 

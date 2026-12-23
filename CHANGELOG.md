@@ -164,6 +164,7 @@
   built, as a dependency of `persistent`.
 - The `weighted-lru-cache` library (from Hackage, not yet in
   Stackage) replaces `lrucaching`.
+- The `infinite-scroll` library is no longer needed.
 
 ## v2026.50.0 - "Folders, events and more"
 
