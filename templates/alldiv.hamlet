@@ -12,11 +12,17 @@
         <a .btn .btn-light .py-1 .my-1 href="@{ViewR (imgParent ri) (imgName ri)}">
           <span .fa-solid .fa-shuffle>
           View a random image
-        <a .btn .btn-light .py-1 .my-1 href="@?{(SearchR,onThisDate)}">
+        <a .btn .btn-light .py-1 .my-1 href="@?{(SearchR,onDaysAround Today)}">
           <span .fa-solid .fa-calendar-day>
           On this date…
-        <a .btn .btn-light .py-1 .my-1 href="@?{(SearchR,onThisDoW)}">
+        <a .btn .btn-light .py-1 .my-1 href="@?{(SearchR,onDaysAround ThisWeek)}">
           <span .fa-solid .fa-calendar-week>
+          In this week…
+        <a .btn .btn-light .py-1 .my-1 href="@?{(SearchR,onDaysAround ThisMonth)}">
+          <span .fa-solid .fa-calendar-days>
+          In this month…
+        <a .btn .btn-light .py-1 .my-1 href="@?{(SearchR,onThisDoW)}">
+          <span .fa-solid .fa-calendar>
           On #{show dow}s…
 
   $nothing
