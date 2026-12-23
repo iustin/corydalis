@@ -343,9 +343,11 @@ the values that contain it, in any case. A word that is a year, a month,
 a season, a day of the week or of the month, or a kind of event is read
 as that as well. So `2018` finds the pictures of that year, and also a
 folder with 2018 in its name, and `12` finds December and every 12th.
-Any one of these may match. Several words must all match, each
-wherever it is found. Words in double quotes are searched as one
-text: `"new york"`. An empty search finds everything.
+A month of a year or a day that is written as a date (`2018-06`,
+`2018-06-15`) is read as that date too. Any one of these may match.
+Several words must all match, each wherever it is found. Words in
+double quotes are searched as one text: `"new york"`. An empty search
+finds everything.
 
 A term can name the field to search in, with a colon: `country:italy`,
 `person:ann`, `keyword:beach`. The fields are the filters listed
@@ -370,6 +372,17 @@ on the kind of field:
   (`year:2015..2018`), and one end can be left out: `iso:3200..` is
   `iso>=3200`. The numbers are written as in the list of filters:
   `shutter:1/250`, `focal:200mm`.
+- The date field takes a date, which is a day, a month of a year or
+  a year: `date:2019-06-15`, `date:2019-06`, `date:2019`. A date is
+  written in this way only, with four digits for the year and two for
+  the month and for the day. It stands for all its days, and the signs
+  of a number field compare with them: `date<2019-06` is before June
+  2019, `date<=2019-06` is June 2019 or before, and `date!=2019` is
+  before 2019 or after it. A range runs from the first day of one
+  date to the last day of the other: `date:2019-06..2019-08` is the
+  three months of that summer, and `date:2019-12-24..2020-01-06` the
+  two weeks around that New Year. One end can be left out here too:
+  `date:2019-06..` is `date>=2019-06`.
 - A field with a fixed set of values (month, season, day, type,
   status, kind and so on) takes one of them, in any case:
   `month:june`, `day:monday`, `type:movie`.
@@ -428,7 +441,7 @@ click writes it into the box. A value is written as the term that
 finds exactly it, such as `city=Kyoto`; a field is written as its
 name and a colon. The search itself runs with the next Enter, so
 more terms can follow. A plain word gets suggestions from its second
-letter on. Titles, captions, file names and numbers are not
+letter on. Titles, captions, file names, numbers and dates are not
 suggested, and nothing is suggested with the caret inside a word.
 
 A text that can't be read is not searched. The page says what is
@@ -458,14 +471,14 @@ a link on a folder's or an image's page.
 
 - A search that is only about what the pictures of a folder mostly
   share opens as [folders](#the-folders): one by place (country,
-  province, city, location), year, folder name, folder class, or event
-  (name or kind), alone or combined. So `country:italy`, or
+  province, city, location), year or date, folder name, folder class,
+  or event (name or kind), alone or combined. So `country:italy`, or
   `year:2015 country:italy`, shows the folders it finds.
 - A search with at least one filter about the pictures themselves
-  opens as pictures: a person, a keyword, a rating, a month or a day,
-  a camera or lens, and so on. So `country:italy person:ann` shows the
-  pictures of Ann taken in Italy. A search with no filter shows all
-  the pictures.
+  opens as pictures: a person, a keyword, a rating, a month or a day
+  of any year (`month:june`, `day:25`), a camera or lens, and so on.
+  So `country:italy person:ann` shows the pictures of Ann taken in
+  Italy. A search with no filter shows all the pictures.
 - A search that can't find pictures, such as one by events, opens as
   folders whatever else it asks.
 - Of filters that are alternatives (any of them may match), those
@@ -531,6 +544,9 @@ The search atoms are:
   (equivalent to Mon-Fri), 'weekend' (Sat/Sun), or the numerical day
   of the month (e.g. 10, or even '10th' - this helps with targeting
   searches more precisely
+- date (a day, a month of a year or a year, e.g. `2019-06-15`,
+  `2019-06` or `2019`): the days on which the pictures were taken,
+  compared as a number is (see below); its list is by month
 - camera (string)
 - lens (string)
 - f-stop (numeric, e.g. `2.8` or `f/2.8`), the aperture
@@ -605,6 +621,16 @@ name of the field:
   `..` between them, in either order: `year:2010..2015`); a range of
   one value is the same search as the value alone
 
+The date allows the same comparisons, each with the days of its date:
+`date<2019-06` is before the first day of June 2019, and
+`date>2019-06` is after its last day. A span of days is best written
+as a range. `date:2019-06..2019-08` finds the folders with a picture
+of these three months. `date>=2019-06 date<=2019-08` finds the same
+pictures, but also a folder with one picture after May 2019 and
+another before September 2019, without any in between (see [Atom
+searches on images versus
+folders](#atom-searches-on-images-versus-folders)).
+
 The aperture, the shutter speed and the ISO are read as the nearest
 third of a stop, as cameras set them, in the pictures and in the
 searches alike: `shutter-speed=1/250` finds the pictures that their
@@ -659,7 +685,7 @@ one of their values.
 For set atoms (e.g. list of keywords for a picture), matching means one
 of their elements matches the search.
 
-String atoms (all others) allow:
+String atoms (all others but the date) allow:
 
 - exact match of the whole value (after `=`)
 - fuzzy match (after a colon; does case-insensitive contains check,
@@ -715,7 +741,8 @@ However, even for some simple cases this fails:
   folder has one (see [Folders](#folders)).
 - a search by year (`year=2024`) also returns the folders whose own
   date is in that year, from their name or a guess, even when none of
-  their pictures is.
+  their pictures is. A search by date (`date:2024-06`) does the same
+  with the folders whose own date is one of its days.
 
 These exceptions show that the mapping of the atom types
 between folders and images is not an exact `1:1`, so starting with
