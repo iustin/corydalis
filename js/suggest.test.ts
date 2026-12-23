@@ -167,13 +167,14 @@ function harness(html: string = NAVBAR, stoppable = true) {
       last.cancelled = true;
       last.fn();
     },
-    /** Answers the oldest request that waits, and lets it be shown. */
+    /**
+     * Answers the oldest request that waits, with a list or otherwise,
+     * and lets it be shown.
+     */
     async answer(reply: string | Response | Error) {
       assert.ok(waiting.length > 0, 'no request waits');
       waiting[0].answer(
-        typeof reply === 'string'
-          ? new Response(reply, { headers: { 'Content-Type': 'text/html' } })
-          : reply,
+        typeof reply === 'string' ? Response.json({ html: reply }) : reply,
       );
       await settle();
     },
@@ -261,7 +262,7 @@ describe('setupSearchSuggestions', () => {
     const asked: string[] = [];
     t.mock.method(globalThis, 'fetch', (url: string) => {
       asked.push(url);
-      return Promise.resolve(new Response(PLACES));
+      return Promise.resolve(Response.json({ html: PLACES }));
     });
     const global = globalThis as { document?: Document };
     global.document = doc;
@@ -319,8 +320,10 @@ describe('asking for suggestions', () => {
     assert.deepEqual(h.asked(), ['year:2018 ky']);
     const { init } = h.sent[0];
     assert.equal(init.method, 'GET');
-    assert.equal(init.redirect, 'error');
-    assert.equal((init.headers as Record<string, string>).Accept, 'text/html');
+    assert.equal(
+      (init.headers as Record<string, string>).Accept,
+      'application/json',
+    );
   });
 
   it('asks the address that the box gives, with the text encoded', () => {
@@ -460,22 +463,29 @@ describe('asking for suggestions', () => {
     assert.equal(h.sent.length, 1);
   });
 
-  it('shows no list when the request fails, and logs it', async (t) => {
-    const warn = t.mock.method(console, 'warn', () => {});
-    const h = harness();
-    await h.typeFor('ky', PLACES);
-    h.type('kyo');
-    h.pause();
-    await h.answer(new TypeError('Failed to fetch'));
-    assert.equal(h.shown(), null);
-    assert.equal(h.rows().length, 0);
-    assert.equal(warn.mock.callCount(), 1);
-    // The failure is not remembered: the text is asked again.
-    h.type('ky');
-    h.type('kyo');
-    h.pause();
-    assert.deepEqual(h.asked(), ['ky', 'kyo', 'kyo']);
-  });
+  for (const [what, reply] of [
+    ['the request fails', new TypeError('Failed to fetch')],
+    ['the session has ended', new Response('no', { status: 401 })],
+    ['the reply is a page', new Response(`<html>${PLACES}</html>`)],
+    ['the reply has no list', Response.json({ list: PLACES })],
+  ] as const) {
+    it(`shows no list when ${what}, and logs it`, async (t) => {
+      const warn = t.mock.method(console, 'warn', () => {});
+      const h = harness();
+      await h.typeFor('ky', PLACES);
+      h.type('kyo');
+      h.pause();
+      await h.answer(reply);
+      assert.equal(h.shown(), null);
+      assert.equal(h.rows().length, 0);
+      assert.equal(warn.mock.callCount(), 1);
+      // The failure is not remembered: the text is asked again.
+      h.type('ky');
+      h.type('kyo');
+      h.pause();
+      assert.deepEqual(h.asked(), ['ky', 'kyo', 'kyo']);
+    });
+  }
 
   it('asks again for a text whose request failed', async (t) => {
     t.mock.method(console, 'warn', () => {});

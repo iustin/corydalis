@@ -22,6 +22,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Handler.SearchSpec (spec) where
 
+import           Data.Aeson       (eitherDecodeStrict, (.:))
+import           Data.Aeson.Types (parseEither)
 import qualified Data.Map        as Map
 import qualified Data.Set        as Set
 import           Exif             (Exif (..))
@@ -619,13 +621,8 @@ handlerSpec = parallel $ withApp $ do
             | (name, city) <- [ ("1", "New York"), ("2", "New York")
                               , ("3", "Yorkton") ] ]
         suggest :: Text -> YesodExample App ()
-        suggest typed = do
-          get (SearchCompleteR, [("q", typed)])
-          statusIs 200
-        -- The list is the whole answer, and a query finds only what
-        -- is inside it.
-        isList = bodyContains
-                   "<ul class=\"search-suggestions\" role=\"listbox\""
+        suggest typed = void $ getPart SearchCompleteR [("q", typed)]
+        isList = htmlCount "ul.search-suggestions[role=listbox]" 1
         rows = htmlCount "li[role=option]"
         -- The rows are these many, and each in turn has its pieces of
         -- markup.
@@ -637,18 +634,27 @@ handlerSpec = parallel $ withApp $ do
             forM_ (zip found pieces) $ \(row, expected) ->
               forM_ expected $ \piece ->
                 (piece, row) `shouldSatisfy` uncurry isInfixOf
+        -- The list that a visitor gets who isn't logged in, on a public
+        -- site.
+        anonymousList :: Text -> YesodExample App Text
+        anonymousList typed = do
+          reply <- anonymousPage [("q", typed)] getSearchCompleteR
+          case eitherDecodeStrict (encodeUtf8 reply) >>=
+               parseEither (.: "html") of
+            Right html -> return html
+            Left err   -> liftIO . throwIO $ userError err
         inSpan :: LByteString -> LByteString -> LByteString
         inSpan part inside =
           "<span class=\"suggestion-" <> part <> "\">" <> inside <> "</span>"
     it "need a login where the search does, without a redirect to it" $ do
-      get (SearchCompleteR, [("q", "cou")])
+      requestPart SearchCompleteR [("q", "cou")]
       statusIs 401
       bodyNotContains "role=\"option\""
     it "are a list without a page around it" $ do
       login
       suggest "cou"
       isList
-      htmlCount "ul" 0
+      htmlCount "ul" 1
       bodyNotContains "<html"
       bodyNotContains "<nav"
       bodyNotContains "<script"
@@ -713,8 +719,7 @@ handlerSpec = parallel $ withApp $ do
       login
       forM_ [ [], [("q", "")], [("q", "c")], [("q", "zzzz")]
             , [("q", "iso:")], [("q", "(((")] ] $ \params -> do
-        get (SearchCompleteR, params)
-        statusIs 200
+        _ <- getPart SearchCompleteR params
         isList
         rows 0
     it "are none for a text that is too long" $ do
@@ -732,11 +737,11 @@ handlerSpec = parallel $ withApp $ do
       suggest "has:pro"
       htmlAnyContain ".suggestion-value" "problem"
       forM_ ["pro", "has:pro"] $ \typed -> do
-        page <- anonymousPage [("q", typed)] getSearchCompleteR
+        page <- anonymousList typed
         liftIO $ do
           page `shouldSatisfy` ("province" `isInfixOf`)
           page `shouldSatisfy` not . ("problem" `isInfixOf`)
-      page <- anonymousPage [("q", "problem:")] getSearchCompleteR
+      page <- anonymousList "problem:"
       liftIO $ page `shouldSatisfy` not . ("<li" `isInfixOf`)
 
     it "have their address in the search boxes of a page" $ do

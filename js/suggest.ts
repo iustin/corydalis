@@ -34,7 +34,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // until the new one arrives, but does nothing.
 
 // With the extension, as the unit tests run this file directly in Node.
-import { type RequestEnv, getPagePart } from './http.ts';
+import { type RequestEnv, getJSON } from './http.ts';
 import {
   RememberedAnswers,
   listPlace,
@@ -76,6 +76,12 @@ function timer(fn: () => void, ms: number): () => void {
   const id = setTimeout(fn, ms);
   return () => clearTimeout(id);
 }
+
+/** The reply of the server (`getSearchCompleteR`). */
+type Suggestions = {
+  /** The HTML of the list. */
+  html: string;
+};
 
 /** The list of an answer of the server and its rows. */
 type Answer = { list: HTMLElement; rows: HTMLElement[] };
@@ -247,10 +253,13 @@ export function suggestInBox(
     try {
       const address = new URL(url!, doc.baseURI);
       address.searchParams.set('q', text);
-      html = await getPagePart(address.href, {
+      ({ html } = await getJSON<Suggestions>(address.href, {
         ...env.request,
         signal: stop.signal,
-      });
+      }));
+      if (typeof html !== 'string') {
+        throw new TypeError('Not a list of suggestions');
+      }
     } catch (err) {
       // A stopped request needs no report: `stopAsking` stopped it on
       // purpose.
