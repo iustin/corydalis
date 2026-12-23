@@ -70,6 +70,10 @@
   (`date>=2019-06`). A month or a day typed alone, such as `2019-06`,
   is searched as a date too (see "Searching by text" in the user
   manual).
+- The new search field `on` finds the pictures of a day, a month or a
+  span of days in every year, such as `on:december-23` or
+  `on:december-24..january-6`. The home page links to the pictures
+  of today's date, of this week and of this month in every year.
 - Searches by aperture, shutter speed and ISO read the values as the
   nearest third of a stop, as cameras set them, so `shutter-speed=1/250`
   also finds the pictures that the files record at 1/256 s. Their lists
