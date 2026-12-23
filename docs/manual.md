@@ -383,6 +383,18 @@ on the kind of field:
   three months of that summer, and `date:2019-12-24..2020-01-06` the
   two weeks around that New Year. One end can be left out here too:
   `date:2019-06..` is `date>=2019-06`.
+- The field `on` takes a day or a month without a year, written
+  with the month's name: `on:december-23`, `on:december`. It finds
+  the pictures taken on that day, or in that month, of any year. The
+  short name of a month, of three letters, is read too (`on:dec-23`),
+  and the search is then shown with the long name. This field refuses
+  a month as a number: `on:12` could as well mean the twelfth day of
+  every month. Its range may run over the end of the year:
+  `on:december-24..january-6` is the two weeks around every New Year.
+  One end can be left out: `on:december-24..` runs to the end of the
+  year. After `!=`, the field finds everything else, the pictures
+  without a date included. The signs that compare (`<`, `>` and so
+  on) are refused, as a year goes round.
 - A field with a fixed set of values (month, season, day, type,
   status, kind and so on) takes one of them, in any case:
   `month:june`, `day:monday`, `type:movie`.
@@ -441,8 +453,9 @@ click writes it into the box. A value is written as the term that
 finds exactly it, such as `city=Kyoto`; a field is written as its
 name and a colon. The search itself runs with the next Enter, so
 more terms can follow. A plain word gets suggestions from its second
-letter on. Titles, captions, file names, numbers and dates are not
-suggested, and nothing is suggested with the caret inside a word.
+letter on. Titles, captions, file names, numbers, dates and days of
+the year are not suggested, and nothing is suggested with the caret
+inside a word.
 
 A text that can't be read is not searched. The page says what is
 wrong instead: a field that doesn't exist, with the nearest name that
@@ -547,6 +560,10 @@ The search atoms are:
 - date (a day, a month of a year or a year, e.g. `2019-06-15`,
   `2019-06` or `2019`): the days on which the pictures were taken,
   compared as a number is (see below); its list is by month
+- on (a day of the year or a month, without a year, e.g.
+  `december-23` or `december`): the days of every year on which the
+  pictures were taken; it has to be named, and its list has the days
+  of the year
 - camera (string)
 - lens (string)
 - f-stop (numeric, e.g. `2.8` or `f/2.8`), the aperture
@@ -685,7 +702,7 @@ one of their values.
 For set atoms (e.g. list of keywords for a picture), matching means one
 of their elements matches the search.
 
-String atoms (all others but the date) allow:
+String atoms (all others but `date` and `on`) allow:
 
 - exact match of the whole value (after `=`)
 - fuzzy match (after a colon; does case-insensitive contains check,
@@ -709,7 +726,7 @@ Example 2: _keyword mountains and keyword not snow_:
 `keyword=mountains -keyword=snow`.
 
 Example 3: searching for all pictures taken on somebody's birthday,
-e.g. _February 29th_: `month:february day:29th`.
+e.g. _February 29th_: `on:february-29`, or `month:february day:29th`.
 
 Note: the links of the pages themselves write a search in one form,
 whatever form it was typed in: terms that must all match directly
