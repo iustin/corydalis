@@ -97,12 +97,12 @@ const PAGE_PATH = /\/search\/images\/grid-page\/(\d+)$/;
  * Leaves the grid with its first page, for the tests about the layout
  * of a page: the grid asks for further pages ahead of the scrolling, so
  * otherwise also right after the first one. The script's requests get
- * a page without pictures, which the grid takes as the end.
+ * an empty page, with none after it.
  */
 async function noFurtherPages(page: Page): Promise<void> {
   await page.route(
     (url) => PAGE_PATH.test(url.pathname),
-    (route) => route.fulfill({ contentType: 'text/html', body: '<html>' }),
+    (route) => route.fulfill({ json: { html: '', next: null } }),
   );
 }
 
@@ -484,7 +484,7 @@ test('a page added in the window moves the address to it', async ({ page }) => {
     (url) => PAGE_PATH.test(url.pathname),
     async (route) => {
       if (asked++ > 0) {
-        await route.fulfill({ contentType: 'text/html', body: '<html>' });
+        await route.fulfill({ json: { html: '', next: null } });
         return;
       }
       await held;
@@ -494,9 +494,7 @@ test('a page added in the window moves the address to it', async ({ page }) => {
   await page.evaluate(() =>
     scrollTo({ top: document.body.scrollHeight, behavior: 'instant' }),
   );
-  await expect(
-    page.locator('.page-load-status .infinite-scroll-request'),
-  ).toBeVisible();
+  await expect(page.locator('.grid-loading')).toBeVisible();
   await expect(page).toHaveURL(new RegExp(`/search/images/grid/${last}\\?`));
   const scrolled = await page.evaluate(() => scrollY);
   release();
@@ -533,7 +531,8 @@ test.describe('in a tall window', () => {
     const end = page.locator('.pagination');
     await expect(end).toBeVisible();
     await expect(end).toHaveText(/No more images/);
-    await expect(page.locator('.page-load-status')).toBeHidden();
+    await expect(page.locator('.grid-end')).toBeHidden();
+    await expect(page.locator('.grid-loading')).toBeHidden();
     expect(further).toEqual([]);
   });
 
@@ -548,9 +547,7 @@ test.describe('in a tall window', () => {
       await route.continue();
     });
     await page.goto(GRID_URL);
-    await expect(
-      page.locator('.page-load-status .infinite-scroll-request'),
-    ).toBeVisible();
+    await expect(page.locator('.grid-loading')).toBeVisible();
     // The first page doesn't even fill the window.
     expect(await gridBelowWindow(page)).toBeLessThan(0);
     release();
@@ -576,9 +573,7 @@ test('stops at the last page', async ({ page }) => {
   // so nothing is asked for after it, and the page says so.
   await page.mouse.wheel(0, 100_000);
   await expect(items(page)).toHaveCount(120);
-  await expect(
-    page.locator('.page-load-status .infinite-scroll-last'),
-  ).toBeVisible();
+  await expect(page.locator('.grid-end')).toBeVisible();
   await page.waitForLoadState('networkidle');
   expect(further).toEqual([last]);
 });
@@ -622,12 +617,8 @@ test('a page that fails to load is not taken for the last one', async ({
   consoleErrors.allow(/Failed to load resource/);
   consoleErrors.allow(/Failed to load more images/);
   await page.mouse.wheel(0, 100_000);
-  await expect(
-    page.locator('.page-load-status .infinite-scroll-error'),
-  ).toBeVisible();
-  await expect(
-    page.locator('.page-load-status .infinite-scroll-last'),
-  ).toBeHidden();
+  await expect(page.locator('.grid-failed')).toBeVisible();
+  await expect(page.locator('.grid-end')).toBeHidden();
   await expect(items(page)).toHaveCount(count);
   // Nothing more is asked for, until the page is loaded again.
   const asked = further.length;

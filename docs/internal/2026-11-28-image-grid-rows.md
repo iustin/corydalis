@@ -87,28 +87,23 @@ rows), laid out by the style sheet alone:
   the thumbnail's included, and pictures of unknown dimensions too;
   see [Preview sizes: a srcset everywhere, no browsing
   size](2026-12-06-preview-sizes.md));
-- Infinite Scroll stays, to fetch further pages, add them to the grid
-  and show the loading, last page and error messages; it isn't set up
-  on a last page, as it only learns that there are no more pages by
-  asking for one;
+- the script fetches the further pages itself, adds them to the grid
+  and shows the loading, last page and error messages (changed on
+  2026-12-23, see [below](#further-pages-as-json-2026-12-23); Infinite
+  Scroll did that until then);
 - the script asks for another page whenever less than two window
   heights of the grid are left below the window: on scrolling, at the
   start, after a page is added, when a picture loads (its item can
-  change shape), and when the window changes size. This costs little, as a page is
-  only its HTML until its pictures come near the window, and the
-  request for a page can take a while (see the measurements). The
-  library can load on scrolling itself, but at a distance in pixels
-  from the end (400 by default, less than a window), and its
-  `prefill` option, for a first page that leaves nothing to scroll,
-  doesn't show the loading message while at it;
+  change shape), and when the window changes size. This costs little,
+  as a page is only its HTML until its pictures come near the window,
+  and the request for a page can take a while (see the measurements);
 - the server answers a browser with all the pages up to the one in the
   address, so a reload, or coming back, has what was there, and the
   browser puts it where it was: the rows have their place without the
   pictures, which are only loaded near the window. The script still
   gets one page per request, to add to the ones it has, from an
-  address of its own (`/search/images/grid-page/N`, the same handler
-  with the same search, told to send that page alone), which the
-  document gives it next to the grid's. A first version used the
+  address of its own (`/search/images/grid-page/N`, with the same
+  search), which the server tells it. A first version used the
   grid's address for both, with a request header (`X-Requested-With:
   XMLHttpRequest`) for the script's, named in `Vary`: an answer that
   depends on a header is easy to get wrong (some browsers embedded in
@@ -119,22 +114,43 @@ rows), laid out by the style sheet alone:
   and again. With two addresses, the browser never loads the script's
   as a document, and the script never asks for the grid's. The script
   keeps the grid's address in the address bar, for the pages it adds
-  too. The document says which page it starts with, so that the script
-  doesn't have to assume the first;
+  too;
 - the script keeps the address itself, at the last page that has
   reached the window (replacing the entry in the history, 150 ms
   after the scrolling starts and at most that often while it goes on,
   and right away on a click, which can leave the page before that),
   in both directions. A first version waited for the scrolling to
   pause, so a picture tapped while the scrolling was still slowing
-  down left the address a page behind. The library's own history
-  option takes the document it started with as one page, and expects
-  the server to answer with a page alone: on leaving the page it
-  scrolls the window to where that page would be, from an `unload`
-  handler (which newer Chrome versions refuse, with an error in the
-  console, and which keeps a page out of the browsers' back/forward
-  cache);
+  down left the address a page behind;
 - Masonry and imagesLoaded are gone.
+
+### Further pages as JSON (2026-12-23)
+
+The script's request for a further page is a request for JSON, answered
+with the page's items as HTML (`html`) and the address of the page
+after it (`next`, null after the last one). The document gives the
+address of the first further page. The parts of a page that change
+during a scan are sent the same way (see [Following a rescan without
+reloading pages](2026-11-29-live-rescan-status.md)): the server
+renders all the HTML, and the JSON around it tells the script what it
+has to know.
+
+Until then, the reply was a whole HTML page, in which Infinite Scroll
+looked for the grid's items and for a link to the next page. Without a
+login, a request for a page is redirected to the login page, and its
+address is remembered as the place to go to after the login, which is
+wrong for a request of a script. The server had an exception for such
+requests, and the script one for redirects. A request for JSON needs
+neither: Yesod answers it with 401.
+
+Infinite Scroll went with the HTML replies: it can read JSON, but then
+leaves adding the items to the script. The script already decided when
+to load a page and kept the address itself, as the library's options
+for both didn't fit (it loads at a distance in pixels from the end of
+the grid, and its history takes the document it started with as one
+page). What was left of the library is a request, adding the items,
+and showing one of three messages. The script of the grid page shrank
+from 49 to 32 KB (16 to 11 KB compressed).
 
 ## Alternatives
 
@@ -188,19 +204,18 @@ between and around the pictures) is even, but narrows the pictures on
 a phone by twice that, and is a frame within the page's margin.
 
 **Earlier pages loaded on scrolling up.** What an endless list usually
-does, and it keeps the documents small. Rejected: the library doesn't
-do it, so it is our own loader for the other direction (some 150 to
-200 lines with the messages and the errors); the rows run across the
-pages, so pictures added above regroup every row below, including the
-ones being looked at, unless each page ends its row (a visible seam);
-and a reload still starts at the top of the page in the address, not
-where the window was. It can be added if the long documents ever cost
-too much.
+does, and it keeps the documents small. Rejected: Infinite Scroll,
+used at the time, doesn't do it, so it is our own loader for the other
+direction (some 150 to 200 lines with the messages and the errors);
+the rows run across the pages, so pictures added above regroup every
+row below, including the ones being looked at, unless each page ends
+its row (a visible seam); and a reload still starts at the top of the
+page in the address, not where the window was. It can be added if the
+long documents ever cost too much.
 
-**The address staying at the first page.** A one-line change (the
-library's history option off): a reload starts from the first
-picture. Rejected as it loses the place, in a search of hundreds of
-pictures.
+**The address staying at the first page.** A one-line change (Infinite
+Scroll's history option off): a reload starts from the first picture.
+Rejected as it loses the place, in a search of hundreds of pictures.
 
 **CSS grid, or CSS multi-column layout.** A grid with fixed tracks
 crops or leaves space, as pictures don't fit a track size; columns
@@ -282,18 +297,13 @@ in the page to get the numbers: 23 ms for 2,500 pictures, 30 ms for
   matters, a document can start at a later page, with a link to the
   earlier ones. An address with a page past the end gets all the
   pictures of the search.
-- The script doesn't follow redirects when asking for a page: the
-  only one is to the login page, once the session has ended, and that
-  page, having no pictures and no link to a next page, would be taken
-  for the last one. The grid shows that loading failed instead, and
-  asks for nothing more until it is loaded again. (Since 2026-12-21
-  the server answers such a request with 401 instead of the redirect,
-  see "Without a login" in the record of the
-  [suggestions for a search](2026-12-21-search-completion.md).)
+- Once the session has ended, a request for a further page fails (with
+  401). The grid shows that loading failed, not that there are no more
+  pictures, and asks for nothing more until it is loaded again.
 - Without scripts, the link to the next page gives a document with
   all the pictures so far, from the top, not the next page alone.
 - The frontend has two libraries less, and the image grid script
-  shrinks from 49 to 22 KB (15 to 8 KB compressed); the other pages
+  shrank from 49 to 22 KB (15 to 8 KB compressed) then; the other pages
   carried `data-masonry` attributes that did nothing (Masonry was only
   loaded on the grid page), now removed.
 - Pictures are requested lazily (`loading="lazy"`), and may be asked in

@@ -26,7 +26,6 @@ module Handler.Browse ( getBrowseImagesR
                       , getGridPageR
                       ) where
 
-import           Data.Aeson.Text (encodeToLazyText)
 import qualified Data.Map.Strict as Map
 
 import           Handler.Utils
@@ -42,50 +41,57 @@ import           Indexer
 -- scrolling (see @js/grid.ts@), and the rows of the grid have their
 -- place before the pictures load.
 getBrowseImagesR :: Int -> Handler Html
-getBrowseImagesR = browseImages False
-
--- | One page of the image grid of a search, which the grid's script
--- adds to the ones it has (see 'getBrowseImagesR').
---
--- It has an address of its own, which a browser never loads as a
--- document, and the script never asks for the grid's: the answer
--- depends on the address alone, not on a request header that a
--- browser, cache or proxy could leave out, add or mix up (see the
--- design record of the image grid).
-getGridPageR :: Int -> Handler Html
-getGridPageR = browseImages True
-
--- | The image grid of a search: all the images up to the end of the
--- requested page, or (for the script) that page alone.
-browseImages :: Bool -> Int -> Handler Html
-browseImages onlyPage page = do
-  when (page < 0) $
-    invalidArgs ["Negative page index"]
+getBrowseImagesR page = do
+  checkPageIndex page
   (ctx, config, params, atom, search_string, _) <- searchContext
   foldersR <- getFoldersRoute
-  (results, searchSteps') <- liftIO $ searchImagesAndSteps ctx atom
+  (results, steps) <- liftIO $ searchImagesAndSteps ctx atom
   let elems' = Map.elems (fst results)
       pageSize = cfgPageSize config
-      -- Computed as Integers, as page times page size can be past the
-      -- largest Int (for a crafted page number); they are only turned
-      -- back into Ints once within the list. A page past the last
-      -- image has no images of its own.
-      pageStart = toInteger page * toInteger pageSize
-      pageEnd = min (pageStart + toInteger pageSize)
-                    (toInteger $ length elems')
-      (upToPage, remElems) = splitAt (fromInteger pageEnd) elems'
-      elems
-        | not onlyPage = upToPage
-        | pageStart >= pageEnd = []
-        | otherwise = drop (fromInteger pageStart) upToPage
-      -- The first page among the images sent.
-      firstPage = if onlyPage then page else 0
+      (before, own, after) = aroundPage pageSize page elems'
+      elems = before ++ own
+      hasNext = not $ null after
       nextPage = page + 1
       can_find_elems = atomFindsFiles atom
-      -- Only the whole page has the links (the script takes the
-      -- grid's items alone from one page).
-      steps = if onlyPage then Nothing else searchSteps'
-  debug <- encodeToLazyText . appShouldLogAll . appSettings <$> getYesod
   defaultLayout $ do
     setHtmlTitle "browsing images"
     $(widgetFile "browse")
+
+-- | One page of the image grid of a search, which the grid's script
+-- adds to the ones it has (see 'getBrowseImagesR'): the page's images
+-- alone, with where the next page is in @next@, if there is one. A page
+-- past the last image has no images.
+--
+-- It has an address of its own, so that the answer doesn't depend on a
+-- request header (see the design record of the image grid).
+getGridPageR :: Int -> Handler Value
+getGridPageR page = do
+  checkPageIndex page
+  (ctx, config, params, atom, _, _) <- searchContext
+  results <- liftIO $ searchImages ctx atom
+  render <- getUrlRenderParams
+  let (_, own, after) =
+        aroundPage (cfgPageSize config) page (Map.elems $ fst results)
+      next | null after = Nothing
+           | otherwise  = Just $ render (GridPageR (page + 1)) params
+  partReply (imageGridItems config params own) ["next" .= next]
+
+-- | Refuses a negative index of a page.
+checkPageIndex :: Int -> Handler ()
+checkPageIndex page =
+  when (page < 0) $
+    invalidArgs ["Negative page index"]
+
+-- | Splits the images of a search at one of its pages, given the size
+-- of a page and the page's index: the images before the page, its own,
+-- and those after it.
+aroundPage :: Int -> Int -> [a] -> ([a], [a], [a])
+aroundPage pageSize page images = (before, own, after)
+  where
+    -- Computed as Integers, as page times page size can be past the
+    -- largest Int (for a crafted page number); it is only turned back
+    -- into an Int once within the list.
+    start = min (toInteger page * toInteger pageSize)
+                (toInteger $ length images)
+    (before, rest) = splitAt (fromInteger start) images
+    (own, after) = splitAt pageSize rest

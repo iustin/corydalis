@@ -19,14 +19,13 @@ import assert from 'node:assert/strict';
 import { afterEach, describe, it } from 'node:test';
 
 import { JSDOM, VirtualConsole } from 'jsdom';
-import type InfiniteScroll from 'infinite-scroll';
 
 import {
-  type GridLibs,
+  type GridPage,
   fixAspectRatio,
   gridSettings,
+  pageAddress,
   pageInView,
-  pagePathTemplate,
   pageStarts,
   setupImageGrid,
 } from './grid.ts';
@@ -34,20 +33,22 @@ import {
 /** The address of the test pages. */
 const PAGE_URL = 'http://localhost/browse/3?q=x';
 
+/** What a page with a grid has below it. */
+const BELOW =
+  '<div class="grid-loading" hidden></div>' +
+  '<div class="grid-end" hidden></div>' +
+  '<div class="grid-failed" hidden></div>' +
+  '<div class="pagination"></div>';
+
 /**
  * A page with a boot element with the given attributes, the body, and
- * the link to the next page, unless it is the last one.
+ * what is below the grid.
  */
-function page(
-  bootAttrs: string | null,
-  body = '<div class="grid"></div>',
-  last = false,
-) {
+function page(bootAttrs: string | null, body = '<div class="grid"></div>') {
   const boot = bootAttrs === null ? '' : `<div id="boot" ${bootAttrs}></div>`;
-  const next = last ? '' : '<a class="pagination-next"></a>';
   const virtualConsole = new VirtualConsole();
   virtualConsole.on('jsdomError', (error) => pageErrors.push(error));
-  const dom = new JSDOM(`${boot}${body}${next}`, {
+  const dom = new JSDOM(`${boot}${body}${BELOW}`, {
     url: PAGE_URL,
     virtualConsole,
   });
@@ -63,38 +64,61 @@ afterEach(() => {
   assert.deepEqual(pageErrors.splice(0), []);
 });
 
-type Handler = (...args: never[]) => void;
+/** A request that the fake server has not answered yet. */
+type Waiting = {
+  url: string;
+  init: RequestInit;
+  answer: (reply: Response | Error) => void;
+};
 
-/** Fake libraries, recording their use. */
-function fakeLibs() {
-  const calls = {
-    scroll: [] as { element: Element; options: InfiniteScroll.Options }[],
-    handlers: {} as Record<string, Handler>,
-    /**
-     * The pages asked for: for each, the index of the page before it,
-     * and the events handled by then.
-     */
-    loads: [] as { after: number; handled: string[] }[],
-  };
-  const scroll = { pageIndex: 1 } as ReturnType<GridLibs['infiniteScroll']>;
-  scroll.on = ((event: string, handler: Handler) => {
-    calls.handlers[event] = handler;
-  }) as typeof scroll.on;
-  scroll.loadNextPage = (() => {
-    calls.loads.push({
-      after: scroll.pageIndex,
-      handled: Object.keys(calls.handlers).sort(),
+/** Lets pending requests, and the handling of their replies, finish. */
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+/**
+ * A fake server for the further pages of the grid: a request waits
+ * until the test answers it.
+ */
+function fakeServer() {
+  const asked: Waiting[] = [];
+  let answered = 0;
+  const fetch = (url: string, init: RequestInit = {}) =>
+    new Promise<Response>((resolve, reject) => {
+      asked.push({
+        url,
+        init,
+        answer: (reply) =>
+          reply instanceof Error ? reject(reply) : resolve(reply),
+      });
     });
-    return Promise.resolve();
-  }) as unknown as typeof scroll.loadNextPage;
-  const libs: GridLibs = {
-    infiniteScroll: (element, options) => {
-      calls.scroll.push({ element, options });
-      return scroll;
+  return {
+    env: {
+      request: { fetch: fetch as typeof globalThis.fetch, pageUrl: PAGE_URL },
+    },
+    asked,
+    /** The addresses asked for so far. */
+    urls: () => asked.map(({ url }) => url),
+    /** Answers the oldest request that waits, and lets it be handled. */
+    async answer(reply: GridPage | Response | Error) {
+      assert.ok(answered < asked.length, 'no request waits');
+      asked[answered++].answer(
+        reply instanceof Response || reply instanceof Error
+          ? reply
+          : Response.json(reply),
+      );
+      await settle();
     },
   };
-  return { libs, calls, scroll };
 }
+
+/** The messages below the grid that are shown. */
+const shownBelow = (doc: Document) =>
+  ['grid-loading', 'grid-end', 'grid-failed', 'pagination'].filter(
+    (name) => !doc.querySelector<HTMLElement>(`.${name}`)!.hidden,
+  );
+
+/** The HTML of the given number of items. */
+const itemsHtml = (count: number) =>
+  '<a class="grid-item"><img></a>\n'.repeat(count);
 
 /** A grid with one item, declaring the given aspect ratio (if any). */
 function gridWithItem(ar: string | null) {
@@ -129,7 +153,7 @@ function setGridBottom(doc: Document, bottom: number) {
 
 /** A grid with the given number of items. */
 function gridWithItems(count: number) {
-  return `<div class="grid">${'<a class="grid-item"></a>'.repeat(count)}</div>`;
+  return `<div class="grid">${itemsHtml(count)}</div>`;
 }
 
 /** Puts the top of an element at the given distance from the window's. */
@@ -182,19 +206,16 @@ describe('gridSettings', () => {
     assert.deepEqual(
       gridSettings(
         boot(
-          'data-path-url="/browse/0?q=x" data-one-page-url="/page/0?q=x" ' +
-            'data-page-index="2" data-first-page="1" data-initial-count="30" ' +
-            'data-page-size="16" data-debug="true"',
+          'data-path-url="/browse/0?q=x" data-next-page="/page/3?q=x" ' +
+            'data-page-index="2" data-initial-count="30" data-page-size="16"',
         ),
       ),
       {
         pathUrl: '/browse/0?q=x',
-        onePageUrl: '/page/0?q=x',
+        nextPage: '/page/3?q=x',
         pageIndex: 2,
-        firstPage: 1,
         initialCount: 30,
         pageSize: 16,
-        debug: true,
       },
     );
   });
@@ -202,35 +223,31 @@ describe('gridSettings', () => {
   it('has defaults', () => {
     assert.deepEqual(gridSettings(boot('')), {
       pathUrl: '',
-      onePageUrl: '',
+      nextPage: null,
       pageIndex: 0,
-      firstPage: 0,
       initialCount: 0,
       pageSize: 0,
-      debug: false,
     });
   });
 });
 
-describe('pagePathTemplate', () => {
-  it('replaces the first page number', () => {
-    assert.equal(pagePathTemplate('/browse/0?q=x'), '/browse/{{#}}?q=x');
+describe('pageAddress', () => {
+  it('replaces the page number of the first page', () => {
+    assert.equal(pageAddress('/browse/0?q=x', 0), '/browse/0?q=x');
+    assert.equal(pageAddress('/browse/0?q=x', 12), '/browse/12?q=x');
   });
-  it('keeps URLs without one', () => {
-    assert.equal(pagePathTemplate('/browse/1?q=x'), '/browse/1?q=x');
-    assert.equal(pagePathTemplate(''), '');
+  it('replaces nothing in the search', () => {
+    assert.equal(pageAddress('/browse/0?q=/0?', 3), '/browse/3?q=/0?');
   });
 });
 
 describe('pageStarts', () => {
   const settings = {
     pathUrl: '/browse/0?q=x',
-    onePageUrl: '/page/0?q=x',
+    nextPage: null,
     pageIndex: 2,
-    firstPage: 0,
     initialCount: 5,
     pageSize: 2,
-    debug: false,
   };
   const grid = (count: number) =>
     page(null, gridWithItems(count)).querySelector('.grid') as Element;
@@ -242,15 +259,6 @@ describe('pageStarts', () => {
       { item: items[0], path: '/browse/0?q=x' },
       { item: items[2], path: '/browse/1?q=x' },
       { item: items[4], path: '/browse/2?q=x' },
-    ]);
-  });
-
-  it('counts the pages from the first one of the document', () => {
-    const element = grid(3);
-    const items = element.querySelectorAll('.grid-item');
-    assert.deepEqual(pageStarts(element, { ...settings, firstPage: 7 }), [
-      { item: items[0], path: '/browse/7?q=x' },
-      { item: items[2], path: '/browse/8?q=x' },
     ]);
   });
 
@@ -292,15 +300,17 @@ describe('pageInView', () => {
 });
 
 describe('setupImageGrid', () => {
-  const BOOT =
-    'data-path-url="/browse/0?q=x" data-one-page-url="/page/0?q=x" ' +
-    'data-page-index="3" data-initial-count="10" data-debug="false"';
+  const LAST =
+    'data-path-url="/browse/0?q=x" data-page-index="3" ' +
+    'data-initial-count="10"';
+  const BOOT = `${LAST} data-next-page="/page/4?q=x"`;
 
   it('does nothing without a boot element or grid', () => {
     for (const doc of [page(null), page(BOOT, '')]) {
-      const { libs, calls } = fakeLibs();
-      setupImageGrid(libs, doc);
-      assert.deepEqual(calls.scroll, []);
+      const server = fakeServer();
+      setupImageGrid(server.env, doc);
+      assert.deepEqual(server.asked, []);
+      assert.deepEqual(shownBelow(doc), ['pagination']);
     }
   });
 
@@ -308,7 +318,7 @@ describe('setupImageGrid', () => {
     const doc = page(BOOT, gridWithItem('1.5000'));
     const { img, ar } = itemOf(doc);
     setNaturalSize(img, 200, 300);
-    setupImageGrid(fakeLibs().libs, doc);
+    setupImageGrid(fakeServer().env, doc);
     assert.equal(ar(), '0.6667');
   });
 
@@ -318,7 +328,7 @@ describe('setupImageGrid', () => {
     // Its size can be known before it has loaded: left to its load event.
     setNaturalSize(img, 200, 300);
     setLoading(img);
-    setupImageGrid(fakeLibs().libs, doc);
+    setupImageGrid(fakeServer().env, doc);
     assert.equal(ar(), '1.5000');
   });
 
@@ -326,7 +336,7 @@ describe('setupImageGrid', () => {
     const doc = page(BOOT, gridWithItem(null));
     const { img, ar } = itemOf(doc);
     setLoading(img);
-    setupImageGrid(fakeLibs().libs, doc);
+    setupImageGrid(fakeServer().env, doc);
     assert.equal(ar(), '');
     setNaturalSize(img, 400, 100);
     const Event = doc.defaultView!.Event;
@@ -336,7 +346,7 @@ describe('setupImageGrid', () => {
 
   it('corrects the pictures of further pages', () => {
     const doc = page(BOOT);
-    setupImageGrid(fakeLibs().libs, doc);
+    setupImageGrid(fakeServer().env, doc);
     const grid = doc.querySelector('.grid') as Element;
     grid.innerHTML = '<a class="grid-item"><img></a>';
     const { img, ar } = itemOf(doc);
@@ -350,7 +360,7 @@ describe('setupImageGrid', () => {
       BOOT,
       '<div class="grid"><a class="grid-item"><span></span></a></div>',
     );
-    setupImageGrid(fakeLibs().libs, doc);
+    setupImageGrid(fakeServer().env, doc);
     const span = doc.querySelector('span') as HTMLElement;
     // Even one that looks like a loaded picture.
     setNaturalSize(span as unknown as HTMLImageElement, 200, 300);
@@ -362,94 +372,133 @@ describe('setupImageGrid', () => {
   it('loads a page right away if little of the grid is below the window', () => {
     const doc = page(BOOT);
     setGridBottom(doc, 2303);
-    const { libs, calls } = fakeLibs();
-    setupImageGrid(libs, doc);
-    // The page after the one shown, once the handlers are in place: the
-    // one counting the pictures, and the library's own, which show the
-    // loading message, are set up by then.
-    assert.deepEqual(calls.loads, [{ after: 3, handled: ['append', 'error'] }]);
+    const server = fakeServer();
+    setupImageGrid(server.env, doc);
+    assert.deepEqual(server.urls(), ['/page/4?q=x']);
+    // As JSON, so that the server doesn't answer with the login page.
+    const headers = server.asked[0].init.headers as Record<string, string>;
+    assert.equal(headers.Accept, 'application/json');
+    assert.deepEqual(shownBelow(doc), ['grid-loading']);
   });
 
   it('loads nothing right away if two window heights are below the window', () => {
     const doc = page(BOOT);
     setGridBottom(doc, 2304);
-    const { libs, calls } = fakeLibs();
-    setupImageGrid(libs, doc);
-    assert.deepEqual(calls.loads, []);
+    const server = fakeServer();
+    setupImageGrid(server.env, doc);
+    assert.deepEqual(server.asked, []);
+    // The link to the next page is for browsers without scripts.
+    assert.deepEqual(shownBelow(doc), []);
   });
 
   it('loads another page when the scrolling comes near the end', () => {
     const doc = page(BOOT);
     setGridBottom(doc, 5000);
-    const { libs, calls } = fakeLibs();
-    setupImageGrid(libs, doc);
+    const server = fakeServer();
+    setupImageGrid(server.env, doc);
     const scroll = () =>
       doc.defaultView!.dispatchEvent(new doc.defaultView!.Event('scroll'));
     scroll();
-    assert.equal(calls.loads.length, 0);
+    assert.equal(server.asked.length, 0);
     setGridBottom(doc, 2000);
     scroll();
-    assert.equal(calls.loads.length, 1);
+    assert.equal(server.asked.length, 1);
   });
 
   it('loads another page if the loaded pictures make the grid shorter', () => {
     const doc = page(BOOT, gridWithItem('1.5000'));
     setGridBottom(doc, 5000);
-    const { libs, calls } = fakeLibs();
-    setupImageGrid(libs, doc);
+    const server = fakeServer();
+    setupImageGrid(server.env, doc);
     const { img } = itemOf(doc);
     const load = () => img.dispatchEvent(new doc.defaultView!.Event('load'));
     setNaturalSize(img, 200, 300);
     // Long enough, also after the correction: nothing to do.
     load();
-    assert.equal(calls.loads.length, 0);
+    assert.equal(server.asked.length, 0);
     // The correction made the grid too short.
     setGridBottom(doc, 2000);
     load();
-    assert.equal(calls.loads.length, 1);
+    assert.equal(server.asked.length, 1);
   });
 
   it('loads another page if the window grows', () => {
     const doc = page(BOOT);
     setGridBottom(doc, 2400);
-    const { libs, calls } = fakeLibs();
-    setupImageGrid(libs, doc);
+    const server = fakeServer();
+    setupImageGrid(server.env, doc);
     const view = doc.defaultView!;
     const resize = () => view.dispatchEvent(new view.Event('resize'));
     resize();
-    assert.equal(calls.loads.length, 0);
+    assert.equal(server.asked.length, 0);
     Object.defineProperty(view, 'innerHeight', { value: 900 });
     resize();
-    assert.equal(calls.loads.length, 1);
+    assert.equal(server.asked.length, 1);
   });
 
-  it('loads another page if an added page is not enough', (t) => {
+  it('asks for one page at a time, until enough is loaded', async (t) => {
+    t.mock.method(console, 'log', () => {});
+    const doc = page(BOOT, gridWithItems(2));
+    setGridBottom(doc, 2000);
+    const server = fakeServer();
+    setupImageGrid(server.env, doc);
+    const scroll = () =>
+      doc.defaultView!.dispatchEvent(new doc.defaultView!.Event('scroll'));
+    scroll();
+    assert.deepEqual(server.urls(), ['/page/4?q=x']);
+    // Not enough yet: the page after it, from where the server says.
+    await server.answer({ html: itemsHtml(3), next: '/page/five' });
+    assert.deepEqual(server.urls(), ['/page/4?q=x', '/page/five']);
+    assert.deepEqual(shownBelow(doc), ['grid-loading']);
+    // Enough, until the scrolling.
+    setGridBottom(doc, 5000);
+    await server.answer({ html: itemsHtml(1), next: '/page/six' });
+    assert.equal(server.asked.length, 2);
+    assert.deepEqual(shownBelow(doc), []);
+    assert.equal(doc.querySelectorAll('.grid > .grid-item').length, 6);
+    setGridBottom(doc, 2000);
+    scroll();
+    assert.deepEqual(server.urls().slice(2), ['/page/six']);
+  });
+
+  it('adds the items of a page after those there are, in order', async (t) => {
+    t.mock.method(console, 'log', () => {});
+    const doc = page(
+      BOOT,
+      '<div class="grid"><a class="grid-item">1</a></div>',
+    );
+    const server = fakeServer();
+    setupImageGrid(server.env, doc);
+    await server.answer({
+      html: '<a class="grid-item">2</a><a class="grid-item">3</a>',
+      next: null,
+    });
+    const items = [...doc.querySelectorAll('.grid > .grid-item')];
+    assert.deepEqual(
+      items.map((item) => item.textContent),
+      ['1', '2', '3'],
+    );
+  });
+
+  it('loads nothing after the last page, and says so', async (t) => {
     t.mock.method(console, 'log', () => {});
     const doc = page(BOOT);
-    setGridBottom(doc, 5000);
-    const { libs, calls } = fakeLibs();
-    setupImageGrid(libs, doc);
-    const append = calls.handlers.append as (
-      response: unknown,
-      path: string,
-      items: { length: number },
-    ) => void;
-    // E.g. after the window grew by more than a page.
-    setGridBottom(doc, 2000);
-    append(null, '/browse/4', { length: 5 });
-    assert.equal(calls.loads.length, 1);
-    setGridBottom(doc, 5000);
-    append(null, '/browse/5', { length: 5 });
-    assert.equal(calls.loads.length, 1);
+    const server = fakeServer();
+    setupImageGrid(server.env, doc);
+    await server.answer({ html: itemsHtml(1), next: null });
+    assert.deepEqual(shownBelow(doc), ['grid-end']);
+    doc.defaultView!.dispatchEvent(new doc.defaultView!.Event('scroll'));
+    assert.equal(server.asked.length, 1);
+    assert.deepEqual(shownBelow(doc), ['grid-end']);
   });
 
   it('sets up no loading of pages on the last page', () => {
     // A grid that ends in the window.
-    const doc = page(BOOT, gridWithItem(null), true);
-    const { libs, calls } = fakeLibs();
-    setupImageGrid(libs, doc);
-    // The library would ask for the next page to find out there is none.
-    assert.deepEqual(calls.scroll, []);
+    const doc = page(LAST, gridWithItem(null));
+    const server = fakeServer();
+    setupImageGrid(server.env, doc);
+    // The page says itself that there are no more pictures.
+    assert.deepEqual(shownBelow(doc), ['pagination']);
     // The pictures are still corrected as they load, and resizing or
     // scrolling the window loads nothing (no error either, see
     // pageErrors).
@@ -460,53 +509,30 @@ describe('setupImageGrid', () => {
     assert.equal(ar(), '4.0000');
     doc.defaultView!.dispatchEvent(new Event('resize'));
     doc.defaultView!.dispatchEvent(new Event('scroll'));
-  });
-
-  it('sets up the loading of further pages', () => {
-    const doc = page(BOOT);
-    const { libs, calls, scroll } = fakeLibs();
-    setupImageGrid(libs, doc);
-    assert.equal(calls.scroll.length, 1);
-    const { element, options } = calls.scroll[0];
-    assert.equal(element, doc.querySelector('.grid'));
-    // The pages alone, from their own address: the grid's address has
-    // all the pages up to the one in it, and a browser could answer a
-    // request for it with what it kept for that address.
-    assert.equal(options.path, '/page/{{#}}?q=x');
-    assert.equal(options.append, '.grid-item');
-    // Infinite Scroll gets no layout library to notify.
-    assert.equal(options.outlayer, undefined);
-    assert.equal(options.debug, false);
-    // The script keeps the address itself.
-    assert.equal(options.history, false);
-    assert.deepEqual(options.fetchOptions, { redirect: 'error' });
-    assert.equal(options.checkLastPage, '.pagination-next');
-    // The script asks for the pages itself.
-    assert.equal(options.loadOnScroll, false);
-    assert.equal(options.hideNav, '.pagination');
-    assert.equal(options.status, '.page-load-status');
-    assert.equal(scroll.pageIndex, 3);
+    assert.deepEqual(server.asked, []);
   });
 
   describe('the address', () => {
     // Pages of two items; the address of the test pages is page 3's.
-    const PAGED =
-      'data-path-url="/browse/0?q=x" data-one-page-url="/page/0?q=x" ' +
-      'data-page-index="3" data-initial-count="8" data-page-size="2"';
+    const PAGED_LAST =
+      'data-path-url="/browse/0?q=x" data-page-index="3" ' +
+      'data-initial-count="8" data-page-size="2"';
+    const PAGED = `${PAGED_LAST} data-next-page="/page/4?q=x"`;
     /**
      * Sets up the grid, with a page for each of the given tops, starting
-     * there.
+     * there, and enough of the grid below the window.
      */
-    const setup = (tops: number[], last = false, boot = PAGED) => {
-      const doc = page(boot, gridWithItems(2 * tops.length), last);
+    const setup = (tops: number[], boot = PAGED) => {
+      const doc = page(boot, gridWithItems(2 * tops.length));
+      setGridBottom(doc, 5000);
       const items = doc.querySelectorAll('.grid-item');
       tops.forEach((top, i) => setTop(items[2 * i], top));
       const view = doc.defaultView!;
       const timers = fakeTimers(doc);
-      const libs = fakeLibs();
+      const server = fakeServer();
       // A state to keep, as another script could have set.
       view.history.replaceState({ kept: true }, '');
-      setupImageGrid(libs.libs, doc);
+      setupImageGrid(server.env, doc);
       const replaced: unknown[][] = [];
       const replaceState = view.history.replaceState.bind(view.history);
       view.history.replaceState = (...args) => {
@@ -518,8 +544,7 @@ describe('setupImageGrid', () => {
         items,
         timers,
         replaced,
-        calls: libs.calls,
-        lib: libs.scroll,
+        server,
         address: () => view.location.href,
         scroll: () => view.dispatchEvent(new view.Event('scroll')),
       };
@@ -621,134 +646,138 @@ describe('setupImageGrid', () => {
       assert.deepEqual(replaced, []);
     });
 
-    it('follows the pages added later', (t) => {
+    /**
+     * Has the grid load a page with an item for each of the given tops,
+     * starting there. The page arrives a while after the scrolling that
+     * asked for it, so the address has followed that already.
+     */
+    const addPage = async (
+      { doc, server, scroll, timers }: ReturnType<typeof setup>,
+      tops: number[],
+    ) => {
+      setGridBottom(doc, 0);
+      scroll();
+      timers.run();
+      setGridBottom(doc, 5000);
+      // The items have no layout: each is where its style says.
+      const proto = doc.defaultView!.HTMLElement.prototype;
+      proto.getBoundingClientRect = function (this: HTMLElement) {
+        return { top: parseInt(this.style.top, 10) } as DOMRect;
+      };
+      await server.answer({
+        html: tops.map((top) => `<a style="top: ${top}px"></a>`).join(''),
+        next: '/page/next',
+      });
+    };
+
+    it('follows the pages added later', async (t) => {
       t.mock.method(console, 'log', () => {});
-      const { doc, timers, calls, lib, address, scroll } = setup([
-        -3000, -2000, -900, -300,
-      ]);
-      const append = calls.handlers.append as (
-        response: unknown,
-        path: string,
-        items: Element[],
-      ) => void;
-      // Below the window, until the scrolling brings it in.
-      const added = doc.createElement('a');
-      setTop(added, 1000);
-      // The library counts a page before adding it. The address is the
-      // grid's up to that page, not the one the page came from.
-      lib.pageIndex = 4;
-      append(null, '/page/4?q=x', [added, doc.createElement('a')]);
+      const grid = setup([-3000, -2000, -900, -300]);
+      const { doc, timers, address, scroll } = grid;
+      // Below the window, until the scrolling brings it in. The address
+      // is the grid's up to that page, not the one the page came from.
+      await addPage(grid, [1000, 1000]);
       // A page without items changes nothing.
-      lib.pageIndex = 5;
-      append(null, '/page/5?q=x', []);
-      setTop(added, 500);
+      await addPage(grid, []);
+      timers.run();
+      assert.equal(address(), PAGE_URL);
+      setTop(doc.querySelectorAll('.grid > a')[8], 500);
       scroll();
       timers.run();
       assert.equal(address(), 'http://localhost/browse/4?q=x');
     });
 
-    it('follows a page added in the window, without scrolling', (t) => {
+    it('follows a page added in the window, without scrolling', async (t) => {
       t.mock.method(console, 'log', () => {});
-      const { doc, timers, calls, lib, address } = setup([
-        -3000, -2000, -900, -300,
-      ]);
-      const append = calls.handlers.append as (
-        response: unknown,
-        path: string,
-        items: Element[],
-      ) => void;
-      const addPage = (top: number) => {
-        const added = doc.createElement('a');
-        setTop(added, top);
-        lib.pageIndex += 1;
-        append(null, `/page/${lib.pageIndex}?q=x`, [added]);
-      };
+      const grid = setup([-3000, -2000, -900, -300]);
+      const { doc, timers, address, scroll } = grid;
       // In the window, as when the scrolling got to the end of the
       // grid before the page: a while after, as after scrolling.
-      lib.pageIndex = 3;
-      addPage(700);
+      await addPage(grid, [700]);
       assert.equal(address(), PAGE_URL);
       assert.equal(timers.pending.size, 1);
       timers.run();
       assert.equal(address(), 'http://localhost/browse/4?q=x');
       // The next one, below the window: nothing to follow.
-      addPage(1500);
+      await addPage(grid, [1500]);
       assert.equal(timers.pending.size, 0);
       assert.equal(address(), 'http://localhost/browse/4?q=x');
+      // Until it is scrolled to.
+      setTop(doc.querySelectorAll('.grid > a')[9], 500);
+      scroll();
+      timers.run();
+      assert.equal(address(), 'http://localhost/browse/5?q=x');
     });
 
     it('stays within the site, whatever the origin of the paths', () => {
       // As with a configured address of the site other than the one in
       // use: another origin can't be set (the browser refuses).
       const boot = PAGED.replace('/browse/0', 'http://other.example/browse/0');
-      const { timers, address, scroll } = setup([-900, 300], false, boot);
+      const { timers, address, scroll } = setup([-900, 300], boot);
       scroll();
       timers.run();
       assert.equal(address(), 'http://localhost/browse/1?q=x');
     });
 
     it('is followed on the last page too', () => {
-      const { timers, calls, address, scroll } = setup([-900, 300], true);
-      assert.deepEqual(calls.scroll, []);
+      const { timers, address, scroll } = setup([-900, 300], PAGED_LAST);
       scroll();
       timers.run();
       assert.equal(address(), 'http://localhost/browse/1?q=x');
     });
   });
 
-  it('counts the loaded images', (t) => {
+  it('counts the loaded images', async (t) => {
     const log = t.mock.method(console, 'log', () => {}).mock;
     const doc = page(
       BOOT,
       '<div class="grid"></div><span id="howmany"></span>',
     );
-    const { libs, calls } = fakeLibs();
-    setupImageGrid(libs, doc);
-    const append = calls.handlers.append as (
-      response: unknown,
-      path: string,
-      items: { length: number },
-    ) => void;
-    append(null, '/browse/1', { length: 5 });
+    const server = fakeServer();
+    setupImageGrid(server.env, doc);
+    await server.answer({ html: itemsHtml(5), next: '/page/5' });
     assert.equal(doc.getElementById('howmany')?.textContent, '15');
-    append(null, '/browse/2', { length: 2 });
+    await server.answer({ html: itemsHtml(2), next: null });
     assert.equal(doc.getElementById('howmany')?.textContent, '17');
     assert.equal(log.callCount(), 2);
   });
 
-  it('counts without a count element', (t) => {
+  it('counts without a count element', async (t) => {
     const log = t.mock.method(console, 'log', () => {}).mock;
-    const { libs, calls } = fakeLibs();
-    setupImageGrid(libs, page(BOOT));
-    const append = calls.handlers.append as (
-      response: unknown,
-      path: string,
-      items: { length: number },
-    ) => void;
-    append(null, '/browse/1', { length: 5 });
+    const server = fakeServer();
+    setupImageGrid(server.env, page(BOOT));
+    await server.answer({ html: itemsHtml(5), next: null });
     assert.deepEqual(log.calls[0].arguments, ['now viewing', 15]);
   });
 
-  it('logs failed page loads', (t) => {
-    const errors = t.mock.method(console, 'error', () => {}).mock;
-    const { libs, calls } = fakeLibs();
-    setupImageGrid(libs, page(BOOT));
-    const error = calls.handlers.error as (
-      err: string,
-      path: string,
-      response?: { status: number },
-    ) => void;
-    // Without an answer (e.g. no network, or a redirect),
-    error('boom', '/browse/1');
-    assert.equal(errors.callCount(), 1);
-    assert.ok((errors.calls[0].arguments as unknown[]).includes('/browse/1'));
-    // and with an error from the server.
-    error('boom', '/browse/2', { status: 503 });
-    assert.equal(errors.callCount(), 2);
-    assert.ok(
-      (errors.calls[1].arguments as unknown[]).includes('(status 503)'),
-    );
-  });
+  for (const [what, reply] of [
+    // Without an answer (e.g. no network),
+    ['no answer', new TypeError('Failed to fetch')],
+    // with an error from the server (e.g. the session has ended),
+    ['an error', new Response('no', { status: 401 })],
+    // and with an answer that isn't a page of the grid.
+    ['a page that is no JSON', new Response('<html></html>')],
+    ['a reply without items', Response.json({ next: null })],
+    ['a reply without the next page', Response.json({ html: '' })],
+  ] as const) {
+    it(`does not take ${what} for the last page`, async (t) => {
+      const errors = t.mock.method(console, 'error', () => {}).mock;
+      const doc = page(BOOT, gridWithItems(2));
+      const server = fakeServer();
+      setupImageGrid(server.env, doc);
+      await server.answer(reply);
+      assert.deepEqual(shownBelow(doc), ['grid-failed']);
+      assert.equal(doc.querySelectorAll('.grid-item').length, 2);
+      assert.equal(errors.callCount(), 1);
+      assert.ok(
+        (errors.calls[0].arguments as unknown[]).includes('/page/4?q=x'),
+      );
+      // Nothing more is asked for, until the page is loaded again.
+      doc.defaultView!.dispatchEvent(new doc.defaultView!.Event('scroll'));
+      assert.equal(server.asked.length, 1);
+      assert.deepEqual(shownBelow(doc), ['grid-failed']);
+    });
+  }
 });
 
 describe('fixAspectRatio', () => {
