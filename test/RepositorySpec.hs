@@ -23,6 +23,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module RepositorySpec (spec) where
 
 import           Data.Default
+import           Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Map         as Map
 import qualified Data.Set         as Set
 import qualified Data.Text.Short  as TS
@@ -32,8 +33,9 @@ import           Exif
 import           Repository
 import           Repository.Build  (finishFolder)
 import           Repository.ValueIndex
-import           Test.QuickCheck   (Gen, arbitrary, elements, forAll, listOf,
-                                    oneof)
+import           Test.QuickCheck   (Gen, arbitrary, arbitraryBoundedEnum,
+                                    choose, elements, forAll, listOf, oneof,
+                                    (===))
 import           TestImport
 import           Utils.Timestamp   (Timestamp (..))
 
@@ -167,6 +169,60 @@ spec = parallel $ do
           displaySizeForImage (image config Nothing [jpeg $ sized 600 400 o])
             `shouldBe` Just (400, 600)
 
+    describe "imageShape" $ do
+      let sized w h o = def { exifWidth = Just w, exifHeight = Just h, exifOrientation = o }
+          jpeg e = (simpleFile "a.jpg") { fileExif = e }
+          raw e = (simpleFile "a.nef") { fileExif = e }
+          image config r js =
+            mkImage config "a" "test" r Nothing js Nothing [] [] Nothing MediaImage def
+          shapeOf config w h o = imageShape (image config Nothing [jpeg $ sized w h o])
+      it "is by the longer side, and a square only with both sides equal" $ \config -> do
+        shapeOf config 600 400 OrientationTopLeft `shouldBe` Just ShapeLandscape
+        shapeOf config 400 600 OrientationTopLeft `shouldBe` Just ShapePortrait
+        shapeOf config 500 500 OrientationTopLeft `shouldBe` Just ShapeSquare
+        shapeOf config 501 500 OrientationTopLeft `shouldBe` Just ShapeLandscape
+        shapeOf config 500 501 OrientationTopLeft `shouldBe` Just ShapePortrait
+      it "is that of the picture as shown, when the orientation turns it on its side" $ \config -> do
+        shapeOf config 600 400 OrientationRightTop `shouldBe` Just ShapePortrait
+        shapeOf config 400 600 OrientationLeftBot `shouldBe` Just ShapeLandscape
+        shapeOf config 500 500 OrientationRightTop `shouldBe` Just ShapeSquare
+        -- Upside down is not on its side.
+        shapeOf config 600 400 OrientationBotRight `shouldBe` Just ShapeLandscape
+      it "is that of the shown size, for any size and orientation" $ \config ->
+        forAll ((,,) <$> choose (1, 9000) <*> choose (1, 9000) <*> arbitraryBoundedEnum) $
+          \(w, h, o) ->
+            let img = image config Nothing [jpeg $ sized w h o]
+                expected (shownWidth, shownHeight)
+                  | shownWidth > shownHeight = ShapeLandscape
+                  | shownWidth < shownHeight = ShapePortrait
+                  | otherwise                = ShapeSquare
+            in imageShape img === (expected <$> displaySizeForImage img)
+      it "is that of the processed file, when the raw file has another" $ \config -> do
+        -- A landscape, cropped to a portrait.
+        let cropped = image config (Just (raw $ sized 600 400 OrientationTopLeft))
+                        [jpeg $ sized 400 500 OrientationTopLeft]
+            stats = updateStatsWithPic zeroStats cropped
+        imageShape cropped `shouldBe` Just ShapePortrait
+        shapeCount ShapePortrait stats `shouldBe` 1
+        shapeCount ShapeLandscape stats `shouldBe` 0
+      it "is unknown without a known size" $ \config -> do
+        imageShape (simpleUntrackedImage config "test" "a") `shouldBe` Nothing
+        imageShape (simpleRawImage config) `shouldBe` Nothing
+        imageShape (mkImage config "a" "test" Nothing Nothing []
+                      (Just (simpleFile "a.mov") { fileExif = sized 600 400 OrientationTopLeft })
+                      [] [] Nothing MediaMovie def)
+          `shouldBe` Nothing
+      it "is unknown for a hidden component, which browsing doesn't show" $ \config -> do
+        let rawFile = raw $ sized 600 400 OrientationTopLeft
+            component img = img { imgRole = ComponentOf ("a-b" :| []) }
+            alone = image config (Just rawFile) []
+            withJpeg = image config (Just rawFile) [jpeg $ sized 300 200 OrientationTopLeft]
+        imageShape alone `shouldBe` Just ShapeLandscape
+        imageShape (component alone) `shouldBe` Nothing
+        -- A component with a JPEG of its own is shown.
+        imageShape (component withJpeg) `shouldBe` Just ShapeLandscape
+        imageShape (alone { imgRole = CompositeOf (ImageRange "a" 1 2 1) [] })
+          `shouldBe` Just ShapeLandscape
     describe "compositeFirstComponent" $
       it "gives a composite image's first component, and nothing for others" $ \config -> do
         let dir = compositeFolder config
@@ -236,6 +292,23 @@ spec = parallel $ do
         totalStatsCount stats `shouldBe` 6
         totalStatsSize stats `shouldBe` 100 + 40 + 50 + 20 + 5 + 80 + 7
         sRawSize stats `shouldBe` 150
+      it "counts the images of each shape, and none without one" $ \config -> do
+        let sized w h = def { exifWidth = Just w, exifHeight = Just h }
+            jpegOf name w h =
+              mkImage config name "t" Nothing Nothing
+                [(simpleFile "x.jpg") { fileExif = sized w h }] Nothing [] [] Nothing MediaImage def
+            unsized = mkImage config "d" "t" Nothing Nothing [simpleFile "d.jpg"]
+                        Nothing [] [] Nothing MediaImage def
+            stats = foldl' updateStatsWithPic zeroStats
+                      [jpegOf "a" 600 400, jpegOf "b" 30 20, jpegOf "c" 400 600, unsized]
+        shapeCount ShapeLandscape stats `shouldBe` 2
+        shapeCount ShapePortrait stats `shouldBe` 1
+        shapeCount ShapeSquare stats `shouldBe` 0
+        -- A shape that nothing has is not kept with a count of zero.
+        Map.keys (sShapes stats) `shouldBe` [ShapePortrait, ShapeLandscape]
+        shapeCount ShapeLandscape (sumStats stats stats) `shouldBe` 4
+        shapeCount ShapeSquare (sumStats stats (updateStatsWithPic zeroStats (jpegOf "e" 5 5)))
+          `shouldBe` 1
       it "sums two stats structures" $ \_ -> do
         let a = zeroStats { sRaw = 1, sRawSize = 10 }
             b = zeroStats { sStandalone = 2, sStandaloneSize = 5 }
