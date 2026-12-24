@@ -50,7 +50,6 @@ import           Handler.Utils
 import           Handler.Widgets
 import           Import
 import           Indexer
-import           Pics                 (displaySizeForImage)
 import           Repository
 import           Repository.Build     (folderHint)
 
