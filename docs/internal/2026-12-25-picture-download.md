@@ -45,7 +45,7 @@ noticed among hundreds. The images known to have no processed file are
 left out, and the page says how many before the download.
 
 **Limits.** `download-size-limit` is the largest total size of the
-files, 10 GB by default, and 0 turns the downloads off.
+files, 10 GiB by default, and 0 turns the downloads off.
 `download-slots` is how many can run at once, 2 by default. Another one
 is refused rather than kept waiting, as a browser would show nothing
 meanwhile. The slot belongs to the request, so it is free again however

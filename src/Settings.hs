@@ -187,9 +187,9 @@ isDevel =
 defaultSessionMaxAge :: Int
 defaultSessionMaxAge = 7 * 24
 
--- | The default size limit of a download of many images, in megabytes.
+-- | The default size limit of a download of many images, in MiB.
 defaultDownloadSizeLimit :: Int
-defaultDownloadSizeLimit = 10000
+defaultDownloadSizeLimit = 10 * 1024
 
 -- | The default number of downloads of many images at once.
 defaultDownloadSlots :: Int
@@ -252,7 +252,7 @@ instance FromJSON AppSettings where
         when (downloadSizeLimit < 0) $
           parseFail $ "Invalid download-size-limit (must not be negative): " ++
             show downloadSizeLimit
-        let appDownloadSizeLimit = fromIntegral downloadSizeLimit * 1000000
+        let appDownloadSizeLimit = fromIntegral downloadSizeLimit * 1024 * 1024
         appDownloadSlots  <- o .:? "download-slots" .!= defaultDownloadSlots
         when (appDownloadSlots <= 0) $
           parseFail $ "Invalid download-slots (must be positive): " ++

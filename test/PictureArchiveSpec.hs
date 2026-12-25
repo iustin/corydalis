@@ -136,14 +136,14 @@ spec = do
       fill inFile "x"
       shouldRefuse ctx "AC\\DC/a.jpg" inFolder "backslash"
       shouldRefuse ctx "trip/a\\b.jpg" inFile "backslash"
-    it "refuses a file of 4 GB" $ \ctx -> do
+    it "refuses a file of 4 GiB" $ \ctx -> do
       -- Sparse files, which take no space.
       let f = outputFile ctx "trip" "a.jpg"
       fill f ""
       setFileSize (fileFullPath f) 4294967294
       (aeSize <$> entryOf ctx "trip/a.jpg" f) `shouldReturn` 4294967294
       setFileSize (fileFullPath f) 4294967295
-      shouldRefuse ctx "trip/a.jpg" f "4 GB"
+      shouldRefuse ctx "trip/a.jpg" f "4GiB"
   describe "archiveSource" . withContext $ do
     it "makes a zip that unzip reads" $ \ctx -> do
       -- Not ASCII only, and longer than one piece.

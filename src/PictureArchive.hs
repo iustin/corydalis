@@ -111,7 +111,7 @@ maxEntrySize = 4294967294
 
 -- | Why the zip can't hold a file, for the user.
 zipReason :: ZipError -> Text
-zipReason (EntryTooLarge _) = "The file is too large (4 GB or more)."
+zipReason (EntryTooLarge _) = "The file is too large (4GiB or more)."
 zipReason _ = "A zip file can't hold a file with this name (it can't \
               \have a backslash, or start like a Windows drive)."
 
