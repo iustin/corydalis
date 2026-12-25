@@ -23,6 +23,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module Handler.FlaggedImagesSpec (spec) where
 
 import           Control.Concurrent.STM.TSem (signalTSem, waitTSem)
+import           Control.Exception         (AsyncException (..))
+import qualified Control.Exception
 import qualified Data.ByteString           as BS
 import qualified Data.ByteString.Lazy      as BSL
 import qualified Data.Text.Short           as TS
@@ -31,6 +33,7 @@ import           Network.Wai               (Middleware, responseToStream)
 import           Network.Wai.Test          (simpleBody)
 import           System.Directory          (removeFile)
 import           System.Log.FastLogger     (fromLogStr)
+import           System.Posix.Files        (createSymbolicLink)
 import           System.Process.Typed      (proc, readProcessStdout_)
 
 import           Repository                (Flags (..), Image (..),
@@ -149,17 +152,29 @@ breakOff app next req respond = next req $ \response -> do
     withBody $ \body -> body stop (return ())
   respond response
 
--- | Runs a test with 'breakOff', and checks that the log then says that
--- the download ended early.
-breakingOff :: (TestApp App -> IO ()) -> TestApp App -> IO ()
-breakingOff run (app, middleware) = do
+-- | Changes the picture @a@ before a zip download is sent, but after
+-- the pictures were checked.
+changePicture :: (FilePath -> IO ()) -> App -> Middleware
+changePicture change app next req respond = next req $ \response -> do
+  let (_, headers, _) = responseToStream response
+  when (lookup hContentType headers == Just "application/zip") . change $
+    outputDir (appContext app) </> "2020" </> TS.toString trip </> "a.jpg"
+  respond response
+
+-- | Runs a test with a middleware, and with the given action on what is
+-- logged, and checks the ends of the messages about the download.
+loggingDownload
+  :: (App -> Middleware) -> (ByteString -> IO ()) -> [ByteString]
+  -> (TestApp App -> IO ()) -> TestApp App -> IO ()
+loggingDownload change onLog ends run (app, middleware) = do
   logged <- newIORef []
-  let logfn _ msg = modifyIORef logged (fromLogStr msg :)
+  let logfn _ msg = modifyIORef logged (fromLogStr msg :) >> onLog (fromLogStr msg)
       logging = app { appContext = (appContext app) { ctxLogger = logfn } }
-  run (logging, breakOff app . middleware)
-  messages <- filter ("download" `isInfixOf`) <$> readIORef logged
-  messages `shouldBe`
-    ["The download of 1 flagged images (1 MB) by user \"foo\" ended early"]
+  run (logging, change app . middleware)
+  messages <- mapMaybe (stripPrefix start) <$> readIORef logged
+  -- Without the reason of a failure.
+  map (BS.takeWhile (/= 58)) messages `shouldBe` ends
+  where start = "The download of 1 flagged images (1 MB) by user \"foo\" "
 
 -- | The downloads of the flagged images as one zip file.
 downloadSpec :: Spec
@@ -288,12 +303,28 @@ downloadSpec = describe "downloading the flagged images" $ do
       replicateM_ 2 $ do
         download MyFlags
         statusIs 200
-    aroundWith breakingOff $
+    aroundWith (loggingDownload breakOff (const $ return ()) ["ended early"]) $
       it "keeps its place while it is sent, and frees it if it breaks off" $ do
         _ <- flaggedPictures
         app <- getTestYesod
         try (download MyFlags) >>= liftIO . (`shouldBe` Left (BrokenOff False))
         hasFreeSlot app >>= liftIO . (`shouldBe` True)
+
+  withApp . aroundWith (loggingDownload (changePicture removeFile) (const $ return ())
+                          ["failed"]) $
+    it "logs why it failed, once, if a picture is gone while it is sent" $ do
+      _ <- flaggedPictures
+      try (download MyFlags) >>= liftIO . (`shouldSatisfy` either isDoesNotExistError (const False))
+  -- The picture becomes a link, which is logged when it is opened: the
+  -- way to stop the download at that moment.
+  let toLink path = removeFile path >> createSymbolicLink "b.jpg" path
+      stop :: ByteString -> IO ()
+      stop msg = when ("changed since" `isInfixOf` msg) $
+        Control.Exception.throwIO ThreadKilled
+  withApp . aroundWith (loggingDownload (changePicture toLink) stop ["ended early"]) $
+    it "logs no failure if it is stopped while it reads a picture" $ do
+      _ <- flaggedPictures
+      trySyncOrAsync (download MyFlags) >>= liftIO . (`shouldBe` Left ThreadKilled)
 
 spec :: Spec
 spec = parallel $ do
