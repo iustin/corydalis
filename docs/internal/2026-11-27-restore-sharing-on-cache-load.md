@@ -31,6 +31,11 @@ The result is equal to what was read: the composite image tests check it
 for each folder they build, a test covers a folder with merged exif, and
 a test writes a repository to the cache and reads it back.
 
+Since 2026-12-25 the movies' cameras and lenses can come from other
+folders' images, so they are filled in again once all folders are
+restored (see [Where an image's exif comes
+from](2026-12-12-exif-merge-sources.md)).
+
 ## Alternatives
 
 **Leaving it.** Rejected: the cache load is how every restart starts, so

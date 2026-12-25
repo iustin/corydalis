@@ -644,7 +644,10 @@ linkedExif images img =
 -- files and images, which decoding also loses, and builds the links,
 -- the composite images' exif and the values derived from the images.
 -- Finishing a folder a second time gives the same folder, so
--- the result is equal to the folder read.
+-- the result is equal to the folder read, except that the cameras and
+-- lenses that movies got from other images are gone: as they depend on
+-- the whole library, they must be filled in again once all folders are
+-- restored (see 'Repository.Equipment.fillEquipment').
 restoreSharing :: PicDir -> PicDir
 restoreSharing dir =
   let fromFiles img =

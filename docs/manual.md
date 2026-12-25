@@ -248,9 +248,12 @@ its folder. The views are:
   value of its own. The fields are grouped by how they compare: those
   that differ between the files first, then those missing in some files,
   those the same in all, and the MIME type, which each file has of its
-  own; the fields no file has are only named. With many files, the table
-  scrolls sideways, keeping the field and the image's value in view; on
-  a phone, each field shows its files' values one below the other.
+  own; the fields no file has are only named. For a movie, the camera
+  and lens fields worked out from other pictures (see [Image
+  metadata](#image-metadata)) come before all these. With many files,
+  the table scrolls sideways, keeping the field and the image's value in
+  view; on a phone, each field shows its files' values one below the
+  other.
 - **Record**: the image's and each file's fields, with the files'
   paths (relative ones for visitors who are not logged in), sizes and
   times.
@@ -298,6 +301,16 @@ keywords) are combined from all of them. A composite image that lacks
 its capture time, camera, lens or place takes them from its first
 component. The image page's "Metadata by file" view shows where each
 field came from.
+
+Older cameras write into their movies the camera's model but not its
+serial number, and the lens's specification but not its name. Corydalis
+then takes them from the pictures of the same camera model (and, for
+the lens, of the same specification), so that the movies are listed
+with the camera and the lens that took them. It looks at the pictures
+of the movie's folder first, and at the whole library only if the folder
+has none that fit. If those pictures name several cameras or lenses,
+such as the bodies of several photographers, the movie is left as it is.
+The image page marks what was filled in this way as "Worked out".
 
 The capture time is shown as the file gives it: with its time zone
 (its offset from UTC) if the file has one, else as the time on the
