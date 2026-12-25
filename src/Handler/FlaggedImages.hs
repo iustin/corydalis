@@ -30,6 +30,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module Handler.FlaggedImages
   ( getFlaggedImagesR
   , getFlaggedImagesListR
+  , getRemoveMyFlagsR
+  , postRemoveMyFlagsR
   , putImageFlagR
   , deleteImageFlagR
   )
@@ -85,6 +87,7 @@ getFlaggedImagesR = do
              }
       rows = map row $ NonEmpty.groupBy ((==) `on` image . fst) flags
       mine = length $ filter frMine rows
+  mtok <- reqToken <$> getRequest
   defaultLayout $ do
     setHtmlTitle "listing flagged images"
     $(widgetFile "flaggedimages")
@@ -113,6 +116,19 @@ getFlaggedImagesListR scope = do
   images <- flaggedImages scope
   let processed = mapMaybe (headMay . imgJpegPath) images
   return . Text.unlines $ map (pack . fileFullPath) processed
+
+-- | Shows the flagged images page: if the session had ended when its
+-- button was used, the login leads here.
+getRemoveMyFlagsR :: Handler Html
+getRemoveMyFlagsR = redirect FlaggedImagesR
+
+-- | Removes all the flags of the current user, also of images that are
+-- no longer in the library, and shows the flagged images page again.
+postRemoveMyFlagsR :: Handler Html
+postRemoveMyFlagsR = do
+  cuser <- requireAuthId
+  runDB $ deleteWhere [FlaggedImageAuthorId ==. cuser]
+  redirect FlaggedImagesR
 
 flagImageMsg :: Bool -> Text
 flagImageMsg True  = "Image flagged"

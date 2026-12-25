@@ -203,6 +203,7 @@ routeStyle ListImagesR            = PageBasic
 routeStyle ListItemsR{}           = PageBasic
 routeStyle MovieBytesR{}          = PageBasic
 routeStyle RandomImageInfoR       = PageBasic
+routeStyle RemoveMyFlagsR         = PageBasic
 routeStyle ReloadR                = PageBasic
 routeStyle RobotsR                = PageBasic
 routeStyle SearchFoldersByYearR{} = PageBasic
@@ -526,6 +527,7 @@ instance YesodBreadcrumbs App where
   breadcrumb (CurateFolderEventR name) = return (TS.toText name, Just CurateEventsR)
   breadcrumb (CurateFolderEventYamlR name) = return ("corydalis.yaml", Just (CurateFolderEventR name))
   breadcrumb FlaggedImagesListR{} = return ("Flagged images list" , Just FlaggedImagesR)
+  breadcrumb RemoveMyFlagsR = return ("Remove my flags", Just FlaggedImagesR)
   breadcrumb (ImageFlagR folder image) = return ("Update image flag", Just (ImageR folder image))
   breadcrumb AboutR = return ("About", Nothing)
 
