@@ -150,7 +150,8 @@ setScanError = do
 -- | Read-only pages which require authentication even on public sites.
 privatePages :: [Route App]
 privatePages = [ CurateEventsR, CurateFolderEventR "a", CurateFolderEventYamlR "a"
-               , FlaggedImagesR, FlaggedImagesListR MyFlags, SettingsR
+               , FlaggedImagesR, FlaggedImagesListR MyFlags
+               , FlaggedArchiveR MyFlags, RemoveMyFlagsR, SettingsR
                , StatusR, StatusErrorsR, StatusLiveR, StatusRescanR ]
 
 -- | Logs in with the password login form.
@@ -195,6 +196,8 @@ breadcrumbSpec = withApp $ describe "breadcrumbs" $ do
         , (SearchR, ("Search", Nothing))
         , (SearchCompleteR, ("Search suggestions", Nothing))
         , (FlaggedImagesListR AllFlags, ("Flagged images list", Just FlaggedImagesR))
+        , (FlaggedArchiveR AllFlags, ("Download flagged images", Just FlaggedImagesR))
+        , (RemoveMyFlagsR, ("Remove my flags", Just FlaggedImagesR))
         , (StatusErrorsR, ("Errors", Just StatusR))
         , (StatusLiveR, ("Live", Just StatusR))
         , (StatusRescanR, ("Rescan", Just StatusR))
