@@ -22,7 +22,7 @@
       <div .card-header>Download
       <ul .list-group .list-group-flush>
         <li .list-group-item>
-          download text file with processed image paths:
+          download text file with JPEG image paths:
           <a href=@{FlaggedImagesListR MyFlags}>my flagged images</a>,
           <a href=@{FlaggedImagesListR AllFlags}>all flagged images</a>
         <li .list-group-item>download text file with raw image paths

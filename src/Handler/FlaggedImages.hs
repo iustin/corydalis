@@ -45,6 +45,7 @@ import qualified Database.Esqueleto.Legacy as E
 import           Handler.Utils
 import           Handler.Widgets
 import           Import
+import           Pics                      (imageJpegFile)
 import           Repository
 
 -- | A flagged image, as a row of the page.
@@ -105,17 +106,18 @@ flaggedImages scope = do
   return . mapMaybe (uncurry $ lookupImage pics) $
     ordNub [ (flaggedImageFolder f, flaggedImageName f) | Entity _ f <- flagged ]
 
--- | The paths of the flagged images' processed files, one per line, for
--- use by other programs.
+-- | The paths of the flagged images' JPEGs, one per line, for use by
+-- other programs.
 --
--- Each image is there once, with the processed picture that the viewer
--- shows. Those without one (unprocessed images, movies with no picture)
--- are left out, and so are those no longer in the library.
+-- Each image is there once, with the JPEG that the viewer shows (see
+-- 'imageJpegFile'). Those without one (images with only a raw file,
+-- movies with no picture) are left out, and so are those no longer in
+-- the library.
 getFlaggedImagesListR :: FlagScope -> Handler Text
 getFlaggedImagesListR scope = do
   images <- flaggedImages scope
-  let processed = mapMaybe (headMay . imgJpegPath) images
-  return . Text.unlines $ map (pack . fileFullPath) processed
+  return . Text.unlines $
+    map (pack . fileFullPath) (mapMaybe imageJpegFile images)
 
 -- | Shows the flagged images page: if the session had ended when its
 -- button was used, the login leads here.
