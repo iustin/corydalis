@@ -25,7 +25,8 @@ module Handler.FlaggedImagesSpec (spec) where
 import qualified Data.Text.Short           as TS
 import           Network.HTTP.Types.Header
 
-import           Repository                (Image (..), fileFullPath)
+import           Repository                (Flags (..), Image (..),
+                                            fileFullPath)
 import           TestImport
 
 -- | Sends a flag request (PUT to flag, DELETE to remove the flag),
@@ -99,28 +100,32 @@ spec = parallel $ withApp $ do
     forM_ ["bar", "foo"] $ htmlAnyContain "#imagelist tbody td div"
     -- Only one's own flags can be removed.
     htmlCount "#imagelist .image-flag-actions" 1
-  it "lists the paths of the processed files of the flagged images" $ do
+  it "lists the paths of the JPEGs of the flagged images" $ do
     let folder = "2020-01-01-trip"
     dir <- addScannedFolder folder ["a.jpg", "b.jpg", "c.jpg"]
     config <- ctxConfig . appContext <$> getTestYesod
-    -- In the same folder, an image with only a raw file, and one with two
-    -- processed files.
+    -- In the same folder, an image with only a raw file, one with two
+    -- processed files, and one with only a JPEG in a source directory.
     let image name = exifImage config (TS.toText folder) name id
         shown = simpleFile "two.jpg"
+        only = simpleFile "only.jpg"
     injectImages [ image "raw"
                  , (image "two")
-                     { imgJpegPath = [shown, simpleFile "two.jpeg"] } ]
+                     { imgJpegPath = [shown, simpleFile "two.jpeg"] }
+                 , (image "only") { imgRawPath = Just only
+                                  , imgFlags = Flags { flagsSoftMaster = True } } ]
     login
     Entity uid _ <- createUser "bar"
     -- Not in order, without "b", and with an image which is gone.
-    runDB . forM_ ["two", "c", "raw", "gone", "a"] $ \name ->
+    runDB . forM_ ["two", "c", "raw", "gone", "only", "a"] $ \name ->
       insert_ $ FlaggedImage folder name uid
     -- Also flagged by another user, but listed once.
     Entity other _ <- createUser "baz"
     runDB . insert_ $ FlaggedImage folder "c" other
     get $ FlaggedImagesListR AllFlags
     statusIs 200
-    bodyEquals $ unlines [dir </> "a.jpg", dir </> "c.jpg", fileFullPath shown]
+    bodyEquals $ unlines [ dir </> "a.jpg", dir </> "c.jpg", fileFullPath only
+                         , fileFullPath shown ]
     -- The logged in user flagged none of them.
     get $ FlaggedImagesListR MyFlags
     statusIs 200

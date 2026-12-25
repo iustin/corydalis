@@ -183,7 +183,7 @@
   without the grid around it; it now leads back to the grid.
 - The text file with the paths of the flagged images listed only the
   names of their folders; it now has the full path of each image's
-  processed file.
+  JPEG.
 
 ### Internal changes
 
