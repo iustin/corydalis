@@ -99,11 +99,6 @@ flaggedDownload settings scope name rows = FlaggedDownload
         size = sum $ map (fromIntegral . fileSize . snd) files
         tooBig = size > appDownloadSizeLimit settings
 
--- | A size in megabytes, as the limit is set, rounded up, so that a
--- size over the limit never looks like the limit.
-megabytes :: Integer -> Text
-megabytes size = tshow ((size + 999999) `div` 1000000) <> " MB"
-
 -- | Whether images can be downloaded together: never on a public site,
 -- to keep the load of large downloads off it.
 downloadsAllowed :: AppSettings -> Bool
@@ -212,10 +207,10 @@ postFlaggedArchiveR scope = do
              " images can't be downloaded; the server's log names them."
   let size = sum $ map aeSize entries
   when (size > limit) . refuse conflict409 $
-    "The images are too large to download together: " <>
-    megabytes size <> ", and the limit is " <> megabytes limit <> "."
+    "The images are too large to download together: they are over the " <>
+    "limit of " <> pack (showBinary limit) <> "."
   let what = "of " <> counted (length entries) "flagged image" "flagged images" <>
-             " (" <> megabytes size <> ") by user " <> tshow (userName user)
+             " (" <> pack (showBinary size) <> ") by user " <> tshow (userName user)
   $logInfo $ "Starting the download " <> what
   -- A browser that goes away, or stalls for too long, raises nothing
   -- here, so the end of the request says it, if nothing else did.

@@ -34,10 +34,10 @@
                 <button .btn .btn-primary .btn-sm type=submit :not possible:disabled>
                   Download #{name}
                 <div .small .text-muted .mt-1>
-                  A zip file with #{counted files "image" "images"}, #{megabytes size}. #
+                  A zip file with #{counted files "image" "images"}, #{showBinary size}. #
                   $if tooBig
                     That is more than the limit of #
-                    #{megabytes (appDownloadSizeLimit settings)}. #
+                    #{showBinary (appDownloadSizeLimit settings)}. #
                   $if leftOut > 0
                     $if leftOut == 1
                       1 more can't be downloaded: it has only a raw file or a

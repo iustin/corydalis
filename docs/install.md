@@ -529,7 +529,7 @@ server, but a large one reads a lot from the disk and uses the network
 for a long time. Two settings limit this:
 
 - `download-size-limit` is the largest total size of the images in one
-  download, in megabytes: 10000 (10 GB) by default. With 0, there are
+  download, in MiB: 10240 (10 GiB) by default. With 0, there are
   no such downloads.
 - `download-slots` is how many of them can run at once, for all users
   together: 2 by default. Another one is refused, and can be tried

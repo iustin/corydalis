@@ -174,7 +174,7 @@ loggingDownload change onLog ends run (app, middleware) = do
   messages <- mapMaybe (stripPrefix start) <$> readIORef logged
   -- Without the reason of a failure.
   map (BS.takeWhile (/= 58)) messages `shouldBe` ends
-  where start = "The download of 1 flagged image (1 MB) by user \"foo\" "
+  where start = "The download of 1 flagged image (9B) by user \"foo\" "
 
 -- | The downloads of the flagged images as one zip file.
 downloadSpec :: Spec
@@ -207,9 +207,9 @@ downloadSpec = describe "downloading the flagged images" $ do
       let mine = "form[action$=/archive/mine]"
           everyone = "form[action$=/archive/all]"
       htmlAnyContain mine "Download my flagged images"
-      htmlAnyContain mine "with 1 image, 5 MB"
+      htmlAnyContain mine "with 1 image, 5MiB"
       htmlAnyContain everyone "Download all flagged images"
-      htmlAnyContain everyone "with 2 images, 8 MB"
+      htmlAnyContain everyone "with 2 images, 7MiB"
       htmlAnyContain everyone "2 more can't be downloaded: they have"
       htmlNoneContain mine "more can't be downloaded"
     it "is refused if there is nothing to download" $ do
@@ -278,12 +278,12 @@ downloadSpec = describe "downloading the flagged images" $ do
       checkRoute FlaggedImagesR
       htmlCount ".flagged-download button[disabled]" 1
       bodyContains "more than the limit"
-  withAppSettings (\settings -> settings { appDownloadSizeLimit = 1000000 }) $
-    it "names the size and the limit when it is refused" $ do
+  withAppSettings (\settings -> settings { appDownloadSizeLimit = 1024 * 1024 }) $
+    it "names the limit when it is refused" $ do
       dir <- flaggedPictures
-      liftIO $ writeFile (dir </> "a.jpg") (BS.replicate 1000001 0)
+      liftIO $ writeFile (dir </> "a.jpg") (BS.replicate (1024 * 1024 + 1) 0)
       download MyFlags
-      refusedWith 409 "2 MB, and the limit is 1 MB."
+      refusedWith 409 "over the limit of 1MiB."
   withAppSettings (\settings -> settings { appDownloadSizeLimit = 0 }) $
     it "is not there with a size limit of zero" $ do
       _ <- flaggedPictures

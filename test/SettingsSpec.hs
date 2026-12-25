@@ -338,12 +338,12 @@ downloadSpec = describe "the downloads of many images" $ do
         -- The error names the setting and the value.
         let msg = show (e :: SomeException)
         in all (`isInfixOf` msg) [Key.toString key, show value]
-  it "are limited to 10 GB, and two at once, by default" $ do
+  it "are limited to 10 GiB, and two at once, by default" $ do
     settings <- loadSettingsWith []
-    appDownloadSizeLimit settings `shouldBe` 10000000000
+    appDownloadSizeLimit settings `shouldBe` 10 * 1024 * 1024 * 1024
     appDownloadSlots settings `shouldBe` 2
-  it "have a size limit in megabytes, where zero turns them off" $ do
-    (appDownloadSizeLimit <$> load "download-size-limit" 5) `shouldReturn` 5000000
+  it "have a size limit in MiB, where zero turns them off" $ do
+    (appDownloadSizeLimit <$> load "download-size-limit" 5) `shouldReturn` 5 * 1024 * 1024
     (appDownloadSizeLimit <$> load "download-size-limit" 0) `shouldReturn` 0
     refused "download-size-limit" (-1)
   it "have a positive number of places" $ do
