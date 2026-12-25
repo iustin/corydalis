@@ -299,6 +299,11 @@ spec = parallel $ do
       dates created `shouldBe` Right [Just (at 8, Nothing)]
       dates (created <> creation) `shouldBe` Right [Just (at 10, Just 120)]
       dates (created <> creation <> original) `shouldBe` Right [Just (at 9, Nothing)]
+      -- One that can't be read is passed over.
+      dates (created <> ", \"CreationDate\": {\"val\": \"2020:01:02\"}") `shouldBe`
+        Right [Just (at 8, Nothing)]
+      dates (created <> ", \"DateTimeOriginal\": {\"val\": \"0000:00:00 00:00:00\"}") `shouldBe`
+        Right [Just (at 8, Nothing)]
     it "works out the zone of a Nikon camera's clock" $ \config -> do
       let zones date zone summer =
             map (fmap (fmap timeZoneMinutes . etZone) . exifCreateDate . exifFromRaw config) . rights

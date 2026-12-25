@@ -526,7 +526,7 @@ instance FromJSON RawExif where
     rExifLocation    <- o .~: "Sub-location" <|>
                         o .~: "Location" <|>
                         giveUp
-    rExifCreateDate  <- parseCreateDate o <|> giveUp
+    rExifCreateDate  <- (Just <$> parseCreateDate o) <|> giveUp
     rExifTitle       <- o .!:? "Title"
     rExifCaption     <- o .!:? "Caption-Abstract"
     rExifAperture    <- o .!:? "Aperture"
@@ -982,19 +982,22 @@ parseSingletonList val = do
 -- @CreationDate@ is the date that Apple's devices write in movies, with
 -- its zone. It comes before @CreateDate@, which in their movies is in
 -- UTC without saying so, and can be the time of a later export.
-parseCreateDate :: Object -> Parser (Maybe ExifTime)
+--
+-- A date that can't be read (e.g. all zeros, or without a time) is
+-- passed over for the next one.
+parseCreateDate :: Object -> Parser ExifTime
 parseCreateDate o = original <|> created
   where
     original = do
       time <- firstOf ["SubSecDateTimeOriginal", "DateTimeOriginal"]
       zone <- clockZone o
-      return $ (\t -> t { etZone = etZone t <|> zone }) <$> time
+      return time { etZone = etZone time <|> zone }
     created = firstOf ["CreationDate", "SubSecCreateDate", "CreateDate"]
     -- Note: Aeson does have parsing of time itself, but only support
     -- %Y-%m-%d, whereas exiftool (or exif spec itself?) outputs in
     -- %Y:%m:%d format, so we have to parse the time manually. A time
     -- without a zone keeps none (see 'ExifTime').
-    firstOf = fmap (>>= parseExifTime) . msum . map (o .!:)
+    firstOf = msum . map (\key -> o .!: key >>= maybe (fail "not a time") return . parseExifTime)
 
 -- | The zone that a Nikon camera's clock was set to, from its own
 -- fields: a time zone and whether summer time, one more hour, was on.
