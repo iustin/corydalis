@@ -303,6 +303,17 @@ downloadSpec = describe "downloading the flagged images" $ do
       replicateM_ 2 $ do
         download MyFlags
         statusIs 200
+    it "looks at the pictures only if there is a place, and then frees it" $ do
+      dir <- flaggedPictures
+      liftIO . removeFile $ dir </> "a.jpg"
+      app <- getTestYesod
+      atomically . waitTSem $ appDownloads app
+      download MyFlags
+      statusIs 503
+      atomically . signalTSem $ appDownloads app
+      download MyFlags
+      statusIs 409
+      hasFreeSlot app >>= liftIO . (`shouldBe` True)
     aroundWith (loggingDownload breakOff (const $ return ()) ["ended early"]) $
       it "keeps its place while it is sent, and frees it if it breaks off" $ do
         _ <- flaggedPictures

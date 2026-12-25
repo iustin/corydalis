@@ -194,6 +194,12 @@ postFlaggedArchiveR scope = do
   files <- archiveFiles <$> flaggedImages scope
   when (null files) $
     refuse conflict409 "None of the flagged images has a JPEG to download."
+  -- Taken before the pictures are opened, as that uses the disk too, and
+  -- freed at the end of the request, however it ends.
+  (_, free) <- allocate (takeSlot $ appDownloads app) $ \taken ->
+    when taken . atomically . signalTSem $ appDownloads app
+  unless free $ refuse serviceUnavailable503
+    "Other downloads are running; try again when one of them ends."
   (problems, entries) <- liftIO $
     partitionEithers <$> mapM (archiveEntry logfn (ctxConfig ctx)) files
   forM_ (headMay problems) $ \problem ->
@@ -205,11 +211,6 @@ postFlaggedArchiveR scope = do
   when (size > limit) . refuse conflict409 $
     "The images are too large to download together: " <>
     megabytes size <> ", and the limit is " <> megabytes limit <> "."
-  -- Freed at the end of the request, however it ends.
-  (_, free) <- allocate (takeSlot $ appDownloads app) $ \taken ->
-    when taken . atomically . signalTSem $ appDownloads app
-  unless free $ refuse serviceUnavailable503
-    "Other downloads are running; try again when one of them ends."
   let what = "of " <> tshow (length entries) <> " flagged images (" <>
              megabytes size <> ") by user " <> tshow (userName user)
   $logInfo $ "Starting the download " <> what
