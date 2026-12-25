@@ -173,8 +173,8 @@ mainBody counts =
 -- | A movie's lens, with the name of the lenses of its specification
 -- used on the given camera model, from the equipment of its folder and
 -- of the library; none if they have several names. Its other fields are
--- filled in only where it has none, and only if those lenses don't
--- differ in them either.
+-- filled in only where it has none, and only if those lenses that have
+-- them don't differ in them either.
 --
 -- The lenses used on the movie's body (whose serial number is given, if
 -- known) come first, then those used on others, each time those of the
@@ -189,7 +189,10 @@ chooseLens folder library model body lens = do
       onBody = Set.filter isOnBody
       inBoth = [lensesOf folder, lensesOf library]
   found <- find (not . Set.null) (map onBody inBoth ++ inBoth)
-  let fill field from = field lens <|> join (onlyOne (Set.map (field . snd) from))
+  -- A lens lacks a field if a file lost it (e.g. in an export): that says
+  -- nothing against the others' value.
+  let fill field from =
+        field lens <|> onlyOne (Set.fromList (mapMaybe (field . snd) (Set.toList from)))
   name <- onlyOne $ Set.map (liName . snd) found
   return lens { liName = name
               , liFL = fill liFL found
