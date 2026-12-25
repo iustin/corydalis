@@ -12,6 +12,13 @@ packages:
   original:
     hackage: weighted-lru-cache-0.1.0.0@sha256:f45125cc96ad6e21ff63a975e76104cdc76398b0b978e54df5d0c3c5750cdafe,3509
 - completed:
+    hackage: zip-writer-0.1.0.0@sha256:431864446ed264d43e0a30ea9b04bffeaabbcfd89965af5f3c94459f0ad25897,4372
+    pantry-tree:
+      sha256: dd9a36c98358c364072f3163a387c85601e4e2114b68284cdeed34be229935fb
+      size: 834
+  original:
+    hackage: zip-writer-0.1.0.0@sha256:431864446ed264d43e0a30ea9b04bffeaabbcfd89965af5f3c94459f0ad25897,4372
+- completed:
     commit: bf4b418b93203b39776b975bd89bf6133a5c7bd8
     git: https://github.com/iustin/haskell-symbolize.git
     name: symbolize
@@ -22,17 +29,6 @@ packages:
   original:
     commit: bf4b418b93203b39776b975bd89bf6133a5c7bd8
     git: https://github.com/iustin/haskell-symbolize.git
-- completed:
-    commit: 8888821410e66d77b55442865e83d9b56f2bec8a
-    git: https://github.com/iustin/zip-writer.git
-    name: zip-writer
-    pantry-tree:
-      sha256: 688c051a03a4b631e8a6f1653b565ed575639bc9e2655b3a2d82bed9d36d9447
-      size: 1111
-    version: 0.1.0.0
-  original:
-    commit: 8888821410e66d77b55442865e83d9b56f2bec8a
-    git: https://github.com/iustin/zip-writer.git
 snapshots:
 - completed:
     sha256: 54d96d7f7b73fac39a82d73c3211c3436065cfdfa045061ffcadcf881bc40a07
