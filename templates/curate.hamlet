@@ -20,7 +20,7 @@ $if allpics > 0
             $if unprocessed > 0
               <li>#{unprocessed} <a href=@?{imageFilter ImageUnprocessed}>unprocessed</a> files (located in <a href=@?{folderFilter [FolderRaw, FolderUnprocessed]}>these folders</a>)
             $if standalone > 0
-              <li>#{standalone} <a href=@?{imageFilter ImageStandalone}>standalone JPEGs</a>
+              <li>#{standalone} <a href=@?{imageFilter ImageStandalone}>standalone images</a>
             $if orphaned > 0
               <li>#{orphaned} <a href=@?{imageFilter ImageOrphaned}>orphaned sidecar files</a>
             $if movies > 0
