@@ -138,6 +138,10 @@ spec = parallel . withConfig $ do
     it "leaves out the serial number of a lens with several copies" $ \config -> do
       let dirs = dirsOf config [("f", [picture "a.nef" "1" lensA, picture "b.nef" "1" lensA', movie])]
       filledOf dirs "f" "m" `shouldBe` with body1 lensA { liSerial = Nothing }
+    it "takes a lens's details from the pictures that have them" $ \config -> do
+      let bare = lensA { liFL = Nothing, liAp = Nothing, liSerial = Nothing }
+          dirs = dirsOf config [("f", [picture "a.nef" "1" lensA, picture "b.jpg" "1" bare, movie])]
+      filledOf dirs "f" "m" `shouldBe` with body1 lensA
     it "keeps what the movie's file says of an unnamed lens" $ \config -> do
       let own = (exifLens movieExif) { liAp = Just (FixedAperture 3), liSerial = Just (mkSym "9") }
           dirs = dirsOf config [("f", [picture "a.nef" "1" lensA, ("m.mov", movieExif { exifLens = own })])]
