@@ -174,7 +174,7 @@ loggingDownload change onLog ends run (app, middleware) = do
   messages <- mapMaybe (stripPrefix start) <$> readIORef logged
   -- Without the reason of a failure.
   map (BS.takeWhile (/= 58)) messages `shouldBe` ends
-  where start = "The download of 1 flagged images (1 MB) by user \"foo\" "
+  where start = "The download of 1 flagged image (1 MB) by user \"foo\" "
 
 -- | The downloads of the flagged images as one zip file.
 downloadSpec :: Spec
@@ -207,7 +207,7 @@ downloadSpec = describe "downloading the flagged images" $ do
       let mine = "form[action$=/archive/mine]"
           everyone = "form[action$=/archive/all]"
       htmlAnyContain mine "Download my flagged images"
-      htmlAnyContain mine "with 1 JPEGs, 5 MB"
+      htmlAnyContain mine "with 1 JPEG, 5 MB"
       htmlAnyContain everyone "Download all flagged images"
       htmlAnyContain everyone "with 2 JPEGs, 8 MB"
       htmlAnyContain everyone "Left out: 2 images"
@@ -224,7 +224,7 @@ downloadSpec = describe "downloading the flagged images" $ do
       dir <- flaggedPictures
       liftIO . removeFile $ dir </> "b.jpg"
       download AllFlags
-      refusedWith 409 "2020-01-01-trip/b.jpg: the file is no longer there"
+      refusedWith 409 "2020-01-01-trip/b.jpg: The file is no longer there"
       -- The others can still be downloaded.
       download MyFlags
       zipShouldHave [("2020-01-01-trip/a.jpg", "picture a")]
@@ -238,7 +238,7 @@ downloadSpec = describe "downloading the flagged images" $ do
       Entity me _ <- loggedInUser
       runDB . insert_ $ FlaggedImage folder "a" me
       download MyFlags
-      refusedWith 409 "a zip file can"
+      refusedWith 409 "A zip file can"
     it "needs the CSRF token" $ do
       _ <- flaggedPictures
       performMethod "POST" $ FlaggedArchiveR MyFlags
@@ -352,7 +352,7 @@ spec = parallel $ do
       insert_ $ FlaggedImage "a" "b" uid
       delete uid
     checkRoute FlaggedImagesR
-    bodyContains "1 flagged images"
+    bodyContains "1 flagged image"
     bodyContains "Unknown author"
   it "shows an image flagged by several users once" $ do
     login
@@ -363,7 +363,7 @@ spec = parallel $ do
       insert_ $ FlaggedImage "a" "c" bar
       insert_ $ FlaggedImage "a" "b" foo
     checkRoute FlaggedImagesR
-    bodyContains "2 flagged images, 1 of them flagged by you"
+    bodyContains "2 flagged images, 1 flagged by you"
     htmlCount "#imagelist tbody tr" 2
     -- Both users are named, although the first one flagged both images.
     forM_ ["bar", "foo"] $ htmlAnyContain "#imagelist tbody td div"
@@ -424,7 +424,7 @@ spec = parallel $ do
       bodyContains "\"kind\":\"success\""
       -- The flagged images page also provides the next CSRF token.
       checkRoute FlaggedImagesR
-      bodyContains "1 flagged images"
+      bodyContains "1 flagged image"
       flagRequest "PUT" "application/json" route
       statusIs 200
       bodyContains "\"text\":\"Image already flagged!\""
@@ -475,7 +475,7 @@ spec = parallel $ do
       authors <- runDB $ map (flaggedImageAuthorId . entityVal) <$> selectList [] []
       liftIO $ authors `shouldBe` [bar]
       _ <- followRedirect
-      bodyContains "1 flagged images, 0 of them flagged by you"
+      bodyContains "1 flagged image, 0 flagged by you"
       htmlCount "#remove-flags-form" 0
     it "needs the CSRF token" $ do
       loginAndCheckFlagged

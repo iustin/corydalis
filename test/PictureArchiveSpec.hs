@@ -128,7 +128,7 @@ spec = do
       let f = outputFile ctx "trip" "a.jpg"
       fill (outputFile ctx "trip" "b.jpg") "x"
       createNamedPipe (fileFullPath f) 0o600
-      shouldRefuse ctx "trip/a.jpg" f "not a regular file"
+      shouldRefuse ctx "trip/a.jpg" f "The file can't be read"
     it "refuses a name with a backslash, in the folder or the file" $ \ctx -> do
       let inFolder = outputFile ctx "AC\\DC" "a.jpg"
           inFile = outputFile ctx "trip" "a\\b.jpg"

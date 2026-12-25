@@ -50,6 +50,7 @@ import qualified Database.Esqueleto.Legacy    as E
 import           Network.Wai.Handler.Warp     (pauseTimeout)
 import           System.Log.FastLogger        (toLogStr)
 
+import           Handler.List                 (counted)
 import           Handler.Utils
 import           Handler.Widgets
 import           Import                       hiding (fileSize)
@@ -211,8 +212,8 @@ postFlaggedArchiveR scope = do
   when (size > limit) . refuse conflict409 $
     "The images are too large to download together: " <>
     megabytes size <> ", and the limit is " <> megabytes limit <> "."
-  let what = "of " <> tshow (length entries) <> " flagged images (" <>
-             megabytes size <> ") by user " <> tshow (userName user)
+  let what = "of " <> counted (length entries) "flagged image" "flagged images" <>
+             " (" <> megabytes size <> ") by user " <> tshow (userName user)
   $logInfo $ "Starting the download " <> what
   -- A browser that goes away, or stalls for too long, raises nothing
   -- here, so the end of the request says it, if nothing else did.

@@ -392,8 +392,9 @@ openRegularFile :: FilePath -> IO System.IO.Handle
 openRegularFile path = mask_ $ do
   fd <- openFd path ReadOnly defaultFileFlags { nonBlock = True, cloexec = True }
   (do status <- getFdStatus fd
-      unless (isRegularFile status) . throwIO . ImageError $
-        sformat (string % " is not a regular file.") path
+      unless (isRegularFile status) . throwIO $
+        mkIOError userErrorType "" Nothing (Just path)
+          `ioeSetErrorString` "not a regular file"
       fdToHandle fd) `onException` closeFd fd
 
 -- | The kinds of previews built by convert, both JPEG images scaled
