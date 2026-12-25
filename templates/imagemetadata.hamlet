@@ -7,6 +7,10 @@
     <span .composite-note>
       A composite image takes its capture time, camera, lens and place
       from its first component when it has none of its own.
+  $if hasFilledIn
+    <span .filled-in-note>
+      The files of this movie don't fully name its camera or lens, so
+      they are worked out from pictures of the same camera model.
 
 <div .table-responsive>
   <table .table .exif-compare>
