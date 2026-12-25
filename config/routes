@@ -11,6 +11,7 @@
 /curate/events/#ShortText CurateFolderEventR GET
 /curate/events/#ShortText/yaml CurateFolderEventYamlR GET
 /curate/flagged-images/text/#FlagScope FlaggedImagesListR GET
+/curate/flagged-images/archive/#FlagScope FlaggedArchiveR GET POST
 /curate/flagged-images/remove-mine RemoveMyFlagsR GET POST
 /reload ReloadR POST
 /folder/#ShortText FolderR GET

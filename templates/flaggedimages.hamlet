@@ -26,10 +26,25 @@
           <a href=@{FlaggedImagesListR MyFlags}>my flagged images</a>,
           <a href=@{FlaggedImagesListR AllFlags}>all flagged images</a>
         <li .list-group-item>download text file with raw image paths
-        <li .list-group-item>download processed images
+        $if downloadsAllowed settings
+          $forall FlaggedDownload scope name files size leftOut tooBig possible <- downloads
+            <li .list-group-item>
+              <form .flagged-download action=@{FlaggedArchiveR scope} method=post>
+                $maybe tok <- mtok
+                  <input type=hidden name=#{defaultCsrfParamName} value=#{tok}>
+                <button .btn .btn-primary .btn-sm type=submit :not possible:disabled>
+                  Download #{name}
+                <div .small .text-muted .mt-1>
+                  A zip file with #{files} JPEGs, #{megabytes size}. #
+                  $if tooBig
+                    That is more than the limit of #
+                    #{megabytes (appDownloadSizeLimit settings)}. #
+                  $if leftOut > 0
+                    Left out: #{leftOut} images with no JPEG, or no longer in
+                    the library.
       $if null rows
         <div .card-footer .text-muted>
-          Note: no flagged images, the above downloads will be empty.
+          Note: no flagged images, so there is nothing to download.
 
 $if not $ null rows
   <div .row .my-1>

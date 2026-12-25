@@ -21,7 +21,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // searches by problem and the problems list are refused (a typed plain
 // word is not, as it is not searched in the problems); the settings,
 // status and flagged images pages need a login. A logged in user still
-// sees all these.
+// sees all these; only the downloads of the flagged images are missing
+// for every user.
 // Uses the library made by setup.sh plus add-problem.sh.
 
 import fs from 'node:fs';
@@ -243,6 +244,19 @@ test.describe('logged in user', () => {
     expect(r.body).toContain('IMG_BAD');
     r = await get(page.request, '/search?q=problem:jpeg');
     expect(r.headers['location'] ?? '').toContain('q=problem');
+  });
+
+  test('has no downloads of all the flagged images', async ({ page }) => {
+    await page.goto('/curate/flagged-images');
+    await expect(page.locator('#main')).toContainText('flagged images');
+    await expect(page.locator('.flagged-download')).toHaveCount(0);
+    const token = await page
+      .locator('meta[name="csrf-token"]')
+      .getAttribute('content');
+    const r = await page.request.post('/curate/flagged-images/archive/all', {
+      headers: { 'X-XSRF-TOKEN': token! },
+    });
+    expect(r.status()).toBe(404);
   });
 
   test('can see the settings', async ({ page }) => {

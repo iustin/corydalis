@@ -64,7 +64,8 @@ controls:
   next buttons move through the same pictures as the viewer, and keep
   its search;
 - `D` (key): download the current image;
-- `x`/`n` (keys): flag the image for review, respectively un-flag it;
+- `x`/`n` (keys): [flag](#flagged-images) the image, respectively
+  un-flag it;
 - `b`, `l` and `L` (keys): switch to the image grid, the image list,
   respectively the folders (in the view used last), for the current
   search;
@@ -975,6 +976,36 @@ first. Changing the kind (day-to-day included), the name or the people
 changes the file as shown. Corydalis never writes the file itself; the
 next scan reads it. These pages always require logging in, also on
 public sites.
+
+### Flagged images
+
+Flagging marks an image to come back to it later, for example to edit
+or to download it. An image is flagged with the button on its page, or
+with `x` in the viewer. Flags are personal: several users can flag the
+same image, and each removes only their own flag (on the image's page,
+with `n` in the viewer, or in the list).
+
+The Flagged images page (from the Curate page) lists the images that
+any user flagged, and who did. From there:
+
+- **Download my flagged images** (or all of them) gives one zip file
+  with their JPEGs, those that the viewer shows, in directories named
+  after the folders. Images with no JPEG, such as unprocessed raw files,
+  are left out; the page says how many. If a picture can't be
+  downloaded, for example as it was deleted since the last scan, the
+  download doesn't start, and the page says which one it is.
+- The text files with the **paths of the JPEGs** are for other programs
+  on the server.
+- **Remove all my flags** removes all of one's own flags at once, after
+  the images were dealt with. This can't be undone.
+
+A download can't be resumed, so one that breaks off has to start again.
+If a zip file can't be opened, it is probably an incomplete one:
+depending on how Corydalis is served, the browser may not have noticed.
+The downloads have limits, see [Downloads of many
+images](install.md#downloads-of-many-images) in the installation
+documentation. They are not there on public sites; the page always
+requires logging in.
 
 ## File-system organisation
 

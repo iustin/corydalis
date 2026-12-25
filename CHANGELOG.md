@@ -134,7 +134,10 @@
   pictures, all searches together, instead of for the last ten
   searches whatever their size: half a million pictures by default
   (about 75 MB), changed with the new `search-cache-size` setting.
-
+- Flagged images can be downloaded as one zip file with their JPEGs,
+  from the flagged images page, except on public sites. The new
+  `download-size-limit` and `download-slots` settings limit the size
+  of a download (10 GB by default) and how many run at once (2).
 - Each user now has flags of their own: several users can flag the
   same image, and removing a flag leaves those of the other users
   alone. The text file with the paths of the flagged images can be
@@ -193,6 +196,9 @@
 - The `weighted-lru-cache` library (from Hackage, not yet in
   Stackage) replaces `lrucaching`.
 - The `infinite-scroll` library is no longer needed.
+- The `zip-writer` library is now needed, from its [git
+  repository](https://github.com/iustin/zip-writer), and the tests
+  need `unzip`.
 
 ## v2026.50.0 - "Folders, events and more"
 

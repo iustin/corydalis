@@ -40,7 +40,7 @@ cases belong in a unit test.
   - `tables.spec.ts`: the sortable tables (sorting, groups, filters,
     keyboard use);
   - `flagging.spec.ts`: flagging from the image page (the CSRF token,
-    and a stale one);
+    and a stale one), and downloading the flagged image;
   - `charts.spec.ts`: the charts are drawn, with hover labels, working
     update menus and resizing;
   - `viewer.spec.ts`: the viewer: navigation (buttons, keys, swipes,
@@ -113,7 +113,7 @@ image counts, names, dates).
 The test files run in parallel (see `workers` in
 `playwright.config.ts`), while the tests in a file run in order. So a
 test that changes the server's state (e.g. flags an image) must use
-something that no test in another file reads or changes, as
+something that no test in another file changes or relies on, as
 `flagging.spec.ts` (IMG_0001 of the first folder) and the viewer's
 flagging test (IMG_0002) do.
 

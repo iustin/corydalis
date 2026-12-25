@@ -19,6 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // (js/http.ts), and the server's reply shown as a toast. The tests run
 // in order, as they flag and un-flag the same image.
 
+import fs from 'node:fs';
 import { test, expect, FOLDER_URL, type Page } from './fixtures';
 
 const IMAGE = `${FOLDER_URL}/images/IMG_0001`;
@@ -54,6 +55,24 @@ test('the flag button sends a PUT with the CSRF token', async ({ page }) => {
 test('the image shows up in the flagged images', async ({ page }) => {
   await page.goto('/curate/flagged-images');
   await expect(page.locator('#main')).toContainText('IMG_0001');
+});
+
+test('the flagged image downloads in a zip', async ({ page }) => {
+  await page.goto('/curate/flagged-images');
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    page.getByRole('button', { name: 'Download my flagged images' }).click(),
+  ]);
+  expect(download.suggestedFilename()).toBe('flagged-images.zip');
+  const zip = fs.readFileSync(await download.path());
+  // The end of a complete zip, which says where the list of its files
+  // starts.
+  const end = zip.subarray(-22);
+  expect(end.readUInt32LE(0)).toBe(0x06054b50);
+  // Not how many files it has: the viewer's test may have flagged its
+  // image too, at this moment.
+  const files = zip.subarray(end.readUInt32LE(16)).toString();
+  expect(files).toContain('/IMG_0001.');
 });
 
 test('a stale CSRF token asks to reload the page', async ({

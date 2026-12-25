@@ -22,11 +22,20 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 module Handler.FlaggedImagesSpec (spec) where
 
+import           Control.Concurrent.STM.TSem (signalTSem, waitTSem)
+import qualified Data.ByteString           as BS
+import qualified Data.ByteString.Lazy      as BSL
 import qualified Data.Text.Short           as TS
 import           Network.HTTP.Types.Header
+import           Network.Wai               (Middleware, responseToStream)
+import           Network.Wai.Test          (simpleBody)
+import           System.Directory          (removeFile)
+import           System.Log.FastLogger     (fromLogStr)
+import           System.Process.Typed      (proc, readProcessStdout_)
 
 import           Repository                (Flags (..), Image (..),
                                             fileFullPath)
+import           Settings                  (AppSettings (..))
 import           TestImport
 
 -- | Sends a flag request (PUT to flag, DELETE to remove the flag),
@@ -70,8 +79,226 @@ loggedInUser :: YesodExample App (Entity User)
 loggedInUser = runDB (getBy $ UniqueUser "foo") >>=
   maybe (error "Not logged in") return
 
+-- | The folder of the pictures that the tests download.
+trip :: ShortText
+trip = "2020-01-01-trip"
+
+-- | Logs in, with three pictures in a folder: @a@ is flagged by the
+-- user and by another one, @b@ by the other one only, and @c@ by nobody.
+-- Returns the directory of the pictures.
+flaggedPictures :: YesodExample App FilePath
+flaggedPictures = do
+  dir <- addScannedFolder trip ["a.jpg", "b.jpg", "c.jpg"]
+  liftIO . forM_ ["a", "b", "c"] $ \name ->
+    writeFile (dir </> name <> ".jpg") $ "picture " <> encodeUtf8 (pack name)
+  login
+  Entity me _ <- loggedInUser
+  Entity bar _ <- createUser "bar"
+  runDB $ insertMany_ [ FlaggedImage trip "a" me, FlaggedImage trip "a" bar
+                      , FlaggedImage trip "b" bar ]
+  return dir
+
+-- | Downloads the flagged images, as the page's button does.
+download :: FlagScope -> YesodExample App ()
+download scope = do
+  checkRoute FlaggedImagesR
+  performWithToken "POST" $ FlaggedArchiveR scope
+
+-- | Checks that the reply is a zip with these files.
+zipShouldHave :: HasCallStack => [(Text, ByteString)] -> YesodExample App ()
+zipShouldHave files = do
+  statusIs 200
+  zipped <- maybe "" simpleBody <$> getResponse
+  liftIO . withSystemTempDirectory "corydalis-zip" $ \dir -> do
+    let path = dir </> "test.zip"
+        runUnzip args = toStrict <$> readProcessStdout_ (proc "unzip" args)
+    BSL.writeFile path zipped
+    names <- lines . decodeUtf8 <$> runUnzip ["-Z1", path]
+    names `shouldBe` map fst files
+    forM_ files $ \(name, content) ->
+      runUnzip ["-p", path, unpack name] `shouldReturn` content
+
+-- | Checks that a download was refused, with the flagged images page and
+-- a text that has the reason.
+refusedWith :: HasCallStack => Int -> String -> YesodExample App ()
+refusedWith code reason = do
+  statusIs code
+  bodyContains reason
+  htmlCount "#imagelist" 1
+
+-- | How 'breakOff' ends a download: whether there was a free place for
+-- another one at that moment.
+newtype BrokenOff = BrokenOff Bool
+  deriving (Eq, Show)
+
+instance Exception BrokenOff
+
+-- | Whether another download could start now.
+hasFreeSlot :: MonadIO m => App -> m Bool
+hasFreeSlot app = atomically $
+  (True <$ (waitTSem slots >> signalTSem slots)) `orElse` return False
+  where slots = appDownloads app
+
+-- | Breaks off the zip downloads at their first piece, as when the
+-- browser goes away.
+breakOff :: App -> Middleware
+breakOff app next req respond = next req $ \response -> do
+  let (_, headers, withBody) = responseToStream response
+      stop _ = hasFreeSlot app >>= throwIO . BrokenOff
+  when (lookup hContentType headers == Just "application/zip") $
+    withBody $ \body -> body stop (return ())
+  respond response
+
+-- | Runs a test with 'breakOff', and checks that the log then says that
+-- the download ended early.
+breakingOff :: (TestApp App -> IO ()) -> TestApp App -> IO ()
+breakingOff run (app, middleware) = do
+  logged <- newIORef []
+  let logfn _ msg = modifyIORef logged (fromLogStr msg :)
+      logging = app { appContext = (appContext app) { ctxLogger = logfn } }
+  run (logging, breakOff app . middleware)
+  messages <- filter ("download" `isInfixOf`) <$> readIORef logged
+  messages `shouldBe`
+    ["The download of 1 flagged images (1 MB) by user \"foo\" ended early"]
+
+-- | The downloads of the flagged images as one zip file.
+downloadSpec :: Spec
+downloadSpec = describe "downloading the flagged images" $ do
+  withApp $ do
+    it "has one's own, or those of all users, each once" $ do
+      _ <- flaggedPictures
+      download MyFlags
+      zipShouldHave [("2020-01-01-trip/a.jpg", "picture a")]
+      assertHeader "Content-Type" "application/zip"
+      assertHeader "Content-Disposition" "attachment; filename=\"flagged-images.zip\""
+      assertHeader "X-Accel-Buffering" "no"
+      download AllFlags
+      zipShouldHave [ ("2020-01-01-trip/a.jpg", "picture a")
+                    , ("2020-01-01-trip/b.jpg", "picture b") ]
+    it "says on the page what the downloads have" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let picture name size = (exifImage config "trip" name id)
+            { imgJpegPath = [fileSized (name <> ".jpg") size] }
+      injectImages [ picture "a" 5000000, picture "b" 2000001
+                   , exifImage config "trip" "raw" id ]
+      login
+      Entity me _ <- loggedInUser
+      Entity bar _ <- createUser "bar"
+      runDB $ insertMany_ [ FlaggedImage "trip" "a" me, FlaggedImage "trip" "b" bar
+                          , FlaggedImage "trip" "raw" bar, FlaggedImage "trip" "gone" bar ]
+      checkRoute FlaggedImagesR
+      htmlCount ".flagged-download" 2
+      htmlCount ".flagged-download button[disabled]" 0
+      let mine = "form[action$=/archive/mine]"
+          everyone = "form[action$=/archive/all]"
+      htmlAnyContain mine "Download my flagged images"
+      htmlAnyContain mine "with 1 JPEGs, 5 MB"
+      htmlAnyContain everyone "Download all flagged images"
+      htmlAnyContain everyone "with 2 JPEGs, 8 MB"
+      htmlAnyContain everyone "Left out: 2 images"
+      htmlNoneContain mine "Left out"
+    it "is refused if there is nothing to download" $ do
+      login
+      Entity me _ <- loggedInUser
+      runDB . insert_ $ FlaggedImage "a" "gone" me
+      checkRoute FlaggedImagesR
+      htmlCount ".flagged-download button[disabled]" 2
+      performWithToken "POST" $ FlaggedArchiveR MyFlags
+      refusedWith 409 "None of the flagged images has a JPEG"
+    it "is refused if a picture is gone, naming it" $ do
+      dir <- flaggedPictures
+      liftIO . removeFile $ dir </> "b.jpg"
+      download AllFlags
+      refusedWith 409 "2020-01-01-trip/b.jpg: the file is no longer there"
+      -- The others can still be downloaded.
+      download MyFlags
+      zipShouldHave [("2020-01-01-trip/a.jpg", "picture a")]
+      liftIO . removeFile $ dir </> "a.jpg"
+      download AllFlags
+      refusedWith 409 "In all, 2 images can"
+    it "is refused if a zip can't hold a picture's name" $ do
+      let folder = "2020-01-01 AC\\DC"
+      _ <- addScannedFolder folder ["a.jpg"]
+      login
+      Entity me _ <- loggedInUser
+      runDB . insert_ $ FlaggedImage folder "a" me
+      download MyFlags
+      refusedWith 409 "a zip file can"
+    it "needs the CSRF token" $ do
+      _ <- flaggedPictures
+      performMethod "POST" $ FlaggedArchiveR MyFlags
+      statusIs 403
+    it "needs a login" $ do
+      get $ AuthR LoginR
+      performWithToken "POST" $ FlaggedArchiveR AllFlags
+      statusIs 303
+    it "leads back to the page after a login" $ do
+      login
+      forM_ [FlaggedArchiveR MyFlags, RemoveMyFlagsR] $ \route -> do
+        get route
+        _ <- followRedirect
+        htmlAnyContain "h1" "Flagged images"
+  -- Each picture has 9 bytes.
+  withAppSettings (\settings -> settings { appDownloadSizeLimit = 17 }) $
+    it "is refused if the pictures are over the size limit" $ do
+      _ <- flaggedPictures
+      download AllFlags
+      refusedWith 409 "too large to download together"
+      download MyFlags
+      statusIs 200
+  withAppSettings (\settings -> settings { appDownloadSizeLimit = 18 }) $ do
+    it "may have pictures up to the size limit" $ do
+      _ <- flaggedPictures
+      download AllFlags
+      statusIs 200
+    it "is disabled on the page if the scanned pictures are over the limit" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages [ (exifImage config "trip" name id)
+                       { imgJpegPath = [fileSized (name <> ".jpg") size] }
+                   | (name, size) <- [("a", 18), ("b", 1)] ]
+      login
+      Entity me _ <- loggedInUser
+      Entity bar _ <- createUser "bar"
+      runDB $ insertMany_ [FlaggedImage "trip" "a" me, FlaggedImage "trip" "b" bar]
+      checkRoute FlaggedImagesR
+      htmlCount ".flagged-download button[disabled]" 1
+      bodyContains "more than the limit"
+  withAppSettings (\settings -> settings { appDownloadSizeLimit = 1000000 }) $
+    it "names the size and the limit when it is refused" $ do
+      dir <- flaggedPictures
+      liftIO $ writeFile (dir </> "a.jpg") (BS.replicate 1000001 0)
+      download MyFlags
+      refusedWith 409 "2 MB, and the limit is 1 MB."
+  withAppSettings (\settings -> settings { appDownloadSizeLimit = 0 }) $
+    it "is not there with a size limit of zero" $ do
+      _ <- flaggedPictures
+      download AllFlags
+      statusIs 404
+      checkRoute FlaggedImagesR
+      htmlCount ".flagged-download" 0
+  withAppSettings (\settings -> settings { appDownloadSlots = 1 }) $ do
+    it "is refused while there are too many, and frees its place" $ do
+      _ <- flaggedPictures
+      slots <- appDownloads <$> getTestYesod
+      atomically $ waitTSem slots
+      download MyFlags
+      refusedWith 503 "Other downloads are running"
+      atomically $ signalTSem slots
+      -- One after the other.
+      replicateM_ 2 $ do
+        download MyFlags
+        statusIs 200
+    aroundWith breakingOff $
+      it "keeps its place while it is sent, and frees it if it breaks off" $ do
+        _ <- flaggedPictures
+        app <- getTestYesod
+        try (download MyFlags) >>= liftIO . (`shouldBe` Left (BrokenOff False))
+        hasFreeSlot app >>= liftIO . (`shouldBe` True)
+
 spec :: Spec
-spec = parallel $ withApp $ do
+spec = parallel $ do
+ downloadSpec
+ withApp $ do
   it "loads the flagged image page and checks it looks right"
     loginAndCheckFlagged
   it "shows flags of removed users" $ do
