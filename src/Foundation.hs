@@ -822,6 +822,7 @@ alwaysRequiresAuthentication CurateFolderEventYamlR{} = True
 alwaysRequiresAuthentication FlaggedImagesR           = True
 alwaysRequiresAuthentication FlaggedImagesListR{}     = True
 alwaysRequiresAuthentication FlaggedArchiveR{}        = True
+alwaysRequiresAuthentication RemoveMyFlagsR           = True
 alwaysRequiresAuthentication SettingsR                = True
 alwaysRequiresAuthentication StatusR                  = True
 alwaysRequiresAuthentication StatusErrorsR            = True

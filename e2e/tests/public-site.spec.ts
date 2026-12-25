@@ -167,6 +167,8 @@ test.describe('anonymous visitor', () => {
       '/status/errors',
       '/curate/flagged-images',
       '/curate/flagged-images/text/all',
+      '/curate/flagged-images/archive/all',
+      '/curate/flagged-images/remove-mine',
       '/curate/events',
       events,
       `${events}/yaml?kind=occasion`,
