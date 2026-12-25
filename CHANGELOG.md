@@ -132,6 +132,10 @@
   searches whatever their size: half a million pictures by default
   (about 75 MB), changed with the new `search-cache-size` setting.
 
+- Each user now has flags of their own: several users can flag the
+  same image, and removing a flag leaves those of the other users
+  alone.
+
 ### Fixed bugs
 
 - Movies that don't record the camera's serial number or the lens's

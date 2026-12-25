@@ -9,7 +9,8 @@ FlaggedImage
     -- of unknown authors are shown as such), and with one, persistent
     -- can't migrate the user table, as it rebuilds it.
     authorId UserId noreference
-    UniqueFlaggedImage folder name
+    -- Flags are personal: an image can have one from each user.
+    UniqueFlaggedImage folder name authorId
 
 User
     name Text

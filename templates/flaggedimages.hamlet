@@ -5,7 +5,7 @@
     <div .card>
       <div .card-header>Information
       <div .card-body>
-        There are #{length flagged} flagged images.
+        There are #{length rows} flagged images, #{mine} of them flagged by you.
 
   <div .col-12 .col-md-4>
     <div .card>
@@ -14,11 +14,11 @@
         <li .list-group-item><a href="@{FlaggedImagesListR}">download text file with processed image paths</a>
         <li .list-group-item>download text file with raw image paths
         <li .list-group-item>download processed images
-      $if null flagged
+      $if null rows
         <div .card-footer .text-muted>
           Note: no flagged images, the above downloads will be empty.
 
-$if not $ null flagged'
+$if not $ null rows
   <div .row .my-1>
     <div .col-12>
       <div .card>
@@ -31,13 +31,14 @@ $if not $ null flagged'
                <th .group-false>Actions
                <th .group-false>Flagging
            <tbody>
-             $forall (folder, image, author, mimg) <- flagged'
+             $forall FlaggedRow folder image authors isMine mimg <- rows
                <tr>
                  <td>
-                   $maybe author' <- author
-                     #{author'}
-                   $nothing
-                     <span .text-muted><i>Unknown author
+                   $forall author <- authors
+                     $maybe author' <- author
+                       <div>#{author'}
+                     $nothing
+                       <div .text-muted><i>Unknown author
                  <td>
                    <span .monolight>
                      #{folder}/#{image}
@@ -54,5 +55,6 @@ $if not $ null flagged'
                    $nothing
                      <span .text-muted>can't find image
                  <td>
-                   ^{imageFlagActions folder image False}
+                   $if isMine
+                     ^{imageFlagActions folder image False}
            <tfoot>

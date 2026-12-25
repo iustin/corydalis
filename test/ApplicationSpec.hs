@@ -29,6 +29,11 @@ import           Network.HTTP.Types                   (ResponseHeaders, Status,
 import           Control.Monad.Logger                 (LogLevel (..), defaultLoc)
 import           Yesod.Default.Config2                (makeYesodLogger)
 import qualified Data.ByteString                      as BS
+import           Database.Persist.Sqlite              (SqliteConf (..),
+                                                       rawExecute,
+                                                       runSqlPersistMPool,
+                                                       runSqlite,
+                                                       toSqlKey)
 import           Network.Wai                          (Request,
                                                        defaultRequest, pathInfo,
                                                        rawPathInfo,
@@ -155,6 +160,31 @@ spec = do
       doesFileExist writing `shouldReturn` True
       shutdownApp running
       makeFoundation settings >>= shutdownApp
+  it "keeps the flags of a database with one flag per image" $
+    withSystemTempDirectory "corydalis-db" $ \dbDir ->
+    bracket setTempDir cleanupTempDir $ \tempDir -> do
+      settings <- loadSettings >>= updateSettings tempDir
+      let database = pack $ dbDir </> "old.sqlite3"
+          -- The table, as made by the versions with one flag per image.
+          oldTable = "CREATE TABLE \"flagged_image\"(\"id\" INTEGER PRIMARY KEY,\
+                     \\"folder\" VARCHAR NOT NULL,\"name\" VARCHAR NOT NULL,\
+                     \\"author_id\" INTEGER NOT NULL,\
+                     \CONSTRAINT \"unique_flagged_image\" UNIQUE (\"folder\",\"name\"))"
+          flag = FlaggedImage "a" "b" . toSqlKey
+          migrated = settings { appDatabaseConf = SqliteConf database 1 }
+      runSqlite database $ do
+        rawExecute oldTable []
+        rawExecute "INSERT INTO flagged_image VALUES (5, 'a', 'b', 1)" []
+      bracket (makeFoundation migrated) shutdownApp $ \app ->
+        flip runSqlPersistMPool (appConnPool app) $ do
+          new <- forM [1, 2] $ \user -> insertUnique (flag user)
+          flags <- map entityVal <$> selectList [] [Asc FlaggedImageId]
+          liftIO $ do
+            -- The old flag is still there, and a second user can add one.
+            map isJust new `shouldBe` [False, True]
+            [ (flaggedImageFolder f, flaggedImageName f, flaggedImageAuthorId f)
+              | f <- flags ] `shouldBe`
+              [("a", "b", toSqlKey 1), ("a", "b", toSqlKey 2)]
   it "gives the previews and the scan their configured tool limits" $
     bracket setTempDir cleanupTempDir $ \tempDir -> do
       settings <- loadSettings >>= updateSettings tempDir
