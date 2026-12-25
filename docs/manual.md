@@ -415,9 +415,12 @@ Three words work like fields. `has:` and `no:` take the name of a field,
 and find what has a value of it and what has none: `has:person`,
 `no:country`. A field that nothing is without can't follow them: the
 folder, the file name, the status, the folder class, the counts of
-people and of keywords, and the kind of event. `is:` takes a value
-without its field: a type (`is:movie`), a status (`is:processed`), a
-kind of event or a category of kinds (`is:birthday`, `is:trip`), or
+people and of keywords, and the kind of event. The shape and the role
+can't follow them either: exclude their values instead, such as
+`-is:composite -is:component`. `is:` takes a value without its field:
+a type (`is:movie`), a status (`is:processed`), a shape
+(`is:portrait`), a role in a composite image (`is:composite`), a kind
+of event or a category of kinds (`is:birthday`, `is:trip`), or
 `is:weekday` and `is:weekend`.
 
 Terms are joined in these ways:
@@ -606,6 +609,18 @@ The search atoms are:
 - keyword-count (numeric): the number of keywords of the picture
 - megapixels (numeric, e.g. `24.2` or `12MP`): the picture's size in
   megapixels
+- shape (set): the shape that the picture is shown in, i.e. portrait
+  (taller than wide), landscape (wider than tall) or square (both
+  sides equal, to the pixel), after the rotation that the camera
+  recorded; it has to be named (`shape:portrait` or `is:portrait`). A
+  picture whose size isn't known has no shape. A movie without a
+  picture has none either, nor has a component that browsing hides
+  (see [composite images](#composite-images))
+- role (set): composite or component, i.e. a
+  [composite image](#composite-images) (a panorama, a stack) or an
+  image that one is made of; it has to be named (`role:composite` or
+  `is:composite`). It shows the components that it finds, also those
+  that browsing hides
 - flash-source: internal (or int), external (or ext), none, or any
   (or yes); a picture without flash information has no flash source
 - flash-mode (string): this is mostly descriptive
@@ -1116,10 +1131,10 @@ files in the library.
 
 Each file belongs to one image only, and the image page shows the link
 both ways. When browsing, a composite image is shown instead of its
-components that have no output of their own; they are still counted, and
-listed in the list of the folder's page, and a search by file name or
-problem shows them as they are. The full rules, with examples, are in
-[Composite images](composite-images.md).
+components that have no output of their own; they are still counted,
+and listed in the list of the folder's page, and a search by file
+name, problem or role shows them as they are. The full rules, with
+examples, are in [Composite images](composite-images.md).
 
 ## Known limitations
 

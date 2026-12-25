@@ -155,27 +155,33 @@ its frames:
   Alice (if they are not tagged themselves), so it shows the
   panorama.
 - Except for a search about the files themselves: one that uses a
-  file name or a problem anywhere, even negated or combined with
-  other conditions. It shows the hidden components it finds, as any
-  image: `filename:d_02` shows `d_02`, not the panorama it is part
-  of. As only the kind of condition counts, a broad one such as
-  `problem` alone (images without problems) shows almost all hidden
-  components.
+  file name, a problem or a role (`is:composite`, `is:component`)
+  anywhere, even negated or combined with other conditions. It shows
+  the hidden components it finds, as any image: `filename:d_02` shows
+  `d_02`, not the panorama it is part of, and `is:component` shows
+  the components, not their panoramas. As only the kind of condition
+  counts, a broad one such as `problem` alone (images without
+  problems) shows almost all hidden components.
+- A hidden component has no shape for a search: `is:landscape` finds
+  the pictures that are shown as landscapes, so not a panorama in
+  portrait shape whose hidden frames are landscapes. A negated shape
+  (`-is:portrait`) finds the hidden frames, which have no shape, and
+  so shows their panorama, whatever its shape.
 - A folder's cover is a hidden component only for such a search
   about the files: otherwise, a matching one gives its composite
   image instead. The preview rendering after a scan skips hidden
   components: their previews are built when first requested, for
   example as thumbnails on the folder's page.
-- Hiding is only about browsing: hidden components keep their
-  status, count in the library and folder statistics, and are listed
-  in the folder's image table and on the page of each composite image
-  covering them. The image page's previous and next follow the
-  viewer: a page opened from the viewer, or from a list reached with
-  a search (the one for everything included), moves through the
-  pictures that the search shows, so past the hidden components. Only
-  a page opened by a link without a search, such as a component's
-  link on the page of its composite image, goes through all the
-  folder's images, hidden components included.
+- Hiding is only about browsing: hidden components keep their status,
+  count in the library and folder statistics (except the counts of
+  shapes), and are listed in the folder's image table and on the page
+  of each composite image covering them. The image page's previous and
+  next follow the viewer: a page opened from the viewer, or from a
+  list reached with a search (the one for everything included), moves
+  through the pictures that the search shows, so past the hidden
+  components. Only a page opened by a link without a search, such as a
+  component's link on the page of its composite image, goes through
+  all the folder's images, hidden components included.
 
 ## Examples
 
