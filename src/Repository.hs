@@ -41,6 +41,7 @@ module Repository
   , MediaType(..)
   , ImageRange(..)
   , ImageRole(..)
+  , roleName
   , imageRange
   , compositeFirstComponent
   , isHiddenComponent
@@ -92,6 +93,7 @@ module Repository
   , statusCount
   , typeCount
   , shapeCount
+  , roleCount
   , sumStats
   , updateStatsWithPic
   , computeImagesStats
@@ -296,6 +298,14 @@ instance NFData ImageRole where
   rnf PlainImage         = ()
   rnf (CompositeOf r ns) = rnf r `seq` rnf ns
   rnf (ComponentOf ns)   = rnf ns
+
+-- | The name of the role of an image, without its links: none for
+-- an image that is neither a composite image nor a component. A
+-- composite image is one also when none of its components exist.
+roleName :: ImageRole -> Maybe RoleName
+roleName PlainImage        = Nothing
+roleName (CompositeOf _ _) = Just CompositeRole
+roleName (ComponentOf _)   = Just ComponentRole
 
 data Image = Image
     { imgName        :: !ImageName
@@ -826,6 +836,10 @@ data Stats = Stats
   , sShapes         :: !(Map ImageShape Int)
     -- ^ The number of images of each shape (see 'imageShape'); a
     -- shape that no image has is left out.
+  , sRoles          :: !(Map RoleName Int)
+    -- ^ The number of composite images and of components (see
+    -- 'roleName'), hidden components included; a role that no image
+    -- has is left out.
   } deriving (Show, Generic, Data)
 
 instance Store Stats
@@ -835,7 +849,8 @@ instance NFData Stats where
                   rnf sByLens    `seq`
                   rnf sPeople    `seq`
                   rnf sDateRange `seq`
-                  rnf sShapes
+                  rnf sShapes    `seq`
+                  rnf sRoles
 
 data RepoStats = RepoStats
   { rsPicStats   :: !Stats
@@ -874,6 +889,7 @@ type SearchResults = (SearchResultsPics, Map (Day, ShortText) Image)
 zeroStats :: Stats
 zeroStats =
   Stats 0 0 0 0 0 0 0 0 0 0 0 0 Map.empty Map.empty Set.empty Nothing Map.empty
+        Map.empty
 
 instance Default Stats where
   def = zeroStats
@@ -914,18 +930,26 @@ typeCount MediaUnknown stats = sUntracked stats
 shapeCount :: ImageShape -> Stats -> Int
 shapeCount shape = Map.findWithDefault 0 shape . sShapes
 
+-- | The number of images of a role in the statistics (see
+-- 'roleName').
+roleCount :: RoleName -> Stats -> Int
+roleCount role = Map.findWithDefault 0 role . sRoles
+
 sumStats :: Stats -> Stats -> Stats
-sumStats (Stats r1 s1 p1 h1 u1 m1 rs1 ps1 ss1 sd1 us1 ms1 sc1 sl1 sp1 sdr1 sh1)
-         (Stats r2 s2 p2 h2 u2 m2 rs2 ps2 ss2 sd2 us2 ms2 sc2 sl2 sp2 sdr2 sh2) =
+sumStats (Stats r1 s1 p1 h1 u1 m1 rs1 ps1 ss1 sd1 us1 ms1 sc1 sl1 sp1 sdr1
+                sh1 ro1)
+         (Stats r2 s2 p2 h2 u2 m2 rs2 ps2 ss2 sd2 us2 ms2 sc2 sl2 sp2 sdr2
+                sh2 ro2) =
   Stats (r1 + r2) (s1 + s2) (p1 + p2) (h1 + h2) (u1 + u2) (m1 + m2)
         (rs1 + rs2) (ps1 + ps2) (ss1 + ss2) (sd1 + sd2) (us1 + us2) (ms1 + ms2)
-        sc sl sp sdr sh
+        sc sl sp sdr sh ro
 
   where sc = Map.unionWith mappend sc1 sc2
         sl = Map.unionWith (<>) sl1 sl2
         sp = Set.union sp1 sp2
         sdr = mergeMinMaxPair sdr1 sdr2
         sh = Map.unionWith (+) sh1 sh2
+        ro = Map.unionWith (+) ro1 ro2
 
 updateStatsWithPic :: Stats -> Image -> Stats
 updateStatsWithPic orig img =
@@ -978,6 +1002,9 @@ updateStatsWithPic orig img =
       shapes = case imageShape img of
                  Nothing    -> sShapes orig
                  Just shape -> Map.insertWith (+) shape 1 (sShapes orig)
+      roles = case roleName (imgRole img) of
+                Nothing   -> sRoles orig
+                Just role -> Map.insertWith (+) role 1 (sRoles orig)
   in stats { sRawSize = rs'
            , sProcSize = ps'
            , sStandaloneSize = ss'
@@ -989,6 +1016,7 @@ updateStatsWithPic orig img =
            , sPeople = people
            , sDateRange = mergeMinMaxPair (sDateRange orig) captureDate
            , sShapes = shapes
+           , sRoles = roles
            }
 
 computeImagesStats :: (Foldable a) => a Image -> Stats
@@ -1267,4 +1295,4 @@ type CachedRepo = (CacheRevision, Config, StoredRepository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "Zo7muryBHHXBA0HLZnnGJCaFT2M="
+repoCacheVersion = hashedVersionConfig "L2YHqPk7j1KqaVfu4RTChji0-Io="
