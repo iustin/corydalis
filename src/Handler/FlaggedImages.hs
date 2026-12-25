@@ -30,6 +30,8 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module Handler.FlaggedImages
   ( getFlaggedImagesR
   , getFlaggedImagesListR
+  , getFlaggedArchiveR
+  , postFlaggedArchiveR
   , getRemoveMyFlagsR
   , postRemoveMyFlagsR
   , putImageFlagR
@@ -37,15 +39,22 @@ module Handler.FlaggedImages
   )
 where
 
-import qualified Data.List.NonEmpty        as NonEmpty
-import qualified Data.Text                 as Text
-import           Database.Esqueleto.Legacy ((?.), (^.))
-import qualified Database.Esqueleto.Legacy as E
+import           Control.Concurrent.STM.TSem  (signalTSem, waitTSem)
+import qualified Control.Exception
+import           Control.Monad.Trans.Resource (allocate, register)
+import           Data.ByteString.Builder      (byteString)
+import qualified Data.List.NonEmpty           as NonEmpty
+import qualified Data.Text                    as Text
+import           Database.Esqueleto.Legacy    ((?.), (^.))
+import qualified Database.Esqueleto.Legacy    as E
+import           Network.Wai.Handler.Warp     (pauseTimeout)
+import           System.Log.FastLogger        (toLogStr)
 
 import           Handler.Utils
 import           Handler.Widgets
-import           Import
-import           Pics                      (imageJpegFile)
+import           Import                       hiding (fileSize)
+import           Pics                         (imageJpegFile)
+import           PictureArchive
 import           Repository
 
 -- | A flagged image, as a row of the page.
@@ -59,6 +68,46 @@ data FlaggedRow = FlaggedRow
   , frImage   :: !(Maybe Image)
     -- ^ The image, if it is still in the library.
   }
+
+-- | A download of flagged images, as the page offers it.
+data FlaggedDownload = FlaggedDownload
+  { fdScope    :: !FlagScope
+  , fdName     :: !Text
+  , fdFiles    :: !Int
+    -- ^ How many JPEGs it has.
+  , fdSize     :: !Integer
+    -- ^ Their total size, as of the last scan.
+  , fdLeftOut  :: !Int
+    -- ^ How many of the flagged images are left out.
+  , fdTooBig   :: !Bool
+  , fdPossible :: !Bool
+    -- ^ Whether it has files, and not too large ones.
+  }
+
+flaggedDownload :: AppSettings -> FlagScope -> Text -> [FlaggedRow] -> FlaggedDownload
+flaggedDownload settings scope name rows = FlaggedDownload
+  { fdScope    = scope
+  , fdName     = name
+  , fdFiles    = length files
+  , fdSize     = size
+  , fdLeftOut  = length rows - length files
+  , fdTooBig   = tooBig
+  , fdPossible = not (null files || tooBig)
+  }
+  where files = archiveFiles $ mapMaybe frImage rows
+        size = sum $ map (fromIntegral . fileSize . snd) files
+        tooBig = size > appDownloadSizeLimit settings
+
+-- | A size in megabytes, as the limit is set, rounded up, so that a
+-- size over the limit never looks like the limit.
+megabytes :: Integer -> Text
+megabytes size = tshow ((size + 999999) `div` 1000000) <> " MB"
+
+-- | Whether images can be downloaded together: never on a public site,
+-- to keep the load of large downloads off it.
+downloadsAllowed :: AppSettings -> Bool
+downloadsAllowed settings =
+  builtSite /= PublicSite && appDownloadSizeLimit settings > 0
 
 -- | The flagged images of all the users, each on one row, whoever and
 -- however many flagged it.
@@ -88,6 +137,10 @@ getFlaggedImagesR = do
              }
       rows = map row $ NonEmpty.groupBy ((==) `on` image . fst) flags
       mine = length $ filter frMine rows
+  settings <- appSettings <$> getYesod
+  let downloads = [ flaggedDownload settings MyFlags "my flagged images" $
+                      filter frMine rows
+                  , flaggedDownload settings AllFlags "all flagged images" rows ]
   mtok <- reqToken <$> getRequest
   defaultLayout $ do
     setHtmlTitle "listing flagged images"
@@ -118,6 +171,80 @@ getFlaggedImagesListR scope = do
   images <- flaggedImages scope
   return . Text.unlines $
     map (pack . fileFullPath) (mapMaybe imageJpegFile images)
+
+-- | Shows the flagged images page, as 'getRemoveMyFlagsR' does.
+getFlaggedArchiveR :: FlagScope -> Handler Html
+getFlaggedArchiveR _ = redirect FlaggedImagesR
+
+-- | Downloads the JPEGs of the flagged images as one zip file, which is
+-- made while it is sent (see "PictureArchive").
+--
+-- Whatever can be checked is checked before the start, as a download
+-- can't show an error: if it is refused, the reply is the flagged images
+-- page again, with the reason.
+postFlaggedArchiveR :: FlagScope -> Handler TypedContent
+postFlaggedArchiveR scope = do
+  user <- requireAuthId >>= runDB . get404
+  app <- getYesod
+  let settings = appSettings app
+      ctx = appContext app
+      logfn = ctxLogger ctx
+      limit = appDownloadSizeLimit settings
+  unless (downloadsAllowed settings) notFound
+  files <- archiveFiles <$> flaggedImages scope
+  when (null files) $
+    refuse conflict409 "None of the flagged images has a JPEG to download."
+  (problems, entries) <- liftIO $
+    partitionEithers <$> mapM (archiveEntry logfn (ctxConfig ctx)) files
+  forM_ (headMay problems) $ \problem ->
+    refuse conflict409 $ case length problems of
+      1   -> problem
+      bad -> problem <> " In all, " <> tshow bad <>
+             " images can't be downloaded; the server's log names them."
+  let size = sum $ map aeSize entries
+  when (size > limit) . refuse conflict409 $
+    "The images are too large to download together: " <>
+    megabytes size <> ", and the limit is " <> megabytes limit <> "."
+  -- Freed at the end of the request, however it ends.
+  (_, free) <- allocate (takeSlot $ appDownloads app) $ \taken ->
+    when taken . atomically . signalTSem $ appDownloads app
+  unless free $ refuse serviceUnavailable503
+    "Other downloads are running; try again when one of them ends."
+  let what = "of " <> tshow (length entries) <> " flagged images (" <>
+             megabytes size <> ") by user " <> tshow (userName user)
+  $logInfo $ "Starting the download " <> what
+  -- A browser that goes away, or stalls for too long, raises nothing
+  -- here, so the end of the request says it.
+  finished <- newIORef False
+  void . register $ do
+    done <- readIORef finished
+    unless done . logfn LevelWarn . toLogStr $
+      "The download " <> what <> " ended early"
+  addHeader "Content-Disposition" "attachment; filename=\"flagged-images.zip\""
+  -- Without it, nginx would write a large download to a temporary file.
+  addHeader "X-Accel-Buffering" "no"
+  -- The http2 library before 5.4.8 ends a reply that takes longer than
+  -- the server's timeout (30 s), however well it flows. The timeout for
+  -- a browser that takes no more data is another one, and still holds.
+  waiRequest >>= liftIO . pauseTimeout
+  respondSource "application/zip" $ do
+    (archiveSource entries `catchC` broken what) .| mapC (Chunk . byteString)
+    writeIORef finished True
+    $logInfo $ "Finished the download " <> what
+  where
+    takeSlot slots = atomically $
+      (True <$ waitTSem slots) `orElse` return False
+    -- Only here is the reason known: over HTTP/2, the server doesn't log
+    -- what breaks off a reply.
+    broken what e = do
+      $logError $ "The download " <> what <> " failed: " <>
+        tshow (e :: SomeException)
+      liftIO $ Control.Exception.throwIO e
+    refuse :: Status -> Text -> Handler a
+    refuse status reason = do
+      $logInfo $ "Refused a download of flagged images: " <> reason
+      addNotice NoticeDanger reason
+      getFlaggedImagesR >>= sendResponseStatus status
 
 -- | Shows the flagged images page: if the session had ended when its
 -- button was used, the login leads here.

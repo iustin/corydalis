@@ -85,6 +85,7 @@ import           Yesod.Core.Types     (Logger)
 import qualified Yesod.Core.Unsafe    as Unsafe
 import           Yesod.EmbeddedStatic (EmbeddedStatic, embedStaticContent)
 
+import           Control.Concurrent.STM.TSem (TSem)
 import qualified Data.Map.Strict      as Map
 import qualified Data.Text.Short      as TS
 
@@ -122,6 +123,9 @@ data App = App
     , appZoneWarning :: Maybe Text
       -- ^ Why the time zone can't be the one meant, if so (see
       -- 'Utils.TimeZone.zoneWarning').
+    , appDownloads   :: TSem
+      -- ^ The free places for downloads of many images (see
+      -- 'appDownloadSlots').
     }
 
 -- | The warnings about the configuration: about the settings (see
@@ -184,6 +188,7 @@ routeStyle CurateFolderEventR{}   = PageBasic
 routeStyle CurateFolderEventYamlR{} = PageBasic
 routeStyle CurateEventsR          = PageBasic
 routeStyle FaviconR               = PageBasic
+routeStyle FlaggedArchiveR{}      = PageBasic
 routeStyle FlaggedImagesListR{}   = PageBasic
 routeStyle FlaggedImagesR         = PageBasic
 routeStyle FolderDetailsR{}       = PageBasic
@@ -527,6 +532,7 @@ instance YesodBreadcrumbs App where
   breadcrumb (CurateFolderEventR name) = return (TS.toText name, Just CurateEventsR)
   breadcrumb (CurateFolderEventYamlR name) = return ("corydalis.yaml", Just (CurateFolderEventR name))
   breadcrumb FlaggedImagesListR{} = return ("Flagged images list" , Just FlaggedImagesR)
+  breadcrumb FlaggedArchiveR{} = return ("Download flagged images" , Just FlaggedImagesR)
   breadcrumb RemoveMyFlagsR = return ("Remove my flags", Just FlaggedImagesR)
   breadcrumb (ImageFlagR folder image) = return ("Update image flag", Just (ImageR folder image))
   breadcrumb AboutR = return ("About", Nothing)
@@ -815,6 +821,7 @@ alwaysRequiresAuthentication CurateFolderEventR{}     = True
 alwaysRequiresAuthentication CurateFolderEventYamlR{} = True
 alwaysRequiresAuthentication FlaggedImagesR           = True
 alwaysRequiresAuthentication FlaggedImagesListR{}     = True
+alwaysRequiresAuthentication FlaggedArchiveR{}        = True
 alwaysRequiresAuthentication SettingsR                = True
 alwaysRequiresAuthentication StatusR                  = True
 alwaysRequiresAuthentication StatusErrorsR            = True

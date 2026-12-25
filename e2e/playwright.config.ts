@@ -34,7 +34,7 @@ export default defineConfig({
   // machine, and more didn't help much locally. Only flagging.spec.ts
   // and one test in viewer.spec.ts change the server's state, by
   // flagging an image of FOLDER (fixtures.ts): IMG_0001 and IMG_0002,
-  // whose flags no other file reads or changes. A new test that
+  // whose flags no other file changes or relies on. A new test that
   // changes the state must likewise use something no other file
   // depends on, so that it doesn't race with them.
   workers: 4,

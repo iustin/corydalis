@@ -93,6 +93,7 @@ dependencies:
   - prefix-units
   - random
   - regex-tdfa
+  - resourcet
   - safe
   - scientific
   - shakespeare

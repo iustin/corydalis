@@ -93,6 +93,7 @@ each with these sections.
   of building it, and on 2026-12-23 with the date field and with the
   days of every year)
 - 2026-12-21: [Suggestions for a search that is being typed](2026-12-21-search-completion.md)
+- 2026-12-25: [Downloading the flagged images](2026-12-25-picture-download.md)
 
 The records dated before 2026-11-28 were written on that day, after
 the fact, from the pull requests, commit messages and investigation

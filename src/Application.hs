@@ -46,6 +46,7 @@ module Application
     , db
     ) where
 
+import           Control.Concurrent.STM.TSem               (newTSem)
 import           Control.Monad.Logger                      (liftLoc,
                                                             runLoggingT)
 import qualified Data.ByteString                           as BS
@@ -219,6 +220,8 @@ makeFoundation appSettings = do
         scanTools <- newScanToolLimits appSettings
         initContext config logfn renderTools scanTools
                     (appSearchCacheSize appSettings)
+      appDownloads <- atomically . newTSem . fromIntegral $
+        appDownloadSlots appSettings
       -- The user to check unknown users' passwords against, at login.
       appDummyLoginUser <- makeDummyLoginUser
 

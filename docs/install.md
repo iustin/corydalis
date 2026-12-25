@@ -521,6 +521,28 @@ pictures: lower it on a machine short of memory, or raise it for a large
 library that several people browse at once. With 0, only the latest
 search is kept. The results are dropped each time a scan finishes.
 
+### Downloads of many images
+
+Users can download the images they flagged as one zip file. It is made
+while it is sent, so it needs no disk space and little memory on the
+server, but a large one reads a lot from the disk and uses the network
+for a long time. Two settings limit this:
+
+- `download-size-limit` is the largest total size of the images in one
+  download, in megabytes: 10000 (10 GB) by default. With 0, there are
+  no such downloads.
+- `download-slots` is how many of them can run at once, for all users
+  together: 2 by default. Another one is refused, and can be tried
+  again later.
+
+On a site built with the `public-site` flag, these downloads are always
+off.
+
+A reverse proxy that stores replies before passing them on may write a
+whole download to its disk. Corydalis tells nginx not to (with the
+`X-Accel-Buffering: no` header); for another proxy, check its
+configuration.
+
 ### Private directories
 
 Some files must not be readable by other users on the machine: the
