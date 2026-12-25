@@ -997,7 +997,10 @@ parseCreateDate o = original <|> created
     -- %Y-%m-%d, whereas exiftool (or exif spec itself?) outputs in
     -- %Y:%m:%d format, so we have to parse the time manually. A time
     -- without a zone keeps none (see 'ExifTime').
-    firstOf = msum . map (\key -> o .!: key >>= maybe (fail "not a time") return . parseExifTime)
+    firstOf = msum . map timeOf
+    timeOf key = do
+      time <- o .!: key
+      maybe (fail "not a time") return (parseExifTime time)
 
 -- | The zone that a Nikon camera's clock was set to, from its own
 -- fields: a time zone and whether summer time, one more hour, was on.
