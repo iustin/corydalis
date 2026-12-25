@@ -196,9 +196,8 @@
 - The `weighted-lru-cache` library (from Hackage, not yet in
   Stackage) replaces `lrucaching`.
 - The `infinite-scroll` library is no longer needed.
-- The `zip-writer` library is now needed, from its [git
-  repository](https://github.com/iustin/zip-writer), and the tests
-  need `unzip`.
+- The `zip-writer` library (from Hackage, not yet in Stackage) is now
+  needed, and the tests need `unzip`.
 
 ## v2026.50.0 - "Folders, events and more"
 

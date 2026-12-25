@@ -40,6 +40,7 @@ packages:
 # Dependency packages to be pulled from upstream that are not in the resolver
 extra-deps:
   - weighted-lru-cache-0.1.0.0@sha256:f45125cc96ad6e21ff63a975e76104cdc76398b0b978e54df5d0c3c5750cdafe,3509
+  - zip-writer-0.1.0.0@sha256:431864446ed264d43e0a30ea9b04bffeaabbcfd89965af5f3c94459f0ad25897,4372
   # symbolize 1.0.3.1 plus a fix for its global table being broken when a
   # thread is killed while interning a name (it was updated with asynchronous
   # exceptions unmasked): e.g. a cancelled scan could leave it writing past
@@ -49,9 +50,6 @@ extra-deps:
   # LTS.
   - git: https://github.com/iustin/haskell-symbolize.git
     commit: bf4b418b93203b39776b975bd89bf6133a5c7bd8
-  # Not released on Hackage yet; use the release once there is one.
-  - git: https://github.com/iustin/zip-writer.git
-    commit: 8888821410e66d77b55442865e83d9b56f2bec8a
 # Override default flag values for local packages and extra-deps
 flags:
   # zip-writer computes its checksums with this package, which finds
