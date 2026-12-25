@@ -137,8 +137,8 @@
 - Movies that don't record the camera's serial number or the lens's
   name, as those of older Nikon cameras, are no longer listed under a
   second camera and lens: they take both from the pictures of the same
-  camera model, if these leave no doubt (see "Image metadata" in the
-  user manual).
+  camera model, if nearly all of them agree (see "Image metadata" in
+  the user manual).
 - Movies from iPhones and iPads show the local time they were taken at,
   with its time zone, no longer a time in UTC or that of a later
   export.

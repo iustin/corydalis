@@ -249,7 +249,7 @@ its folder. The views are:
   that differ between the files first, then those missing in some files,
   those the same in all, and the MIME type, which each file has of its
   own; the fields no file has are only named. For a movie, the camera
-  and lens fields worked out from other pictures (see [Image
+  and lens fields inferred from other pictures (see [Image
   metadata](#image-metadata)) come before all these. With many files,
   the table scrolls sideways, keeping the field and the image's value in
   view; on a phone, each field shows its files' values one below the
@@ -304,13 +304,20 @@ field came from.
 
 Older cameras write into their movies the camera's model but not its
 serial number, and the lens's specification but not its name. Corydalis
-then takes them from the pictures of the same camera model (and, for
+then infers them from the pictures of the same camera model (and, for
 the lens, of the same specification), so that the movies are listed
-with the camera and the lens that took them. It looks at the pictures
-of the movie's folder first, and at the whole library only if the folder
-has none that fit. If those pictures name several cameras or lenses,
-such as the bodies of several photographers, the movie is left as it is.
-The image page marks what was filled in this way as "Worked out".
+with the camera and the lens that took them:
+
+- If the pictures of that model in the movie's folder are all from one
+  body, the movie is from that body too.
+- Otherwise, it is from the body that took more than 95% of the
+  library's pictures of that model (in a folder with several bodies,
+  only if it is one of them). A library can hold several bodies of a
+  model, such as those of other photographers.
+- The lens is one that was used on that body, if there is any.
+
+If this leaves several bodies or lenses, the movie is left as it is. The
+image page marks what was filled in this way as "Inferred".
 
 The capture time is shown as the file gives it: with its time zone
 (its offset from UTC) if the file has one, else as the time on the

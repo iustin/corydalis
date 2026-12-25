@@ -109,24 +109,29 @@ for 20,000 cases from the tests' generator of exif (`genExif`).
 Some cameras' movies have the camera's model without its serial number,
 and the lens's specification without its name, so they counted as taken
 by a second camera with a second lens. `Repository.Equipment` fills
-these in from the images that have them, when there is a single choice:
+these in from the images that have them:
 
-- The folder's images decide first, and the library's only if none of
-  the folder's fits. A library can hold several bodies of one model,
-  when it has the pictures of several photographers; the folder tells
-  them apart better than the library does, and a choice between several
-  bodies is never guessed.
-- The lens's serial number is taken only from pictures of the movie's
-  own body, as each photographer has another copy of a lens; its name
-  doesn't depend on whose copy it is.
+- The folder's images of the model decide the camera if they are all
+  from one body. A library can hold several bodies of one model, when it
+  has the pictures of several photographers, and the folder tells them
+  apart better than the library does.
+- Otherwise the library decides, if one body took more than 95% of its
+  images of the model (and is one of the folder's, if that has several).
+  A library is mostly its owner's pictures, so the few from someone with
+  the same camera would otherwise keep every movie of a folder without
+  pictures from being filled in. Two bodies in regular use stay
+  undecided.
+- The lens is looked for first among those used on the movie's body, and
+  only then among those used on others. Its serial number is taken only
+  from the former, as each photographer has another copy of a lens; its
+  name doesn't depend on whose copy it is.
 - It needs the whole library, so it is a step after the folders are
   finished, both in a scan and when the repository is read from its
   cache (which merges the images' exif again).
-- Only the image's exif is changed, never its files', and nothing in
-  the repository marks the change. The image page, which merges the
-  image's exif again from the files, takes the camera and the lens from
-  the repository, and shows the fields where the two differ as worked
-  out.
+- Only the image's exif is changed, never its files', and nothing in the
+  repository marks the change. The image page, which merges the image's
+  exif again from the files, takes the camera and the lens from the
+  repository, and shows the fields where the two differ as inferred.
 - Only movies are filled in. A picture without a serial number has
   usually lost it on purpose or in an export by someone else, so
   nothing says that it came from the library's camera.
