@@ -401,10 +401,10 @@ spec = parallel $ withApp $ do
       htmlAnyContain ".key-fields a" "Lens A"
       -- On the camera and on the lens.
       htmlCount ".source-tag" 2
-      htmlAllContain ".source-tag" "Worked out"
+      htmlAllContain ".source-tag" "Inferred"
       get $ ImageMetadataR "f" "m"
       statusIs 200
-      htmlAnyContain ".compare-group" "Worked out from other pictures (3)"
+      htmlAnyContain ".compare-group" "Inferred from other pictures (3)"
       htmlCount ".filled-in-note" 1
       htmlNoneContain ".in-no-file" "camera serial"
       -- A picture names its own.

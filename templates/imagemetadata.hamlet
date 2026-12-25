@@ -10,7 +10,7 @@
   $if hasFilledIn
     <span .filled-in-note>
       The files of this movie don't fully name its camera or lens, so
-      they are worked out from pictures of the same camera model.
+      they are inferred from pictures of the same camera model.
 
 <div .table-responsive>
   <table .table .exif-compare>

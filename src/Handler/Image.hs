@@ -374,7 +374,7 @@ compareRow several FieldRow{..} =
 -- | How a group of the comparison is titled, given whether there are
 -- several files (with one, all its values are "the same").
 groupTitle :: Bool -> RowGroup -> Text
-groupTitle _ GroupFilledIn          = "Worked out from other pictures"
+groupTitle _ GroupFilledIn          = "Inferred from other pictures"
 groupTitle _ GroupDiffer            = "Differ between files"
 groupTitle _ GroupMissingInSome     = "Missing in some files"
 groupTitle True GroupSameInAll      = "Same in all files"
