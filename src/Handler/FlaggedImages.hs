@@ -194,7 +194,9 @@ postFlaggedArchiveR scope = do
   unless (downloadsAllowed settings) notFound
   files <- archiveFiles <$> flaggedImages scope
   when (null files) $
-    refuse conflict409 "None of the flagged images has a JPEG to download."
+    refuse conflict409 $
+      "None of the flagged images can be downloaded: they have only a raw " <>
+      "file or a movie, or are no longer in the library."
   -- Taken before the pictures are opened, as that uses the disk too, and
   -- freed at the end of the request, however it ends.
   (_, free) <- allocate (takeSlot $ appDownloads app) $ \taken ->

@@ -131,10 +131,10 @@
   pictures, all searches together, instead of for the last ten
   searches whatever their size: half a million pictures by default
   (about 75 MB), changed with the new `search-cache-size` setting.
-- Flagged images can be downloaded as one zip file with their JPEGs,
-  from the flagged images page, except on public sites. The new
-  `download-size-limit` and `download-slots` settings limit the size
-  of a download (10 GB by default) and how many run at once (2).
+- Flagged images can be downloaded as one zip file, from the flagged
+  images page, except on public sites. The new `download-size-limit`
+  and `download-slots` settings limit the size of a download (10 GB by
+  default) and how many run at once (2).
 - Each user now has flags of their own: several users can flag the
   same image, and removing a flag leaves those of the other users
   alone. The text file with the paths of the flagged images can be
@@ -183,7 +183,7 @@
   without the grid around it; it now leads back to the grid.
 - The text file with the paths of the flagged images listed only the
   names of their folders; it now has the full path of each image's
-  JPEG.
+  processed file.
 
 ### Internal changes
 

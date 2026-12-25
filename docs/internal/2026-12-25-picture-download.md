@@ -27,12 +27,12 @@ download, the list of paths) can be done with one's own only, or with
 those of all users. A single button removes all of one's own flags, as
 the end of a round of work.
 
-**One zip file, written while it is sent.** It has the JPEG of each
-image, the one that the viewer shows, under the folder's name. Nothing
-is stored on the server, and only one picture file is open at a time.
-The files are not compressed: a JPEG doesn't get smaller.
-`PictureArchive` makes it, with the `zip-writer` library for the
-format.
+**One zip file, written while it is sent.** It has the processed
+file of each image, the one that the viewer shows, under the folder's
+name. Nothing is stored on the server, and only one picture file is open
+at a time. The files are not compressed, as processed pictures hardly
+get smaller. `PictureArchive` makes it, with the `zip-writer` library
+for the format.
 
 **Check everything first.** Once the first byte is sent, a problem can
 only break off the download, with no way to say why. So before that,
@@ -41,8 +41,8 @@ own, its name is checked to be one that a zip can hold, and the sizes
 are added up. If anything is wrong, there is no download, and the
 flagged images page is shown again with the reason and the name of the
 first such picture. It isn't just left out, as that would hardly be
-noticed among hundreds. The images known to have no JPEG are left out,
-and the page says how many before the download.
+noticed among hundreds. The images known to have no processed file are
+left out, and the page says how many before the download.
 
 **Limits.** `download-size-limit` is the largest total size of the
 files, 10 GB by default, and 0 turns the downloads off.

@@ -22,10 +22,9 @@
       <div .card-header>Download
       <ul .list-group .list-group-flush>
         <li .list-group-item>
-          download text file with JPEG image paths:
+          Text file with the paths of the images on the server:
           <a href=@{FlaggedImagesListR MyFlags}>my flagged images</a>,
           <a href=@{FlaggedImagesListR AllFlags}>all flagged images</a>
-        <li .list-group-item>download text file with raw image paths
         $if downloadsAllowed settings
           $forall FlaggedDownload scope name files size leftOut tooBig possible <- downloads
             <li .list-group-item>
@@ -35,13 +34,17 @@
                 <button .btn .btn-primary .btn-sm type=submit :not possible:disabled>
                   Download #{name}
                 <div .small .text-muted .mt-1>
-                  A zip file with #{counted files "JPEG" "JPEGs"}, #{megabytes size}. #
+                  A zip file with #{counted files "image" "images"}, #{megabytes size}. #
                   $if tooBig
                     That is more than the limit of #
                     #{megabytes (appDownloadSizeLimit settings)}. #
                   $if leftOut > 0
-                    Left out: #{counted leftOut "image" "images"} with no JPEG, or no
-                    longer in the library.
+                    $if leftOut == 1
+                      1 more can't be downloaded: it has only a raw file or a
+                      movie, or is no longer in the library.
+                    $else
+                      #{leftOut} more can't be downloaded: they have only a raw
+                      file or a movie, or are no longer in the library.
       $if null rows
         <div .card-footer .text-muted>
           Note: no flagged images, so there is nothing to download.
