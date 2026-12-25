@@ -64,6 +64,10 @@ loginAndCheckFlagged = do
   checkRoute FlaggedImagesR
   bodyContains "0 flagged images"
 
+-- | The user that 'login' logs in.
+loggedInUser :: YesodExample App (Entity User)
+loggedInUser = runDB (getBy $ UniqueUser "foo") >>=
+  maybe (error "Not logged in") return
 
 spec :: Spec
 spec = parallel $ withApp $ do
@@ -82,8 +86,7 @@ spec = parallel $ withApp $ do
     bodyContains "Unknown author"
   it "shows an image flagged by several users once" $ do
     login
-    Entity foo _ <- runDB $ fromMaybe (error "not logged in") <$>
-      getBy (UniqueUser "foo")
+    Entity foo _ <- loggedInUser
     Entity bar _ <- createUser "bar"
     runDB $ do
       insert_ $ FlaggedImage "a" "b" bar
@@ -115,9 +118,17 @@ spec = parallel $ withApp $ do
     -- Also flagged by another user, but listed once.
     Entity other _ <- createUser "baz"
     runDB . insert_ $ FlaggedImage folder "c" other
-    get FlaggedImagesListR
+    get $ FlaggedImagesListR AllFlags
     statusIs 200
     bodyEquals $ unlines [dir </> "a.jpg", dir </> "c.jpg", fileFullPath shown]
+    -- The logged in user flagged none of them.
+    get $ FlaggedImagesListR MyFlags
+    statusIs 200
+    bodyEquals ""
+    Entity me _ <- loggedInUser
+    runDB . insert_ $ FlaggedImage folder "c" me
+    get $ FlaggedImagesListR MyFlags
+    bodyEquals $ unlines [dir </> "c.jpg"]
   it "checks that flagging a non-existing image fails" $ do
     loginAndCheckFlagged
     performWithToken "PUT" $ ImageFlagR "a" "b"

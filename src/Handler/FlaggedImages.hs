@@ -91,10 +91,13 @@ getFlaggedImagesR = do
 
 -- | The flagged images that are still in the library, each once, however
 -- many users flagged it.
-flaggedImages :: Handler [Image]
-flaggedImages = do
+flaggedImages :: FlagScope -> Handler [Image]
+flaggedImages scope = do
+  authors <- case scope of
+    MyFlags  -> (\cuser -> [FlaggedImageAuthorId ==. cuser]) <$> requireAuthId
+    AllFlags -> return []
   flagged <- runDB $
-    selectList [] [Asc FlaggedImageFolder, Asc FlaggedImageName]
+    selectList authors [Asc FlaggedImageFolder, Asc FlaggedImageName]
   pics <- getPics
   return . mapMaybe (uncurry $ lookupImage pics) $
     ordNub [ (flaggedImageFolder f, flaggedImageName f) | Entity _ f <- flagged ]
@@ -105,9 +108,9 @@ flaggedImages = do
 -- Each image is there once, with the processed picture that the viewer
 -- shows. Those without one (unprocessed images, movies with no picture)
 -- are left out, and so are those no longer in the library.
-getFlaggedImagesListR :: Handler Text
-getFlaggedImagesListR = do
-  images <- flaggedImages
+getFlaggedImagesListR :: FlagScope -> Handler Text
+getFlaggedImagesListR scope = do
+  images <- flaggedImages scope
   let processed = mapMaybe (headMay . imgJpegPath) images
   return . Text.unlines $ map (pack . fileFullPath) processed
 

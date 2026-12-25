@@ -184,7 +184,7 @@ routeStyle CurateFolderEventR{}   = PageBasic
 routeStyle CurateFolderEventYamlR{} = PageBasic
 routeStyle CurateEventsR          = PageBasic
 routeStyle FaviconR               = PageBasic
-routeStyle FlaggedImagesListR     = PageBasic
+routeStyle FlaggedImagesListR{}   = PageBasic
 routeStyle FlaggedImagesR         = PageBasic
 routeStyle FolderDetailsR{}       = PageBasic
 routeStyle FolderListR{}          = PageBasic
@@ -525,7 +525,7 @@ instance YesodBreadcrumbs App where
   breadcrumb CurateEventsR = return ("Folder events" , Just CurateR)
   breadcrumb (CurateFolderEventR name) = return (TS.toText name, Just CurateEventsR)
   breadcrumb (CurateFolderEventYamlR name) = return ("corydalis.yaml", Just (CurateFolderEventR name))
-  breadcrumb FlaggedImagesListR = return ("Flagged images list" , Just FlaggedImagesR)
+  breadcrumb FlaggedImagesListR{} = return ("Flagged images list" , Just FlaggedImagesR)
   breadcrumb (ImageFlagR folder image) = return ("Update image flag", Just (ImageR folder image))
   breadcrumb AboutR = return ("About", Nothing)
 
@@ -812,7 +812,7 @@ alwaysRequiresAuthentication CurateEventsR            = True
 alwaysRequiresAuthentication CurateFolderEventR{}     = True
 alwaysRequiresAuthentication CurateFolderEventYamlR{} = True
 alwaysRequiresAuthentication FlaggedImagesR           = True
-alwaysRequiresAuthentication FlaggedImagesListR       = True
+alwaysRequiresAuthentication FlaggedImagesListR{}     = True
 alwaysRequiresAuthentication SettingsR                = True
 alwaysRequiresAuthentication StatusR                  = True
 alwaysRequiresAuthentication StatusErrorsR            = True

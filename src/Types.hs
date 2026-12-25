@@ -41,6 +41,7 @@ module Types ( Config(..)
              , FolderClass(..)
              , showFolderClass
              , parseFolderClass
+             , FlagScope(..)
              , ImageStatus(..)
              , showImageStatus
              , parseImageStatus
@@ -474,6 +475,16 @@ parseImageStatus "unprocessed" = Just ImageUnprocessed
 parseImageStatus "standalone"  = Just ImageStandalone
 parseImageStatus "processed"   = Just ImageProcessed
 parseImageStatus _             = Nothing
+
+-- | Whose flagged images something is about.
+data FlagScope = MyFlags   -- ^ Those the current user flagged.
+               | AllFlags  -- ^ Those anyone flagged.
+               deriving (Show, Read, Eq, Bounded, Enum)
+
+instance PathPiece FlagScope where
+  toPathPiece MyFlags  = "mine"
+  toPathPiece AllFlags = "all"
+  fromPathPiece s = find ((== s) . toPathPiece) [minBound..maxBound]
 
 -- | Custom yesod instance for ImageStatus.
 instance PathPiece ImageStatus where
