@@ -28,17 +28,20 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- its name, such a movie would count as taken by another camera, and
 -- with another lens, than the pictures taken next to it.
 --
--- 'fillEquipment' takes them from the images that do name them, but
--- only when there is a single choice: first among the images of the
--- movie's folder, and only if none of those fits, among those of the
--- whole library. The library can hold several bodies of a model (e.g.
--- the pictures of several photographers), and the movie's folder is the
--- better witness of which one took it; when several fit, nothing says
--- which is right, and the movie is left as it is.
+-- 'fillEquipment' takes them from the images that do name them. For the
+-- camera, those of its model in the movie's folder come first, if they
+-- are all from one body, as the library can hold several bodies of a
+-- model (e.g. in the pictures of several photographers), and the folder
+-- is the better witness of which one took the movie. Otherwise the
+-- library decides, if nearly all its images of the model are from one
+-- body (see 'mainBody'). The lens is looked for among those used on
+-- that body, then among the others. When there is still more than one
+-- choice, nothing says which is right, and the movie is left as it is.
 module Repository.Equipment
   ( fillEquipment
   ) where
 
+import           Control.Monad        (mfilter)
 import qualified Data.Map.Strict      as Map
 import qualified Data.Set             as Set
 
@@ -56,8 +59,9 @@ type UsedLens = (Maybe SymbolizedItem, LensInfo)
 
 -- | The cameras and the lenses that some images name.
 data Equipment = Equipment
-  { eqBodies :: !(Map SymbolizedItem (Set Body))
-    -- ^ The bodies of each camera model.
+  { eqBodies :: !(Map SymbolizedItem (Map Body Int))
+    -- ^ The bodies of each camera model, with the number of images from
+    -- each.
   , eqLenses :: !(Map (SymbolizedItem, SymbolizedItem) (Set UsedLens))
     -- ^ The lenses of each specification used on each camera model
     -- (the keys are the model, then the specification). The model is
@@ -67,7 +71,7 @@ data Equipment = Equipment
 
 instance Semigroup Equipment where
   Equipment b1 l1 <> Equipment b2 l2 =
-    Equipment (Map.unionWith (<>) b1 b2) (Map.unionWith (<>) l1 l2)
+    Equipment (Map.unionWith (Map.unionWith (+)) b1 b2) (Map.unionWith (<>) l1 l2)
 
 instance Monoid Equipment where
   mempty = Equipment Map.empty Map.empty
@@ -79,15 +83,17 @@ folderEquipment = foldl' addImage mempty . pdImages
     addImage eq img =
       let exif = imgExif img
           lens = exifLens exif
-          add key = Map.insertWith (<>) key . Set.singleton
       in case exifModel exif of
            Nothing    -> eq
            Just model -> Equipment
              { eqBodies = case (exifSerial exif, exifCamera exif) of
-                 (Just serial, Just camera) -> add model (serial, camera) (eqBodies eq)
-                 _                          -> eqBodies eq
+                 (Just serial, Just camera) ->
+                   Map.insertWith (Map.unionWith (+)) model
+                     (Map.singleton (serial, camera) 1) (eqBodies eq)
+                 _ -> eqBodies eq
              , eqLenses = if isLensNamed lens
-                 then add (model, liSpec lens) (exifSerial exif, lens) (eqLenses eq)
+                 then Map.insertWith (<>) (model, liSpec lens)
+                        (Set.singleton (exifSerial exif, lens)) (eqLenses eq)
                  else eqLenses eq
              }
 
@@ -120,7 +126,7 @@ fillEquipment dirs = Map.map fillFolder dirs
                     }
 
 -- | A movie with its camera and lens filled in from the given equipment,
--- that of its folder, then that of the library; none if there is nothing
+-- that of its folder and that of the library; none if there is nothing
 -- to fill in, or if it is not a movie.
 fillMovie :: Equipment -> Equipment -> Image -> Maybe Image
 fillMovie folder library img = do
@@ -128,39 +134,66 @@ fillMovie folder library img = do
   let exif = imgExif img
       lens = exifLens exif
   model <- exifModel exif
-  let -- What fits in the folder, or if nothing does, in the library.
-      candidates pick key =
-        case Map.lookup key (pick folder) of
-          Just found -> found
-          Nothing    -> Map.findWithDefault Set.empty key (pick library)
-      body = do
+  let body = do
         guard $ isNothing (exifSerial exif)
-        onlyOne $ candidates eqBodies model
+        chooseBody folder library model
       namedLens = do
         guard $ not (isLensNamed lens) && liSpec lens /= liSpec unknownLens
-        chooseLens (exifSerial exif <|> fst <$> body) lens $
-          candidates eqLenses (model, liSpec lens)
+        chooseLens folder library model (exifSerial exif <|> fst <$> body) lens
       withBody (serial, camera) e = e { exifSerial = Just serial, exifCamera = Just camera }
       withLens l e = e { exifLens = l }
   guard $ isJust body || isJust namedLens
   return img { imgExif = maybe id withBody body . maybe id withLens namedLens $ exif }
 
--- | A movie's lens with the name of the given ones, if they all have the
--- same one. Its other fields are filled in only where it has none, and
--- only if the lenses don't differ in them either.
+-- | The body of the given model that took a movie, from the equipment
+-- of its folder and of the library: the only one of the folder, or else
+-- the library's main one. If the folder has several, the main one must
+-- be among them.
+chooseBody :: Equipment -> Equipment -> SymbolizedItem -> Maybe Body
+chooseBody folder library model =
+  case Map.keys inFolder of
+    [body] -> Just body
+    []     -> main
+    _      -> mfilter (`Map.member` inFolder) main
+  where
+    bodiesOf = Map.findWithDefault Map.empty model . eqBodies
+    inFolder = bodiesOf folder
+    main = mainBody (bodiesOf library)
+
+-- | The body that more than 95% of the images of a camera model are
+-- from, given the number of images from each. A library usually has the
+-- pictures of one owner, with a few from other people, who can have the
+-- same camera; two bodies in regular use are never told apart by this.
+mainBody :: Map Body Int -> Maybe Body
+mainBody counts =
+  listToMaybe [ body | (body, images) <- Map.toList counts, images * 100 > total * 95 ]
+  where total = sum counts
+
+-- | A movie's lens, with the name of the lenses of its specification
+-- used on the given camera model, from the equipment of its folder and
+-- of the library; none if they have several names. Its other fields are
+-- filled in only where it has none, and only if those lenses don't
+-- differ in them either.
 --
--- As different photographers can have their own copies of a lens, its
--- serial number is taken only from the lenses used on the movie's body
--- (whose serial number is given), if that is known.
-chooseLens :: Maybe SymbolizedItem -> LensInfo -> Set UsedLens -> Maybe LensInfo
-chooseLens body lens found = do
-  let onBody = Set.filter ((\serial -> isJust serial && serial == body) . fst) found
-      fill field from = field lens <|> join (onlyOne (Set.map (field . snd) from))
+-- The lenses used on the movie's body (whose serial number is given, if
+-- known) come first, then those used on others, each time those of the
+-- folder before those of the library. As different photographers can
+-- have their own copies of a lens, its serial number is taken only from
+-- the lenses used on the movie's body.
+chooseLens :: Equipment -> Equipment -> SymbolizedItem -> Maybe SymbolizedItem
+           -> LensInfo -> Maybe LensInfo
+chooseLens folder library model body lens = do
+  let lensesOf = Map.findWithDefault Set.empty (model, liSpec lens) . eqLenses
+      isOnBody (serial, _) = isJust serial && serial == body
+      onBody = Set.filter isOnBody
+      inBoth = [lensesOf folder, lensesOf library]
+  found <- find (not . Set.null) (map onBody inBoth ++ inBoth)
+  let fill field from = field lens <|> join (onlyOne (Set.map (field . snd) from))
   name <- onlyOne $ Set.map (liName . snd) found
   return lens { liName = name
               , liFL = fill liFL found
               , liAp = fill liAp found
-              , liSerial = fill liSerial onBody }
+              , liSerial = fill liSerial (onBody found) }
 
 -- | The element of a set that has only one.
 onlyOne :: Set a -> Maybe a

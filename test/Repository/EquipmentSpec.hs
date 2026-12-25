@@ -87,6 +87,26 @@ spec = parallel . withConfig $ do
     it "leaves a movie as it is if its folder has several bodies and lenses" $ \config -> do
       let dirs = dirsOf config [("f", [picture "a.nef" "1" lensA, picture "b.nef" "2" lensB, movie])]
       filledOf dirs "f" "m" `shouldBe` unfilled
+    it "takes the body that more than 95% of the library's pictures are from" $ \config -> do
+      let pictures n = [ (show i <> ".nef", pictureExif "Model X" "1" lensA) | i <- [1 .. n :: Int] ]
+          library n = [("g", pictures n), ("h", [picture "a.nef" "2" lensB])]
+          fill files n = filledOf (dirsOf config (("f", files) : library n)) "f" "m"
+      -- 20 of 21, then 19 of 20 pictures, which is 95%.
+      fill [movie] 20 `shouldBe` with body1 lensA
+      fill [movie] 19 `shouldBe` unfilled
+      -- A folder of one body decides on its own.
+      fill [picture "a.nef" "2" lensB, movie] 40 `shouldBe` with body2 lensB
+      -- One of several bodies leaves the choice to the library, if it
+      -- has the library's main one.
+      fill [picture "a.nef" "1" lensA, picture "b.nef" "2" lensB, movie] 40
+        `shouldBe` with body1 lensA
+      fill [picture "a.nef" "2" lensB, picture "b.nef" "3" lensB, movie] 80
+        `shouldBe` with (exifCamera movieExif, Nothing) lensB { liSerial = Nothing }
+    it "prefers the lenses used on the movie's body" $ \config -> do
+      let own = pictureExif "Model X" "1" (exifLens movieExif)
+          dirs = dirsOf config [ ("f", [picture "a.nef" "2" lensB, ("m.mov", own)])
+                               , ("g", [picture "a.nef" "1" lensA]) ]
+      filledOf dirs "f" "m" `shouldBe` with body1 lensA
     it "fills in the camera and the lens each on its own" $ \config -> do
       let camera = dirsOf config [("f", [picture "a.nef" "1" lensA, picture "b.nef" "1" lensB, movie])]
           lens = dirsOf config [("f", [picture "a.nef" "1" lensA, picture "b.nef" "2" lensA, movie])]
