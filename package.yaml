@@ -177,6 +177,7 @@ library:
     - Repository
     - Repository.Build
     - Repository.Encoding
+    - Repository.Equipment
     - Repository.Names
     - Repository.Scan
     - Repository.Share

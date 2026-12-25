@@ -103,3 +103,30 @@ for 20,000 cases from the tests' generator of exif (`genExif`).
   callback in the merge (and in `fillCompositeExifWith`, if a
   composite takes it from its component), and a case in the tests'
   `shownField`; a test fails until the constructor is added.
+
+## Follow-up: the camera and lens of movies (2026-12-25)
+
+Some cameras' movies have the camera's model without its serial number,
+and the lens's specification without its name, so they counted as taken
+by a second camera with a second lens. `Repository.Equipment` fills
+these in from the images that have them, when there is a single choice:
+
+- The folder's images decide first, and the library's only if none of
+  the folder's fits. A library can hold several bodies of one model,
+  when it has the pictures of several photographers; the folder tells
+  them apart better than the library does, and a choice between several
+  bodies is never guessed.
+- The lens's serial number is taken only from pictures of the movie's
+  own body, as each photographer has another copy of a lens; its name
+  doesn't depend on whose copy it is.
+- It needs the whole library, so it is a step after the folders are
+  finished, both in a scan and when the repository is read from its
+  cache (which merges the images' exif again).
+- Only the image's exif is changed, never its files', and nothing in
+  the repository marks the change. The image page, which merges the
+  image's exif again from the files, takes the camera and the lens from
+  the repository, and shows the fields where the two differ as worked
+  out.
+- Only movies are filled in. A picture without a serial number has
+  usually lost it on purpose or in an export by someone else, so
+  nothing says that it came from the library's camera.

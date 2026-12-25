@@ -36,8 +36,9 @@ import           ClassyPrelude                  as X hiding (Handler, delete,
 import           Database.Persist               as X hiding (get)
 import           Database.Persist.Sql           (SqlPersistM,
                                                  runSqlPersistMPool)
-import           Exif                           (EExif, Exif (..),
-                                                 ExifTime (..))
+import           Exif                           (EExif, Exif (..), LensInfo (..),
+                                                 ExifTime (..),
+                                                 unknownLens)
 import           Exif.EquivalentFocalLength     (EquivalentFocalLength,
                                                  equivalentFocalLength)
 import           Exif.Exposure                  (ApertureStop, IsoStop,
@@ -753,6 +754,36 @@ mixedExifFolder config =
        [[("a.nef", 10), ("a.xmp", 1), ("b.mov", 70), ("d_01.nef", 10), ("d_02.nef", 10), ("notes.txt", 1)]]
        [[("a.jpg", 5), ("b.mp4", 60), ("d_01-02.jpg", 50)], [("a.jpeg", 5)]]
 
+-- | A finished folder of the given name, scanned from a source
+-- directory with the given files, each with its exif.
+scannedFolder :: Config -> ShortText -> [(FilePath, Exif)] -> PicDir
+scannedFolder config name files =
+  let folder = TS.toString name
+  in finishFolder $
+       buildFolderFromInodes config folder ("/src/" <> folder) True
+         (map (mkInode . fst) files)
+         (Map.fromList [ (pack file, Right exif) | (file, exif) <- files ]) Unreviewed
+
+-- | The exif of a picture of the given camera (its model and serial
+-- number) and lens.
+pictureExif :: Text -> Text -> LensInfo -> Exif
+pictureExif model serial lens =
+  def { exifModel = Just (mkSym model), exifSerial = Just (mkSym serial)
+      , exifCamera = Just (mkSym (model <> " (#" <> serial <> ")"))
+      , exifLens = lens }
+
+-- | The lens specification of 'movieExif'.
+zoomSpec :: Text
+zoomSpec = "24-70mm f/2.8 E VR"
+
+-- | The exif of a movie of the camera "Model X", as an older camera
+-- writes it: without its serial number, and the lens only by its
+-- specification.
+movieExif :: Exif
+movieExif =
+  def { exifModel = Just (mkSym "Model X"), exifCamera = Just (mkSym "Model X")
+      , exifLens = unknownLens { liName = mkSym zoomSpec, liSpec = mkSym zoomSpec } }
+
 -- | A keyword as someone may spell it and still have it read: each
 -- letter in either case; each dash as any run of spaces, dashes and
 -- underscores, an empty one too; such a run now and then between two
@@ -926,10 +957,14 @@ injectImages images = do
 
 -- | Changes a folder of the repository, and finishes it again.
 changeFolder :: ShortText -> (PicDir -> PicDir) -> YesodExample App ()
-changeFolder name change = do
+changeFolder name change = changeFolders (Map.adjust (finishFolder . change) name)
+
+-- | Changes the (finished) folders of the repository.
+changeFolders :: (RepoDirs -> RepoDirs) -> YesodExample App ()
+changeFolders change = do
   app <- getTestYesod
   liftIO . atomically $ modifyTVar' (ctxRepo (appContext app)) $ \repo ->
-    let dirs = Map.adjust (finishFolder . change) name (repoDirs repo)
+    let dirs = change (repoDirs repo)
     in setRepoExif (repoGlobalExif dirs) . setRepoDirs dirs $
          repo { repoStats = computeRepoStats dirs
               , repoSerial = repoSerial repo + 1
@@ -1063,10 +1098,25 @@ writeRealJpeg path = convertTestImage ["-size", "8x8", "xc:white", "jpeg:" ++ pa
 writeDatedJpeg :: FilePath -> String -> IO ()
 writeDatedJpeg path time = do
   writeRealJpeg path
+  writeTags path ["-DateTimeOriginal=" ++ time]
+
+-- | Writes tags to a real file, given as options of exiftool.
+writeTags :: FilePath -> [String] -> IO ()
+writeTags path tags = do
   (code, _, err) <- readProcess $
-    proc "exiftool" ["-q", "-overwrite_original", "-DateTimeOriginal=" ++ time, path]
+    proc "exiftool" (["-q", "-overwrite_original"] ++ tags ++ [path])
   unless (code == ExitSuccess) $
-    expectationFailure ("Failed to date test image: " ++ show err)
+    expectationFailure ("Failed to tag test file: " ++ show err)
+
+-- | Writes a short movie, using ffmpeg.
+writeMovie :: FilePath -> IO ()
+writeMovie path = do
+  (code, _, err) <- readProcess (proc "ffmpeg" ["-nostdin", "-loglevel", "error",
+                                                "-f", "lavfi",
+                                                "-i", "testsrc=duration=1:size=64x64:rate=1",
+                                                "-c:v", "mpeg4", path])
+  unless (code == ExitSuccess) $
+    expectationFailure ("Failed to create test movie: " ++ show err)
 
 -- | Writes a non-empty file, creating its directory if needed.
 writeNonEmpty :: FilePath -> IO ()

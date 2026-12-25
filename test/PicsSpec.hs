@@ -180,16 +180,6 @@ blockCacheDir config path = do
   createDirectoryIfMissing True (takeDirectory dir)
   writeFile dir ("" :: ByteString)
 
--- | Writes a short movie, using ffmpeg.
-writeMovie :: FilePath -> IO ()
-writeMovie path = do
-  (code, _, err) <- readProcess (proc "ffmpeg" ["-nostdin", "-loglevel", "error",
-                                                "-f", "lavfi",
-                                                "-i", "testsrc=duration=1:size=64x64:rate=1",
-                                                "-c:v", "mpeg4", path])
-  unless (code == ExitSuccess) $
-    expectationFailure ("Failed to create test movie: " ++ show err)
-
 -- | Builds the thumbnail of a file, returning the result.
 buildThumbnail :: Config -> FilePath -> Either Text String
                -> IO (Either ImageError (Bool, MimeType, FilePath))

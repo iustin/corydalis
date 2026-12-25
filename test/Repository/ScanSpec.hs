@@ -56,6 +56,7 @@ import           Pics
 import           Repository
 import           Repository.Build
 import           Repository.Encoding (encodeRepository)
+import           Repository.Equipment (fillEquipment)
 import           Repository.Scan
 import           Repository.State
 import           Utils.Timestamp    (statusLastTouch, timestampToPOSIX)
@@ -266,6 +267,22 @@ spec = parallel $ do
         map peError (errsOf pictured) `shouldBe` []
         pdDate <$> Map.lookup (fromString pictured) (repoDirs final) `shouldBe`
           Just (fromGregorian 2024 3 1)
+      it "fills in a movie's camera and lens from the pictures of another folder" $ \ctx -> do
+        requireExifTool
+        requireFfmpeg
+        let movies = sourceDir ctx </> "2024" </> "2024-06-01-movies"
+            pictures = sourceDir ctx </> "2024" </> "2024-06-02-pictures"
+        mapM_ (createDirectoryIfMissing True) [movies, pictures]
+        writeMovie (movies </> "m.mov")
+        writeTags (movies </> "m.mov") ["-XMP-tiff:Model=Model X", "-XMP-aux:Lens=24-70mm f/2.8"]
+        writeRealJpeg (pictures </> "a.jpg")
+        writeTags (pictures </> "a.jpg") ["-Model=Model X", "-SerialNumber=1", "-LensModel=Lens A", "-LensInfo=24 70 2.8 2.8"]
+        _ <- scanAll ctx
+        final <- waitForScan ctx
+        gExifCameras (repoExif final) `shouldBe`
+          Map.singleton (Just (mkSym "Model X (#1)")) 2
+        gExifLenses (repoExif final) `shouldBe`
+          Map.singleton (Just (mkSym "Lens A")) 2
       it "uses a finished cached repository, without scanning" $ \ctx -> do
         now <- getZonedTime
         writeDiskCache (ctxConfig ctx) (cached (finished now))
@@ -286,6 +303,20 @@ spec = parallel $ do
         show (repoDirs current) `shouldBe` show (repoDirs written)
         -- Not stored, but built again from the folders by name.
         show (repoDirsByDay current) `shouldBe` show (repoDirsByDay written)
+      it "keeps the cameras and lenses filled in when it reads a cached repository" $ \ctx -> do
+        now <- getZonedTime
+        let config = ctxConfig ctx
+            lens = unknownLens { liName = mkSym "Lens A", liSpec = mkSym zoomSpec }
+            dirs = fillEquipment $ Map.fromList
+              [ ("f", scannedFolder config "f" [("m.mov", movieExif)])
+              , ("g", scannedFolder config "g" [("a.nef", pictureExif "Model X" "1" lens)]) ]
+        writeDiskCache config (mkRepository dirs) { repoStatus = finished now, repoSerial = 5 }
+        void $ scanAll ctx
+        current <- getRepo ctx
+        repoSerial current `shouldBe` 5
+        concatMap (Map.keys . gExifCameras . pdExif) (repoDirs current) `shouldBe`
+          replicate 2 (Just (mkSym "Model X (#1)"))
+        show (repoDirs current) `shouldBe` show dirs
       it "scans again after an unfinished cached repository" $ \ctx -> do
         now <- getZonedTime
         writeDiskCache (ctxConfig ctx) (cached (RepoScanning (WorkStart now)))

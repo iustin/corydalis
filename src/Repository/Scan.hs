@@ -88,6 +88,7 @@ import           Utils.Yaml              (loadYaml, maxYamlSize)
 import           Repository
 import           Repository.Build
 import           Repository.Encoding     (decodeRepository, encodeRepository)
+import           Repository.Equipment    (fillEquipment)
 import           Repository.State
 import           Pics
 
@@ -620,7 +621,7 @@ scanFilesystem ctx serial = do
   traceMarkerIO "scanFilesystem scanned dirs"
   let dirs = concat asyncDirs
       repo = foldl' (flip (addDirToRepo config)) Map.empty dirs
-      repo' = Map.map finishFolder repo
+      repo' = fillEquipment (Map.map finishFolder repo)
       conflicts = eventFileConflicts (Map.elems repo) ++
                   guessedDates (Map.elems repo')
   forM_ conflicts $ \(ProgressError item reason) ->
@@ -857,14 +858,16 @@ loadCacheOrScan ctx old@(repoStatus -> RepoEmpty) = do
        -- The sharing lost by decoding is restored in each folder (see
        -- 'restoreSharing'), and the result fully evaluated before it
        -- is published, so that the decoded values it replaces can be
-       -- freed.
+       -- freed. As that computes the images' exif again from their
+       -- files', the movies' cameras and lenses are filled in again
+       -- too ('fillEquipment').
        -- The folders are also keyed by their own names, as after a scan
        -- (see 'addDirToRepo'), and not by the decoded keys, which are
        -- copies of them; as each key equals its folder's name, the list
        -- is still in ascending order. 'fromStored' builds the folders by
        -- day from these folders, so it comes after their sharing is
        -- restored, and both maps hold the same values.
-       let dirs = Map.fromDistinctAscList
+       let dirs = fillEquipment $ Map.fromDistinctAscList
                     [ (pdName dir', dir')
                     | (_, dir) <- Map.toAscList (srDirs stored)
                     , let dir' = restoreSharing dir ]
