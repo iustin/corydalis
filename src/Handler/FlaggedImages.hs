@@ -54,7 +54,7 @@ import           Handler.List                 (counted)
 import           Handler.Utils
 import           Handler.Widgets
 import           Import                       hiding (fileSize)
-import           Pics                         (imageJpegFile)
+import           Pics                         (imageProcessedFile)
 import           PictureArchive
 import           Repository
 
@@ -75,7 +75,7 @@ data FlaggedDownload = FlaggedDownload
   { fdScope    :: !FlagScope
   , fdName     :: !Text
   , fdFiles    :: !Int
-    -- ^ How many JPEGs it has.
+    -- ^ How many files it has.
   , fdSize     :: !Integer
     -- ^ Their total size, as of the last scan.
   , fdLeftOut  :: !Int
@@ -160,25 +160,25 @@ flaggedImages scope = do
   return . mapMaybe (uncurry $ lookupImage pics) $
     ordNub [ (flaggedImageFolder f, flaggedImageName f) | Entity _ f <- flagged ]
 
--- | The paths of the flagged images' JPEGs, one per line, for use by
--- other programs.
+-- | The paths of the flagged images' processed files, one per line, for
+-- use by other programs.
 --
--- Each image is there once, with the JPEG that the viewer shows (see
--- 'imageJpegFile'). Those without one (images with only a raw file,
+-- Each image is there once, with the file that the viewer shows (see
+-- 'imageProcessedFile'). Those without one (images with only a raw file,
 -- movies with no picture) are left out, and so are those no longer in
 -- the library.
 getFlaggedImagesListR :: FlagScope -> Handler Text
 getFlaggedImagesListR scope = do
   images <- flaggedImages scope
   return . Text.unlines $
-    map (pack . fileFullPath) (mapMaybe imageJpegFile images)
+    map (pack . fileFullPath) (mapMaybe imageProcessedFile images)
 
 -- | Shows the flagged images page, as 'getRemoveMyFlagsR' does.
 getFlaggedArchiveR :: FlagScope -> Handler Html
 getFlaggedArchiveR _ = redirect FlaggedImagesR
 
--- | Downloads the JPEGs of the flagged images as one zip file, which is
--- made while it is sent (see "PictureArchive").
+-- | Downloads the flagged images as one zip file, which is made while it
+-- is sent (see "PictureArchive").
 --
 -- Whatever can be checked is checked before the start, as a download
 -- can't show an error: if it is refused, the reply is the flagged images

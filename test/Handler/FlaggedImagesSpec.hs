@@ -369,12 +369,13 @@ spec = parallel $ do
     forM_ ["bar", "foo"] $ htmlAnyContain "#imagelist tbody td div"
     -- Only one's own flags can be removed.
     htmlCount "#imagelist .image-flag-actions" 1
-  it "lists the paths of the JPEGs of the flagged images" $ do
+  it "lists the paths of the processed files of the flagged images" $ do
     let folder = "2020-01-01-trip"
     dir <- addScannedFolder folder ["a.jpg", "b.jpg", "c.jpg"]
     config <- ctxConfig . appContext <$> getTestYesod
     -- In the same folder, an image with only a raw file, one with two
-    -- processed files, and one with only a JPEG in a source directory.
+    -- processed files, and one with no raw file, in a source
+    -- directory.
     let image name = exifImage config (TS.toText folder) name id
         shown = simpleFile "two.jpg"
         only = simpleFile "only.jpg"

@@ -94,7 +94,7 @@ withZip entries action = withSystemTempDirectory "corydalis-zip" $ \dir -> do
 spec :: Spec
 spec = do
   describe "archiveFiles" $ do
-    it "takes the JPEG of each image, under its folder, if it has one" $ do
+    it "takes the processed file of each image, under its folder, if it has one" $ do
       config <- appConfig <$> loadSettings
       let image folder name = exifImage config folder name id
           raw = image "2024-06-01 A" "raw"

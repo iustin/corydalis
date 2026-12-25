@@ -20,7 +20,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE NoImplicitPrelude #-}
 {-# LANGUAGE OverloadedStrings #-}
 
--- | Downloading many images at once, as a zip file of their JPEGs.
+-- | Downloading many images at once, as one zip file.
 --
 -- The zip is written while it is sent, from one file at a time, so it
 -- needs neither temporary files nor much memory, whatever its size. The
@@ -63,8 +63,8 @@ data ArchiveEntry = ArchiveEntry
     -- ^ Opens it for reading, checking again that it may be read.
   }
 
--- | The JPEGs of those images that have one (see 'imageJpegFile'), with
--- their names in the zip.
+-- | The processed files of those images that have one (see
+-- 'imageProcessedFile'), with their names in the zip.
 --
 -- The names are unique, if the images are: the names of the folders are
 -- unique, and in a folder, files with the same name are of the same
@@ -72,7 +72,7 @@ data ArchiveEntry = ArchiveEntry
 archiveFiles :: [Image] -> [(Text, File)]
 archiveFiles images =
   [ (TS.toText (imgParent img <> "/" <> fileName f), f)
-  | img <- images, Just f <- [imageJpegFile img] ]
+  | img <- images, Just f <- [imageProcessedFile img] ]
 
 -- | Checks that a file can be put in the zip, under the given name, by
 -- opening it once. Returns the reason for the user if not; the log has
