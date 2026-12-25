@@ -175,6 +175,7 @@ spec = parallel $ do
           Right other -> Left ("unexpected results: " <> tshow (length other))
         sym = mkSym
         localDate = fmap etLocal . exifCreateDate
+        exactTime t = (etLocal t, timeZoneMinutes <$> etZone t)
     it "parses the exif information" $ \config -> do
       let json = "[{\"SourceFile\": \"a.nef\",\
                  \ \"Model\": {\"val\": \"D850\"},\
@@ -276,8 +277,7 @@ spec = parallel $ do
       -- don't tell a time without a zone from one in UTC.
       let dated value = "[{\"SourceFile\": \"a.jpg\",\
                         \ \"SubSecDateTimeOriginal\": {\"val\": \"" <> value <> "\"}}]"
-          exact t = (etLocal t, timeZoneMinutes <$> etZone t)
-          parsed value = map (fmap exact . exifCreateDate . exifFromRaw config) . rights
+          parsed value = map (fmap exactTime . exifCreateDate . exifFromRaw config) . rights
                          <$> parseExifs (dated value)
           at = LocalTime (fromGregorian 2012 3 5)
       parsed "2012:03:05 15:13:51.40+09:00" `shouldBe`
@@ -289,6 +289,16 @@ spec = parallel $ do
       parsed "2012:03:05 15:13:51" `shouldBe`
         Right [Just (at (TimeOfDay 15 13 51), Nothing)]
       parsed "0000:00:00 00:00:00" `shouldBe` Right [Nothing]
+    it "takes a movie's date from the tag that has its zone" $ \config -> do
+      let dates tags = map (fmap exactTime . exifCreateDate . exifFromRaw config) . rights
+                       <$> parseExifs ("[{\"SourceFile\": \"a.mov\"" <> tags <> "}]")
+          created = ", \"CreateDate\": {\"val\": \"2020:01:02 08:00:00\"}"
+          creation = ", \"CreationDate\": {\"val\": \"2020:01:02 10:00:00+02:00\"}"
+          original = ", \"DateTimeOriginal\": {\"val\": \"2020:01:02 09:00:00\"}"
+          at h = LocalTime (fromGregorian 2020 1 2) (TimeOfDay h 0 0)
+      dates created `shouldBe` Right [Just (at 8, Nothing)]
+      dates (created <> creation) `shouldBe` Right [Just (at 10, Just 120)]
+      dates (created <> creation <> original) `shouldBe` Right [Just (at 9, Nothing)]
     it "reports the errors from exiftool" $ \config ->
       parse config "[{\"SourceFile\": \"b.jpg\", \"Error\": {\"val\": \"File not found\"}}]"
         `shouldBe` Left "File not found"

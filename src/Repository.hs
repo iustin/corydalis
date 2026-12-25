@@ -1178,7 +1178,7 @@ problemStats = Map.mapKeysMonotonic (fmap exifProblem) . gExifWarnings
 -- exif cache first.) The folders by day and the index of values
 -- aren't stored, but built again on every load, so a change to
 -- 'folderDayKey' or to "Repository.ValueIndex" needs no renaming.
-data CacheRevision = CacheRevision4
+data CacheRevision = CacheRevision5
   deriving (Show, Eq, Generic, Data)
 
 instance Store CacheRevision
@@ -1199,4 +1199,4 @@ type CachedRepo = (CacheRevision, Config, StoredRepository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "t4QSAfEeab1PqkcuDWvzzXh-ZdI="
+repoCacheVersion = hashedVersionConfig "GcE9lh10dZMqVz3BIK1FxWZzHqo="

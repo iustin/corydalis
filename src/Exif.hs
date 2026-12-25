@@ -714,7 +714,7 @@ type EExif = Either Text Exif
 -- 'SymbolizedItem'), or to a library's encoding of a type whose name
 -- stays the same. Such a change needs a new 'Repository.CacheRevision'
 -- too, as the repository cache holds the same types.
-data BExifRevision = BExifRevision2
+data BExifRevision = BExifRevision3
   deriving (Show, Eq, Generic, Data)
 
 instance Store BExifRevision
@@ -737,7 +737,7 @@ type CachedExif = (BExifRevision, EExif)
 -- defined here, not in "Exif.Load", because a value used at compile
 -- time can't come from the module that uses it.
 bExifCacheVersion :: VersionConfig CachedExif
-bExifCacheVersion = hashedVersionConfig "Qh_migQod47JD-vL6ezUhKuCbaw="
+bExifCacheVersion = hashedVersionConfig "3c5vzRtNQ3o7rUn3t7XLQjcDsU4="
 
 -- | Data type for raw exif parse failures.
 data FailRExif = FailRExif
@@ -978,10 +978,15 @@ parseSingletonList val = do
 
 
 -- | Tries to compute the date the image was taken.
+--
+-- @CreationDate@ is the date that Apple's devices write in movies, with
+-- its zone. It comes before @CreateDate@, which in their movies is in
+-- UTC without saying so, and can be the time of a later export.
 parseCreateDate :: Object -> Parser (Maybe ExifTime)
 parseCreateDate o = do
   dto  <- msum $ map (o .!:) [ "SubSecDateTimeOriginal"
                              , "DateTimeOriginal"
+                             , "CreationDate"
                              , "SubSecCreateDate"
                              , "CreateDate"
                              ]
