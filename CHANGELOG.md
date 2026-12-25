@@ -135,7 +135,8 @@
 - Each user now has flags of their own: several users can flag the
   same image, and removing a flag leaves those of the other users
   alone. The text file with the paths of the flagged images can be
-  downloaded for one's own flags or for all of them.
+  downloaded for one's own flags or for all of them, and the flagged
+  images page can remove all of one's own flags at once.
 
 ### Fixed bugs
 

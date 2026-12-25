@@ -186,6 +186,27 @@ spec = parallel $ withApp $ do
     statusIs 200
     bodyContains "Image was not flagged!"
     bodyContains "\"kind\":\"warning\""
+  describe "removing all of one's own flags" $ do
+    it "removes them, also of missing images, and leaves those of others" $ do
+      login
+      Entity me _ <- loggedInUser
+      Entity bar _ <- createUser "bar"
+      runDB $ insertMany_ [ FlaggedImage "a" "b" me, FlaggedImage "a" "c" me
+                          , FlaggedImage "a" "b" bar ]
+      checkRoute FlaggedImagesR
+      htmlCount "#remove-flags-form" 1
+      bodyContains "Remove my 2 flags"
+      performWithToken "POST" RemoveMyFlagsR
+      statusIs 303
+      authors <- runDB $ map (flaggedImageAuthorId . entityVal) <$> selectList [] []
+      liftIO $ authors `shouldBe` [bar]
+      _ <- followRedirect
+      bodyContains "1 flagged images, 0 of them flagged by you"
+      htmlCount "#remove-flags-form" 0
+    it "needs the CSRF token" $ do
+      loginAndCheckFlagged
+      performMethod "POST" RemoveMyFlagsR
+      statusIs 403
   describe "checks CSRF protection" $ do
     forM_ ["PUT", "DELETE"] $ \method -> do
       it ("rejects a " ++ show method ++ " without a token") $ do
