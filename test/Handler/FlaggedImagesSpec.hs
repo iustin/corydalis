@@ -207,11 +207,11 @@ downloadSpec = describe "downloading the flagged images" $ do
       let mine = "form[action$=/archive/mine]"
           everyone = "form[action$=/archive/all]"
       htmlAnyContain mine "Download my flagged images"
-      htmlAnyContain mine "with 1 JPEG, 5 MB"
+      htmlAnyContain mine "with 1 image, 5 MB"
       htmlAnyContain everyone "Download all flagged images"
-      htmlAnyContain everyone "with 2 JPEGs, 8 MB"
-      htmlAnyContain everyone "Left out: 2 images"
-      htmlNoneContain mine "Left out"
+      htmlAnyContain everyone "with 2 images, 8 MB"
+      htmlAnyContain everyone "2 more can't be downloaded: they have"
+      htmlNoneContain mine "more can't be downloaded"
     it "is refused if there is nothing to download" $ do
       login
       Entity me _ <- loggedInUser
@@ -219,7 +219,7 @@ downloadSpec = describe "downloading the flagged images" $ do
       checkRoute FlaggedImagesR
       htmlCount ".flagged-download button[disabled]" 2
       performWithToken "POST" $ FlaggedArchiveR MyFlags
-      refusedWith 409 "None of the flagged images has a JPEG"
+      refusedWith 409 "None of the flagged images can be downloaded"
     it "is refused if a picture is gone, naming it" $ do
       dir <- flaggedPictures
       liftIO . removeFile $ dir </> "b.jpg"

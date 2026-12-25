@@ -965,14 +965,15 @@ with `n` in the viewer, or in the list).
 The Flagged images page (from the Curate page) lists the images that
 any user flagged, and who did. From there:
 
-- **Download my flagged images** (or all of them) gives one zip file
-  with their JPEGs, those that the viewer shows, in directories named
-  after the folders. Images with no JPEG, such as unprocessed raw files,
-  are left out; the page says how many. If a picture can't be
+- **Download my flagged images** (or all of them) gives one zip file,
+  with the images in directories named after their folders. Each image
+  is there as its processed file, or as the original if it needs no
+  processing (a picture without a raw file). Images with only a raw file
+  or a movie are left out; the page says how many. If a picture can't be
   downloaded, for example as it was deleted since the last scan, the
   download doesn't start, and the page says which one it is.
-- The text files with the **paths of the JPEGs** are for other programs
-  on the server.
+- The text files with the **paths of the images** list the same files,
+  for other programs on the server.
 - **Remove all my flags** removes all of one's own flags at once, after
   the images were dealt with. This can't be undone.
 
