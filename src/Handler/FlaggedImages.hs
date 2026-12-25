@@ -35,6 +35,7 @@ module Handler.FlaggedImages
   )
 where
 
+import qualified Data.List.NonEmpty        as NonEmpty
 import qualified Data.Text                 as Text
 import           Database.Esqueleto.Legacy ((?.), (^.))
 import qualified Database.Esqueleto.Legacy as E
@@ -44,23 +45,59 @@ import           Handler.Widgets
 import           Import
 import           Repository
 
+-- | A flagged image, as a row of the page.
+data FlaggedRow = FlaggedRow
+  { frFolder  :: !ShortText
+  , frName    :: !ImageName
+  , frAuthors :: ![Maybe Text]
+    -- ^ Who flagged it, without a name if the user no longer exists.
+  , frMine    :: !Bool
+    -- ^ Whether the current user did.
+  , frImage   :: !(Maybe Image)
+    -- ^ The image, if it is still in the library.
+  }
+
+-- | The flagged images of all the users, each on one row, whoever and
+-- however many flagged it.
 getFlaggedImagesR :: Handler Html
 getFlaggedImagesR = do
+  cuser <- requireAuthId
   flagged <- runDB
     $ E.select
     $ E.from $ \(flaggedimage `E.LeftOuterJoin` user) -> do
       E.on $ E.just (flaggedimage ^. FlaggedImageAuthorId) E.==. user ?. UserId
-      return ( flaggedimage ^. FlaggedImageFolder
-             , flaggedimage ^. FlaggedImageName
-             , user ?. UserName
-             )
+      E.orderBy [ E.asc (flaggedimage ^. FlaggedImageFolder)
+                , E.asc (flaggedimage ^. FlaggedImageName)
+                , E.asc (user ?. UserName)
+                ]
+      return (flaggedimage, user ?. UserName)
   pics <- getPics
-  let flagged' = map (\(E.Value dir, E.Value name, E.Value author) ->
-                         let img = lookupImage pics dir name
-                         in (dir, name, author, img)) flagged
+  let flags = [ (flag, author) | (Entity _ flag, E.Value author) <- flagged ]
+      image flag = (flaggedImageFolder flag, flaggedImageName flag)
+      row sameImage =
+        let (folder, name) = image . fst $ NonEmpty.head sameImage
+        in FlaggedRow
+             { frFolder  = folder
+             , frName    = name
+             , frAuthors = map snd $ toList sameImage
+             , frMine    = any ((== cuser) . flaggedImageAuthorId . fst) sameImage
+             , frImage   = lookupImage pics folder name
+             }
+      rows = map row $ NonEmpty.groupBy ((==) `on` image . fst) flags
+      mine = length $ filter frMine rows
   defaultLayout $ do
     setHtmlTitle "listing flagged images"
     $(widgetFile "flaggedimages")
+
+-- | The flagged images that are still in the library, each once, however
+-- many users flagged it.
+flaggedImages :: Handler [Image]
+flaggedImages = do
+  flagged <- runDB $
+    selectList [] [Asc FlaggedImageFolder, Asc FlaggedImageName]
+  pics <- getPics
+  return . mapMaybe (uncurry $ lookupImage pics) $
+    ordNub [ (flaggedImageFolder f, flaggedImageName f) | Entity _ f <- flagged ]
 
 -- | The paths of the flagged images' processed files, one per line, for
 -- use by other programs.
@@ -70,13 +107,8 @@ getFlaggedImagesR = do
 -- are left out, and so are those no longer in the library.
 getFlaggedImagesListR :: Handler Text
 getFlaggedImagesListR = do
-  flagged <- runDB $
-    selectList [] [Asc FlaggedImageFolder, Asc FlaggedImageName]
-  pics <- getPics
-  let images = mapMaybe (\(Entity _ f) ->
-                           lookupImage pics (flaggedImageFolder f) (flaggedImageName f))
-                        flagged
-      processed = mapMaybe (headMay . imgJpegPath) images
+  images <- flaggedImages
+  let processed = mapMaybe (headMay . imgJpegPath) images
   return . Text.unlines $ map (pack . fileFullPath) processed
 
 flagImageMsg :: Bool -> Text
@@ -87,6 +119,8 @@ unFlagImageMsg :: Bool -> Text
 unFlagImageMsg True  = "Image flag removed"
 unFlagImageMsg False = "Image was not flagged!"
 
+-- | Flags an image for the current user, returning whether they hadn't
+-- flagged it already.
 flagImage :: ShortText -> ImageName -> Handler Bool
 flagImage folder iname = do
   _     <- getImage folder iname
@@ -94,13 +128,16 @@ flagImage folder iname = do
   r     <- runDB $ insertUnique $ FlaggedImage folder iname cuser
   return $ isJust r
 
+-- | Removes the current user's flag of an image, returning whether
+-- there was one. The flags of other users stay.
 unFlagImage :: ShortText -> ImageName -> Handler Bool
-unFlagImage folder iname = runDB $ do
-  let u = UniqueFlaggedImage folder iname
-  fi <- getBy u
-  case fi of
-    Just (Entity fii _) -> delete fii >> return True
-    Nothing             -> return False
+unFlagImage folder iname = do
+  cuser <- requireAuthId
+  runDB $ do
+    fi <- getBy $ UniqueFlaggedImage folder iname cuser
+    case fi of
+      Just (Entity fii _) -> delete fii >> return True
+      Nothing             -> return False
 
 -- | The JSON reply: the notice to show.
 flagJson :: Text -> NoticeKind -> Handler Value

@@ -80,6 +80,22 @@ spec = parallel $ withApp $ do
     checkRoute FlaggedImagesR
     bodyContains "1 flagged images"
     bodyContains "Unknown author"
+  it "shows an image flagged by several users once" $ do
+    login
+    Entity foo _ <- runDB $ fromMaybe (error "not logged in") <$>
+      getBy (UniqueUser "foo")
+    Entity bar _ <- createUser "bar"
+    runDB $ do
+      insert_ $ FlaggedImage "a" "b" bar
+      insert_ $ FlaggedImage "a" "c" bar
+      insert_ $ FlaggedImage "a" "b" foo
+    checkRoute FlaggedImagesR
+    bodyContains "2 flagged images, 1 of them flagged by you"
+    htmlCount "#imagelist tbody tr" 2
+    -- Both users are named, although the first one flagged both images.
+    forM_ ["bar", "foo"] $ htmlAnyContain "#imagelist tbody td div"
+    -- Only one's own flags can be removed.
+    htmlCount "#imagelist .image-flag-actions" 1
   it "lists the paths of the processed files of the flagged images" $ do
     let folder = "2020-01-01-trip"
     dir <- addScannedFolder folder ["a.jpg", "b.jpg", "c.jpg"]
@@ -96,6 +112,9 @@ spec = parallel $ withApp $ do
     -- Not in order, without "b", and with an image which is gone.
     runDB . forM_ ["two", "c", "raw", "gone", "a"] $ \name ->
       insert_ $ FlaggedImage folder name uid
+    -- Also flagged by another user, but listed once.
+    Entity other _ <- createUser "baz"
+    runDB . insert_ $ FlaggedImage folder "c" other
     get FlaggedImagesListR
     statusIs 200
     bodyEquals $ unlines [dir </> "a.jpg", dir </> "c.jpg", fileFullPath shown]
@@ -132,6 +151,25 @@ spec = parallel $ withApp $ do
       bodyContains "\"kind\":\"success\""
       checkRoute FlaggedImagesR
       bodyContains "0 flagged images"
+    it "leaves the flag of another user alone" $ do
+      _ <- addScannedFolder "2020-01-01-trip" ["a.jpg"]
+      loginAndCheckFlagged
+      Entity bar _ <- createUser "bar"
+      let flaggedBy user = runDB $
+            count [FlaggedImageFolder ==. "2020-01-01-trip", FlaggedImageAuthorId ==. user]
+          barFlags n = flaggedBy bar >>= liftIO . (`shouldBe` n)
+      runDB . insert_ $ FlaggedImage "2020-01-01-trip" "a" bar
+      -- Not flagged by the logged in user yet.
+      flagRequest "DELETE" "application/json" route
+      bodyContains "Image was not flagged!"
+      barFlags 1
+      checkRoute FlaggedImagesR
+      flagRequest "PUT" "application/json" route
+      bodyContains "\"text\":\"Image flagged\""
+      checkRoute FlaggedImagesR
+      flagRequest "DELETE" "application/json" route
+      bodyContains "Image flag removed"
+      barFlags 1
   it "checks that de-flagging a non-existing image does not error out" $ do
     deleteWithType "application/json"
     statusIs 200
