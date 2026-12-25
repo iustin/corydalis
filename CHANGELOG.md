@@ -25,9 +25,6 @@
 - The address of the old quick search, `/search/quick`, is gone:
   change a bookmark or a browser's search shortcut that used it to
   `/search`, with the same `q` parameter.
-- The address of the text file with the paths of the flagged images,
-  `/curate/flagged-images/text`, now ends in `/mine` (for one's own
-  flags) or `/all`: change whatever used it.
 
 ### Improvements
 
