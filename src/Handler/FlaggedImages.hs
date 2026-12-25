@@ -214,12 +214,21 @@ postFlaggedArchiveR scope = do
              megabytes size <> ") by user " <> tshow (userName user)
   $logInfo $ "Starting the download " <> what
   -- A browser that goes away, or stalls for too long, raises nothing
-  -- here, so the end of the request says it.
-  finished <- newIORef False
+  -- here, so the end of the request says it, if nothing else did.
+  endLogged <- newIORef False
   void . register $ do
-    done <- readIORef finished
-    unless done . logfn LevelWarn . toLogStr $
+    logged <- readIORef endLogged
+    unless logged . logfn LevelWarn . toLogStr $
       "The download " <> what <> " ended early"
+  -- Only here is the reason known: over HTTP/2, the server doesn't log
+  -- what breaks off a reply. An asynchronous exception is no failure: it
+  -- stops the download, e.g. as the browser cancelled it.
+  let broken e = liftIO $ do
+        when (isSyncException e) $ do
+          writeIORef endLogged True
+          logfn LevelError . toLogStr $
+            "The download " <> what <> " failed: " <> tshow (e :: SomeException)
+        Control.Exception.throwIO e
   addHeader "Content-Disposition" "attachment; filename=\"flagged-images.zip\""
   -- Without it, nginx would write a large download to a temporary file.
   addHeader "X-Accel-Buffering" "no"
@@ -228,18 +237,12 @@ postFlaggedArchiveR scope = do
   -- a browser that takes no more data is another one, and still holds.
   waiRequest >>= liftIO . pauseTimeout
   respondSource "application/zip" $ do
-    (archiveSource entries `catchC` broken what) .| mapC (Chunk . byteString)
-    writeIORef finished True
+    (archiveSource entries `catchC` broken) .| mapC (Chunk . byteString)
+    writeIORef endLogged True
     $logInfo $ "Finished the download " <> what
   where
     takeSlot slots = atomically $
       (True <$ waitTSem slots) `orElse` return False
-    -- Only here is the reason known: over HTTP/2, the server doesn't log
-    -- what breaks off a reply.
-    broken what e = do
-      $logError $ "The download " <> what <> " failed: " <>
-        tshow (e :: SomeException)
-      liftIO $ Control.Exception.throwIO e
     refuse :: Status -> Text -> Handler a
     refuse status reason = do
       $logInfo $ "Refused a download of flagged images: " <> reason
