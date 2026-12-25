@@ -23,6 +23,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module SettingsSpec (spec) where
 
 import           Data.Aeson            (Value (..), encode, object, (.=))
+import qualified Data.Aeson.Key        as Key
 import qualified Data.ByteString.Lazy  as BSL
 import           Control.Monad.Logger  (LogLevel (..))
 import           Yesod.Default.Config2 (loadYamlSettings, useEnv)
@@ -61,6 +62,7 @@ spec :: Spec
 spec = do
   sessionMaxAgeSpec
   searchCacheSizeSpec
+  downloadSpec
   siteSpec
   loggingSpec
   secureSessionsSpec
@@ -328,6 +330,26 @@ searchCacheSizeSpec = describe "search-cache-size" $ do
     load (-1) `shouldThrow` \e ->
       let msg = show (e :: SomeException)
       in all (`isInfixOf` msg) ["search-cache-size", "-1"]
+
+downloadSpec :: Spec
+downloadSpec = describe "the downloads of many images" $ do
+  let load key value = loadSettingsWith [object [key .= (value :: Int)]]
+      refused key value = load key value `shouldThrow` \e ->
+        -- The error names the setting and the value.
+        let msg = show (e :: SomeException)
+        in all (`isInfixOf` msg) [Key.toString key, show value]
+  it "are limited to 10 GB, and two at once, by default" $ do
+    settings <- loadSettingsWith []
+    appDownloadSizeLimit settings `shouldBe` 10000000000
+    appDownloadSlots settings `shouldBe` 2
+  it "have a size limit in megabytes, where zero turns them off" $ do
+    (appDownloadSizeLimit <$> load "download-size-limit" 5) `shouldReturn` 5000000
+    (appDownloadSizeLimit <$> load "download-size-limit" 0) `shouldReturn` 0
+    refused "download-size-limit" (-1)
+  it "have a positive number of places" $ do
+    (appDownloadSlots <$> load "download-slots" 1) `shouldReturn` 1
+    refused "download-slots" 0
+    refused "download-slots" (-1)
 
 siteSpec :: Spec
 siteSpec = describe "site" $ do

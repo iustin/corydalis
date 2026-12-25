@@ -152,6 +152,12 @@ data AppSettings = AppSettings
     , appSearchCacheSize :: Int
     -- ^ How many pictures the cached search results may hold, all
     -- searches together (zero or more).
+    , appDownloadSizeLimit :: Integer
+    -- ^ The largest total size of the images in one download, in bytes;
+    -- zero if they can't be downloaded together.
+    , appDownloadSlots :: Int
+    -- ^ How many such downloads may run at once; further ones are
+    -- refused.
 
     , appLoginMessage   :: Maybe Text
     -- ^ Extra message to show on login page.
@@ -180,6 +186,14 @@ isDevel =
 -- | The default maximum age of a login session, in hours (a week).
 defaultSessionMaxAge :: Int
 defaultSessionMaxAge = 7 * 24
+
+-- | The default size limit of a download of many images, in megabytes.
+defaultDownloadSizeLimit :: Int
+defaultDownloadSizeLimit = 10000
+
+-- | The default number of downloads of many images at once.
+defaultDownloadSlots :: Int
+defaultDownloadSlots = 2
 
 parseLogLevel :: String -> Parser LogLevel
 parseLogLevel "debug" = return LevelDebug
@@ -234,6 +248,15 @@ instance FromJSON AppSettings where
         when (appSearchCacheSize < 0) $
           parseFail $ "Invalid search-cache-size (must not be negative): " ++
             show appSearchCacheSize
+        downloadSizeLimit <- o .:? "download-size-limit" .!= defaultDownloadSizeLimit
+        when (downloadSizeLimit < 0) $
+          parseFail $ "Invalid download-size-limit (must not be negative): " ++
+            show downloadSizeLimit
+        let appDownloadSizeLimit = fromIntegral downloadSizeLimit * 1000000
+        appDownloadSlots  <- o .:? "download-slots" .!= defaultDownloadSlots
+        when (appDownloadSlots <= 0) $
+          parseFail $ "Invalid download-slots (must be positive): " ++
+            show appDownloadSlots
         appLoginMessage   <- o .:? "login-msg"
         appHomeMessage    <- o .:? "home-msg"
         appRequestLogging <- o .:? "request-logging" .!= defaultRequestLogging

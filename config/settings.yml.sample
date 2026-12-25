@@ -81,6 +81,14 @@ ip-from-header: "_env:IP_FROM_HEADER:false"
 # 0 keeps only the latest search.
 # search-cache-size: 500000
 
+# The largest download of flagged images, as the total size of their
+# files in megabytes; 0 turns these downloads off. They are always off
+# on a site built with the public-site flag.
+# download-size-limit: 10000
+# How many such downloads may run at once; another one is refused until
+# one of them ends.
+# download-slots: 2
+
 # Custom message to show on login page
 #login-msg:      "Hello, *brave* user!"
 
