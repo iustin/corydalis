@@ -49,13 +49,12 @@ import           Exif
 import           Import.NoFoundation
 import           Repository
 
--- | A camera body: its serial number, and its name (see
--- 'exifCamera').
-type Body = (SymbolizedItem, SymbolizedItem)
+-- | A camera body of a known model: its serial number.
+type Body = SymbolizedItem
 
 -- | A lens, with the serial number of the body it was used on, if
 -- known.
-type UsedLens = (Maybe SymbolizedItem, LensInfo)
+type UsedLens = (Maybe Body, LensInfo)
 
 -- | The cameras and the lenses that some images name.
 data Equipment = Equipment
@@ -86,11 +85,10 @@ folderEquipment = foldl' addImage mempty . pdImages
       in case exifModel exif of
            Nothing    -> eq
            Just model -> Equipment
-             { eqBodies = case (exifSerial exif, exifCamera exif) of
-                 (Just serial, Just camera) ->
-                   Map.insertWith (Map.unionWith (+)) model
-                     (Map.singleton (serial, camera) 1) (eqBodies eq)
-                 _ -> eqBodies eq
+             { eqBodies = case exifSerial exif of
+                 Just body -> Map.insertWith (Map.unionWith (+)) model
+                                (Map.singleton body 1) (eqBodies eq)
+                 Nothing   -> eqBodies eq
              , eqLenses = if isLensNamed lens
                  then Map.insertWith (<>) (model, liSpec lens)
                         (Set.singleton (exifSerial exif, lens)) (eqLenses eq)
@@ -139,8 +137,11 @@ fillMovie folder library img = do
         chooseBody folder library model
       namedLens = do
         guard $ not (isLensNamed lens) && liSpec lens /= liSpec unknownLens
-        chooseLens folder library model (exifSerial exif <|> fst <$> body) lens
-      withBody (serial, camera) e = e { exifSerial = Just serial, exifCamera = Just camera }
+        chooseLens folder library model (exifSerial exif <|> body) lens
+      withBody serial e =
+        e { exifSerial = Just serial
+          , exifCamera = Just . mkSymbolizedItem $
+              cameraName (Just (deSymbolizeItem model)) (deSymbolizeItem serial) }
       withLens l e = e { exifLens = l }
   guard $ isJust body || isJust namedLens
   return img { imgExif = maybe id withBody body . maybe id withLens namedLens $ exif }
@@ -180,7 +181,7 @@ mainBody counts =
 -- folder before those of the library. As different photographers can
 -- have their own copies of a lens, its serial number is taken only from
 -- the lenses used on the movie's body.
-chooseLens :: Equipment -> Equipment -> SymbolizedItem -> Maybe SymbolizedItem
+chooseLens :: Equipment -> Equipment -> SymbolizedItem -> Maybe Body
            -> LensInfo -> Maybe LensInfo
 chooseLens folder library model body lens = do
   let lensesOf = Map.findWithDefault Set.empty (model, liSpec lens) . eqLenses
