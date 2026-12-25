@@ -101,8 +101,8 @@ failReason err
   | Just zipError <- fromException err = zipReason zipError
   | Just (ImageError reason) <- fromException err = reason
   | Just ioe <- fromException err, isDoesNotExistError ioe =
-      "the file is no longer there; a rescan will update the library."
-  | otherwise = "the file can't be read; the server's log says why."
+      "The file is no longer there; a rescan will update the library."
+  | otherwise = "The file can't be read; the server's log says why."
 
 -- | The largest file that a zip can hold without an extension that not
 -- all programs read.
@@ -111,8 +111,8 @@ maxEntrySize = 4294967294
 
 -- | Why the zip can't hold a file, for the user.
 zipReason :: ZipError -> Text
-zipReason (EntryTooLarge _) = "the file is too large (4 GB or more)."
-zipReason _ = "a zip file can't hold a file with this name (it can't \
+zipReason (EntryTooLarge _) = "The file is too large (4 GB or more)."
+zipReason _ = "A zip file can't hold a file with this name (it can't \
               \have a backslash, or start like a Windows drive)."
 
 -- | The zip with the given files, in pieces, reading one file at a time.

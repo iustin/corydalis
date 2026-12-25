@@ -5,7 +5,7 @@
     <div .card>
       <div .card-header>Information
       <div .card-body>
-        There are #{length rows} flagged images, #{mine} of them flagged by you.
+        #{counted (length rows) "flagged image" "flagged images"}, #{mine} flagged by you.
         $if mine > 0
           $# A second click confirms it, as it can't be undone.
           <details .mt-2>
@@ -15,7 +15,7 @@
                 <input type=hidden name=#{defaultCsrfParamName} value=#{tok}>
               This can't be undone. The flags of other users stay.
               <div .mt-2>
-                <button .btn .btn-danger type=submit>Remove my #{mine} flags
+                <button .btn .btn-danger type=submit>Remove my #{counted mine "flag" "flags"}
 
   <div .col-12 .col-md-4>
     <div .card>
@@ -35,13 +35,13 @@
                 <button .btn .btn-primary .btn-sm type=submit :not possible:disabled>
                   Download #{name}
                 <div .small .text-muted .mt-1>
-                  A zip file with #{files} JPEGs, #{megabytes size}. #
+                  A zip file with #{counted files "JPEG" "JPEGs"}, #{megabytes size}. #
                   $if tooBig
                     That is more than the limit of #
                     #{megabytes (appDownloadSizeLimit settings)}. #
                   $if leftOut > 0
-                    Left out: #{leftOut} images with no JPEG, or no longer in
-                    the library.
+                    Left out: #{counted leftOut "image" "images"} with no JPEG, or no
+                    longer in the library.
       $if null rows
         <div .card-footer .text-muted>
           Note: no flagged images, so there is nothing to download.
