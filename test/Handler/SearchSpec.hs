@@ -38,7 +38,7 @@ import           Handler.Search   (getSearchCompleteR, getSearchHelpR,
                                    getBestHandler, searchExamples)
 import           Handler.View     (getRandomImageInfoR)
 import           Indexer         (Atom (..), Symbol (TCountry))
-import           Repository       (PicDir (pdEvent), folderDayKey)
+import           Repository       (PicDir (pdEvent, pdImages), folderDayKey)
 import           Repository.Scan  (launchScanFileSystem, waitForScan)
 import           Repository.State (SearchEntry (..), getSearchResults)
 import           SearchLanguage        (maxSearchSize, readSearch)
@@ -183,6 +183,33 @@ handlerSpec = parallel $ withApp $ do
       leadsTo [("q", "year:2015")] "folders/covers?q=year%3A2015"
       leadsTo [("q", "year:2015 country=Spain")]
         "folders/covers?q=year%3A2015%20country%3DSpain"
+    it "is the pictures of a shape, for a search by shape" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages
+        [ exifImage config "shapes" name $ \e ->
+            e { exifWidth = Just width, exifHeight = Just height }
+        | (name, width, height) <- [("wide", 600, 400), ("tall", 400, 600 :: Int)] ]
+      login
+      leadsTo [("q", "is:portrait")] "images/grid/0?q=shape%3Aportrait"
+      followRedirectOK
+      bodyContains "/view/shapes/tall?q=shape%3Aportrait\""
+      bodyNotContains "/view/shapes/wide"
+    it "is the components themselves, for a search for components" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let dir = compositeFolder config
+                  [[("d_01.nef", 10), ("d_02.nef", 10)]] [[("d_01-02.jpg", 50)]]
+      injectImages (toList (pdImages dir))
+      login
+      leadsTo [("q", "is:component")] "images/grid/0?q=role%3Acomponent"
+      followRedirectOK
+      -- The components are hidden when browsing, and shown here.
+      bodyContains "/view/f/d_01?q=role%3Acomponent\""
+      bodyContains "/view/f/d_02?q=role%3Acomponent\""
+      bodyNotContains "/view/f/d_01-02"
+      leadsTo [("q", "is:composite")] "images/grid/0?q=role%3Acomposite"
+      followRedirectOK
+      bodyContains "/view/f/d_01-02?q=role%3Acomposite\""
+      bodyNotContains "/view/f/d_01?"
     it "is pictures for a search with a term about the shot" $ do
       login
       leadsTo [("q", "person=Ann")] "images/grid/0?q=person%3DAnn"

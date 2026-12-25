@@ -147,7 +147,7 @@ spec = parallel $ do
 
     it "offers the fields whose name starts with it, then values" $ do
       let found = suggested "ro"
-      fieldsOf found `shouldBe` []
+      fieldsOf found `shouldBe` ["role"]
       fieldsOf (suggested "co") `shouldBe` ["country"]
       take 1 (suggested "ci") `shouldBe`
         [Suggestion (OfferField "city" "search by city name") "city:"]
@@ -375,6 +375,8 @@ spec = parallel $ do
       wordsOf (suggested "month:ju") `shouldBe` ["june", "july"]
       wordsOf (suggested "month:JU") `shouldBe` ["june", "july"]
       wordsOf (suggested "season:") `shouldBe` ownWords "season"
+      wordsOf (suggested "shape:") `shouldBe` ["portrait", "landscape", "square"]
+      wordsOf (suggested "role:") `shouldBe` ["composite", "component"]
       length (suggested "month:") `shouldBe` 12
       wordsOf (suggested "month:une") `shouldBe` []
 
@@ -409,6 +411,10 @@ spec = parallel $ do
       wordsOf (suggestions (/= TType) library "is:mo") `shouldBe` []
       wordsOf (suggested "is:week") `shouldBe` ["weekday", "weekend"]
       wordsOf (suggestions (/= TDay) library "is:week") `shouldBe` []
+      wordsOf (suggested "is:por") `shouldBe` ["portrait"]
+      wordsOf (suggestions (/= TShape) library "is:por") `shouldBe` []
+      wordsOf (suggested "is:comp") `shouldBe` ["composite", "component"]
+      wordsOf (suggestions (/= TRole) library "is:comp") `shouldBe` []
       wordsOf (suggestions (/= TEventKind) library "is:")
         `shouldBe` filter (`notElem` ownWords "kind") (ownWords "is")
       wordsOf (suggestions (/= TProblem) library "is:") `shouldBe` ownWords "is"

@@ -126,7 +126,8 @@ valuePool =
   , "2019", "2019-06", "2019-06-15", "2019-12-31", "2020-02-29", "0000"
   , "2019-13", "2019-02-30", "2019-6-5", "06/07/2019", "20190615"
   , "december", "december-23", "feb-29", "Jan-01", "DEC-31", "february-30"
-  , "06", "12-23", "13", "december-5th", "23.12" ]
+  , "06", "12-23", "13", "december-5th", "23.12"
+  , "portrait", "square", "Landscape", "composite", "Component" ]
 
 -- | Whether a field reads a text as a value, asked of the reader of
 -- a value alone ('buildAtom'), which reads the fixed values of some
@@ -276,12 +277,15 @@ canBeMissing :: [Text]
 canBeMissing = concatMap namesOf (filter (isJust . buildMissingAtom) fields)
 
 -- | The words after @is:@, each with the field that it is a value of:
--- the types but the unknown one, the statuses, the kinds of events
--- and their categories, and the two parts of the week.
+-- the types but the unknown one, the statuses, the shapes, the roles
+-- in composite images, the kinds of events and their categories, and
+-- the two parts of the week.
 isWordsByField :: [(Text, Text)]
 isWordsByField =
   map ("type",) ["image", "movie"]
   ++ map (("status",) . showImageStatus) [minBound .. maxBound]
+  ++ map (("shape",) . showImageShape) [minBound .. maxBound]
+  ++ map (("role",) . showRoleName) [minBound .. maxBound]
   ++ map (("kind",) . kindOpKeyword) kindOps
   ++ map ("day",) ["weekday", "weekend"]
 
@@ -505,6 +509,8 @@ fixedValueNames =
   , ("flash-source", map showFlash [minBound .. maxBound])
   , ("type", map showMedia [MediaImage, MediaMovie, MediaUnknown])
   , ("status", map showImageStatus [minBound .. maxBound])
+  , ("shape", map showImageShape [minBound .. maxBound])
+  , ("role", map showRoleName [minBound .. maxBound])
   , ("folder-class", map showFolderClass [minBound .. maxBound])
   , ("kind", map kindOpKeyword kindOps) ]
 
@@ -993,6 +999,12 @@ spec = parallel $ do
       "month!=june" `means` Not (Month June)
       "type:movie" `means` Type MediaMovie
       "type:Movie" `means` Type MediaMovie
+      "shape:portrait" `means` Shape ShapePortrait
+      "shape=Landscape" `means` Shape ShapeLandscape
+      "shape!=square" `means` Not (Shape ShapeSquare)
+      "shape:portrait,square" `means` Any [Shape ShapePortrait, Shape ShapeSquare]
+      "role:composite" `means` Role CompositeRole
+      "role!=component" `means` Not (Role ComponentRole)
       "MONTH=JUNE" `means` Month June
       -- A letter that has no lower case of its own, but compares as
       -- one that has: the case is that of the text fields.
@@ -1187,6 +1199,11 @@ spec = parallel $ do
       "is:weekend" `means` Day Weekend
       "is!=movie" `means` Not (Type MediaMovie)
       "is:movie,weekend" `means` Any [Type MediaMovie, Day Weekend]
+      "is:portrait" `means` Shape ShapePortrait
+      "is:Square" `means` Shape ShapeSquare
+      "-is:landscape" `means` Not (Shape ShapeLandscape)
+      "is:composite" `means` Role CompositeRole
+      "is:Component" `means` Role ComponentRole
       forM_ isWordsByField $ \(field, word) ->
         termAtom (TermField "is" Colon [Single word])
           `shouldBe` termAtom (TermField field Colon [Single word])
@@ -1352,6 +1369,13 @@ spec = parallel $ do
       "year:\"2018 \"" `misuses` UnreadableValue "year" "2018 "
       "month:\" june\"" `misuses` UnreadableValue "month" " june"
       "type:\"movie \"" `misuses` UnreadableValue "type" "movie "
+      "shape:round" `misuses` UnreadableValue "shape" "round"
+      "shape<square" `misuses` UnfitComparison "shape" Less
+      -- The shape has no missing value.
+      "no:shape" `misuses` UnreadableValue "no" "shape"
+      "role:part" `misuses` UnreadableValue "role" "part"
+      -- The role has no missing value either.
+      "no:role" `misuses` UnreadableValue "no" "role"
       "month:13" `misuses` UnreadableValue "month" "13"
       "month!=13" `misuses` UnreadableValue "month" "13"
 
@@ -1597,6 +1621,8 @@ spec = parallel $ do
       writtenBack "country=Italy,France"
         `shouldBe` Right (Right "country=Italy or country=France")
       writtenBack "is:movie" `shouldBe` Right (Right "type:movie")
+      writtenBack "is:portrait" `shouldBe` Right (Right "shape:portrait")
+      writtenBack "is:component" `shouldBe` Right (Right "role:component")
 
     it "writes != for the negation of a whole value, a minus for others" $ do
       Not (Country (OpEqual "Italy")) `writtenAs` "country!=Italy"
@@ -1771,8 +1797,8 @@ spec = parallel $ do
         (name, fhCanLack field) `shouldBe` (name, isRight without)
 
   describe "the words after is:" $ do
-    it "are the values of the type, the status and the kind" $
-      map symbolName isSymbols `shouldBe` ["type", "status", "kind"]
+    it "are the values of the type, the status, the shape, the role and the kind" $
+      map symbolName isSymbols `shouldBe` ["type", "status", "shape", "role", "kind"]
 
     it "are also those that are no value of these, which are all read" $ do
       isExtraWords `shouldBe` ["weekday", "weekend"] ++ isWordsOfNoField

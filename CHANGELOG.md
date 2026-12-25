@@ -78,6 +78,10 @@
   span of days in every year, such as `on:december-23` or
   `on:december-24..january-6`. The home page links to the pictures
   of today's date, of this week and of this month in every year.
+- Two new search fields: `shape` finds the pictures that are shown
+  as portraits, as landscapes or as squares (`is:portrait`), and
+  `role` finds the composite images, such as panoramas, and their
+  components (`is:composite`, `is:component`).
 - Searches by aperture, shutter speed and ISO read the values as the
   nearest third of a stop, as cameras set them, so `shutter-speed=1/250`
   also finds the pictures that the files record at 1/256 s. Their lists

@@ -1686,3 +1686,140 @@ suggestions link to a value in this form.
   fold than a plain one.
 - The package `unicode-transforms` is a new dependency. It does the
   normalization in Haskell, without a system library.
+
+## Part 15: the shape of a picture (2026-12-25)
+
+### Context
+
+No search asked whether a picture is a portrait, a landscape or a
+square. The size of a file and its orientation were known, and the
+grid lays out each picture by them, but no search used them.
+
+`is:` already took the values of some fields with fixed values
+(`is:movie`, `is:processed`), so the shape fits as such a field.
+
+### Decision
+
+**A field `shape` with three fixed values: `portrait`, `landscape`
+and `square`.** It is defined as `type` and `status` are
+(`ChoiceAtoms`) and is added to `isSymbols`, so `is:` takes its
+values (`is:portrait`). The help page, the suggestions and the list
+of its values follow from the definition.
+
+**The shape is that of the picture as it is shown** (`imageShape`):
+from the width and the height of the file that a browser shows, with
+the two swapped if the orientation turns the picture on its side
+(`displaySizeForImage`). The grid lays out a picture by the same
+size.
+
+**A square has both sides equal, to the pixel.** It is a shape of its
+own, not a landscape. A picture that is one pixel wider is a
+landscape.
+
+**A picture whose shown size isn't known has no shape**, for example
+an image that has only a movie.
+
+**A hidden component has no shape.** Browsing shows its composite
+images in its place, and a search does the same for a hidden
+component that it finds. With a shape, the landscape frames of a
+panorama in portrait shape would make `is:landscape` show the
+panorama.
+
+**The field has no missing value**, so `no:shape` is refused. What
+has no shape is a movie, a picture of unknown size or a hidden
+component, and no one search is for the three.
+
+**The field has to be named.** A plain word is not searched in it:
+`portrait` is a word that a keyword or a title often has.
+
+**A folder is found by the counts of its statistics** (`sShapes` in
+`Stats`), which count the pictures of each shape as the search of
+the pictures finds them. A search for pictures skips a folder whose
+count is zero.
+
+### Alternatives
+
+**Words of `is:` alone, without a field.** Rejected: a field brings
+the list of its values with their counts, the negation with `!=`, the
+suggestions and the entry of the help page, and `is:` takes the
+values of fields already.
+
+**The shape from the merged metadata of the image** (`imgExif`), as
+the megapixels are read. Rejected: it takes the size of the raw file
+first, and the picture shown is the processed one, which may be
+cropped to another shape.
+
+**A square as a kind of landscape**, or a square with a tolerance of
+a few pixels. Rejected: a square crop is made on purpose, and a
+tolerance needs a number that nothing suggests.
+
+**The folders asked by reading each picture**, without counts.
+Rejected: the folders keep such counts for the type and the status,
+and a search for pictures then skips the folders that have none.
+
+### Consequences
+
+- The negation of a shape (`-is:portrait`) also finds what has no
+  shape: a movie, a picture of unknown size and a hidden component.
+  For a hidden component it shows the composite images, whatever
+  their shape, as every negated search does. So `-is:portrait` shows
+  every composite image that has a hidden component, also one in
+  portrait shape. `-is:portrait -is:component` leaves them out.
+- The statistics of a folder have one more set of counts, so the
+  repository cache has a new format.
+
+## Part 16: the role of an image with composite images (2026-12-25)
+
+### Context
+
+The model knew which image is a composite image, such as a panorama
+or a stack, and which is a component of one (`ImageRole`). Only the
+pages of an image showed it. A composite image could be searched for
+by the form of its file name alone, and its components not at all.
+
+### Decision
+
+**A field `role` with two fixed values: `composite` and
+`component`.** It is defined as the shape is (part 15), so `is:`
+takes its values (`is:composite`, `is:component`).
+
+**The role is by the links of the image** (`roleName`). A composite
+image is one also when none of its components exist. A component is
+one whether it is hidden or not.
+
+**A search by role is about the files** (`atomIsAboutFiles`), as one
+by file name or by problem is: it shows the hidden components that it
+finds. Otherwise `is:component` would show the composite images in
+place of the components.
+
+**The field has no missing value**, so `no:role` is refused. An image
+that is neither is found by excluding both values
+(`-is:composite -is:component`).
+
+**The field has to be named.** A plain word is not searched in it:
+`composite` is a word that a keyword or a title can have.
+
+**A folder is found by the counts of its statistics** (`sRoles` in
+`Stats`), which count the composite images and the components,
+hidden ones included, as the search finds them.
+
+### Alternatives
+
+**A third value for an image that is neither.** Rejected: it would be
+the value of nearly every picture, and the negation of the two says
+it.
+
+**A search for components that shows their composite images**, as any
+other search does for a hidden component. Rejected: it would mostly
+show the pictures that `is:composite` shows, and the hidden
+components could still not be listed.
+
+### Consequences
+
+- A panorama or a stack is found without knowing how its files are
+  named.
+- `is:component` shows pictures that browsing hides. A search that
+  combines a role with other terms shows them too, as one with a file
+  name does.
+- The statistics of a folder have one more set of counts, so the
+  repository cache has a new format again.

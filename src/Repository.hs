@@ -41,10 +41,13 @@ module Repository
   , MediaType(..)
   , ImageRange(..)
   , ImageRole(..)
+  , roleName
   , imageRange
   , compositeFirstComponent
   , isHiddenComponent
   , imagesShownFor
+  , displaySizeForImage
+  , imageShape
   , Image(..)
   , InodeInfo(..)
   , inodeFullName
@@ -89,6 +92,8 @@ module Repository
   , totalStatsCount
   , statusCount
   , typeCount
+  , shapeCount
+  , roleCount
   , sumStats
   , updateStatsWithPic
   , computeImagesStats
@@ -294,6 +299,14 @@ instance NFData ImageRole where
   rnf (CompositeOf r ns) = rnf r `seq` rnf ns
   rnf (ComponentOf ns)   = rnf ns
 
+-- | The name of the role of an image, without its links: none for
+-- an image that is neither a composite image nor a component. A
+-- composite image is one also when none of its components exist.
+roleName :: ImageRole -> Maybe RoleName
+roleName PlainImage        = Nothing
+roleName (CompositeOf _ _) = Just CompositeRole
+roleName (ComponentOf _)   = Just ComponentRole
+
 data Image = Image
     { imgName        :: !ImageName
     , imgParent      :: !ShortText
@@ -415,7 +428,8 @@ compositeFirstComponent images img = case imgRole img of
 -- show its composite images instead (see 'imagesShownFor'), folder
 -- covers are never one, and the preview rendering after a scan skips
 -- it; the statistics, the folder's image table and the image pages
--- list it as any image.
+-- list it as any image. Only the counts of shapes leave it out (see
+-- 'imageShape').
 isHiddenComponent :: Image -> Bool
 isHiddenComponent img = case imgRole img of
   ComponentOf _ -> null (imgJpegPath img)
@@ -429,6 +443,55 @@ imagesShownFor dir img = case imgRole img of
   ComponentOf composites | isHiddenComponent img ->
     mapMaybe (`Map.lookup` pdImages dir) (Data.Foldable.toList composites)
   _ -> [img]
+
+-- | The width and height at which a browser shows an image, if
+-- known: the dimensions of the file to view, swapped if its
+-- orientation turns it on its side. The image grid shows the previews
+-- directly, as images; the previews keep the orientation of the
+-- picture as metadata, and browsers apply it to an image they show.
+--
+-- This is only a good guess, good enough to lay out a page before the
+-- pictures load, and to tell the shape of a picture ('imageShape'):
+-- what is actually shown can be a preview embedded in a raw file, with
+-- its own dimensions and orientation. An image with only a movie has
+-- no file to view, so no known size.
+--
+-- Both dimensions are positive, so that the size has an aspect ratio.
+-- The exif reader already drops other values; this covers exif data
+-- not built by it (e.g. by hand, as tests do).
+displaySizeForImage :: Image -> Maybe (Int, Int)
+displaySizeForImage img = do
+  exif <- fileExif <$> fileToView img
+  width <- exifWidth exif
+  height <- exifHeight exif
+  guard $ width > 0 && height > 0
+  return $ if orientationTurnsSideways (exifOrientation exif)
+             then (height, width)
+             else (width, height)
+
+fileToView :: Image -> Maybe File
+fileToView img =
+  case imgJpegPath img of
+    f:_ -> Just f
+    []  -> imgRawPath img
+
+-- | The shape that browsing shows an image in, from its shown size
+-- ('displaySizeForImage'): a portrait is taller than wide, a
+-- landscape is wider than tall, and a square has both sides equal, to
+-- the pixel.
+--
+-- An image whose shown size isn't known has no shape, such as an
+-- image with only a movie. Neither has a hidden component
+-- ('isHiddenComponent'): browsing shows its composite images in its
+-- place, each with its own shape.
+imageShape :: Image -> Maybe ImageShape
+imageShape img
+  | isHiddenComponent img = Nothing
+  | otherwise             = shapeOf <$> displaySizeForImage img
+  where shapeOf (width, height) = case compare width height of
+          LT -> ShapePortrait
+          GT -> ShapeLandscape
+          EQ -> ShapeSquare
 
 imageTimeKey :: Image -> ImageTimeKey
 imageTimeKey img = (imageLocalDate img, imgName img)
@@ -770,6 +833,13 @@ data Stats = Stats
   , sByLens         :: !(Map SymbolizedItem (Occurrence LensInfo))
   , sPeople         :: !(Set SymbolizedItem)
   , sDateRange      :: !(Maybe DateRange)
+  , sShapes         :: !(Map ImageShape Int)
+    -- ^ The number of images of each shape (see 'imageShape'); a
+    -- shape that no image has is left out.
+  , sRoles          :: !(Map RoleName Int)
+    -- ^ The number of composite images and of components (see
+    -- 'roleName'), hidden components included; a role that no image
+    -- has is left out.
   } deriving (Show, Generic, Data)
 
 instance Store Stats
@@ -778,7 +848,9 @@ instance NFData Stats where
   rnf Stats{..} = rnf sByCamera  `seq`
                   rnf sByLens    `seq`
                   rnf sPeople    `seq`
-                  rnf sDateRange
+                  rnf sDateRange `seq`
+                  rnf sShapes    `seq`
+                  rnf sRoles
 
 data RepoStats = RepoStats
   { rsPicStats   :: !Stats
@@ -815,7 +887,9 @@ type SearchResults = (SearchResultsPics, Map (Day, ShortText) Image)
 
 -- | The empty (zero) stats.
 zeroStats :: Stats
-zeroStats = Stats 0 0 0 0 0 0 0 0 0 0 0 0 Map.empty Map.empty Set.empty Nothing
+zeroStats =
+  Stats 0 0 0 0 0 0 0 0 0 0 0 0 Map.empty Map.empty Set.empty Nothing Map.empty
+        Map.empty
 
 instance Default Stats where
   def = zeroStats
@@ -851,17 +925,31 @@ typeCount MediaImage   stats = sum [ statusCount s stats | s <- [minBound .. max
 typeCount MediaMovie   stats = sMovies stats
 typeCount MediaUnknown stats = sUntracked stats
 
+-- | The number of images of a shape in the statistics (see
+-- 'imageShape').
+shapeCount :: ImageShape -> Stats -> Int
+shapeCount shape = Map.findWithDefault 0 shape . sShapes
+
+-- | The number of images of a role in the statistics (see
+-- 'roleName').
+roleCount :: RoleName -> Stats -> Int
+roleCount role = Map.findWithDefault 0 role . sRoles
+
 sumStats :: Stats -> Stats -> Stats
-sumStats (Stats r1 s1 p1 h1 u1 m1 rs1 ps1 ss1 sd1 us1 ms1 sc1 sl1 sp1 sdr1)
-         (Stats r2 s2 p2 h2 u2 m2 rs2 ps2 ss2 sd2 us2 ms2 sc2 sl2 sp2 sdr2) =
+sumStats (Stats r1 s1 p1 h1 u1 m1 rs1 ps1 ss1 sd1 us1 ms1 sc1 sl1 sp1 sdr1
+                sh1 ro1)
+         (Stats r2 s2 p2 h2 u2 m2 rs2 ps2 ss2 sd2 us2 ms2 sc2 sl2 sp2 sdr2
+                sh2 ro2) =
   Stats (r1 + r2) (s1 + s2) (p1 + p2) (h1 + h2) (u1 + u2) (m1 + m2)
         (rs1 + rs2) (ps1 + ps2) (ss1 + ss2) (sd1 + sd2) (us1 + us2) (ms1 + ms2)
-        sc sl sp sdr
+        sc sl sp sdr sh ro
 
   where sc = Map.unionWith mappend sc1 sc2
         sl = Map.unionWith (<>) sl1 sl2
         sp = Set.union sp1 sp2
         sdr = mergeMinMaxPair sdr1 sdr2
+        sh = Map.unionWith (+) sh1 sh2
+        ro = Map.unionWith (+) ro1 ro2
 
 updateStatsWithPic :: Stats -> Image -> Stats
 updateStatsWithPic orig img =
@@ -911,6 +999,12 @@ updateStatsWithPic orig img =
       us = sum . map fileSize . imgUntracked $ img
       us' = sUntrackedSize orig + us
       people = sPeople stats `Set.union` exifPeople exif
+      shapes = case imageShape img of
+                 Nothing    -> sShapes orig
+                 Just shape -> Map.insertWith (+) shape 1 (sShapes orig)
+      roles = case roleName (imgRole img) of
+                Nothing   -> sRoles orig
+                Just role -> Map.insertWith (+) role 1 (sRoles orig)
   in stats { sRawSize = rs'
            , sProcSize = ps'
            , sStandaloneSize = ss'
@@ -921,6 +1015,8 @@ updateStatsWithPic orig img =
            , sByLens = Map.insertWith (<>) (liName lens) lensOcc (sByLens orig)
            , sPeople = people
            , sDateRange = mergeMinMaxPair (sDateRange orig) captureDate
+           , sShapes = shapes
+           , sRoles = roles
            }
 
 computeImagesStats :: (Foldable a) => a Image -> Stats
@@ -1199,4 +1295,4 @@ type CachedRepo = (CacheRevision, Config, StoredRepository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "t4QSAfEeab1PqkcuDWvzzXh-ZdI="
+repoCacheVersion = hashedVersionConfig "L2YHqPk7j1KqaVfu4RTChji0-Io="

@@ -109,7 +109,7 @@ getCurateR = do
   let RepoStats
         (Stats unprocessed standalone processed orphaned untracked movies
              rawsize procsize standalonesize sidecarsize untrksize moviesize
-             bycamera bylens _pplcnt daterange) fcm _ =
+             bycamera bylens _pplcnt daterange _shapes _roles) fcm _ =
           repoStats pics
       allpics = unprocessed + standalone + processed + movies
       totalsize = rawsize + procsize + standalonesize + sidecarsize + untrksize + moviesize

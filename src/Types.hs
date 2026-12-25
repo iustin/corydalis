@@ -44,6 +44,12 @@ module Types ( Config(..)
              , ImageStatus(..)
              , showImageStatus
              , parseImageStatus
+             , ImageShape(..)
+             , showImageShape
+             , parseImageShape
+             , RoleName(..)
+             , showRoleName
+             , parseRoleName
              , ImageName(..)
              , JSDiffTime(..)
              , UrlParams
@@ -479,6 +485,50 @@ parseImageStatus _             = Nothing
 instance PathPiece ImageStatus where
   toPathPiece = showImageStatus
   fromPathPiece = parseImageStatus
+
+-- | The shape that an image is shown in: taller than wide, wider
+-- than tall, or with both sides equal.
+data ImageShape = ShapePortrait
+                | ShapeLandscape
+                | ShapeSquare
+                  deriving (Show, Read, Eq, Ord, Enum, Bounded, Generic, Data)
+
+instance Store ImageShape
+
+instance NFData ImageShape where
+  rnf = rwhnf
+
+showImageShape :: ImageShape -> Text
+showImageShape ShapePortrait  = "portrait"
+showImageShape ShapeLandscape = "landscape"
+showImageShape ShapeSquare    = "square"
+
+parseImageShape :: Text -> Maybe ImageShape
+parseImageShape "portrait"  = Just ShapePortrait
+parseImageShape "landscape" = Just ShapeLandscape
+parseImageShape "square"    = Just ShapeSquare
+parseImageShape _           = Nothing
+
+-- | The role that an image can have with composite images: a
+-- composite image, or a component of one. It is the name of the role
+-- alone, without the links that 'Repository.ImageRole' holds.
+data RoleName = CompositeRole
+              | ComponentRole
+                deriving (Show, Read, Eq, Ord, Enum, Bounded, Generic, Data)
+
+instance Store RoleName
+
+instance NFData RoleName where
+  rnf = rwhnf
+
+showRoleName :: RoleName -> Text
+showRoleName CompositeRole = "composite"
+showRoleName ComponentRole = "component"
+
+parseRoleName :: Text -> Maybe RoleName
+parseRoleName "composite" = Just CompositeRole
+parseRoleName "component" = Just ComponentRole
+parseRoleName _           = Nothing
 
 -- | Newtype wrapper for image names.
 newtype ImageName = ImageName { unImageName :: ShortText }

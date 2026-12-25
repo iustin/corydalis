@@ -37,7 +37,6 @@ module Pics
   , ensureStorageFile
   , imageAtRes
   , movieToServe
-  , displaySizeForImage
   , viewableEnding
 #ifdef TEST
   , filePathModified
@@ -1047,33 +1046,3 @@ movieToServe logfn config img = try $
   case bestMovie img of
     Just f  -> f <$ ensureStorageFile logfn config f
     Nothing -> throwIO ImageNotViewable
-
--- | The width and height at which a browser shows an image, if
--- known: the dimensions of the file to view, swapped if its
--- orientation turns it on its side. The image grid shows the previews
--- directly, as images; the previews keep the orientation of the
--- picture as metadata, and browsers apply it to an image they show.
---
--- This is only a good guess, good enough to lay out a page before the
--- pictures load: what is actually shown can be a preview embedded in a
--- raw file, with its own dimensions and orientation. An image with
--- only a movie has no file to view, so no known size.
---
--- Both dimensions are positive, so that the size has an aspect ratio.
--- The exif reader already drops other values; this covers exif data
--- not built by it (e.g. by hand, as tests do).
-displaySizeForImage :: Image -> Maybe (Int, Int)
-displaySizeForImage img = do
-  exif <- fileExif <$> fileToView img
-  width <- exifWidth exif
-  height <- exifHeight exif
-  guard $ width > 0 && height > 0
-  return $ if orientationTurnsSideways (exifOrientation exif)
-             then (height, width)
-             else (width, height)
-
-fileToView :: Image -> Maybe File
-fileToView img =
-  case imgJpegPath img of
-    f:_ -> Just f
-    []  -> imgRawPath img
