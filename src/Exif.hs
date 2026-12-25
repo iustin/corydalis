@@ -43,6 +43,7 @@ module Exif ( Exif(..)
             , RawExif(rExifSrcFile, rExifRaw)
             , ERawExif
             , FailRExif(..)
+            , cameraName
             , exifFromRaw
             , parseExifs
             , exifLocalCreateDate
@@ -1031,6 +1032,13 @@ parseExifTime dateinfo =
         parse fmt = parseTimeM True defaultTimeLocale fmt dateinfo
         zoned (ZonedTime local zone) = ExifTime local (Just zone)
 
+-- | The name of a camera (see 'exifCamera'), from its model, if known,
+-- and its serial number.
+cameraName :: Maybe Text -> Text -> Text
+cameraName model serial =
+  case model of
+    Nothing  -> "#" <> serial
+    Just txt -> txt <> " (#" <> serial <> ")"
 
 exifFromRaw :: Config -> RawExif -> Exif
 exifFromRaw config RawExif{..} = flip evalState Set.empty $ do
@@ -1059,12 +1067,7 @@ exifFromRaw config RawExif{..} = flip evalState Set.empty $ do
                                     x:_ | x /= pPeople ->
                                           (dropPeople . dropIgnored) ks ++ e
                                     _ -> e) [] rExifHSubjects
-      exifCamera       = mkSymbolizedItem <$> maybe rExifModel
-                         (\s ->
-                             Just $ case rExifModel of
-                                      Nothing  -> "#" `Text.append` s
-                                      Just txt -> Text.concat [txt, " (#", s, ")"]
-                         ) rExifSerial
+      exifCamera       = mkSymbolizedItem <$> maybe rExifModel (Just . cameraName rExifModel) rExifSerial
       exifLens         = fromMaybe unknownLens rExifLens
       exifOrientation  = fromMaybe OrientationTopLeft rExifOrientation
       exifCreateDate   = rExifCreateDate

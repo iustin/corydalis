@@ -70,6 +70,12 @@ spec = parallel . withConfig $ do
     it "takes a movie's camera and lens from the pictures of its folder" $ \config -> do
       let dirs = dirsOf config [("f", [picture "a.nef" "1" lensA, picture "b.nef" "1" lensA, movie])]
       filledOf dirs "f" "m" `shouldBe` with body1 lensA
+    it "takes pictures of one serial number as one body, whatever their camera's name" $ \config -> do
+      -- As in an image whose model and serial number are from different files.
+      let mixed = (pictureExif "Model X" "1" lensA) { exifCamera = Just (mkSym "Model X") }
+          fill files = filledOf (dirsOf config [("f", files)]) "f" "m"
+      fill [("a.nef", mixed), movie] `shouldBe` with body1 lensA
+      fill [("a.nef", mixed), picture "b.nef" "1" lensA, movie] `shouldBe` with body1 lensA
     it "prefers the folder's body and lens to the library's" $ \config -> do
       let dirs = dirsOf config [ ("f", [picture "a.nef" "2" lensB, movie])
                                , ("g", [picture "a.nef" "1" lensA])
