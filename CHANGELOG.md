@@ -120,6 +120,9 @@
   the user manual). Its record, which replaces the raw dump at the
   bottom of the page, is also shown to visitors who are not logged in,
   with relative paths.
+- Movies and pictures from Nikon cameras show the time zone that the
+  camera's clock was set to, when the time itself is recorded without
+  one.
 - The pages show the files' times in the server's time zone, with its
   summer time, instead of always in UTC (see "Time zone" in the
   installation guide); the settings page shows that zone, and the

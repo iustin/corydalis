@@ -299,6 +299,29 @@ spec = parallel $ do
       dates created `shouldBe` Right [Just (at 8, Nothing)]
       dates (created <> creation) `shouldBe` Right [Just (at 10, Just 120)]
       dates (created <> creation <> original) `shouldBe` Right [Just (at 9, Nothing)]
+    it "works out the zone of a Nikon camera's clock" $ \config -> do
+      let zones date zone summer =
+            map (fmap (fmap timeZoneMinutes . etZone) . exifCreateDate . exifFromRaw config) . rights
+            <$> parseExifs ("[{\"SourceFile\": \"a.mov\", " <> date
+                            <> ", \"TimeZone\": {\"num\": 60, \"val\": \"" <> zone <> "\"}"
+                            <> summer <> "}]")
+          original = "\"DateTimeOriginal\": {\"val\": \"2020:07:02 09:00:00\"}"
+          savings value = ", \"DaylightSavings\": {\"num\": 1, \"val\": \"" <> value <> "\"}"
+      zones original "+01:00" (savings "Yes") `shouldBe` Right [Just (Just 120)]
+      zones original "+01:00" (savings "No") `shouldBe` Right [Just (Just 60)]
+      zones original "-08:00" (savings "Yes") `shouldBe` Right [Just (Just (-420))]
+      zones original "+05:45" (savings "No") `shouldBe` Right [Just (Just 345)]
+      -- Without Nikon's pair of fields: Canon's values, no field for
+      -- the summer time, and a zone in another form.
+      zones original "+01:00" (savings "On") `shouldBe` Right [Just Nothing]
+      zones original "+01:00" "" `shouldBe` Right [Just Nothing]
+      zones original "+01:00 (Somewhere)" (savings "No") `shouldBe` Right [Just Nothing]
+      -- The zone that the time itself has wins.
+      zones "\"SubSecDateTimeOriginal\": {\"val\": \"2020:07:02 09:00:00.5+09:00\"}"
+            "+01:00" (savings "No") `shouldBe` Right [Just (Just 540)]
+      -- Only the camera's own date is by its clock.
+      zones "\"CreateDate\": {\"val\": \"2020:07:02 09:00:00\"}"
+            "+01:00" (savings "No") `shouldBe` Right [Just Nothing]
     it "reports the errors from exiftool" $ \config ->
       parse config "[{\"SourceFile\": \"b.jpg\", \"Error\": {\"val\": \"File not found\"}}]"
         `shouldBe` Left "File not found"

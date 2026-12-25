@@ -302,6 +302,9 @@ field came from.
 The capture time is shown as the file gives it: with its time zone
 (its offset from UTC) if the file has one, else as the time on the
 camera's clock, with no zone, as many cameras don't record theirs.
+Nikon cameras record the zone apart from the time, as a time zone and
+whether summer time was on; the zone shown is the two together, so it
+is one hour off if summer time was left on by mistake.
 Pictures are ordered, and their days counted, by the time on the
 camera's clock, whatever its zone.
 
