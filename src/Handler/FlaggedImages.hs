@@ -80,7 +80,8 @@ data FlaggedDownload = FlaggedDownload
     -- ^ Their total size, as of the last scan.
   , fdLeftOut  :: !Int
     -- ^ How many of the flagged images are left out.
-  , fdTooBig   :: !Bool
+  , fdTooBig   :: !(Maybe Text)
+    -- ^ How much it is over the size limit, if so (see 'overLimit').
   , fdPossible :: !Bool
     -- ^ Whether it has files, and not too large ones.
   }
@@ -93,11 +94,21 @@ flaggedDownload settings scope name rows = FlaggedDownload
   , fdSize     = size
   , fdLeftOut  = length rows - length files
   , fdTooBig   = tooBig
-  , fdPossible = not (null files || tooBig)
+  , fdPossible = not (null files) && isNothing tooBig
   }
   where files = archiveFiles $ mapMaybe frImage rows
         size = sum $ map (fromIntegral . fileSize . snd) files
-        tooBig = size > appDownloadSizeLimit settings
+        tooBig = overLimit settings size
+
+-- | How much a download of the given size is over the limit, if it is.
+-- The difference is named, as sizes are shown rounded, and one just over
+-- the limit would look the same as the limit.
+overLimit :: AppSettings -> Integer -> Maybe Text
+overLimit settings size
+  | size > limit = Just . pack $
+      showBinary (size - limit) <> " over the limit of " <> showBinary limit
+  | otherwise    = Nothing
+  where limit = appDownloadSizeLimit settings
 
 -- | Whether images can be downloaded together: never on a public site,
 -- to keep the load of large downloads off it.
@@ -185,7 +196,6 @@ postFlaggedArchiveR scope = do
   let settings = appSettings app
       ctx = appContext app
       logfn = ctxLogger ctx
-      limit = appDownloadSizeLimit settings
   unless (downloadsAllowed settings) notFound
   files <- archiveFiles <$> flaggedImages scope
   when (null files) $
@@ -206,9 +216,9 @@ postFlaggedArchiveR scope = do
       bad -> problem <> " In all, " <> tshow bad <>
              " images can't be downloaded; the server's log names them."
   let size = sum $ map aeSize entries
-  when (size > limit) . refuse conflict409 $
-    "The images are too large to download together: they are over the " <>
-    "limit of " <> pack (showBinary limit) <> "."
+  forM_ (overLimit settings size) $ \tooBig ->
+    refuse conflict409 $
+      "The images are too large to download together: they are " <> tooBig <> "."
   let what = "of " <> counted (length entries) "flagged image" "flagged images" <>
              " (" <> pack (showBinary size) <> ") by user " <> tshow (userName user)
   $logInfo $ "Starting the download " <> what
