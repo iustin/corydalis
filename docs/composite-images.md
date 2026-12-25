@@ -159,14 +159,19 @@ its frames:
   anywhere, even negated or combined with other conditions. It shows
   the hidden components it finds, as any image: `filename:d_02` shows
   `d_02`, not the panorama it is part of, and `is:component` shows
-  the components, not their panoramas. As only the kind of condition
-  counts, a broad one such as `problem` alone (images without
-  problems) shows almost all hidden components.
+  the components, not their panoramas. `-is:composite` alone leaves
+  out the panoramas and shows their hidden frames: to see only the
+  images with no role, use `-is:composite -is:component`. As only
+  the kind of condition counts, a broad one such as `problem` alone
+  (images without problems) shows almost all hidden components.
 - A hidden component has no shape for a search: `is:landscape` finds
   the pictures that are shown as landscapes, so not a panorama in
   portrait shape whose hidden frames are landscapes. A negated shape
-  (`-is:portrait`) finds the hidden frames, which have no shape, and
-  so shows their panorama, whatever its shape.
+  (`-is:portrait`) finds every hidden frame, since none has a shape,
+  and so shows every composite image that has one, whatever its
+  shape. `-is:portrait -is:component` leaves them out: with a role
+  in it, the search shows the frames themselves, and `-is:component`
+  drops them (the components that are not hidden too).
 - A folder's cover is a hidden component only for such a search
   about the files: otherwise, a matching one gives its composite
   image instead. The preview rendering after a scan skips hidden

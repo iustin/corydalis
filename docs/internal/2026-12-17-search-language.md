@@ -1762,8 +1762,9 @@ and a search for pictures then skips the folders that have none.
 - The negation of a shape (`-is:portrait`) also finds what has no
   shape: a movie, a picture of unknown size and a hidden component.
   For a hidden component it shows the composite images, whatever
-  their shape, as every negated search does. So `-is:portrait` can
-  show a panorama in portrait shape.
+  their shape, as every negated search does. So `-is:portrait` shows
+  every composite image that has a hidden component, also one in
+  portrait shape. `-is:portrait -is:component` leaves them out.
 - The statistics of a folder have one more set of counts, so the
   repository cache has a new format.
 

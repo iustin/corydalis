@@ -615,12 +615,18 @@ The search atoms are:
   recorded; it has to be named (`shape:portrait` or `is:portrait`). A
   picture whose size isn't known has no shape. A movie without a
   picture has none either, nor has a component that browsing hides
-  (see [composite images](#composite-images))
+  (see [composite images](#composite-images)). So `-is:portrait`
+  finds every hidden component, and shows its composite image,
+  whatever the shape of that one: `-is:portrait -is:component`
+  leaves them out
 - role (set): composite or component, i.e. a
   [composite image](#composite-images) (a panorama, a stack) or an
   image that one is made of; it has to be named (`role:composite` or
-  `is:composite`). It shows the components that it finds, also those
-  that browsing hides
+  `is:composite`). A search that names a role anywhere, even
+  negated, shows the components that it finds, also those that
+  browsing hides: `-is:composite` alone shows the hidden components
+  of the composite images that it leaves out, and
+  `-is:composite -is:component` shows only the images with no role
 - flash-source: internal (or int), external (or ext), none, or any
   (or yes); a picture without flash information has no flash source
 - flash-mode (string): this is mostly descriptive
