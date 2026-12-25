@@ -24,8 +24,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 -- | Where an image's exif comes from: its files' exif (and, for a
 -- composite image, its first component's), the merge of them, and
 -- which of them each field was taken from, as the image page shows
--- them. Computed for one image when its page is asked for; the
--- repository keeps none of it (see 'Exif.mergeFileExifs').
+-- them; and which fields of a movie come from none of them, but from
+-- other images (see "Repository.Equipment"). Computed for one image
+-- when its page is asked for; the repository keeps none of it (see
+-- 'Exif.mergeFileExifs').
 module Handler.ExifSources
   ( SourceRole(..)
   , roleLabel
@@ -89,18 +91,26 @@ data ImageExifSources = ImageExifSources
     -- ^ The sources, in the order the merge prefers them (see
     -- 'Exif.filePreferenceOrder'), and the first component last.
   , iesExif    :: !Exif
-    -- ^ The image's exif, merged from them.
+    -- ^ The image's exif, merged from them (and for a movie, with the
+    -- camera and lens filled in).
   , iesNotes   :: ![(ExifField, ExifSource)]
     -- ^ Each field with the sources it was taken from, as the merge
     -- noted them (see 'Exif.mergeFileExifs'): one for most fields,
     -- each one adding to them for the people, keywords and warnings,
-    -- and none for a field no source has, or for the MIME type.
+    -- and none for a field no source has, for the MIME type, or for
+    -- a field filled in.
+  , iesFilledIn :: ![ExifField]
+    -- ^ The fields of a movie's camera and lens that were not taken
+    -- from its files, but filled in from other images (see
+    -- 'Repository.Equipment.fillEquipment').
   }
 
 -- | Merges an image's exif again, as the scan does, noting where each
 -- field comes from: from the image's files, and, for a composite
 -- image, from its first component among the given images (those of
--- its folder).
+-- its folder). What a movie's files don't say of its camera and lens
+-- depends on the whole library, so it is not worked out again, but
+-- taken from the movie's exif.
 imageExifSources :: Map ImageName Image -> Image -> ImageExifSources
 imageExifSources images img =
   let fromFile role file =
@@ -119,11 +129,21 @@ imageExifSources images img =
         case component of
           Just c  -> fillCompositeExifWith note c (srcExif c) merged
           Nothing -> return merged
+      -- The merged exif, with the fields that 'fillEquipment' fills in.
+      result
+        | imgType img == MediaMovie =
+            exif { exifCamera = exifCamera (imgExif img)
+                 , exifSerial = exifSerial (imgExif img)
+                 , exifLens   = exifLens (imgExif img) }
+        | otherwise = exif
+      filledIn = [ field | field <- [minBound .. maxBound]
+                         , fieldText field result /= fieldText field exif ]
   in ImageExifSources
        { iesSources = filePreferenceOrder raw sidecar processed masterMovie movies ++
                       maybeToList component
-       , iesExif = exif
-       , iesNotes = notes
+       , iesExif = result
+       , iesNotes = filter ((`notElem` filledIn) . fst) notes
+       , iesFilledIn = filledIn
        }
 
 -- | The sources that the given fields were taken from, in the order of
@@ -145,6 +165,9 @@ data FieldRow = FieldRow
     -- composite image only takes some fields from its component (see
     -- 'Exif.fillCompositeExif'): the component's other values are
     -- there, but not taken.
+  , frFilledIn :: !Bool
+    -- ^ Whether the image's value was filled in from other images (see
+    -- 'iesFilledIn').
   }
 
 -- | The rows comparing each field of an image's exif between its
@@ -155,6 +178,7 @@ fieldRows ImageExifSources{..} =
              , frResult = fieldText field iesExif
              , frFrom = [ source | (f, source) <- iesNotes, f == field ]
              , frCells = [ (source, fieldText field (srcExif source)) | source <- iesSources ]
+             , frFilledIn = field `elem` iesFilledIn
              }
   | field <- [minBound .. maxBound] ]
 
@@ -162,7 +186,9 @@ fieldRows ImageExifSources{..} =
 -- page shows first to the last. 'GroupInNone' stays last: the page only
 -- names its fields, after the groups.
 data RowGroup
-  = GroupDiffer
+  = GroupFilledIn
+    -- ^ The image's value is from other images, not from the sources.
+  | GroupDiffer
     -- ^ The sources have different values.
   | GroupMissingInSome
     -- ^ The sources that have a value agree, but some have none.
@@ -178,6 +204,7 @@ data RowGroup
 -- counts only if the composite image took it.
 rowGroup :: FieldRow -> RowGroup
 rowGroup FieldRow{..}
+  | frFilledIn = GroupFilledIn
   | frField == FieldMimeType = GroupNotMerged
   | otherwise =
       case catMaybes counted of

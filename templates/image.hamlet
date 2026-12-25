@@ -22,6 +22,8 @@
                     <span .no-value>none
                   $forall source <- sourcesOf row
                     <span .source-tag title="#{srcName source}">#{roleLabel (srcRole source)}
+                  $if isFilledIn row
+                    <span .source-tag title="Not in the movie's files, but taken from pictures of the same camera model">Worked out
 
     $if isJust compositeRange || not (null coveringShown)
       <table .table .key-fields>

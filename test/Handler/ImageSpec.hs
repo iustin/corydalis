@@ -32,6 +32,7 @@ import           Handler.Image   (getImageMetadataR, getImageR,
                                   getImageRecordR)
 import           Repository      (File (..), Image (..), PicDir (pdImages),
                                   mkImage)
+import           Repository.Equipment (fillEquipment)
 import           System.FilePath (takeDirectory)
 import           Utils.Timestamp (Timestamp (..))
 
@@ -387,6 +388,32 @@ spec = parallel $ withApp $ do
       -- file's values "the same in all files".
       htmlAnyContain ".compare-group" "In the file"
       htmlNoneContain ".compare-group" "Same in all files"
+    it "say which of a movie's fields come from other pictures" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let lens = unknownLens { liName = mkSym "Lens A", liSpec = mkSym zoomSpec }
+      injectImages . toList . pdImages $
+        scannedFolder config "f" [("a.nef", pictureExif "Model X" "1" lens), ("m.mov", movieExif)]
+      changeFolders fillEquipment
+      login
+      get $ ImageR "f" "m"
+      statusIs 200
+      htmlAnyContain ".key-fields a" "Model X (#1)"
+      htmlAnyContain ".key-fields a" "Lens A"
+      -- On the camera and on the lens.
+      htmlCount ".source-tag" 2
+      htmlAllContain ".source-tag" "Worked out"
+      get $ ImageMetadataR "f" "m"
+      statusIs 200
+      htmlAnyContain ".compare-group" "Worked out from other pictures (3)"
+      htmlCount ".filled-in-note" 1
+      htmlNoneContain ".in-no-file" "camera serial"
+      -- A picture names its own.
+      get $ ImageR "f" "a"
+      statusIs 200
+      htmlCount ".source-tag" 0
+      get $ ImageMetadataR "f" "a"
+      statusIs 200
+      htmlCount ".filled-in-note" 0
     it "count each file's tags on the fields it gave" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages (toList (pdImages (mixedExifFolder config)))

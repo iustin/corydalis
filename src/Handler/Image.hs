@@ -290,6 +290,7 @@ getImageR folder iname = do
       sourcesOf row
         | length (iesSources ipSources) > 1 = sourcesOfFields ipSources (krFields row)
         | otherwise = []
+      isFilledIn row = any (`elem` iesFilledIn ipSources) (krFields row)
       preview
         | imgType img == MediaUnknown = Nothing
         | otherwise = Just $ previewAttrs config renderer img
@@ -373,6 +374,7 @@ compareRow several FieldRow{..} =
 -- | How a group of the comparison is titled, given whether there are
 -- several files (with one, all its values are "the same").
 groupTitle :: Bool -> RowGroup -> Text
+groupTitle _ GroupFilledIn          = "Worked out from other pictures"
 groupTitle _ GroupDiffer            = "Differ between files"
 groupTitle _ GroupMissingInSome     = "Missing in some files"
 groupTitle True GroupSameInAll      = "Same in all files"
@@ -401,6 +403,7 @@ getImageMetadataR folder iname = do
                | row <- rows, rowGroup row == GroupInNone ]
       columns = 2 + length sources
       isComposite = any ((== RoleComponent) . srcRole) sources
+      hasFilledIn = not (null (iesFilledIn ipSources))
   defaultLayout $ do
     imageHead ImageMetadata page
     $(widgetFile "imagemetadata")

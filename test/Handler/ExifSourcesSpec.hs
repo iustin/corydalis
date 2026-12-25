@@ -28,6 +28,7 @@ import qualified Data.Map.Strict     as Map
 import           Exif
 import           Handler.ExifSources
 import           Repository
+import           Repository.Equipment (fillEquipment)
 import           TestImport
 
 -- | The role and name of each source.
@@ -82,6 +83,24 @@ spec = parallel $ do
       map srcRole (iesSources (imageExifSources images (images Map.! "d_01")))
         `shouldBe` [RoleRaw]
 
+    it "tells what a movie's camera and lens were filled in with" $ \config -> do
+      let lens = LensInfo (mkSym "Lens A") (mkSym zoomSpec) Nothing Nothing (Just (mkSym "7"))
+          folder = scannedFolder config "f"
+                     [("a.nef", pictureExif "Model X" "1" lens), ("m.mov", movieExif)]
+          images = maybe Map.empty pdImages (Map.lookup "f" (fillEquipment (Map.singleton "f" folder)))
+          ies = imageExifSources images (images Map.! "m")
+          filledIn = [FieldCamera, FieldSerial, FieldLensName, FieldLensSerial]
+          row = rowOf ies FieldSerial
+      iesExif ies `shouldBe` imgExif (images Map.! "m")
+      iesFilledIn ies `shouldBe` filledIn
+      -- They come from none of its files, unlike the others.
+      concatMap (takenFrom ies) filledIn `shouldBe` []
+      takenFrom ies FieldModel `shouldBe` [(RoleMasterMovie, "m.mov")]
+      (frResult row, map snd (frCells row)) `shouldBe` (Just "1", [Nothing])
+      map (rowGroup . rowOf ies) [FieldSerial, FieldLensName, FieldModel]
+        `shouldBe` [GroupFilledIn, GroupFilledIn, GroupSameInAll]
+      iesFilledIn (imageExifSources images (images Map.! "a")) `shouldBe` []
+
   withConfig $ describe "rowGroup" $ do
     it "groups the fields by how they compare between the files" $ \config -> do
       let images = pdImages (mixedExifFolder config)
@@ -102,19 +121,19 @@ spec = parallel $ do
       let component = ExifSource RoleComponent "c" Nothing def { exifISO = Just 100 }
           file = ExifSource RoleProcessed "f.jpg" Nothing def
           row from = FieldRow FieldISO (Just "100") from
-                       [(file, Nothing), (component, Just "100")]
+                       [(file, Nothing), (component, Just "100")] False
       map (rowGroup . row) [[], [component]] `shouldBe` [GroupInNone, GroupMissingInSome]
 
   describe "the rows" $ do
     it "show the result and each source's value" $ do
       let raw = ExifSource RoleRaw "a.nef" Nothing def { exifCity = Just (mkSym "C1") }
           jpeg = ExifSource RoleProcessed "a.jpg" Nothing def { exifCity = Just (mkSym "C2") }
-          ies = ImageExifSources [raw, jpeg] (srcExif raw) [(FieldCity, raw)]
+          ies = ImageExifSources [raw, jpeg] (srcExif raw) [(FieldCity, raw)] []
           row = rowOf ies FieldCity
       (frResult row, roleNames (frFrom row), map snd (frCells row))
         `shouldBe` (Just "C1", [(RoleRaw, "a.nef")], [Just "C1", Just "C2"])
     it "are one per field, in their order" $
-      map frField (fieldRows (ImageExifSources [] def []))
+      map frField (fieldRows (ImageExifSources [] def [] []))
         `shouldBe` [minBound .. maxBound]
 
   describe "fieldText" $ do
