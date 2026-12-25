@@ -49,8 +49,15 @@ extra-deps:
   # LTS.
   - git: https://github.com/iustin/haskell-symbolize.git
     commit: bf4b418b93203b39776b975bd89bf6133a5c7bd8
+  # Not released on Hackage yet; use the release once there is one.
+  - git: https://github.com/iustin/zip-writer.git
+    commit: 8888821410e66d77b55442865e83d9b56f2bec8a
 # Override default flag values for local packages and extra-deps
-flags: {}
+flags:
+  # zip-writer computes its checksums with this package, which finds
+  # zlib without pkg-config, so that building doesn't need that too.
+  digest:
+    pkg-config: false
 
 # Extra package databases containing global packages
 extra-package-dbs: []

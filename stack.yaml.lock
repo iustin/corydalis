@@ -22,6 +22,17 @@ packages:
   original:
     commit: bf4b418b93203b39776b975bd89bf6133a5c7bd8
     git: https://github.com/iustin/haskell-symbolize.git
+- completed:
+    commit: 8888821410e66d77b55442865e83d9b56f2bec8a
+    git: https://github.com/iustin/zip-writer.git
+    name: zip-writer
+    pantry-tree:
+      sha256: 688c051a03a4b631e8a6f1653b565ed575639bc9e2655b3a2d82bed9d36d9447
+      size: 1111
+    version: 0.1.0.0
+  original:
+    commit: 8888821410e66d77b55442865e83d9b56f2bec8a
+    git: https://github.com/iustin/zip-writer.git
 snapshots:
 - completed:
     sha256: 54d96d7f7b73fac39a82d73c3211c3436065cfdfa045061ffcadcf881bc40a07

@@ -38,6 +38,7 @@ module Pics
   , imageAtRes
   , imageJpegFile
   , movieToServe
+  , openRegularFile
   , displaySizeForImage
   , viewableEnding
 #ifdef TEST
@@ -392,7 +393,7 @@ openRegularFile path = mask_ $ do
   fd <- openFd path ReadOnly defaultFileFlags { nonBlock = True, cloexec = True }
   (do status <- getFdStatus fd
       unless (isRegularFile status) . throwIO . ImageError $
-        sformat ("Cannot read the image to scale: " % string % " is not a regular file") path
+        sformat (string % " is not a regular file.") path
       fdToHandle fd) `onException` closeFd fd
 
 -- | The kinds of previews built by convert, both JPEG images scaled

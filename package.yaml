@@ -125,6 +125,7 @@ dependencies:
   - yesod-core
   - yesod-form
   - yesod-static
+  - zip-writer
 
 # The library contains all of our application code. The executable
 # defined below is just a thin wrapper.
@@ -174,6 +175,7 @@ library:
     - Indexer.DateValue
     - Model
     - Pics
+    - PictureArchive
     - Repository
     - Repository.Build
     - Repository.Encoding
