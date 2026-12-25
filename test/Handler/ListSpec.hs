@@ -196,6 +196,19 @@ spec = parallel $ withApp $ do
         let row = "#itemlist td[data-sort=" ++ tshow pos ++ "]"
         htmlAllContain row name
         htmlCount (row ++ " a[href$=?q=on%3A" ++ search ++ "]") 2
+  it "lists the shapes that pictures have, each with its search" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    injectImages
+      [ exifImage config "shapes" name $ \e ->
+          e { exifWidth = Just width, exifHeight = Just height }
+      | (name, width, height) <-
+          [("a", 600, 400), ("b", 400, 600), ("c", 300, 200 :: Int)] ]
+    login
+    checkRoute $ ListItemsR TShape
+    htmlCount "#itemlist a[href$=?q=shape%3Alandscape]" 2
+    htmlCount "#itemlist a[href$=?q=shape%3Aportrait]" 2
+    -- No picture is a square, so the list has no row for it.
+    htmlCount "#itemlist a[href*=square]" 0
   it "sorts names by the table's own order" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages

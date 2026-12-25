@@ -63,6 +63,7 @@ const PAGES = [
     'f-stops',
     'iso',
     'focal-length',
+    'shapes',
   ].map((s) => `/list/${s}`),
 ];
 

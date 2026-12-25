@@ -66,13 +66,13 @@ instance Arbitrary FolderClass where
 missingAtomSymbols :: [Symbol]
 missingAtomSymbols =
   filter (`notElem` [ TFolder, TFileName, TStatus, TFClass, TPplCnt, TKwdCnt
-                    , TEventKind ])
+                    , TShape, TEventKind ])
          [minBound .. maxBound]
 
 -- | Values to build atoms from: each symbol reads at least one.
 symbolValues :: [Text]
 symbolValues = [ "x", "1", "2..3", "f/2.8", "winter", "movie", "processed", "raw"
-               , "none", "birthday", "2019-06", "june-15" ]
+               , "none", "birthday", "2019-06", "june-15", "portrait" ]
 
 -- | Checks that a search is in its canonical form already: built
 -- again from its terms, it is the same.
@@ -105,6 +105,21 @@ mkImg name parent exif =
         , imgRole = PlainImage
         , imgFlags = def
         }
+
+-- | A file with its width, height and orientation set, which
+-- 'imageShape' reads.
+sizedFile :: Int -> Int -> Orientation -> File -> File
+sizedFile width height orientation file =
+  file { fileExif = (fileExif file) { exifWidth = Just width
+                                    , exifHeight = Just height
+                                    , exifOrientation = orientation } }
+
+-- | A picture whose file is of a width and a height, upright.
+sizedImg :: Text -> ShortText -> Int -> Int -> Image
+sizedImg name parent width height =
+  let img = mkImg name parent def
+  in img { imgJpegPath = map (sizedFile width height OrientationTopLeft)
+                             (imgJpegPath img) }
 
 -- | The texts of the exif fields that folders search through their
 -- statistics, from a small pool, so that pictures share values.
@@ -376,8 +391,8 @@ genWarningsExif = do
   return def { exifWarning = Set.fromList (map TS.fromText warnings) }
 
 -- | A folder of a name, of pictures with exifs of 'genSearchExif', of
--- any type and status, with any event, and with or without untracked
--- files.
+-- any type and status, of any shape or of none, with any event, and
+-- with or without untracked files.
 genSearchFolder :: ShortText -> Gen PicDir
 genSearchFolder name = do
   dir <- genNamedFolder name genSearchExif
@@ -389,7 +404,13 @@ genSearchFolder name = do
   where withAnyKind img = do
           mediaType <- elements [MediaUnknown, MediaImage, MediaMovie]
           status <- elements [minBound .. maxBound]
-          return img { imgType = mediaType, imgStatus = status }
+          withSize <- elements
+            [ id, sizedFile 600 400 OrientationTopLeft
+            , sizedFile 400 600 OrientationTopLeft
+            , sizedFile 500 500 OrientationTopLeft
+            , sizedFile 600 400 OrientationRightTop ]
+          return img { imgType = mediaType, imgStatus = status
+                     , imgJpegPath = map withSize (imgJpegPath img) }
 
 -- | A search of terms of most symbols, combined in any way.
 genSearchAtom :: Gen Atom
@@ -409,6 +430,7 @@ genSearchTerm = oneof $
      , EventKind <$> elements kindOps
      , PhysicalFocalLength <$> genNumOp (svReal pooledValues)
      , Status <$> elements [minBound .. maxBound]
+     , Shape <$> elements [minBound .. maxBound]
      -- A problem is found by its name, which the warning alone is
      -- not: "bad" finds nothing.
      , Problem <$> oneof [ OpEqual <$> elements ["exif: bad", "exif: truncated", "bad"]
@@ -717,6 +739,7 @@ spec = parallel $ do
                 TFClass    -> FClass FolderRaw
                 TPplCnt    -> PplCnt (OpEq 1)
                 TKwdCnt    -> KwdCnt (OpEq 1)
+                TShape     -> Shape ShapePortrait
                 TEventKind -> EventKind (KindIs BirthdayEvent)
                 _          -> error ("no atom for " <> show s)
         atomSymbols atom `shouldBe` [s]
@@ -1268,6 +1291,10 @@ spec = parallel $ do
       namedAtom "status" "orphaned" `shouldBe` Just (Status ImageOrphaned)
       namedAtom "status" "unprocessed" `shouldBe` Just (Status ImageUnprocessed)
       namedAtom "status" "processed" `shouldBe` Just (Status ImageProcessed)
+      namedAtom "shape" "portrait" `shouldBe` Just (Shape ShapePortrait)
+      namedAtom "shape" "landscape" `shouldBe` Just (Shape ShapeLandscape)
+      namedAtom "shape" "square" `shouldBe` Just (Shape ShapeSquare)
+      namedAtom "shape" "round" `shouldBe` Nothing
       namedAtom "folder-class" "empty" `shouldBe` Just (FClass FolderEmpty)
       namedAtom "folder-class" "mixed" `shouldBe` Just (FClass FolderMixed)
       namedAtom "rating" "4" `shouldBe` Just (Rating (OpEq 4))
@@ -1464,7 +1491,7 @@ spec = parallel $ do
         [ TEveryYear, TFStop, TShutterSpeed, TIso, TFocalLength
         , TPhysicalFocalLength
         , TProblem, TType, TFileName, TStatus, TFClass, TRating, TPplCnt, TKwdCnt
-        , TFlashSrc, TFlashMode, TMegapixels ]
+        , TFlashSrc, TFlashMode, TMegapixels, TShape ]
 
     it "reports atomFindsFiles for events and combinators" $ do
       atomFindsFiles (Event (OpEqual "x")) `shouldBe` False
@@ -1638,6 +1665,23 @@ spec = parallel $ do
       imageSearchFunction (FlashSrc FlashAny) onePersonImg `shouldBe` True
       imageSearchFunction (FlashSrc FlashUnknown) noFlashImg `shouldBe` False
 
+    it "finds a picture by the shape that it is shown in" $ do
+      let wide = sizedImg "w.jpg" "f" 600 400
+          tall = sizedImg "t.jpg" "f" 400 600
+          sameSides = sizedImg "s.jpg" "f" 500 500
+          turned = wide { imgJpegPath = map (sizedFile 600 400 OrientationRightTop)
+                                            (imgJpegPath wide) }
+          shapesOf img =
+            filter (\s -> imageSearchFunction (Shape s) img) [minBound .. maxBound]
+      shapesOf wide `shouldBe` [ShapeLandscape]
+      shapesOf tall `shouldBe` [ShapePortrait]
+      shapesOf sameSides `shouldBe` [ShapeSquare]
+      shapesOf turned `shouldBe` [ShapePortrait]
+      -- The size of its file isn't known.
+      shapesOf blankImg `shouldBe` []
+      imageSearchFunction (Not (Shape ShapePortrait)) wide `shouldBe` True
+      imageSearchFunction (Not (Shape ShapePortrait)) blankImg `shouldBe` True
+
     it "classifies weekend dates" $ do
       let sat = mkImg "sat.jpg" "w" (withDate 2020 7 18 def)
           sun = mkImg "sun.jpg" "w" (withDate 2020 7 19 def)
@@ -1670,10 +1714,11 @@ spec = parallel $ do
                        , Problem . OpFuzzy . makeFuzzy . TS.toText <$> value
                        , return (Problem OpMissing) ]) $ \atom ->
            folderSearchFunction atom dir `shouldBe` any (imageSearchFunction atom) (pdImages dir)
-    prop "finds a folder by type, status or problem exactly when one of its pictures matches" $
+    prop "finds a folder by type, status, shape or problem exactly when one of its pictures matches" $
       withMaxSuccess 500 $
       forAll (genSearchFolder "a") $ \dir ->
-      forAll (genSearchTerm `suchThat` (any (`elem` [TType, TStatus, TProblem]) . atomSymbols)) $ \atom ->
+      forAll (genSearchTerm `suchThat`
+                (any (`elem` [TType, TStatus, TShape, TProblem]) . atomSymbols)) $ \atom ->
         -- A folder is also of unknown type for its untracked files.
         folderSearchFunction atom dir `shouldBe`
           (atom == Type MediaUnknown && not (null (pdUntracked dir)))
@@ -1870,6 +1915,10 @@ spec = parallel $ do
       folderSearchFunction (Folder (OpEqual "spain")) spainDir `shouldBe` True
       folderSearchFunction (FileName (OpEqual "rich.jpg")) spainDir `shouldBe` True
       folderSearchFunction (Status ImageStandalone) spainDir `shouldBe` True
+      let shapedDir = picDirWith "f" [sizedImg "w.jpg" "f" 600 400, mkImg "x.jpg" "f" def]
+      folderSearchFunction (Shape ShapeLandscape) shapedDir `shouldBe` True
+      folderSearchFunction (Shape ShapePortrait) shapedDir `shouldBe` False
+      folderSearchFunction (Shape ShapeSquare) spainDir `shouldBe` False
       folderSearchFunction (FClass FolderStandalone) spainDir `shouldBe` True
       folderSearchFunction (FClass FolderEmpty) (createTestPicDir "empty") `shouldBe` True
       folderSearchFunction (Rating (OpEq 4)) spainDir `shouldBe` True
@@ -2171,6 +2220,20 @@ spec = parallel $ do
         in List.sort [ (k, c) | (Just k, _, _, c) <- getAtoms TStatus (testRepo dirs) ] ===
              List.sort [ (showImageStatus s, fromIntegral (found s))
                        | s <- [minBound .. maxBound], found s > 0 ]
+    prop "counts the pictures of each shape that its search shows, and no shape without any" $
+      forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
+        let repo = testRepo dirs
+            shown shape = Map.size (fst (buildImageMap (Shape shape) repo))
+        in [ (k, c) | (Just k, _, _, c) <- getAtoms TShape repo ] ===
+             [ (showImageShape s, fromIntegral (shown s))
+             | s <- [minBound .. maxBound], shown s > 0 ]
+    it "lists the shapes that pictures have, each with its count" $ do
+      let repo = testRepo
+            [ picDirWith "f" [ sizedImg "a" "f" 600 400, sizedImg "b" "f" 400 600
+                             , sizedImg "c" "f" 30 20, mkImg "d" "f" def ] ]
+      getAtoms TShape repo `shouldBe`
+        [ (Just "portrait", Just "portrait", "", 1)
+        , (Just "landscape", Just "landscape", "", 2) ]
     it "lists the focal lengths by the classes of lenses, each with its search and note" $ do
       let img n fl35 = mkImg n "f" def { exifFL35mm = fl35, exifFocalLength = Just 10 }
           repo = testRepo [picDirWith "f"
@@ -2394,6 +2457,32 @@ spec = parallel $ do
       -- Even a negated one: the composite image doesn't match (it has
       -- no ISO value), but its hidden components do.
       found config (Not (Iso OpNa)) `shouldMatchList` ["d_01-03", "d_02"]
+    it "finds by shape the pictures as they are shown, not the hidden components" $ \config -> do
+      -- Two landscapes, and the portrait made of them. In the second
+      -- folder, d_02 has its own output, so it is shown too.
+      let sizedExif w h = Right def { exifWidth = Just w, exifHeight = Just h }
+          cache = Map.fromList
+            [ ("d_01.nef", sizedExif 600 400), ("d_02.nef", sizedExif 600 400)
+            , ("d_02.jpg", sizedExif 300 200), ("d_01-02.jpg", sizedExif 600 750) ]
+          hiding = compositeFolderWith cache config
+                     [[("d_01.nef", 10), ("d_02.nef", 10)]] [[("d_01-02.jpg", 50)]]
+          showing = compositeFolderWith cache config
+                      [[("d_01.nef", 10), ("d_02.nef", 10)]]
+                      [[("d_01-02.jpg", 50), ("d_02.jpg", 5)]]
+          found' dir atom =
+            map imgName . Map.elems . fst $ buildImageMap atom (testRepo [dir])
+          names dir = found' dir . Shape
+      names hiding ShapePortrait `shouldBe` ["d_01-02"]
+      names hiding ShapeLandscape `shouldBe` []
+      folderSearchFunction (Shape ShapeLandscape) hiding `shouldBe` False
+      names showing ShapePortrait `shouldBe` ["d_01-02"]
+      names showing ShapeLandscape `shouldBe` ["d_02"]
+      folderSearchFunction (Shape ShapeLandscape) showing `shouldBe` True
+      -- The negation of a shape finds the hidden components, which
+      -- have none, and shows their composite image, whatever its
+      -- shape: here the portrait, for what is no portrait.
+      found' hiding (Not (Shape ShapePortrait)) `shouldBe` ["d_01-02"]
+      found' showing (Not (Shape ShapePortrait)) `shouldMatchList` ["d_01-02", "d_02"]
     it "shows the hidden components found by a search about the files" $ \config -> do
       found config (FileName (OpEqual "d_01")) `shouldBe` ["d_01"]
       found config (Any [FileName (OpEqual "d_01"), FileName (OpEqual "d_03")])

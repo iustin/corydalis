@@ -183,6 +183,17 @@ handlerSpec = parallel $ withApp $ do
       leadsTo [("q", "year:2015")] "folders/covers?q=year%3A2015"
       leadsTo [("q", "year:2015 country=Spain")]
         "folders/covers?q=year%3A2015%20country%3DSpain"
+    it "is the pictures of a shape, for a search by shape" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages
+        [ exifImage config "shapes" name $ \e ->
+            e { exifWidth = Just width, exifHeight = Just height }
+        | (name, width, height) <- [("wide", 600, 400), ("tall", 400, 600 :: Int)] ]
+      login
+      leadsTo [("q", "is:portrait")] "images/grid/0?q=shape%3Aportrait"
+      followRedirectOK
+      bodyContains "/view/shapes/tall?q=shape%3Aportrait\""
+      bodyNotContains "/view/shapes/wide"
     it "is pictures for a search with a term about the shot" $ do
       login
       leadsTo [("q", "person=Ann")] "images/grid/0?q=person%3DAnn"

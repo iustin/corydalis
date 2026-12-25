@@ -173,6 +173,7 @@ data Symbol = TCountry
             | TFlashSrc
             | TFlashMode
             | TMegapixels
+            | TShape
             | TEvent
             | TEventKind
             deriving (Enum, Bounded, Show, Read, Eq)
@@ -284,14 +285,15 @@ data SymbolDef = SymbolDef
     -- (the long name of a month is searched by the month already,
     -- and a short one, such as @mar@, is seldom meant as a month),
     -- and the technical fields (problems, types, file names, status,
-    -- folder classes, flash), whose values a word meant for a place
-    -- or a keyword would match.
+    -- folder classes, flash, shapes), whose values a word meant for a
+    -- place or a keyword would match.
   , sdAtoms      :: !AtomBuilder
     -- ^ How the symbol's atoms are built from the text of a value.
   , sdMissing    :: !(Maybe (Atom, Text))
     -- ^ The atom for a missing value of the symbol, and the words of
     -- the list of the symbol's values for what has none; nothing if
-    -- the symbol always has a value (e.g. the folder of a picture).
+    -- the symbol always has a value (e.g. the folder of a picture),
+    -- or if no search is for what has none (e.g. the shape).
   }
 
 -- | The definition of each symbol. A function with one equation per
@@ -755,6 +757,22 @@ symbolDef TMegapixels = SymbolDef
   , sdAtoms      = NumberAtoms parseMegapixelQuery Megapixels
   , sdMissing    = Just (Megapixels OpNa, "with an unknown megapixel count")
   }
+symbolDef TShape = SymbolDef
+  { sdName       = "shape"
+  , sdPathPiece  = "shapes"
+  , sdPlural     = "shapes"
+  , sdHeading    = "Shapes"
+  , sdSearchBy   = "portrait, landscape or square"
+  , sdFindsFiles = True
+  , sdAsFolders  = False
+  , sdOrdered    = False
+  , sdNamedOnly  = True
+  , sdAtoms      = ChoiceAtoms (map showImageShape [minBound .. maxBound])
+                     parseImageShape Shape
+  -- What has no shape is a movie, a picture of unknown size or a
+  -- hidden component: no one search is for the three.
+  , sdMissing    = Nothing
+  }
 symbolDef TEvent = SymbolDef
   { sdName       = "event"
   , sdPathPiece  = "events"
@@ -1153,6 +1171,12 @@ folderSearchFunction (FlashMode m) =
 folderSearchFunction (Megapixels m) =
   megapixelStatsSearch m . gExifMegapixels . pdExif
 
+-- A folder has pictures of a shape when its count of that shape is
+-- above zero. The count and the search of the pictures both go by
+-- 'Repository.imageShape', so they agree.
+folderSearchFunction (Shape s) =
+  (> 0) . shapeCount s . pdStats
+
 folderSearchFunction (Event e) = matchDeclaredEvent e . pdEvent
 folderSearchFunction (EventKind op) = declaresKind op . pdEvent
 
@@ -1279,6 +1303,9 @@ imageSearchFunction (FlashMode m) =
 imageSearchFunction (Megapixels m) =
   evalMegapixels m . (exifMegapixels >=> megapixelCount) . imgExif
 
+imageSearchFunction (Shape s) =
+  (== Just s) . imageShape
+
 -- Not implemented yet, see docs/todo.md.
 imageSearchFunction (Event _) = const False
 imageSearchFunction (EventKind _) = const False
@@ -1346,6 +1373,7 @@ atomParts (KwdCnt v)               = SymbolValue TKwdCnt v
 atomParts (FlashSrc v)             = SymbolValue TFlashSrc v
 atomParts (FlashMode v)            = SymbolValue TFlashMode v
 atomParts (Megapixels v)           = SymbolValue TMegapixels v
+atomParts (Shape v)                = SymbolValue TShape v
 atomParts (Event v)                = SymbolValue TEvent v
 atomParts (EventKind v)            = SymbolValue TEventKind v
 atomParts (Not a)   = Negated a
@@ -1505,6 +1533,7 @@ getAtoms TKwdCnt       = gaBuilder (sformat int) (formatZeroOneMore "keyword" "k
 getAtoms TFlashSrc     = gaBuilder showFlash formatFlashSource . flashStats
 getAtoms TFlashMode    = symBuilder . gExifFlashMode . repoExif
 getAtoms TMegapixels   = stepGroupBuilder megapixelGroup . gExifMegapixels . repoExif
+getAtoms TShape        = simpleBuilder showImageShape . shapeStats
 getAtoms TEvent        = stBuilder . eventStats
 getAtoms TEventKind = simpleBuilder eventKindKeyword . eventKindStats
 
@@ -1523,6 +1552,12 @@ typeStats (rsPicStats . repoStats -> stats) =
 statusStats :: Repository -> NameStats Text
 statusStats (rsPicStats . repoStats -> stats) =
   countedStats [ (showImageStatus s, statusCount s stats) | s <- [minBound .. maxBound] ]
+
+-- | Gets shape statistics from repository statistics (see
+-- 'shapeCount').
+shapeStats :: Repository -> NameStats ImageShape
+shapeStats (rsPicStats . repoStats -> stats) =
+  countedStats [ (s, shapeCount s stats) | s <- [minBound .. maxBound] ]
 
 fClassStats :: Repository -> NameStats Text
 fClassStats =
@@ -1886,6 +1921,9 @@ instance AtomValue MediaType where
 instance AtomValue ImageStatus where
   valueSearch = ValueIs . showImageStatus
 
+instance AtomValue ImageShape where
+  valueSearch = ValueIs . showImageShape
+
 instance AtomValue FolderClass where
   valueSearch = ValueIs . showFolderClass
 
@@ -2042,6 +2080,7 @@ folderMayMatch a@(KwdCnt _)   = folderSearchFunction a
 folderMayMatch a@(FlashSrc _) = folderSearchFunction a
 folderMayMatch a@(FlashMode _) = folderSearchFunction a
 folderMayMatch a@(Megapixels _) = folderSearchFunction a
+folderMayMatch a@(Shape _)    = folderSearchFunction a
 -- A folder's class and event belong to the folder, not to its
 -- pictures: the picture search finds no picture by them today
 -- ('False' would do), but the folder search stays right if pictures
@@ -2158,6 +2197,7 @@ libraryHasValue repo = has
     has (KwdCnt _)       = Nothing
     has (FlashSrc _)     = Nothing
     has (Megapixels _)   = Nothing
+    has (Shape _)        = Nothing
     has (EventKind _)    = Nothing
     -- Not a term on a field: a negation or a list is asked as it is.
     has (Not _)          = Nothing

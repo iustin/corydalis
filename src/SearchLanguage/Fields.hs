@@ -294,7 +294,8 @@ wordFields =
             , ChoiceAtoms canLack missingAtom Not ))
   , ("no", ( "search where a field is missing, such as no:country"
            , ChoiceAtoms canLack missingAtom id ))
-  , ("is", ( "search by type, status or kind of event, such as is:movie"
+  , ("is", ( "search by type, status, shape or kind of event, such as \
+             \is:movie"
            , ChoiceAtoms isWords whatItIs id ))
   ]
   where
@@ -307,17 +308,18 @@ wordFields =
 -- | The atom for what has no value of the field of that name (any of
 -- its names), if the field's symbol has such an atom. A field that
 -- nothing is without has none (@folder@), and neither has the kind of
--- an event: a folder without an event is found by @no:event@.
+-- an event: a folder without an event is found by @no:event@. The
+-- shape has none either, as its symbol says ('symbolDef').
 missingAtom :: Text -> Maybe Atom
 missingAtom = fieldSymbol >=> buildMissingAtom
 
 -- | What a word after @is:@ says that a picture or a folder is: a
--- value of its type (@movie@), of its status (@processed@), or of the
--- kind of its event, which is a kind or a category of kinds
--- (@vacation@, @trip@), tried in that order; or the part of the week
--- that it was taken in (@weekday@, @weekend@). So @is:movie@ is
--- @type:movie@. The value that stands for none (the unknown type) is
--- no such word: that is @no:type@.
+-- value of its type (@movie@), of its status (@processed@), of its
+-- shape (@portrait@), or of the kind of its event, which is a kind or
+-- a category of kinds (@vacation@, @trip@), tried in that order; or
+-- the part of the week that it was taken in (@weekday@, @weekend@).
+-- So @is:movie@ is @type:movie@. The value that stands for none (the
+-- unknown type) is no such word: that is @no:type@.
 --
 -- Two words are about no field at all: @anything@ is the search that
 -- finds everything ('ConstTrue'), and @nothing@ the one that finds
@@ -335,7 +337,7 @@ whatItIs word =
 -- | The symbols whose values @is:@ takes, in the order in which a
 -- word is tried as a value of theirs.
 isSymbols :: [Symbol]
-isSymbols = [TType, TStatus, TEventKind]
+isSymbols = [TType, TStatus, TShape, TEventKind]
 
 -- | The words of @is:@ that are no value of one of the 'isSymbols',
 -- with the atom of each: the two halves of the week, which the day
