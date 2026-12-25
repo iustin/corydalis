@@ -36,7 +36,7 @@ module Pics
   , bestMovie
   , ensureStorageFile
   , imageAtRes
-  , imageJpegFile
+  , imageProcessedFile
   , movieToServe
   , openRegularFile
   , displaySizeForImage
@@ -969,11 +969,11 @@ ensureStorageFileWith isCanonical logfn f = do
     throwIO $ ImageError
       "The file has changed since the last scan; a rescan will update it."
 
--- | The JPEG of an image, if it has one: the (first) processed file, or
--- else the JPEG that stands for the missing raw file, in a source
--- directory.
-imageJpegFile :: Image -> Maybe File
-imageJpegFile img
+-- | The processed file of an image, if it has one (the first, if
+-- several). A file of a processed type in a source directory, with no
+-- raw file next to it, counts too: it needs no processing.
+imageProcessedFile :: Image -> Maybe File
+imageProcessedFile img
   | j:_ <- imgJpegPath img         = Just j
   | flagsSoftMaster (imgFlags img) = imgRawPath img
   | otherwise                      = Nothing
@@ -987,15 +987,15 @@ data ViewKind
   deriving (Show, Eq)
 
 -- | The file an image is viewed from, and how its viewable version is
--- obtained from it: a JPEG is used directly; for a raw file, its
--- embedded preview is extracted (unless browsers can show it as it is);
--- for a movie, its embedded preview or first frame.
+-- obtained from it: a processed file is used directly; for a raw file,
+-- its embedded preview is extracted (unless browsers can show it as it
+-- is); for a movie, its embedded preview or first frame.
 --
 -- This only picks the file; 'getViewableVersion' does the extraction,
 -- and 'imagePendingSizes' only checks what it would need.
 imageViewSource :: Config -> Image -> Maybe (File, ViewKind)
 imageViewSource config img
-  | Just j <- imageJpegFile img = Just (j, ViewAsIs)
+  | Just j <- imageProcessedFile img = Just (j, ViewAsIs)
   | Just r <- imgRawPath img =
       Just (r, if fileName r `viewableAsIs` config then ViewAsIs else ViewEmbedded)
   | Just m <- bestMovie img = Just (m, ViewMovie)
