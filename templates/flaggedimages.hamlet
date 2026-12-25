@@ -35,9 +35,8 @@
                   Download #{name}
                 <div .small .text-muted .mt-1>
                   A zip file with #{counted files "image" "images"}, #{showBinary size}. #
-                  $if tooBig
-                    That is more than the limit of #
-                    #{showBinary (appDownloadSizeLimit settings)}. #
+                  $maybe over <- tooBig
+                    That is #{over}. #
                   $if leftOut > 0
                     $if leftOut == 1
                       1 more can't be downloaded: it has only a raw file or a

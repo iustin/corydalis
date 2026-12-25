@@ -277,13 +277,13 @@ downloadSpec = describe "downloading the flagged images" $ do
       runDB $ insertMany_ [FlaggedImage "trip" "a" me, FlaggedImage "trip" "b" bar]
       checkRoute FlaggedImagesR
       htmlCount ".flagged-download button[disabled]" 1
-      bodyContains "more than the limit"
+      bodyContains "That is 1B over the limit of 18B."
   withAppSettings (\settings -> settings { appDownloadSizeLimit = 1024 * 1024 }) $
-    it "names the limit when it is refused" $ do
+    it "names the limit, and how much is over it, when it is refused" $ do
       dir <- flaggedPictures
       liftIO $ writeFile (dir </> "a.jpg") (BS.replicate (1024 * 1024 + 1) 0)
       download MyFlags
-      refusedWith 409 "over the limit of 1MiB."
+      refusedWith 409 "they are 1B over the limit of 1MiB."
   withAppSettings (\settings -> settings { appDownloadSizeLimit = 0 }) $
     it "is not there with a size limit of zero" $ do
       _ <- flaggedPictures
