@@ -254,3 +254,25 @@ A movie's QuickTime date is UTC by its specification (though some
 cameras write a local time), but exiftool gives it without a zone
 unless asked to convert it to the zone of the scan; it is now shown
 without a zone too.
+
+### Follow-up: the dates of movies (2026-12-25)
+
+What the QuickTime date means depends on the camera: Apple's devices
+write UTC, and so do Nikon's newer cameras, while their older ones and
+other makers write the local time. It is therefore the last choice, and
+no rule guesses its zone:
+
+- Apple's `CreationDate` tag has the local time and the zone.
+- Nikon's own fields have the local time (`DateTimeOriginal`), a time
+  zone and whether summer time was on. Neither the time nor the
+  QuickTime date says the zone; the time zone plus an hour for the
+  summer time does, which was checked on movies that also have a GPS
+  time or a QuickTime date in UTC.
+- Any other movie keeps the QuickTime date, without a zone.
+
+Nikon's movies can have two fields called `TimeZone`: one includes the
+summer time, the other doesn't. exiftool gives the last one of a name,
+which is the one without it, next to the summer time field. The rule is
+the same for Nikon's pictures, which have the same pair of fields.
+Canon's fields have the same names, but whether their time zone
+includes the summer time isn't known, so they are left alone.

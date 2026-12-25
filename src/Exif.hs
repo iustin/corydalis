@@ -983,18 +983,38 @@ parseSingletonList val = do
 -- its zone. It comes before @CreateDate@, which in their movies is in
 -- UTC without saying so, and can be the time of a later export.
 parseCreateDate :: Object -> Parser (Maybe ExifTime)
-parseCreateDate o = do
-  dto  <- msum $ map (o .!:) [ "SubSecDateTimeOriginal"
-                             , "DateTimeOriginal"
-                             , "CreationDate"
-                             , "SubSecCreateDate"
-                             , "CreateDate"
-                             ]
-  -- Note: Aeson does have parsing of time itself, but only support
-  -- %Y-%m-%d, whereas exiftool (or exif spec itself?) outputs in
-  -- %Y:%m:%d format, so we have to parse the time manually. A time
-  -- without a zone keeps none (see 'ExifTime').
-  return $ dto >>= parseExifTime
+parseCreateDate o = original <|> created
+  where
+    original = do
+      time <- firstOf ["SubSecDateTimeOriginal", "DateTimeOriginal"]
+      zone <- clockZone o
+      return $ (\t -> t { etZone = etZone t <|> zone }) <$> time
+    created = firstOf ["CreationDate", "SubSecCreateDate", "CreateDate"]
+    -- Note: Aeson does have parsing of time itself, but only support
+    -- %Y-%m-%d, whereas exiftool (or exif spec itself?) outputs in
+    -- %Y:%m:%d format, so we have to parse the time manually. A time
+    -- without a zone keeps none (see 'ExifTime').
+    firstOf = fmap (>>= parseExifTime) . msum . map (o .!:)
+
+-- | The zone that a Nikon camera's clock was set to, from its own
+-- fields: a time zone and whether summer time, one more hour, was on.
+-- They are in its movies, whose dates have no other zone, and in its
+-- pictures.
+--
+-- Only Nikon's fields read @Yes@ or @No@: Canon's have the same names
+-- but other values, and whether their zone already includes the summer
+-- time isn't known, so they give no zone.
+clockZone :: Object -> Parser (Maybe TimeZone)
+clockZone o = (zoneOf <$> o .~: "TimeZone" <*> o .~: "DaylightSavings") <|> pure Nothing
+  where
+    zoneOf :: String -> Text -> Maybe TimeZone
+    zoneOf zone summer = do
+      hour <- case summer of
+                "Yes" -> Just 60
+                "No"  -> Just 0
+                _     -> Nothing
+      standard <- parseTimeM True defaultTimeLocale "%z" zone
+      return $ minutesToTimeZone (timeZoneMinutes standard + hour)
 
 -- | Parses a time as exiftool gives it, with or without its zone.
 parseExifTime :: String -> Maybe ExifTime
