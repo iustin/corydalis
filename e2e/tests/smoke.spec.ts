@@ -64,6 +64,7 @@ const PAGES = [
     'iso',
     'focal-length',
     'shapes',
+    'roles',
   ].map((s) => `/list/${s}`),
 ];
 

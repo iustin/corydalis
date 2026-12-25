@@ -152,7 +152,8 @@ searchExamples =
   , ( "no:person"
     , "What has no value of a field; has:person is what has one." )
   , ( "is:movie"
-    , "What is of a type, a status, a shape or a kind of event, see below." )
+    , "What is of a type, a status, a shape, a role or a kind of event, see \
+      \below." )
   , ( "people:ann f<=2.8 -is:movie"
     , "All of these together: some fields have other names, which the \
       \fields below list." )

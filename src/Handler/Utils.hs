@@ -183,6 +183,7 @@ atomIcon TFlashSrc      = "fa-solid fa-bolt"
 atomIcon TFlashMode     = "fa-solid fa-bolt-lightning"
 atomIcon TMegapixels    = "fa-solid fa-chart-area"
 atomIcon TShape         = "fa-solid fa-crop-simple"
+atomIcon TRole          = "fa-solid fa-object-group"
 atomIcon TEvent         = "fa-solid fa-calendar-check"
 atomIcon TEventKind     = "fa-solid fa-shapes"
 

@@ -174,6 +174,7 @@ data Symbol = TCountry
             | TFlashMode
             | TMegapixels
             | TShape
+            | TRole
             | TEvent
             | TEventKind
             deriving (Enum, Bounded, Show, Read, Eq)
@@ -285,15 +286,16 @@ data SymbolDef = SymbolDef
     -- (the long name of a month is searched by the month already,
     -- and a short one, such as @mar@, is seldom meant as a month),
     -- and the technical fields (problems, types, file names, status,
-    -- folder classes, flash, shapes), whose values a word meant for a
-    -- place or a keyword would match.
+    -- folder classes, flash, shapes, roles), whose values a word
+    -- meant for a place or a keyword would match.
   , sdAtoms      :: !AtomBuilder
     -- ^ How the symbol's atoms are built from the text of a value.
   , sdMissing    :: !(Maybe (Atom, Text))
     -- ^ The atom for a missing value of the symbol, and the words of
     -- the list of the symbol's values for what has none; nothing if
     -- the symbol always has a value (e.g. the folder of a picture),
-    -- or if no search is for what has none (e.g. the shape).
+    -- or if no search is for what has none (e.g. the shape), or
+    -- the negation of its values is that search (the role).
   }
 
 -- | The definition of each symbol. A function with one equation per
@@ -773,6 +775,22 @@ symbolDef TShape = SymbolDef
   -- hidden component: no one search is for the three.
   , sdMissing    = Nothing
   }
+symbolDef TRole = SymbolDef
+  { sdName       = "role"
+  , sdPathPiece  = "roles"
+  , sdPlural     = "roles in composite images"
+  , sdHeading    = "Roles in composite images"
+  , sdSearchBy   = "composite image or one of its components"
+  , sdFindsFiles = True
+  , sdAsFolders  = False
+  , sdOrdered    = False
+  , sdNamedOnly  = True
+  , sdAtoms      = ChoiceAtoms (map showRoleName [minBound .. maxBound])
+                     parseRoleName Role
+  -- An image that is neither a composite image nor a component is
+  -- found by the negation of both values.
+  , sdMissing    = Nothing
+  }
 symbolDef TEvent = SymbolDef
   { sdName       = "event"
   , sdPathPiece  = "events"
@@ -1177,6 +1195,12 @@ folderSearchFunction (Megapixels m) =
 folderSearchFunction (Shape s) =
   (> 0) . shapeCount s . pdStats
 
+-- A folder has images of a role when its count of that role is above
+-- zero, hidden components included, as the search of the pictures
+-- finds them.
+folderSearchFunction (Role r) =
+  (> 0) . roleCount r . pdStats
+
 folderSearchFunction (Event e) = matchDeclaredEvent e . pdEvent
 folderSearchFunction (EventKind op) = declaresKind op . pdEvent
 
@@ -1306,6 +1330,9 @@ imageSearchFunction (Megapixels m) =
 imageSearchFunction (Shape s) =
   (== Just s) . imageShape
 
+imageSearchFunction (Role r) =
+  (== Just r) . roleName . imgRole
+
 -- Not implemented yet, see docs/todo.md.
 imageSearchFunction (Event _) = const False
 imageSearchFunction (EventKind _) = const False
@@ -1374,6 +1401,7 @@ atomParts (FlashSrc v)             = SymbolValue TFlashSrc v
 atomParts (FlashMode v)            = SymbolValue TFlashMode v
 atomParts (Megapixels v)           = SymbolValue TMegapixels v
 atomParts (Shape v)                = SymbolValue TShape v
+atomParts (Role v)                 = SymbolValue TRole v
 atomParts (Event v)                = SymbolValue TEvent v
 atomParts (EventKind v)            = SymbolValue TEventKind v
 atomParts (Not a)   = Negated a
@@ -1534,6 +1562,7 @@ getAtoms TFlashSrc     = gaBuilder showFlash formatFlashSource . flashStats
 getAtoms TFlashMode    = symBuilder . gExifFlashMode . repoExif
 getAtoms TMegapixels   = stepGroupBuilder megapixelGroup . gExifMegapixels . repoExif
 getAtoms TShape        = simpleBuilder showImageShape . shapeStats
+getAtoms TRole         = simpleBuilder showRoleName . roleStats
 getAtoms TEvent        = stBuilder . eventStats
 getAtoms TEventKind = simpleBuilder eventKindKeyword . eventKindStats
 
@@ -1558,6 +1587,12 @@ statusStats (rsPicStats . repoStats -> stats) =
 shapeStats :: Repository -> NameStats ImageShape
 shapeStats (rsPicStats . repoStats -> stats) =
   countedStats [ (s, shapeCount s stats) | s <- [minBound .. maxBound] ]
+
+-- | Gets role statistics from repository statistics (see
+-- 'roleCount').
+roleStats :: Repository -> NameStats RoleName
+roleStats (rsPicStats . repoStats -> stats) =
+  countedStats [ (r, roleCount r stats) | r <- [minBound .. maxBound] ]
 
 fClassStats :: Repository -> NameStats Text
 fClassStats =
@@ -1924,6 +1959,9 @@ instance AtomValue ImageStatus where
 instance AtomValue ImageShape where
   valueSearch = ValueIs . showImageShape
 
+instance AtomValue RoleName where
+  valueSearch = ValueIs . showRoleName
+
 instance AtomValue FolderClass where
   valueSearch = ValueIs . showFolderClass
 
@@ -1957,8 +1995,11 @@ earliestImage a b =
 -- pictures they show: it names a file (by its name, or by a problem
 -- with it). Such a search finds the files as they are, so it shows a
 -- hidden component, instead of its composite images.
+--
+-- A search by role is one too. Otherwise @role:component@ would show
+-- the composite images in place of the components.
 atomIsAboutFiles :: Atom -> Bool
-atomIsAboutFiles = any (`elem` [TFileName, TProblem]) . atomSymbols
+atomIsAboutFiles = any (`elem` [TFileName, TProblem, TRole]) . atomSymbols
 
 -- | The images a search shows for a matching image of a folder: the
 -- image itself, or for a hidden component, the composite images
@@ -2081,6 +2122,7 @@ folderMayMatch a@(FlashSrc _) = folderSearchFunction a
 folderMayMatch a@(FlashMode _) = folderSearchFunction a
 folderMayMatch a@(Megapixels _) = folderSearchFunction a
 folderMayMatch a@(Shape _)    = folderSearchFunction a
+folderMayMatch a@(Role _)     = folderSearchFunction a
 -- A folder's class and event belong to the folder, not to its
 -- pictures: the picture search finds no picture by them today
 -- ('False' would do), but the folder search stays right if pictures
@@ -2198,6 +2240,7 @@ libraryHasValue repo = has
     has (FlashSrc _)     = Nothing
     has (Megapixels _)   = Nothing
     has (Shape _)        = Nothing
+    has (Role _)         = Nothing
     has (EventKind _)    = Nothing
     -- Not a term on a field: a negation or a list is asked as it is.
     has (Not _)          = Nothing

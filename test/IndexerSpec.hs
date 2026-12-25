@@ -39,12 +39,12 @@ import qualified Types
 import           Yesod.Core          (fromPathPiece, toPathPiece)
 
 import           GHC.Stack           ()
-import           Test.QuickCheck     (Arbitrary (..), Gen, choose,
-                                      chooseEnum, conjoin, counterexample,
-                                      elements, forAll, frequency, listOf,
-                                      oneof, resize, sized, sublistOf,
-                                      suchThat, suchThatMap, vectorOf,
-                                      withMaxSuccess, (===), (==>))
+import           Test.QuickCheck     (Arbitrary (..), Gen, checkCoverage,
+                                      choose, chooseEnum, conjoin,
+                                      counterexample, cover, elements, forAll,
+                                      frequency, listOf, oneof, resize, sized,
+                                      sublistOf, suchThat, suchThatMap,
+                                      vectorOf, withMaxSuccess, (===), (==>))
 
 import           AtomTypes
 import           CanonicalSearches
@@ -66,13 +66,14 @@ instance Arbitrary FolderClass where
 missingAtomSymbols :: [Symbol]
 missingAtomSymbols =
   filter (`notElem` [ TFolder, TFileName, TStatus, TFClass, TPplCnt, TKwdCnt
-                    , TShape, TEventKind ])
+                    , TShape, TRole, TEventKind ])
          [minBound .. maxBound]
 
 -- | Values to build atoms from: each symbol reads at least one.
 symbolValues :: [Text]
 symbolValues = [ "x", "1", "2..3", "f/2.8", "winter", "movie", "processed", "raw"
-               , "none", "birthday", "2019-06", "june-15", "portrait" ]
+               , "none", "birthday", "2019-06", "june-15", "portrait"
+               , "composite" ]
 
 -- | Checks that a search is in its canonical form already: built
 -- again from its terms, it is the same.
@@ -392,11 +393,20 @@ genWarningsExif = do
 
 -- | A folder of a name, of pictures with exifs of 'genSearchExif', of
 -- any type and status, of any shape or of none, with any event, and
--- with or without untracked files.
+-- with or without untracked files. The last picture of two or more
+-- is sometimes a composite image of the others, which then are its
+-- components (but the movies), hidden if they have only a raw file.
 genSearchFolder :: ShortText -> Gen PicDir
 genSearchFolder name = do
   dir <- genNamedFolder name genSearchExif
-  images <- mapM withAnyKind (pdImages dir)
+  let pictures = pdImages dir
+      -- The pictures are named p1, p2 and so on ('genNamedFolder').
+      others = ImageRange "p" 1 (Map.size pictures - 1) 1
+      asComposite img = img { imgRole = CompositeOf others [] }
+  linked <- elements $ pictures :
+    [ Map.insert (imgName final) (asComposite final) pictures
+    | Map.size pictures >= 2, Just (final, _) <- [Map.maxView pictures] ]
+  images <- mapM withAnyKind linked
   untracked <- elements [[], [simpleFile "notes.txt"]]
   curation <- genEventCuration
   return (finishFolder dir { pdImages = images, pdUntracked = untracked })
@@ -409,8 +419,11 @@ genSearchFolder name = do
             , sizedFile 400 600 OrientationTopLeft
             , sizedFile 500 500 OrientationTopLeft
             , sizedFile 600 400 OrientationRightTop ]
+          asRaw <- arbitrary
+          let files = map withSize (imgJpegPath img)
           return img { imgType = mediaType, imgStatus = status
-                     , imgJpegPath = map withSize (imgJpegPath img) }
+                     , imgRawPath = if asRaw then listToMaybe files else Nothing
+                     , imgJpegPath = if asRaw then [] else files }
 
 -- | A search of terms of most symbols, combined in any way.
 genSearchAtom :: Gen Atom
@@ -431,6 +444,7 @@ genSearchTerm = oneof $
      , PhysicalFocalLength <$> genNumOp (svReal pooledValues)
      , Status <$> elements [minBound .. maxBound]
      , Shape <$> elements [minBound .. maxBound]
+     , Role <$> elements [minBound .. maxBound]
      -- A problem is found by its name, which the warning alone is
      -- not: "bad" finds nothing.
      , Problem <$> oneof [ OpEqual <$> elements ["exif: bad", "exif: truncated", "bad"]
@@ -740,6 +754,7 @@ spec = parallel $ do
                 TPplCnt    -> PplCnt (OpEq 1)
                 TKwdCnt    -> KwdCnt (OpEq 1)
                 TShape     -> Shape ShapePortrait
+                TRole      -> Role CompositeRole
                 TEventKind -> EventKind (KindIs BirthdayEvent)
                 _          -> error ("no atom for " <> show s)
         atomSymbols atom `shouldBe` [s]
@@ -1295,6 +1310,9 @@ spec = parallel $ do
       namedAtom "shape" "landscape" `shouldBe` Just (Shape ShapeLandscape)
       namedAtom "shape" "square" `shouldBe` Just (Shape ShapeSquare)
       namedAtom "shape" "round" `shouldBe` Nothing
+      namedAtom "role" "composite" `shouldBe` Just (Role CompositeRole)
+      namedAtom "role" "component" `shouldBe` Just (Role ComponentRole)
+      namedAtom "role" "plain" `shouldBe` Nothing
       namedAtom "folder-class" "empty" `shouldBe` Just (FClass FolderEmpty)
       namedAtom "folder-class" "mixed" `shouldBe` Just (FClass FolderMixed)
       namedAtom "rating" "4" `shouldBe` Just (Rating (OpEq 4))
@@ -1491,7 +1509,7 @@ spec = parallel $ do
         [ TEveryYear, TFStop, TShutterSpeed, TIso, TFocalLength
         , TPhysicalFocalLength
         , TProblem, TType, TFileName, TStatus, TFClass, TRating, TPplCnt, TKwdCnt
-        , TFlashSrc, TFlashMode, TMegapixels, TShape ]
+        , TFlashSrc, TFlashMode, TMegapixels, TShape, TRole ]
 
     it "reports atomFindsFiles for events and combinators" $ do
       atomFindsFiles (Event (OpEqual "x")) `shouldBe` False
@@ -1714,11 +1732,11 @@ spec = parallel $ do
                        , Problem . OpFuzzy . makeFuzzy . TS.toText <$> value
                        , return (Problem OpMissing) ]) $ \atom ->
            folderSearchFunction atom dir `shouldBe` any (imageSearchFunction atom) (pdImages dir)
-    prop "finds a folder by type, status, shape or problem exactly when one of its pictures matches" $
+    prop "finds a folder by type, status, shape, role or problem exactly when one of its pictures matches" $
       withMaxSuccess 500 $
       forAll (genSearchFolder "a") $ \dir ->
       forAll (genSearchTerm `suchThat`
-                (any (`elem` [TType, TStatus, TShape, TProblem]) . atomSymbols)) $ \atom ->
+                (any (`elem` [TType, TStatus, TShape, TRole, TProblem]) . atomSymbols)) $ \atom ->
         -- A folder is also of unknown type for its untracked files.
         folderSearchFunction atom dir `shouldBe`
           (atom == Type MediaUnknown && not (null (pdUntracked dir)))
@@ -2038,6 +2056,15 @@ spec = parallel $ do
             `shouldBe` maybe False ((`elem` categoryKinds category) . eventKind)
                              (taggedEvent curation)
 
+  describe "genSearchFolder" $
+    prop "makes composite images, components and hidden components" $
+      checkCoverage $ forAll (genSearchFolder "a") $ \dir ->
+        let roles = map (roleName . imgRole) (Map.elems (pdImages dir))
+        in cover 15 (Just CompositeRole `elem` roles) "a composite image" $
+           cover 10 (Just ComponentRole `elem` roles) "a component" $
+           cover 5 (any isHiddenComponent (pdImages dir)) "a hidden component"
+             True
+
   describe "folderMayMatch" $ do
     prop "rules out only folders in which no picture matches" $
       withMaxSuccess 1000 $
@@ -2227,6 +2254,13 @@ spec = parallel $ do
         in [ (k, c) | (Just k, _, _, c) <- getAtoms TShape repo ] ===
              [ (showImageShape s, fromIntegral (shown s))
              | s <- [minBound .. maxBound], shown s > 0 ]
+    prop "counts the images of each role that its search shows, and no role without any" $
+      forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
+        let repo = testRepo dirs
+            shown role = Map.size (fst (buildImageMap (Role role) repo))
+        in [ (k, c) | (Just k, _, _, c) <- getAtoms TRole repo ] ===
+             [ (showRoleName r, fromIntegral (shown r))
+             | r <- [minBound .. maxBound], shown r > 0 ]
     it "lists the shapes that pictures have, each with its count" $ do
       let repo = testRepo
             [ picDirWith "f" [ sizedImg "a" "f" 600 400, sizedImg "b" "f" 400 600
@@ -2483,6 +2517,28 @@ spec = parallel $ do
       -- shape: here the portrait, for what is no portrait.
       found' hiding (Not (Shape ShapePortrait)) `shouldBe` ["d_01-02"]
       found' showing (Not (Shape ShapePortrait)) `shouldMatchList` ["d_01-02", "d_02"]
+    it "finds the composite images and the components by their role" $ \config -> do
+      found config (Role CompositeRole) `shouldBe` ["d_01-03"]
+      -- The hidden components are shown too: a search by role is
+      -- about the files.
+      found config (Role ComponentRole) `shouldMatchList` ["d_01", "d_02", "d_03"]
+      found config (All [iso 100, Role ComponentRole]) `shouldBe` ["d_01"]
+      found config (Not (Role ComponentRole)) `shouldBe` ["d_01-03"]
+      -- An image that is neither is found by no role.
+      let plain = testRepo [compositeFolder config [[("x.nef", 10)]] [[("y.jpg", 5)]]]
+          inPlain atom = map imgName . Map.elems . fst $ buildImageMap atom plain
+      inPlain (Any [Role CompositeRole, Role ComponentRole]) `shouldBe` []
+      inPlain (Not (Role CompositeRole)) `shouldMatchList` ["x", "y"]
+    it "finds a folder by the roles of its images" $ \config -> do
+      let folderOf = compositeFolder config [[("d_01.nef", 10), ("x.nef", 10)]]
+          withComposite = folderOf [[("d_01-03.jpg", 50)]]
+          without = folderOf [[("y.jpg", 5)]]
+          -- A composite image none of whose components exist.
+          alone = compositeFolder config [[("x.nef", 10)]] [[("d_01-03.jpg", 50)]]
+      map (folderSearchFunction (Role CompositeRole)) [withComposite, without, alone]
+        `shouldBe` [True, False, True]
+      map (folderSearchFunction (Role ComponentRole)) [withComposite, without, alone]
+        `shouldBe` [True, False, False]
     it "shows the hidden components found by a search about the files" $ \config -> do
       found config (FileName (OpEqual "d_01")) `shouldBe` ["d_01"]
       found config (Any [FileName (OpEqual "d_01"), FileName (OpEqual "d_03")])
@@ -2507,9 +2563,10 @@ spec = parallel $ do
                              [[("d_01-02.xmp", 1)]]]
       map imgName (Map.elems . fst $ buildImageMap ConstTrue repo) `shouldBe` ["d_01-02"]
   describe "atomIsAboutFiles" $ do
-    it "is true for searches naming files, or their problems" $ do
+    it "is true for searches naming files, their problems, or roles in composite images" $ do
       atomIsAboutFiles (FileName (OpEqual "a")) `shouldBe` True
       atomIsAboutFiles (Problem OpMissing) `shouldBe` True
+      atomIsAboutFiles (Role ComponentRole) `shouldBe` True
       atomIsAboutFiles (Not (Problem (OpEqual "x"))) `shouldBe` True
       atomIsAboutFiles (All [Year (OpEq 2024), FileName (OpEqual "a")]) `shouldBe` True
     it "is false for other searches" $ do

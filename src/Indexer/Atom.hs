@@ -49,7 +49,7 @@ import           Exif.MegapixelCount
 import           Indexer.CalendarDay         (CalendarOp)
 import           Repository                  (MediaType)
 import           Types                       (FolderClass, ImageShape,
-                                              ImageStatus)
+                                              ImageStatus, RoleName)
 import           Utils.TextFolding           (foldText)
 
 -- | A text to look for inside values, whatever their case and the
@@ -124,6 +124,9 @@ data Atom = Country  StrOp
           -- | Matches the shape that a picture is shown in (see
           -- 'Repository.imageShape').
           | Shape ImageShape
+          -- | Matches a composite image, or a component of one (see
+          -- 'Repository.roleName').
+          | Role RoleName
           | Event StrOp       -- ^ Matches the name of the declared event
           | EventKind KindOp  -- ^ Matches the declared event's kind, or its category
           -- Meta atoms below

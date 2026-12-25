@@ -209,6 +209,17 @@ spec = parallel $ withApp $ do
     htmlCount "#itemlist a[href$=?q=shape%3Aportrait]" 2
     -- No picture is a square, so the list has no row for it.
     htmlCount "#itemlist a[href*=square]" 0
+  it "lists the roles in composite images, each with its search" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    let dir = compositeFolder config
+                [[("d_01.nef", 10), ("d_02.nef", 10), ("x.nef", 10)]]
+                [[("d_01-02.jpg", 50)]]
+    injectImages (toList (pdImages dir))
+    login
+    checkRoute $ ListItemsR TRole
+    htmlCount "#itemlist tbody tr" 2
+    htmlCount "#itemlist a[href$=?q=role%3Acomposite]" 2
+    htmlCount "#itemlist a[href$=?q=role%3Acomponent]" 2
   it "sorts names by the table's own order" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages

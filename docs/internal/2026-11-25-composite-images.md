@@ -76,8 +76,10 @@ Terms: the result is a *composite image*, its frames are its
   covers and the preview rendering after a scan; a search that finds one
   shows the composite images covering it. A search about the files
   themselves (by file name or problem, anywhere in the query) shows
-  hidden components as they are. A component with its own JPEG stays
-  visible.
+  hidden components as they are; so does a search by role, since
+  part 16 of the
+  [search language's record](2026-12-17-search-language.md). A
+  component with its own JPEG stays visible.
 
 ## Alternatives
 
