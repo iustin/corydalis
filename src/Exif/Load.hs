@@ -72,7 +72,7 @@ buildPath dir name = dir ++ "/" ++ name
 encodeBExif :: EExif -> ByteString
 encodeBExif e =
   let (len, pokeIt) = $(encodeWithVersionQ bExifCacheVersion)
-                        ((BExifRevision2, e) :: CachedExif)
+                        ((BExifRevision3, e) :: CachedExif)
   in unsafeEncodeWith pokeIt len
 
 -- | Decodes a binary exif cache, failing if it has another format

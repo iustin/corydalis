@@ -131,6 +131,9 @@
 
 ### Fixed bugs
 
+- Movies from iPhones and iPads show the local time they were taken at,
+  with its time zone, no longer a time in UTC or that of a later
+  export.
 - The lists of values keep numbers, months, seasons, days, flash
   sources and event kinds in their own order, rather than sorting them
   by their names; values with decimals, such as shutter speeds, used
