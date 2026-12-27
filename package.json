@@ -5,7 +5,7 @@
   "private": true,
   "devDependencies": {
     "@fortawesome/fontawesome-free": "^7.2.0",
-    "@playwright/test": "1.66.0",
+    "@playwright/test": "1.66.1",
     "@types/bootstrap": "^5.2.10",
     "@types/jsdom": "^30.0.0",
     "@types/node": "^24.19.5",
@@ -16,7 +16,7 @@
     "esbuild": "^0.28.1",
     "jsdom": "^31.3.0",
     "oxlint": "^1.98.0",
-    "oxlint-tsgolint": "^7.0.2009",
+    "oxlint-tsgolint": "^7.1.2000",
     "plotly.js-cartesian-dist": "^4.3.1",
     "prettier": "3.10.3",
     "screenfull": "6.0.2",
