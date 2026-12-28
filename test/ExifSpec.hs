@@ -650,10 +650,25 @@ spec = parallel $ do
       in conjoin [ counterexample (show field) $
                    shownField field given === shownField field firstExif
                  | field <- fromFirst ]
+    it "gives the people of all the components" $ property $ \firstExif others ->
+      exifPeople (componentsExif (firstExif :| others)) ===
+        unions (map exifPeople (firstExif : others))
+    it "gives the keywords of all the components, but for those naming a person" $
+      property $ \firstExif others ->
+        let exifs = firstExif : others
+            given = componentsExif (firstExif :| others)
+        in exifKeywords given ===
+             unions (map exifKeywords exifs) `difference` exifPeople given
+    it "leaves out a keyword of one component that is a person of another" $ do
+      let named = setFromList . map mkSym
+          given = componentsExif (def { exifKeywords = named ["Ann", "Sea"] } :|
+                                  [def { exifPeople = named ["Ann"] }])
+      (exifPeople given, exifKeywords given) `shouldBe` (named ["Ann"], named ["Sea"])
     it "gives nothing else" $ property $ \firstExif others ->
       let given = componentsExif (firstExif :| others)
       in conjoin [ counterexample (show field) (hasDefault field given)
-                 | field <- [minBound .. maxBound], field `notElem` fromFirst ]
+                 | field <- [minBound .. maxBound]
+                 , field `notElem` (FieldPeople : FieldKeywords : fromFirst) ]
     it "is what a composite image with nothing of its own gets" $ property $ \firstExif others ->
       fillCompositeExif (firstExif :| others) def === componentsExif (firstExif :| others)
 
@@ -694,20 +709,40 @@ spec = parallel $ do
       -- Not even a field that the first component lacks.
       exifProvince (fillCompositeExif (component :| [other]) def) `shouldBe` Nothing
       exifCreateDate (fillCompositeExif (other :| [component]) def) `shouldBe` date 9
-    it "never takes the size, orientation, exposure, people or keywords" $ do
+    it "never takes the size, orientation or exposure" $ do
       let filled = fillCompositeExif (component :| []) def
       (exifWidth filled, exifHeight filled) `shouldBe` (Nothing, Nothing)
       exifOrientation filled `shouldBe` OrientationTopLeft
       exifISO filled `shouldBe` Nothing
-      exifPeople filled `shouldBe` mempty
-      exifKeywords filled `shouldBe` mempty
+    it "adds the people and keywords of every component to the composite's own" $ do
+      let named = setFromList . map mkSym
+          other = def { exifPeople = named ["Person B"], exifKeywords = named ["Keyword B"] }
+          composite = def { exifPeople = named ["Person C"], exifKeywords = named ["Keyword C"] }
+          filled = fillCompositeExif (component :| [other]) composite
+      exifPeople filled `shouldBe` named ["Person A", "Person B", "Person C"]
+      exifKeywords filled `shouldBe` named ["Keyword A", "Keyword B", "Keyword C"]
+    it "keeps a person out of the keywords, whichever side names it" $ do
+      let named = setFromList . map mkSym
+          tagged people keywords = def { exifPeople = named people, exifKeywords = named keywords }
+          tags e = (exifPeople e, exifKeywords e)
+      -- A keyword of the composite that is a person of a component.
+      tags (fillCompositeExif (tagged ["Ann"] [] :| []) (tagged [] ["Ann", "Sea"]))
+        `shouldBe` (named ["Ann"], named ["Sea"])
+      -- A keyword of a component that is a person of the composite.
+      tags (fillCompositeExif (tagged [] ["Ann", "Sea"] :| []) (tagged ["Ann"] []))
+        `shouldBe` (named ["Ann"], named ["Sea"])
+    it "changes nothing when filling a second time" $ property $ \firstExif others composite ->
+      let components = firstExif :| others
+          filled = fillCompositeExif components composite
+      in fillCompositeExif components filled === filled
     it "keeps what the composite has, taking each group whole or not at all" $ do
       let composite = def { exifCreateDate = date 5
                           , exifModel = Just (mkSym "Model B")
                           , exifLens = unknownLens { liFL = Just (Prime 24) }
                           , exifLocation = Just (mkSym "Place B")
                           }
-          filled = fillCompositeExif (component :| []) composite
+          untagged = component { exifPeople = mempty, exifKeywords = mempty }
+          filled = fillCompositeExif (untagged :| []) composite
       filled `shouldBe` composite
     it "fills each group on its own" $ do
       let composite = def { exifCreateDate = date 5
@@ -770,15 +805,40 @@ spec = parallel $ do
                            }
           composite = def { exifModel = Just (mkSym "Model B") }
       snd (fillNoted component composite) `shouldBe` [FieldCountry, FieldCity]
+    it "names the people and keywords when the components give any" $ do
+      let named = setFromList . map mkSym
+          tagged people keywords = def { exifPeople = named people, exifKeywords = named keywords }
+          notedFor component composite = snd (fillNoted component composite)
+      notedFor (tagged ["Ann"] ["Sea"]) def `shouldBe` [FieldPeople, FieldKeywords]
+      -- Also when the composite has them already, as a file that
+      -- repeats another's people is named (see 'mergeFileExifs').
+      notedFor (tagged ["Ann"] []) (tagged ["Ann"] []) `shouldBe` [FieldPeople]
+      -- Not for a keyword that the composite has as a person.
+      notedFor (tagged [] ["Ann"]) (tagged ["Ann"] []) `shouldBe` []
     it "takes each field it names from the component" $ property $ \component -> forAll genComposite $ \composite ->
       let (filled, fields) = fillNoted component composite
-      in conjoin [ counterexample (show field) $
-                   shownField field filled === shownField field component
-                 | field <- fields ]
+          -- The people and the keywords are added, the others replaced.
+          takenFrom FieldPeople =
+            property (null (exifPeople component `difference` exifPeople filled))
+          takenFrom FieldKeywords =
+            property (not (null (exifKeywords component `intersection` exifKeywords filled)))
+          takenFrom field = shownField field filled === shownField field component
+      in conjoin [ counterexample (show field) (takenFrom field) | field <- fields ]
     it "names each field the composite takes, once" $ property $ \component -> forAll genComposite $ \composite ->
       let (filled, fields) = fillNoted component composite
-      in sort fields === [ field | field <- [minBound .. maxBound]
-                                 , shownField field filled /= shownField field composite ]
+          added = [FieldPeople, FieldKeywords]
+      in conjoin
+           [ filter (`notElem` added) (sort fields) ===
+               [ field | field <- [minBound .. maxBound], field `notElem` added
+                       , shownField field filled /= shownField field composite ]
+           -- People or keywords that the composite gets are named.
+           , counterexample "people" $
+               exifPeople filled == exifPeople composite || FieldPeople `elem` fields
+           , counterexample "keywords" $
+               null (exifKeywords filled `difference` exifKeywords composite) ||
+               FieldKeywords `elem` fields
+           , counterexample "once" $ fields === ordNub fields
+           ]
 
   describe "Person formatting" $ do
     it "formats slash and space-separated names" $ do

@@ -1300,13 +1300,19 @@ promoteFileExif raw sidecar processed masterMovie movies =
     mergeFileExifs (\_ _ -> return ()) id raw sidecar processed masterMovie movies
 
 -- | What the components of a composite image have to give it, as one
--- exif: the date, the camera, the lens and the place of the first
--- component. Every other field is empty. 'fillCompositeExif' takes
--- from it what the composite image lacks.
+-- exif: the people and the keywords of all of them, and the date, the
+-- camera, the lens and the place of the first one. Every other field
+-- is empty. 'fillCompositeExif' fills a composite image from it.
+--
+-- A person is not also a keyword, as in the exif of any image (see
+-- 'mergeFileExifs'): a keyword of one component that names a person
+-- of another is left out.
 componentsExif :: NonEmpty Exif  -- ^ The components' exif, in their order.
                -> Exif
-componentsExif (firstExif :| _) =
-  def { exifCreateDate = exifCreateDate firstExif
+componentsExif components@(firstExif :| _) =
+  def { exifPeople     = people
+      , exifKeywords   = foldMap exifKeywords components `Set.difference` people
+      , exifCreateDate = exifCreateDate firstExif
       , exifCamera     = exifCamera firstExif
       , exifModel      = exifModel firstExif
       , exifSerial     = exifSerial firstExif
@@ -1318,15 +1324,24 @@ componentsExif (firstExif :| _) =
       , exifCity       = exifCity firstExif
       , exifLocation   = exifLocation firstExif
       }
+  where people = foldMap exifPeople components
 
--- | Fills in what a composite image's exif lacks from what its
--- components give ('componentsExif'): the date, the camera, the lens
--- and the place. The last three are groups of fields, each taken whole
--- and only when the composite has none of the group's fields, so that
--- a composite never mixes, say, its own camera model with a
--- component's serial number. Everything else (the size, the
--- orientation, the people and keywords, the exposure) stays the
--- composite's own.
+-- | Fills in a composite image's exif from what its components give
+-- ('componentsExif').
+--
+-- Their people and keywords are added to its own: whoever is on a
+-- component is on the composite image. A person is not also a keyword
+-- (see 'mergeFileExifs'), so a keyword that names one of the people
+-- is left out, whichever side each comes from.
+--
+-- The date, the camera, the lens and the place are taken where the
+-- composite lacks them. The last three are groups of fields, each
+-- taken whole and only when the composite has none of the group's
+-- fields, so that a composite never mixes, say, its own camera model
+-- with a component's serial number.
+--
+-- Everything else (the size, the orientation, the exposure, the
+-- title, the caption, the rating) stays the composite's own.
 fillCompositeExif :: NonEmpty Exif  -- ^ The components' exif, in their order.
                   -> Exif           -- ^ The composite image's exif.
                   -> Exif
@@ -1338,7 +1353,9 @@ fillCompositeExif components composite =
 -- | Fills in a composite image's exif as 'fillCompositeExif' does, and
 -- tells @note@ each field it takes from the components, as
 -- 'mergeFileExifs' does for an image's files (a field of a group taken
--- whole is noted only if the components give it).
+-- whole is noted only if the components give it; the people are
+-- noted when the components give any, and the keywords when they give
+-- one that is not a person of the composite image).
 fillCompositeExifWith :: Monad m
                       => (ExifField -> a -> m ())  -- ^ Notes a field's source.
                       -> a     -- ^ The components, for the notes.
@@ -1353,6 +1370,14 @@ fillCompositeExifWith note source component composite = do
       noLens = exifLens composite == unknownLens && lacks exifLensMake
       noPlace = all lacks [exifCountry, exifProvince, exifCity, exifLocation]
       componentLens = exifLens component
+      people = exifPeople composite `Set.union` exifPeople component
+      notPeople = (`Set.difference` people)
+      givenKeywords = notPeople (exifKeywords component)
+      withTags e =
+        e { exifPeople   = people
+          , exifKeywords = notPeople (exifKeywords composite) `Set.union`
+                           givenKeywords
+          }
       -- Notes the fields of a group, if it is taken, that the
       -- components give.
       taken isTaken fields =
@@ -1379,6 +1404,8 @@ fillCompositeExifWith note source component composite = do
                       , exifLocation = exifLocation component
                       }
         | otherwise = e
+  taken True [ (FieldPeople, not (Set.null (exifPeople component)))
+             , (FieldKeywords, not (Set.null givenKeywords)) ]
   taken takeDate [(FieldCreateDate, has exifCreateDate)]
   taken noCamera [ (FieldCamera, has exifCamera), (FieldModel, has exifModel)
                  , (FieldSerial, has exifSerial), (FieldMake, has exifMake) ]
@@ -1390,7 +1417,7 @@ fillCompositeExifWith note source component composite = do
                , (FieldLensMake, has exifLensMake) ]
   taken noPlace [ (FieldCountry, has exifCountry), (FieldProvince, has exifProvince)
                 , (FieldCity, has exifCity), (FieldLocation, has exifLocation) ]
-  return $ withDate . withCamera . withLens . withPlace $ composite
+  return $ withTags . withDate . withCamera . withLens . withPlace $ composite
 
 parseExifs :: BS.ByteString -> Either Text [ERawExif]
 parseExifs bs =

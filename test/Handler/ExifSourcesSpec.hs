@@ -87,6 +87,46 @@ spec = parallel $ do
       -- A component has no component of its own.
       map srcRole (iesSources (imageExifSources images (images Map.! "d_01")))
         `shouldBe` [RoleRaw]
+    it "names the components for the people and keywords they add" $ \config -> do
+      let named = setFromList . map mkSym
+          cache = Map.fromList
+            [ ("d_01.nef", Right def)
+            , ("d_02.nef", Right def { exifPeople = named ["Ann"] })
+            , ("d_01-02.jpg", Right def { exifPeople = named ["Bob"] })
+            ]
+          images = pdImages $ compositeFolderWith cache config
+                     [[("d_01.nef", 10), ("d_02.nef", 10)]] [[("d_01-02.jpg", 50)]]
+          ies = imageExifSources images (images Map.! "d_01-02")
+          row = rowOf ies FieldPeople
+          text people = fieldText FieldPeople def { exifPeople = named people }
+      iesExif ies `shouldBe` imgExif (images Map.! "d_01-02")
+      -- Ann is on the second component, not on the first.
+      takenFrom ies FieldPeople `shouldBe`
+        [(RoleProcessed, "d_01-02.jpg"), (RoleComponents, "d_01 to d_02")]
+      takenFrom ies FieldKeywords `shouldBe` []
+      (frResult row, map snd (frCells row)) `shouldBe`
+        (text ["Ann", "Bob"], [text ["Bob"], text ["Ann"]])
+      rowGroup row `shouldBe` GroupDiffer
+    it "names no file for a keyword that is a person of a component" $ \config -> do
+      let named = setFromList . map mkSym
+          withTags persons tags =
+            Right def { exifPeople = named persons, exifKeywords = named tags }
+          sourcesOf jpegTags = imageExifSources images (images Map.! "d_01-02")
+            where images = pdImages $ compositeFolderWith (cache jpegTags) config
+                             [[("d_01.nef", 10), ("d_02.nef", 10)]]
+                             [[("d_01-02.jpg", 50)]]
+          cache jpegTags = Map.fromList
+            [ ("d_01.nef", withTags ["Ann"] ["sea"])
+            , ("d_02.nef", withTags [] [])
+            , ("d_01-02.jpg", withTags [] jpegTags)
+            ]
+          components = (RoleComponents, "d_01 to d_02")
+      -- The file's only keyword is the person: the file gives none.
+      fieldText FieldKeywords (iesExif (sourcesOf ["Ann"])) `shouldBe` Just "sea"
+      takenFrom (sourcesOf ["Ann"]) FieldKeywords `shouldBe` [components]
+      -- It gives its other keyword.
+      takenFrom (sourcesOf ["Ann", "sun"]) FieldKeywords
+        `shouldBe` [(RoleProcessed, "d_01-02.jpg"), components]
 
     it "tells what a movie's camera and lens were filled in with" $ \config -> do
       let lens = LensInfo (mkSym "Lens A") (mkSym zoomSpec) Nothing Nothing (Just (mkSym "7"))
@@ -121,7 +161,7 @@ spec = parallel $ do
           groupOf = rowGroup . rowOf ies
       -- The composite has no camera, and takes the component's.
       groupOf FieldCamera `shouldBe` GroupMissingInSome
-      -- It has its own people, and never takes the component's.
+      -- It has its own people, and its components have none to add.
       groupOf FieldPeople `shouldBe` GroupSameInAll
       let component = ExifSource RoleComponents "c" Nothing def { exifISO = Just 100 }
           file = ExifSource RoleProcessed "f.jpg" Nothing def

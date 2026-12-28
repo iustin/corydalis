@@ -48,6 +48,7 @@ module Handler.ExifSources
 import           Control.Monad.Trans.Writer.Strict (runWriter, tell)
 import           Data.List.NonEmpty                (NonEmpty)
 import qualified Data.List.NonEmpty                as NonEmpty
+import qualified Data.Set                          as Set
 import qualified Data.Text                         as Text
 import qualified Data.Text.Short                   as TS
 
@@ -153,13 +154,22 @@ imageExifSources images img =
                  , exifSerial = exifSerial (imgExif img)
                  , exifLens   = exifLens (imgExif img) }
         | otherwise = exif
+      -- A keyword of a file that names a person of a component is no
+      -- keyword of the image (see 'fillCompositeExifWith'). The merge
+      -- of the files, which comes first, doesn't know these people:
+      -- its note of the keywords is dropped for a file that has no
+      -- other keyword.
+      givesKeyword FieldKeywords source =
+        not (exifKeywords (srcExif source) `Set.isSubsetOf` exifPeople result)
+      givesKeyword _ _ = True
       filledIn = [ field | field <- [minBound .. maxBound]
                          , fieldText field result /= fieldText field exif ]
   in ImageExifSources
        { iesSources = filePreferenceOrder raw sidecar processed masterMovie movies ++
                       maybeToList components
        , iesExif = result
-       , iesNotes = filter ((`notElem` filledIn) . fst) notes
+       , iesNotes = filter (\(field, source) -> field `notElem` filledIn &&
+                                                 givesKeyword field source) notes
        , iesFilledIn = filledIn
        }
 
@@ -179,9 +189,9 @@ data FieldRow = FieldRow
     -- ^ The sources it was taken from.
   , frCells  :: ![(ExifSource, Maybe Text)]
     -- ^ Each source's own value, in the order of the sources. A
-    -- composite image takes from its components only what it lacks
-    -- (see 'Exif.fillCompositeExif'): their other values are there,
-    -- but not taken.
+    -- composite image doesn't take every value that its components
+    -- give (see 'Exif.fillCompositeExif'): the values it doesn't take
+    -- are there, but not taken.
   , frFilledIn :: !Bool
     -- ^ Whether the image's value was filled in from other images (see
     -- 'iesFilledIn').

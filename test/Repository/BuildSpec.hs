@@ -388,14 +388,22 @@ spec = parallel $ do
         pdCoverCandidates (finishFolder unfinished) `shouldBe` ["b"]
       it "never takes a hidden component, whatever it has" $ \config -> do
         -- d_01 and d_02 are the components of d_01-03, which has no
-        -- signal of its own.
+        -- signal in its own file.
         let cache = Map.fromList [("d_01.nef", Right (rated 3 . people ["P"] $ def))]
             dir = compositeFolderWith cache config [[("d_01.nef", 10), ("d_02.nef", 10)]]
                     [[("d_01-03.jpg", 50)]]
             component = Map.lookup "d_01" (pdImages dir)
         fmap isHiddenComponent component `shouldBe` Just True
         fmap (exifRating . imgExif) component `shouldBe` Just (Just 3)
-        pdCoverCandidates dir `shouldBe` []
+        -- The composite image stands out in its place, by the person
+        -- that it takes from the component.
+        pdCoverCandidates dir `shouldBe` ["d_01-03"]
+        -- A rating is not taken, so nothing stands out by one alone.
+        let ratedOnly = Map.fromList [("d_01.nef", Right (rated 3 def))]
+        pdCoverCandidates
+          (compositeFolderWith ratedOnly config [[("d_01.nef", 10), ("d_02.nef", 10)]]
+             [[("d_01-03.jpg", 50)]])
+          `shouldBe` []
 
     describe "folderCoverOrder" $ do
       it "tries the candidates, then the images by name, the rejected ones last" $ \config -> do
@@ -859,6 +867,30 @@ spec = parallel $ do
         -- A component gets nothing from the composite.
         exifPeople (exifOf "d_02") `shouldBe` Set.empty
         exifPeople (exifOf "d_01-03") `shouldBe` setFromList [mkSym "Person"]
+        restoresAsIs dir
+      it "adds the people and keywords of all the components to a composite's own" $ \config -> do
+        let named = setFromList . map mkSym
+            tagged persons tags =
+              Right def { exifPeople = named persons, exifKeywords = named tags }
+            cache = Map.fromList
+              [ ("d_01.nef", tagged [] ["Sea"])
+              , ("d_02.nef", tagged ["Ann"] [])
+              , ("d_03.nef", tagged ["Bob"] ["Ann", "Sky"])
+              , ("d_01-03.jpg", tagged ["Cat"] ["Bob", "Sun"])
+              ]
+            dir = compositeFolderWith cache config
+                    [[("d_01.nef", 10), ("d_02.nef", 10), ("d_03.nef", 10)]]
+                    [[("d_01-03.jpg", 50)]]
+            exifOf name = imgExif (pdImages dir Map.! name)
+        exifPeople (exifOf "d_01-03") `shouldBe` named ["Ann", "Bob", "Cat"]
+        -- A keyword that names one of the people is left out.
+        exifKeywords (exifOf "d_01-03") `shouldBe` named ["Sea", "Sky", "Sun"]
+        -- The components keep their own.
+        map (exifPeople . exifOf) ["d_01", "d_02", "d_03"]
+          `shouldBe` [named [], named ["Ann"], named ["Bob"]]
+        -- The folder counts the composite image for its people too.
+        Map.lookup (Just (mkSym "Ann")) (gExifPeople (pdExif dir)) `shouldBe` Just 2
+        Map.lookup (Just (mkSym "Cat")) (gExifPeople (pdExif dir)) `shouldBe` Just 1
         restoresAsIs dir
       it "leaves a finished folder unchanged when restoring its sharing" $ \config -> do
         let dir = compositeFolder config [nefs ++ [("d_01-03.tif", 100)]]
