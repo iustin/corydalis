@@ -892,6 +892,24 @@ spec = parallel $ do
         Map.lookup (Just (mkSym "Ann")) (gExifPeople (pdExif dir)) `shouldBe` Just 2
         Map.lookup (Just (mkSym "Cat")) (gExifPeople (pdExif dir)) `shouldBe` Just 1
         restoresAsIs dir
+      it "gives a composite the exposure values that all its components share" $ \config -> do
+        let exposed speed = Right def { exifISO = Just 100, exifAperture = Just 8
+                                      , exifSSpeedVal = Just speed }
+            cache = Map.fromList
+              [ ("d_01.nef", exposed 0.004), ("d_02.nef", exposed 0.016)
+              , ("s_01.nef", exposed 0.004), ("s_02.nef", exposed 0.004)
+              , ("s_01-02.jpg", Right def { exifISO = Just 400 })
+              ]
+            dir = compositeFolderWith cache config
+                    [[("d_01.nef", 10), ("d_02.nef", 10), ("s_01.nef", 10), ("s_02.nef", 10)]]
+                    [[("d_01-02.jpg", 50), ("s_01-02.jpg", 50)]]
+            exposure name = let e = imgExif (pdImages dir Map.! name)
+                            in (exifISO e, exifAperture e, exifSSpeedVal e)
+        -- The shutter speeds of d_01 and d_02 differ.
+        exposure "d_01-02" `shouldBe` (Just 100, Just 8, Nothing)
+        -- s_01-02 keeps its own ISO.
+        exposure "s_01-02" `shouldBe` (Just 400, Just 8, Just 0.004)
+        restoresAsIs dir
       it "leaves a finished folder unchanged when restoring its sharing" $ \config -> do
         let dir = compositeFolder config [nefs ++ [("d_01-03.tif", 100)]]
                     [[("d_01-03.jpg", 50)], [("d_02.jpg", 5)]]

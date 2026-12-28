@@ -6,8 +6,10 @@
   $if isComposite
     <span .composite-note>
       A composite image adds the people and keywords of all its
-      components to its own. It takes its capture time, camera, lens
-      and place from its first component when it has none of its own.
+      components to its own. It also takes what it has no value for:
+      the ISO, aperture, shutter speed and focal length, when all its
+      components have the same value, and the capture time, camera, lens
+      and place of its first component.
   $if hasFilledIn
     <span .filled-in-note>
       The files of this movie don't fully name its camera or lens, so

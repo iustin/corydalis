@@ -79,6 +79,37 @@ genExif = do
 instance Arbitrary Exif where
   arbitrary = genExif
 
+-- | The exif of a few components whose exposure values are taken from
+-- small pools, so that they often all have the same value, sometimes
+-- differ, and sometimes lack one.
+genExposures :: Gen (NonEmpty Exif)
+genExposures = do
+  howMany <- chooseInt (1, 3)
+  -- Mostly one value for all, so that sharing is common.
+  let pool :: [v] -> Gen (Gen (Maybe v))
+      pool values = frequency
+        [ (3, pure . Just <$> elements values)
+        , (1, pure (frequency [(4, Just <$> elements values), (1, pure Nothing)])) ]
+  aperture <- pool [2.8, 8]
+  focal <- pool [35, 50]
+  equivalent <- pool [52.5, 75]
+  iso <- pool [100, 400]
+  -- Forms that differ in one of the two only, and one without either.
+  speed <- pool [ (Just (mkSym "1/250"), Just 0.004), (Just (mkSym "1/250"), Nothing)
+                , (Nothing, Just 0.004), (Just (mkSym "1/60"), Just 0.004) ]
+  let exposed = do
+        e <- genExif
+        a <- aperture
+        f <- focal
+        q <- equivalent
+        i <- iso
+        s <- speed
+        return e { exifAperture = a, exifFocalLength = f, exifFL35mm = q, exifISO = i
+                 , exifSSpeedDesc = s >>= fst, exifSSpeedVal = s >>= snd }
+  firstExif <- exposed
+  others <- vectorOf (howMany - 1) exposed
+  return (firstExif :| others)
+
 -- | A field's value, shown, to compare it between exifs.
 shownField :: ExifField -> Exif -> String
 shownField field e =
@@ -132,6 +163,39 @@ mergeNoted exifs =
                 Nothing Nothing (zip (inits exifs) exifs) Nothing []
 
 -- | Whether an exif has a field's default value.
+-- | The one value of a field that the given exifs all have, if there
+-- is one: what 'componentsExif' should share, worked out apart from
+-- it.
+oneForAll :: Ord v => (Exif -> v) -> v -> NonEmpty Exif -> v
+oneForAll field none exifs =
+  case ordNub (map field (toList exifs)) of
+    [value] -> value
+    _       -> none
+
+-- | The two forms of an exif's shutter speed.
+speedForms :: Exif -> (Maybe SymbolizedItem, Maybe Double)
+speedForms e = (exifSSpeedDesc e, exifSSpeedVal e)
+
+-- | Whether 'componentsExif' gives each exposure value, but the
+-- shutter speed, that the components all have the same.
+sharesExposure :: NonEmpty Exif -> Property
+sharesExposure exifs =
+  conjoin [ same "aperture" exifAperture, same "focal length" exifFocalLength
+          , same "35 mm" exifFL35mm, same "ISO" exifISO ]
+  where
+    same :: (Ord v, Show v) => String -> (Exif -> Maybe v) -> Property
+    same name field =
+      counterexample name $
+        field (componentsExif exifs) === oneForAll field Nothing exifs
+
+-- | Whether 'componentsExif' gives the two forms of the shutter speed
+-- together, when the components all have the same two, or neither.
+sharesSpeed :: NonEmpty Exif -> Property
+sharesSpeed exifs =
+  counterexample "shutter speed" $
+    speedForms (componentsExif exifs) ===
+      oneForAll speedForms (Nothing, Nothing) exifs
+
 hasDefault :: ExifField -> Exif -> Bool
 hasDefault field e = shownField field e == shownField field def
 
@@ -664,11 +728,40 @@ spec = parallel $ do
           given = componentsExif (def { exifKeywords = named ["Ann", "Sea"] } :|
                                   [def { exifPeople = named ["Ann"] }])
       (exifPeople given, exifKeywords given) `shouldBe` (named ["Ann"], named ["Sea"])
+    it "gives each exposure value that all the components have the same" $
+      forAll genExposures $ \exifs ->
+        let given = componentsExif exifs
+        in checkCoverage $
+           cover 10 (isJust (exifISO given)) "shared" $
+           cover 10 (isNothing (exifISO given)) "not shared" $
+           sharesExposure exifs
+    it "gives the two forms of the shutter speed together, or neither" $
+      forAll genExposures $ \exifs ->
+        let given = componentsExif exifs
+        in checkCoverage $
+           cover 5 (isJust (exifSSpeedVal given)) "shared" $
+           cover 5 (speedForms given == (Nothing, Nothing)) "not shared" $
+           sharesSpeed exifs
+    it "gives the exposure values of any components in the same way" $
+      property $ \firstExif others ->
+        let exifs = firstExif :| others
+        in conjoin [sharesExposure exifs, sharesSpeed exifs]
+    it "shares no value that one component lacks" $ do
+      let exposed = def { exifISO = Just 100, exifAperture = Just 8
+                        , exifSSpeedDesc = Just (mkSym "1/250"), exifSSpeedVal = Just 0.004 }
+          given = componentsExif (exposed :| [exposed { exifISO = Nothing, exifSSpeedVal = Nothing }])
+      (exifISO given, exifAperture given, exifSSpeedDesc given, exifSSpeedVal given)
+        `shouldBe` (Nothing, Just 8, Nothing, Nothing)
+      -- Nor one form of the shutter speed, when the other is lacking.
+      let textless = componentsExif (exposed :| [exposed { exifSSpeedDesc = Nothing }])
+      (exifSSpeedDesc textless, exifSSpeedVal textless) `shouldBe` (Nothing, Nothing)
     it "gives nothing else" $ property $ \firstExif others ->
       let given = componentsExif (firstExif :| others)
+          exposure = [ FieldAperture, FieldFocalLength, FieldFL35mm, FieldISO
+                     , FieldSSpeedDesc, FieldSSpeedVal ]
       in conjoin [ counterexample (show field) (hasDefault field given)
                  | field <- [minBound .. maxBound]
-                 , field `notElem` (FieldPeople : FieldKeywords : fromFirst) ]
+                 , field `notElem` (FieldPeople : FieldKeywords : exposure ++ fromFirst) ]
     it "is what a composite image with nothing of its own gets" $ property $ \firstExif others ->
       fillCompositeExif (firstExif :| others) def === componentsExif (firstExif :| others)
 
@@ -699,21 +792,64 @@ spec = parallel $ do
       (exifLens filled, exifLensMake filled) `shouldBe` (lens, exifLensMake component)
       (exifCountry filled, exifCity filled) `shouldBe` (exifCountry component, exifCity component)
     it "takes them from the first component only" $ do
-      let other = def { exifCreateDate = date 9
-                      , exifCamera = Just (mkSym "Cam Z")
-                      , exifLensMake = Just (mkSym "Lens make Z")
-                      , exifProvince = Just (mkSym "Province Z")
-                      }
+      -- A second component that differs only in these.
+      let other = component { exifCreateDate = date 9
+                            , exifCamera = Just (mkSym "Cam Z")
+                            , exifLensMake = Just (mkSym "Lens make Z")
+                            , exifProvince = Just (mkSym "Province Z")
+                            }
       fillCompositeExif (component :| [other]) def `shouldBe`
         fillCompositeExif (component :| []) def
       -- Not even a field that the first component lacks.
       exifProvince (fillCompositeExif (component :| [other]) def) `shouldBe` Nothing
       exifCreateDate (fillCompositeExif (other :| [component]) def) `shouldBe` date 9
-    it "never takes the size, orientation or exposure" $ do
-      let filled = fillCompositeExif (component :| []) def
+    it "never takes the size, orientation, title, caption or rating" $ do
+      let judged = component { exifTitle = Just (mkSym "Title A")
+                             , exifCaption = Just (mkSym "Caption A")
+                             , exifRating = Just 5 }
+          filled = fillCompositeExif (judged :| []) def
       (exifWidth filled, exifHeight filled) `shouldBe` (Nothing, Nothing)
       exifOrientation filled `shouldBe` OrientationTopLeft
-      exifISO filled `shouldBe` Nothing
+      (exifTitle filled, exifCaption filled, exifRating filled)
+        `shouldBe` (Nothing, Nothing, Nothing)
+    it "takes each shared exposure value that the composite lacks" $ do
+      let exposed = def { exifISO = Just 100, exifAperture = Just 8
+                        , exifFocalLength = Just 50, exifFL35mm = Just 75
+                        , exifSSpeedDesc = Just (mkSym "1/250"), exifSSpeedVal = Just 0.004 }
+          slower = exposed { exifSSpeedDesc = Just (mkSym "1/60"), exifSSpeedVal = Just (1/60) }
+          exposure e = ( exifISO e, exifAperture e, exifFocalLength e, exifFL35mm e
+                       , exifSSpeedDesc e, exifSSpeedVal e )
+      exposure (fillCompositeExif (exposed :| [exposed]) def) `shouldBe` exposure exposed
+      -- A stack of two shutter speeds has an ISO, and no shutter speed.
+      exposure (fillCompositeExif (exposed :| [slower]) def)
+        `shouldBe` (Just 100, Just 8, Just 50, Just 75, Nothing, Nothing)
+      -- Each value of its own stays; the others are taken.
+      exposure (fillCompositeExif (exposed :| []) def { exifISO = Just 400, exifFL35mm = Just 28 })
+        `shouldBe` (Just 400, Just 8, Just 50, Just 28, Just (mkSym "1/250"), Just 0.004)
+    it "takes the shutter speed only when the composite has neither of its forms" $ do
+      let exposed = def { exifSSpeedDesc = Just (mkSym "1/250"), exifSSpeedVal = Just 0.004 }
+          forms e = (exifSSpeedDesc e, exifSSpeedVal e)
+          ownText = def { exifSSpeedDesc = Just (mkSym "1/60") }
+          ownNumber = def { exifSSpeedVal = Just 2 }
+      map (forms . fillCompositeExif (exposed :| [])) [ownText, ownNumber]
+        `shouldBe` [forms ownText, forms ownNumber]
+    it "keeps every value of the composite's own" $
+      property $ \firstExif others composite ->
+        let filled = fillCompositeExif (firstExif :| others) composite
+            own = [ field | field <- [minBound .. maxBound]
+                          , field `notElem` [FieldPeople, FieldKeywords]
+                          , not (hasDefault field composite) ]
+            unchanged field =
+              counterexample (show field) $
+                shownField field filled === shownField field composite
+        in conjoin $
+             map unchanged own ++
+             [ counterexample "people" $
+                 exifPeople composite `difference` exifPeople filled === mempty
+             , counterexample "keywords" $
+                 exifKeywords composite `difference`
+                   (exifKeywords filled `union` exifPeople filled) === mempty
+             ]
     it "adds the people and keywords of every component to the composite's own" $ do
       let named = setFromList . map mkSym
           other = def { exifPeople = named ["Person B"], exifKeywords = named ["Keyword B"] }
@@ -741,8 +877,10 @@ spec = parallel $ do
                           , exifLens = unknownLens { liFL = Just (Prime 24) }
                           , exifLocation = Just (mkSym "Place B")
                           }
-          untagged = component { exifPeople = mempty, exifKeywords = mempty }
-          filled = fillCompositeExif (untagged :| []) composite
+          -- A component with nothing else to give.
+          groupsOnly = component { exifPeople = mempty, exifKeywords = mempty
+                                 , exifISO = Nothing }
+          filled = fillCompositeExif (groupsOnly :| []) composite
       filled `shouldBe` composite
     it "fills each group on its own" $ do
       let composite = def { exifCreateDate = date 5
@@ -785,12 +923,17 @@ spec = parallel $ do
         -- composites.
         genComposite = oneof [genExif, genExif >>= lackGroups]
         lackGroups e = do
+          exposure <- arbitrary
           date <- arbitrary
           camera <- arbitrary
           lens <- arbitrary
           place <- arbitrary
           let onlyIf c f = if c then f else id
-          return . onlyIf date (\x -> x { exifCreateDate = Nothing })
+          return . onlyIf exposure (\x -> x { exifAperture = Nothing, exifFocalLength = Nothing
+                                            , exifFL35mm = Nothing, exifISO = Nothing
+                                            , exifSSpeedDesc = Nothing
+                                            , exifSSpeedVal = Nothing })
+                 . onlyIf date (\x -> x { exifCreateDate = Nothing })
                  . onlyIf camera (\x -> x { exifCamera = Nothing, exifModel = Nothing
                                           , exifSerial = Nothing, exifMake = Nothing })
                  . onlyIf lens (\x -> x { exifLens = unknownLens, exifLensMake = Nothing })
@@ -802,9 +945,10 @@ spec = parallel $ do
                            , exifCity = Just (mkSym "City A")
                            , exifCamera = Just (mkSym "Cam A")
                            , exifISO = Just 100
+                           , exifWidth = Just 6000
                            }
           composite = def { exifModel = Just (mkSym "Model B") }
-      snd (fillNoted component composite) `shouldBe` [FieldCountry, FieldCity]
+      snd (fillNoted component composite) `shouldBe` [FieldISO, FieldCountry, FieldCity]
     it "names the people and keywords when the components give any" $ do
       let named = setFromList . map mkSym
           tagged people keywords = def { exifPeople = named people, exifKeywords = named keywords }
