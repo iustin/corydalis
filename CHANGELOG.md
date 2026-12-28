@@ -70,6 +70,13 @@
   (`date>=2019-06`). A month or a day typed alone, such as `2019-06`,
   is searched as a date too (see "Searching by text" in the user
   manual).
+- A search for pictures no longer shows a composite image, such as a
+  panorama, because one of its frames matched: every picture shown
+  now matches the search itself, so `-person:Alice` no longer shows a
+  panorama tagged with Alice. A composite image now has the people and
+  keywords of all its components, and the ISO, aperture, shutter speed
+  and focal length that they all share, so a search still finds it by
+  these (see "Composite images" in the user manual).
 - A search for a text no longer looks at the accents on letters:
   `tokyo` finds Tōkyō and `zurich` finds Zürich, as a plain word,
   after a field's colon and in the suggestions. A whole value after
