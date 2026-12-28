@@ -246,15 +246,15 @@ its folder. The views are:
 - **Metadata by file**: each field of the image next to its value in
   each file, the files it was taken from shaded; what a composite
   image's components give it has a column too, greyed where the
-  composite has a value of its own. The fields are grouped by how they compare: those
-  that differ between the files first, then those missing in some files,
-  those the same in all, and the MIME type, which each file has of its
-  own; the fields no file has are only named. For a movie, the camera
-  and lens fields inferred from other pictures (see [Image
-  metadata](#image-metadata)) come before all these. With many files,
-  the table scrolls sideways, keeping the field and the image's value in
-  view; on a phone, each field shows its files' values one below the
-  other.
+  composite has a value of its own. The fields are grouped by how they
+  compare: those that differ between the files first, then those
+  missing in some files, those the same in all, and the MIME type,
+  which each file has of its own; the fields no file has are only
+  named. For a movie, the camera and lens fields inferred from other
+  pictures (see [Image metadata](#image-metadata)) come before all
+  these. With many files, the table scrolls sideways, keeping the field
+  and the image's value in view; on a phone, each field shows its
+  files' values one below the other.
 - **Record**: the image's and each file's fields, with the files'
   paths (relative ones for visitors who are not logged in), sizes and
   times.
@@ -298,10 +298,12 @@ locations, keywords. I plan to expand this aspect further.
 An image's metadata is merged from its files: each field comes from
 the first file that has it, in the order raw file, sidecar, processed
 files, master movie, movies, while lists (such as the people and the
-keywords) are combined from all of them. A composite image that lacks
-its capture time, camera, lens or place takes them from its first
-component. The image page's "Metadata by file" view shows where each
-field came from.
+keywords) are combined from all of them. A composite image also has
+the people and keywords of all its components. It also takes what it
+has no value for: the ISO, aperture, shutter speed and focal length,
+when all its components have the same value, and the capture time,
+camera, lens and place of its first component. The image page's
+"Metadata by file" view shows where each field came from.
 
 Older cameras write into their movies the camera's model but not its
 serial number, and the lens's specification but not its name. Corydalis
@@ -1171,10 +1173,14 @@ files in the library.
 
 Each file belongs to one image only, and the image page shows the link
 both ways. When browsing, a composite image is shown instead of its
-components that have no output of their own; they are still counted, and
-listed in the list of the folder's page, and a search by file name or
-problem shows them as they are. The full rules, with examples, are in
-[Composite images](composite-images.md).
+components that have no output of their own; they are still counted,
+and listed in the list of the folder's page. A search for pictures
+doesn't look at these components either: it finds the composite image
+by what it has, which includes the people and keywords of its
+components, and the ISO, aperture, shutter speed and focal length
+that they all share. Only a search by file name or problem shows
+them as they are. The full rules, with examples, are in [Composite
+images](composite-images.md).
 
 ## Known limitations
 

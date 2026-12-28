@@ -114,14 +114,27 @@ read, so that every page shows the same numbers.
 
 ## Dates and other metadata
 
-- A composite image's metadata comes from its own files first. What
-  they lack is taken from its first existing component (the first in
-  the order of its range): the date, the camera, the lens and the
-  place. The camera, the lens and the place are each taken whole, and
-  only when the composite image's files have no field of it (e.g. no
-  make, model or serial number for the camera). Nothing else is
-  taken from a component: e.g. the size, orientation, exposure, focal
-  length, rating, people and keywords.
+- A composite image's metadata comes from its own files first. It is
+  then filled from its components, those that exist, in the order of
+  its range:
+  - The people and the keywords of all the components are added to
+    its own: who is on a frame is on the panorama. This also holds
+    for a person that the panorama crops out of a frame.
+  - The ISO, the aperture, the shutter speed, the focal length and
+    its 35 mm equivalent are taken where its own files have none,
+    each on its own, and only a value that all the components have,
+    and have the same. When a component has no value, none is taken.
+    So a stack of exposures with different shutter speeds has an ISO
+    and an aperture, and no shutter speed.
+  - The date, the camera, the lens and the place are taken from the
+    first component, where its own files lack them. The camera, the
+    lens and the place are each taken whole, and only when the
+    composite image's files have no field of it (e.g. no make, model
+    or serial number for the camera).
+  - Nothing else is taken: e.g. the size, orientation, flash, title,
+    caption and rating, which describe or judge one image.
+- A composite image counts in the lists for what it takes: a person
+  on three frames of a panorama is counted on four images.
 - A component's metadata comes from its own files only: it doesn't
   get the people or keywords of the composite image, as the frames of
   a panorama don't each show what the panorama shows.
@@ -148,34 +161,43 @@ its frames:
 - A component is hidden as soon as a composite image covers it, even
   one without an output yet; that composite image is shown as any
   image.
-- A search that finds a hidden component shows the composite images
-  covering it instead, each once, however many of its components the
-  search finds. This holds for any search, a negated one included:
-  `not person:Alice` finds the components of a panorama tagged with
-  Alice (if they are not tagged themselves), so it shows the
-  panorama.
-- Except for a search about the files themselves: one that uses a
-  file name or a problem anywhere, even negated or combined with
-  other conditions. It shows the hidden components it finds, as any
-  image: `filename:d_02` shows `d_02`, not the panorama it is part
-  of. As only the kind of condition counts, a broad one such as
-  `problem` alone (images without problems) shows almost all hidden
-  components.
-- A folder's cover is a hidden component only for such a search
-  about the files: otherwise, a matching one gives its composite
-  image instead. The preview rendering after a scan skips hidden
-  components: their previews are built when first requested, for
-  example as thumbnails on the folder's page.
+- A search for pictures looks only at the images that browsing
+  shows, and shows those that match. It doesn't look at a hidden
+  component, and shows no image in the place of another. So every
+  picture shown matches the search, a negated one included:
+  `-person:Alice` shows a panorama only when Alice is not among the
+  panorama's people, which include those of its components.
+- A search about the files themselves is the exception: one that
+  uses a file name or a problem anywhere, even negated or combined
+  with other conditions. It looks at every image, and shows the
+  hidden components that match, as any image: `filename:d_02` shows
+  `d_02`, not the panorama it is part of. As only the kind of
+  condition counts, a broad one such as `no:problem` (images without
+  problems) shows almost all hidden components.
+- A composite image is found by what it has: its own metadata, and
+  what it takes from its components (see above). What it doesn't
+  take doesn't find it: an exposure value that not all its components
+  share, such as the shutter speed of one frame of a stack, or a
+  rating, a title or a caption of a component. The component is
+  reached from the page of the composite image, or from the folder's
+  image table.
+- A folder's cover is a hidden component only for a search about the
+  files. The preview rendering after a scan skips hidden components:
+  their previews are built when first requested, for example as
+  thumbnails on the folder's page.
 - Hiding is only about browsing: hidden components keep their
   status, count in the library and folder statistics, and are listed
   in the folder's image table and on the page of each composite image
-  covering them. The image page's previous and next follow the
-  viewer: a page opened from the viewer, or from a list reached with
-  a search (the one for everything included), moves through the
-  pictures that the search shows, so past the hidden components. Only
-  a page opened by a link without a search, such as a component's
-  link on the page of its composite image, goes through all the
-  folder's images, hidden components included.
+  covering them. As the statistics count them, a search shown as
+  folders finds a folder by a value that only a hidden component has,
+  and a list can count more images than the pictures that its link
+  shows. The image page's previous and next follow the viewer: a page
+  opened from the viewer, or from a list reached with a search (the
+  one for everything included), moves through the pictures that the
+  search shows, so past the hidden components. Only a page opened by
+  a link without a search, such as a component's link on the page of
+  its composite image, goes through all the folder's images, hidden
+  components included.
 
 ## Examples
 
