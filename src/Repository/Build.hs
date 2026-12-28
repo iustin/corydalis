@@ -44,7 +44,6 @@ module Repository.Build
   , folderHighlighted
   , coverCandidates
   , maxCoverCandidates
-  , isRejectedPicture
   , folderCoverOrder
   , eventHint
   , hintFromDateRange
@@ -403,11 +402,11 @@ isRejectedPicture = maybe False (< 0) . exifRating . imgExif
 -- 'maxCoverCandidates' of them: those with any of the 'coverSignals',
 -- best first, equal ones in the order of their names. A rejected
 -- picture is never one, whatever else it has, as its rating compares
--- first. Neither is a hidden component (see 'isHiddenComponent'),
--- which is never a cover: its composite images stand out by their own
--- values, which include the people and keywords of their components
--- (see 'fillCompositeExif'). So the folder's images must be linked
--- already (as 'finishFolder' does).
+-- first. Neither is a hidden component (see 'isHiddenComponent'):
+-- its composite images stand out by their own values, which include
+-- the people and keywords of their components (see
+-- 'fillCompositeExif'). So the folder's images must be linked already
+-- (as 'finishFolder' does).
 coverCandidates :: Map ImageName Image -> [ImageName]
 coverCandidates =
   take maxCoverCandidates . map imgName . sortOn (Down . coverSignals) .

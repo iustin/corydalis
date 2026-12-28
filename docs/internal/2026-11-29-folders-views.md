@@ -560,7 +560,10 @@ first picture that fits, a folder whose best picture the search finds
 costs no more than before. Among the pictures the search finds, the
 rejected ones are also moved last after a hidden component is replaced
 by its composite images, as a component that isn't rejected can stand
-for a composite image that is.
+for a composite image that is. (Since 2026-12-28 a search no longer
+shows a composite image for a hidden component, so nothing is moved:
+see the follow-up in [Composite
+images](2026-11-25-composite-images.md).)
 
 The candidates are kept as names rather than as images: the
 repository cache stores the folder as it is, so a list of images

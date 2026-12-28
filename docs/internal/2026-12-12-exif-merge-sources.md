@@ -10,7 +10,9 @@ from them (`promoteFileExif`): most fields come from the first file
 that has them, in a fixed order of the files, and a few (the people,
 keywords and warnings) are combined from all files. A composite image
 then fills in what it lacks from its first component
-(`fillCompositeExif`).
+(`fillCompositeExif`). (Since 2026-12-28 it takes from all its
+components, see the follow-up in [Composite
+images](2026-11-25-composite-images.md).)
 
 The files of an image often disagree, which is normal: a raw file
 keeps what the camera wrote, while the sidecar and the processed files

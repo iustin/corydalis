@@ -41,27 +41,27 @@ import           Import
 import           Indexer
 import           Pics
 import           Repository
-import           Repository.Build    (folderCoverOrder, isRejectedPicture)
+import           Repository.Build    (folderCoverOrder)
 import           Stats               (DateRange)
 
 -- | The image standing for a folder in the results of a search, and
 -- whether the search itself shows that image (rather than falling back
--- to another picture of the folder). The images are tried in the order
--- of 'folderCoverOrder' (the ones that stand out first): first those
--- browsing shows for the search (a matching hidden component gives its
--- composite images instead, unless the search is about the files), the
--- rejected ones last, then the images that aren't hidden components,
--- so that only such a search can make one the cover; among these, a
--- viewable image is preferred. None for a folder without images.
+-- to another picture of the folder).
+--
+-- The images are tried in the order of 'folderCoverOrder': the ones
+-- that stand out first, the rejected ones last. First come the images
+-- that the search looks at ('searchLooksAt') and that match it. Then
+-- come the images that aren't hidden components, as a fallback. So a
+-- hidden component is the cover only for a search about the files
+-- that it matches. Of all these, a viewable image is preferred. None
+-- for a folder without images.
 folderCoverChoice :: Atom -> PicDir -> Maybe (Image, Bool)
 folderCoverChoice atom folder =
   let all_images = folderCoverOrder folder
-      matching = map (, True) . rejectedLast . concatMap (imagesShownForAtom atom folder) $
-                   imageSearchFunction atom `filter` all_images
-      -- A hidden component that isn't rejected can stand for a
-      -- composite image that is.
-      rejectedLast imgs = let (rejected, others) = partition isRejectedPicture imgs
-                          in others ++ rejected
+      looksAt = searchLooksAt atom
+      matches = imageSearchFunction atom
+      matching = map (, True) $
+                   filter (\img -> looksAt img && matches img) all_images
       fallback = map (, False) $ filter (not . isHiddenComponent) all_images
       images = matching ++ fallback
   in listToMaybe $ filter (not . null . allViewableImageFiles . fst) images ++ images

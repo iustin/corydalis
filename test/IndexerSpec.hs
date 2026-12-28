@@ -2039,10 +2039,76 @@ spec = parallel $ do
       forAll genSearchAtom $ \atom ->
         let repo = testRepo dirs
         in Map.keys (fst (buildImageMap atom repo)) `shouldBe`
-             (Set.toAscList . Set.fromList) [ resultKey dir shown
+             (Set.toAscList . Set.fromList) [ resultKey dir img
                   | dir <- dirs, img <- Map.elems (pdImages dir)
-                  , imageSearchFunction atom img
-                  , shown <- imagesShownForAtom atom dir img ]
+                  , atomIsAboutFiles atom || not (isHiddenComponent img)
+                  , imageSearchFunction atom img ]
+
+  describe "the search for pictures, on composite images and their components" $ do
+    let found atom dirs = fst (buildImageMap atom (testRepo dirs))
+        genFolders = mapM genSearchFolder ["a", "b"]
+        genAboutPictures = genSearchAtom `suchThat` (not . atomIsAboutFiles)
+        -- A search about the files: a term on the file name (the
+        -- pictures are named p1, p2 and so on) or on a problem,
+        -- alone or combined with any search.
+        genAboutFiles = do
+          term <- oneof [ FileName <$> elements [ OpEqual "p1", OpEqual "p9"
+                                               , OpFuzzy (makeFuzzy "p") ]
+                        , Problem <$> elements [ OpMissing, OpEqual "exif: bad" ] ]
+          other <- genSearchAtom
+          elements [ term, Not term, All [term, other], Any [term, other]
+                   , All [Not term, other] ]
+        imagesOf = concatMap (Map.elems . pdImages)
+        -- The hidden components that match a search, each alone.
+        hiddenMatches atom =
+          filter (\img -> isHiddenComponent img && imageSearchFunction atom img) .
+          imagesOf
+        -- Whether a hidden component matches a search that a composite
+        -- image of its folder doesn't match.
+        matchesAlone atom = any $ \dir ->
+          let isComposite img = isJust (imageRange img)
+              images = Map.elems (pdImages dir)
+          in not (null (hiddenMatches atom [dir])) &&
+             any (\img -> isComposite img && not (imageSearchFunction atom img))
+                 images
+    prop "never shows a hidden component, unless the search is about the files" $
+      checkCoverage $
+      forAll genFolders $ \dirs ->
+      forAll genAboutPictures $ \atom ->
+        cover 5 (not (null (hiddenMatches atom dirs)))
+          "a hidden component matches" $
+        map imgName (filter isHiddenComponent (Map.elems (found atom dirs))) === []
+    prop "shows only pictures that match the search themselves" $
+      checkCoverage $
+      forAll genFolders $ \dirs ->
+      forAll genSearchAtom $ \atom ->
+        cover 1 (matchesAlone atom dirs)
+          "a hidden component matches, a composite image doesn't" $
+        map imgName (filter (not . imageSearchFunction atom) (Map.elems (found atom dirs)))
+          === []
+    prop "shows each picture that browsing shows for a search or for its negation, never for both" $
+      withMaxSuccess 500 $
+      forAll genFolders $ \dirs ->
+      forAll genAboutPictures $ \atom ->
+        let matching = Map.keysSet (found atom dirs)
+            others = Map.keysSet (found (Not atom) dirs)
+            browsed = Set.fromList [ resultKey dir img
+                                   | dir <- dirs, img <- Map.elems (pdImages dir)
+                                   , not (isHiddenComponent img) ]
+        in conjoin [ counterexample "for both" $
+                       Set.intersection matching others === Set.empty
+                   , counterexample "for one of them" $
+                       Set.union matching others === browsed ]
+    prop "shows every file that matches a search about the files" $
+      checkCoverage $
+      forAll genFolders $ \dirs ->
+      forAll genAboutFiles $ \atom ->
+        cover 5 (not (null (hiddenMatches atom dirs)))
+          "a hidden component matches" $
+        Map.keysSet (found atom dirs) ===
+          Set.fromList [ resultKey dir img
+                       | dir <- dirs, img <- Map.elems (pdImages dir)
+                       , imageSearchFunction atom img ]
 
   describe "searchFindsImages and searchFindsFolders" $ do
     prop "find something exactly when the searches do" $
@@ -2372,8 +2438,8 @@ spec = parallel $ do
         either ("birthday" `Text.isInfixOf`) (const False)
   withConfig $ describe "buildImageMap and composite images" $ do
     -- Three raws, covered by the composite image d_01-03; d_02 also has
-    -- its own JPEG, so it stays visible. The raws have their own ISO
-    -- values, which the composite image doesn't get.
+    -- its own JPEG, so it stays visible. The raws have different ISO
+    -- values, so the composite image gets none.
     let isoExif n = Right def { exifISO = Just n }
         isoCache = Map.fromList [ ("d_01.nef", isoExif 100), ("d_02.nef", isoExif 200)
                                 , ("d_03.nef", isoExif 300), ("d_04.nef", isoExif 400) ]
@@ -2388,7 +2454,7 @@ spec = parallel $ do
       -- The folder's earliest image is one of those shown.
       let folders = snd $ buildImageMap ConstTrue (compositeRepo config)
       map imgName (Map.elems folders) `shouldSatisfy` all (`elem` ["d_01-03", "d_02"])
-    it "steps to the years of hidden components, whose composite it shows" $ \config -> do
+    it "steps over the years that only hidden components have" $ \config -> do
       -- The composite image is of another year than its components.
       let dated y = Right (datedExif y 6 1)
           cache = Map.fromList [ ("d_01.nef", dated 2021), ("d_02.nef", dated 2022)
@@ -2399,28 +2465,39 @@ spec = parallel $ do
           year = Year . OpEq
           step y = Just (SearchStep (tshow y) (year y))
       map imgName (Map.elems . fst $ buildImageMap ConstTrue repo) `shouldBe` ["d_01-02"]
-      imageSearchSteps repo (year 2030) `shouldBe` Just (SearchSteps (atomTypeDescriptions TYear) (step (2022 :: Integer)) Nothing)
-      imageSearchSteps repo (year 2020) `shouldBe` Just (SearchSteps (atomTypeDescriptions TYear) Nothing (step (2021 :: Integer)))
-      -- And the search for such a year shows the composite image.
-      map imgName (Map.elems . fst $ buildImageMap (year 2022) repo) `shouldBe` ["d_01-02"]
-    it "shows the composite image for a hidden component found" $ \config -> do
-      found config (iso 100) `shouldBe` ["d_01-03"]
-    it "shows the composite image once, however many components are found" $ \config ->
-      found config (Any [iso 100, iso 300]) `shouldBe` ["d_01-03"]
+      -- No picture is shown for 2021 or for 2022.
+      imageSearchSteps repo (year 2030) `shouldBe` Just (SearchSteps (atomTypeDescriptions TYear) (step (2020 :: Integer)) Nothing)
+      imageSearchSteps repo (year 2020) `shouldBe` Just (SearchSteps (atomTypeDescriptions TYear) Nothing Nothing)
+      map imgName (Map.elems . fst $ buildImageMap (year 2022) repo) `shouldBe` []
+      -- A search about the files finds the hidden components, in
+      -- their years.
+      let aboutFiles = FileName (OpFuzzy (makeFuzzy "d_0"))
+      map (\y -> searchFindsImages (year y) (Map.elems (repoDirs repo)))
+          [2020, 2021, 2022 :: Integer] `shouldBe` [True, False, False]
+      map (\y -> searchFindsImages (All [year y, aboutFiles]) (Map.elems (repoDirs repo)))
+          [2020, 2021, 2022 :: Integer] `shouldBe` [True, True, True]
+    it "finds nothing by a value that only hidden components have" $ \config -> do
+      found config (iso 100) `shouldBe` []
+      found config (Any [iso 100, iso 300]) `shouldBe` []
     it "shows a component with its own output" $ \config ->
       found config (iso 200) `shouldBe` ["d_02"]
-    it "shows every composite image covering a hidden component" $ \config -> do
-      let repo = testRepo [compositeFolderWith isoCache config
+    it "finds a composite image by a value that all its components share" $ \config -> do
+      let shared = Map.fromList [ (name, isoExif 100)
+                                | name <- ["d_01.nef", "d_02.nef", "d_03.nef", "d_04.nef"] ]
+          repo = testRepo [compositeFolderWith shared config
                              [[("d_01.nef", 10), ("d_02.nef", 10), ("d_03.nef", 10),
                                ("d_04.nef", 10)]]
                              [[("d_01-03.jpg", 50), ("d_03-04.jpg", 40)]]]
           names atom = map imgName . Map.elems . fst $ buildImageMap atom repo
       names ConstTrue `shouldMatchList` ["d_01-03", "d_03-04"]
-      names (iso 300) `shouldMatchList` ["d_01-03", "d_03-04"]
-    it "shows the composite image for any search its components match" $ \config ->
-      -- Even a negated one: the composite image doesn't match (it has
-      -- no ISO value), but its hidden components do.
-      found config (Not (Iso OpNa)) `shouldMatchList` ["d_01-03", "d_02"]
+      -- Each composite image is found as itself, and no component.
+      names (iso 100) `shouldMatchList` ["d_01-03", "d_03-04"]
+      names (iso 300) `shouldBe` []
+    it "tests a composite image itself, for a negated search too" $ \config -> do
+      -- The composite image has no ISO value, whatever its hidden
+      -- components have.
+      found config (Iso OpNa) `shouldBe` ["d_01-03"]
+      found config (Not (Iso OpNa)) `shouldBe` ["d_02"]
     it "shows the hidden components found by a search about the files" $ \config -> do
       found config (FileName (OpEqual "d_01")) `shouldBe` ["d_01"]
       found config (Any [FileName (OpEqual "d_01"), FileName (OpEqual "d_03")])
