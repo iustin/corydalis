@@ -59,7 +59,7 @@ module Indexer ( Symbol(..)
                , daysOfDate
                , buildImageMap
                , atomIsAboutFiles
-               , imagesShownForAtom
+               , searchLooksAt
                , buildFolderMap
                , foldersFoundByDay
                , searchImages
@@ -1917,34 +1917,34 @@ earliestImage a b =
 
 -- | Whether a search is about the files themselves, not about the
 -- pictures they show: it names a file (by its name, or by a problem
--- with it). Such a search finds the files as they are, so it shows a
--- hidden component, instead of its composite images.
+-- with it). Such a search finds the files as they are, so it also
+-- looks at the hidden components (see 'searchLooksAt').
 atomIsAboutFiles :: Atom -> Bool
 atomIsAboutFiles = any (`elem` [TFileName, TProblem]) . atomSymbols
 
--- | The images a search shows for a matching image of a folder: the
--- image itself, or for a hidden component, the composite images
--- covering it (see 'imagesShownFor'), unless the search is about the
--- files (see 'atomIsAboutFiles'). Meant to be applied to the atom
--- once, and the result used for all images.
-imagesShownForAtom :: Atom -> PicDir -> Image -> [Image]
-imagesShownForAtom atom
-  | atomIsAboutFiles atom = \_ img -> [img]
-  | otherwise             = imagesShownFor
-
--- | Build image map (in the order of 'ResultKey'): the images matching
--- the search, as browsing shows them. A matching hidden component is
--- replaced by the composite images covering it, unless the search is
--- about the files (see 'imagesShownForAtom').
+-- | Whether a search for pictures looks at an image at all. It looks
+-- at the images that browsing shows, so not at a hidden component
+-- (see 'isHiddenComponent'), unless the search is about the files
+-- (see 'atomIsAboutFiles'): then it looks at every image.
 --
--- A composite image appears once, however many of its components
--- match: the results are keyed by folder, date and name, and the date
--- is computed from the image itself, so within a folder (where names
--- are unique) one image always has the same key. Adding a composite
--- image again, from another of its components, replaces it with the
--- same image (both come from the same folder's images), so the order
--- doesn't matter. The folder map, of each folder's earliest image,
--- only sees the images shown.
+-- An image that a search doesn't look at is neither tested nor shown,
+-- and no image is shown in the place of another. So every picture
+-- that a search shows matches it, and a search and its negation show
+-- no picture in common. A composite image is still found by what is
+-- on its components, as far as it takes that from them (see
+-- 'Exif.fillCompositeExif').
+--
+-- Meant to be applied to the atom once, and the result used for all
+-- images.
+searchLooksAt :: Atom -> Image -> Bool
+searchLooksAt atom
+  | atomIsAboutFiles atom = const True
+  | otherwise             = not . isHiddenComponent
+
+-- | Build image map (in the order of 'ResultKey'): the images that
+-- the search looks at (see 'searchLooksAt') and that match it, each
+-- as itself. The folder map holds each folder's earliest image among
+-- them.
 buildImageMap :: Atom -> Repository -> SearchResults
 buildImageMap atom repo =
   -- Both maps are evaluated at each step, the last one included (a
@@ -1955,19 +1955,19 @@ buildImageMap atom repo =
   foldl' addFolder (StrictPair Map.empty Map.empty) . Map.elems $ repoDirs repo
   where
     -- The pictures are matched without the alternatives that find
-    -- nothing; what is shown for them is by the search as asked.
+    -- nothing. Which images the search looks at is decided by the
+    -- search as asked ('searchLooksAt').
     run = withoutUnfound repo atom
     matches = imageSearchFunction run
-    shownFor = imagesShownForAtom atom
+    looksAt = searchLooksAt atom
     mayMatch = folderMayMatch run
     addFolder acc dir
       | mayMatch dir =
           -- The folder's place, shared by the keys of all its images
-          -- (see 'resultKey'): the images shown for an image are of
-          -- its own folder.
+          -- (see 'resultKey').
           let place = folderDayKey dir
-          in Map.foldl' (\a img -> if matches img
-                                     then foldl' (addImage place) a (shownFor dir img)
+          in Map.foldl' (\a img -> if looksAt img && matches img
+                                     then addImage place a img
                                      else a) acc (pdImages dir)
       | otherwise = acc
     addImage place (StrictPair mimg mfld) img =
@@ -1982,10 +1982,10 @@ searchFindsImages :: Atom -> [PicDir] -> Bool
 searchFindsImages atom = any finds
   where
     matches = imageSearchFunction atom
-    shownFor = imagesShownForAtom atom
+    looksAt = searchLooksAt atom
     mayMatch = folderMayMatch atom
     finds dir = mayMatch dir &&
-      any (\img -> matches img && not (null (shownFor dir img))) (pdImages dir)
+      any (\img -> looksAt img && matches img) (pdImages dir)
 
 -- | Whether some pictures of a folder may match a search: when not,
 -- none does, and the search for pictures skips the folder without
@@ -2175,6 +2175,16 @@ libraryHasValue repo = has
 -- statistics ('repoExif') must be those of the library's folders.
 -- Any other search is asked of the folders, and of their pictures
 -- where a folder can't answer for them.
+--
+-- All the images count here, the hidden components too, as in the
+-- statistics. Which images a search looks at ('searchLooksAt')
+-- depends on the whole search, and an alternative is asked here
+-- without the rest of it. So an alternative that only a hidden
+-- component matches is kept. It then matches no picture, and the
+-- pictures found are the same. The page that the search leads to can
+-- differ, though (see 'foundAlternatives'): a word that only the
+-- title of a hidden component has leads to a page of pictures, which
+-- is then empty.
 findsInLibrary :: Repository -> Atom -> Bool
 findsInLibrary repo = finds
   where
@@ -2245,9 +2255,9 @@ foundAlternatives repo = found
 -- have is left out, and the search finds less. It is not the search
 -- that was asked, though, and what depends on the terms of a search
 -- is not asked of it: the page that the search leads to is chosen by
--- 'foundAlternatives', and the pictures shown for a hidden one
--- ('imagesShownForAtom'), the text of the search and its key in the
--- cache are those of the search as it was asked.
+-- 'foundAlternatives', and the images that the search looks at
+-- ('searchLooksAt'), the text of the search and its key in the cache
+-- are those of the search as it was asked.
 --
 -- An alternative on a field that only the pictures answer (a file
 -- name, a physical focal length) is asked of all the pictures of the

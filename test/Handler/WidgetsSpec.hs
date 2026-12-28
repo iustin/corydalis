@@ -155,12 +155,20 @@ appSpec = parallel $ withApp $ do
       cover <- renderWidget $ folderCover 100 [] (All []) dir
       cover `shouldContainAll` ["/f/d_01-03"]
       cover `shouldContainNone` ["/f/d_01?"]
-      -- A search that finds only a hidden component shows its
-      -- composite image, even if another image comes first.
-      let dir' = compositeFolderWith (Map.fromList [("d_02.nef", Right def { exifISO = Just 200 })])
-                   config [[("d_01.nef", 10), ("d_02.nef", 10)]]
-                   [[("a.jpg", 5), ("d_01-03.jpg", 50)]]
-      found <- renderWidget $ folderCover 100 [] (Iso (OpEq (isoAt 200))) dir'
+      -- A search that only a hidden component matches finds no
+      -- picture: the cover is the first image that isn't hidden.
+      let iso200 = Right def { exifISO = Just 200 }
+          withIso names = compositeFolderWith (Map.fromList [ (name, iso200) | name <- names ])
+                            config [[("d_01.nef", 10), ("d_02.nef", 10)]]
+                            [[("a.jpg", 5), ("d_01-03.jpg", 50)]]
+          dir' = withIso ["d_02.nef"]
+      unfound <- renderWidget $ folderCover 100 [] (Iso (OpEq (isoAt 200))) dir'
+      unfound `shouldContainAll` ["/f/a?"]
+      unfound `shouldContainNone` ["/f/d_01-03", "/f/d_02?"]
+      -- A composite image that takes the value from its components is
+      -- found, and is the cover, even if another image comes first.
+      found <- renderWidget $
+        folderCover 100 [] (Iso (OpEq (isoAt 200))) (withIso ["d_01.nef", "d_02.nef"])
       found `shouldContainAll` ["/f/d_01-03"]
       found `shouldContainNone` ["/f/a?", "/f/d_02?"]
       -- But one about the files shows the hidden component itself.
