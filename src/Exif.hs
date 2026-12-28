@@ -1300,31 +1300,63 @@ promoteFileExif raw sidecar processed masterMovie movies =
     mergeFileExifs (\_ _ -> return ()) id raw sidecar processed masterMovie movies
 
 -- | What the components of a composite image have to give it, as one
--- exif: the people and the keywords of all of them, and the date, the
--- camera, the lens and the place of the first one. Every other field
--- is empty. 'fillCompositeExif' fills a composite image from it.
+-- exif: the people and the keywords of all of them, the exposure
+-- values that they share, and the date, the camera, the lens and the
+-- place of the first one. Every other field has its default value,
+-- the orientation too, which then says nothing of the components.
+-- 'fillCompositeExif' fills a composite image from it.
 --
 -- A person is not also a keyword, as in the exif of any image (see
 -- 'mergeFileExifs'): a keyword of one component that names a person
 -- of another is left out.
+--
+-- An exposure value is shared when every component has it, and has
+-- the same: the ISO, the aperture, the focal length and its 35 mm
+-- equivalent, each on its own, and the shutter speed. When one
+-- component lacks a value, that value is not shared. So a stack of
+-- exposures with different shutter speeds gives its ISO and its
+-- aperture, and no shutter speed.
+-- The shutter speed is kept in two forms, as a text and as a number
+-- ('exifSSpeedDesc' and 'exifSSpeedVal'), which are shared together
+-- or not at all.
 componentsExif :: NonEmpty Exif  -- ^ The components' exif, in their order.
                -> Exif
 componentsExif components@(firstExif :| _) =
-  def { exifPeople     = people
-      , exifKeywords   = foldMap exifKeywords components `Set.difference` people
-      , exifCreateDate = exifCreateDate firstExif
-      , exifCamera     = exifCamera firstExif
-      , exifModel      = exifModel firstExif
-      , exifSerial     = exifSerial firstExif
-      , exifMake       = exifMake firstExif
-      , exifLens       = exifLens firstExif
-      , exifLensMake   = exifLensMake firstExif
-      , exifCountry    = exifCountry firstExif
-      , exifProvince   = exifProvince firstExif
-      , exifCity       = exifCity firstExif
-      , exifLocation   = exifLocation firstExif
+  def { exifPeople      = people
+      , exifKeywords    = keywords `Set.difference` people
+      , exifAperture    = shared exifAperture
+      , exifFocalLength = shared exifFocalLength
+      , exifFL35mm      = shared exifFL35mm
+      , exifISO         = shared exifISO
+      , exifSSpeedDesc  = sharedSpeed >>= fst
+      , exifSSpeedVal   = sharedSpeed >>= snd
+      , exifCreateDate  = exifCreateDate firstExif
+      , exifCamera      = exifCamera firstExif
+      , exifModel       = exifModel firstExif
+      , exifSerial      = exifSerial firstExif
+      , exifMake        = exifMake firstExif
+      , exifLens        = exifLens firstExif
+      , exifLensMake    = exifLensMake firstExif
+      , exifCountry     = exifCountry firstExif
+      , exifProvince    = exifProvince firstExif
+      , exifCity        = exifCity firstExif
+      , exifLocation    = exifLocation firstExif
       }
-  where people = foldMap exifPeople components
+  where
+    people = foldMap exifPeople components
+    keywords = foldMap exifKeywords components
+    -- The value of a field that every component has, and has the same.
+    shared :: Eq v => (Exif -> Maybe v) -> Maybe v
+    shared field =
+      case field firstExif of
+        Just value | all ((== Just value) . field) components -> Just value
+        _                                                     -> Nothing
+    -- Both forms of the shutter speed, if either is there.
+    speedOf e =
+      case (exifSSpeedDesc e, exifSSpeedVal e) of
+        (Nothing, Nothing) -> Nothing
+        forms              -> Just forms
+    sharedSpeed = shared speedOf
 
 -- | Fills in a composite image's exif from what its components give
 -- ('componentsExif').
@@ -1340,8 +1372,13 @@ componentsExif components@(firstExif :| _) =
 -- fields, so that a composite never mixes, say, its own camera model
 -- with a component's serial number.
 --
--- Everything else (the size, the orientation, the exposure, the
--- title, the caption, the rating) stays the composite's own.
+-- The exposure values that the components share are taken where the
+-- composite has none: the ISO, the aperture, the focal length and its
+-- 35 mm equivalent, each on its own, and the two forms of the shutter
+-- speed together, only when the composite has neither.
+--
+-- Everything else (the size, the orientation, the flash, the title,
+-- the caption, the rating) stays the composite's own.
 fillCompositeExif :: NonEmpty Exif  -- ^ The components' exif, in their order.
                   -> Exif           -- ^ The composite image's exif.
                   -> Exif
@@ -1382,6 +1419,20 @@ fillCompositeExifWith note source component composite = do
       -- components give.
       taken isTaken fields =
         when isTaken $ forM_ fields $ \(field, present) -> when present (note field source)
+      -- The composite's own value of a field, or else the one given.
+      orGiven :: (Exif -> Maybe v) -> Maybe v
+      orGiven f = f composite <|> f component
+      noSpeed = lacks exifSSpeedDesc && lacks exifSSpeedVal
+      withExposure e = withSpeed e { exifAperture    = orGiven exifAperture
+                                   , exifFocalLength = orGiven exifFocalLength
+                                   , exifFL35mm      = orGiven exifFL35mm
+                                   , exifISO         = orGiven exifISO
+                                   }
+      withSpeed e
+        | noSpeed = e { exifSSpeedDesc = exifSSpeedDesc component
+                      , exifSSpeedVal  = exifSSpeedVal component
+                      }
+        | otherwise = e
       withDate e
         | takeDate = e { exifCreateDate = exifCreateDate component }
         | otherwise = e
@@ -1406,6 +1457,12 @@ fillCompositeExifWith note source component composite = do
         | otherwise = e
   taken True [ (FieldPeople, not (Set.null (exifPeople component)))
              , (FieldKeywords, not (Set.null givenKeywords)) ]
+  taken (lacks exifAperture) [(FieldAperture, has exifAperture)]
+  taken (lacks exifFocalLength) [(FieldFocalLength, has exifFocalLength)]
+  taken (lacks exifFL35mm) [(FieldFL35mm, has exifFL35mm)]
+  taken (lacks exifISO) [(FieldISO, has exifISO)]
+  taken noSpeed [ (FieldSSpeedDesc, has exifSSpeedDesc)
+                , (FieldSSpeedVal, has exifSSpeedVal) ]
   taken takeDate [(FieldCreateDate, has exifCreateDate)]
   taken noCamera [ (FieldCamera, has exifCamera), (FieldModel, has exifModel)
                  , (FieldSerial, has exifSerial), (FieldMake, has exifMake) ]
@@ -1417,7 +1474,8 @@ fillCompositeExifWith note source component composite = do
                , (FieldLensMake, has exifLensMake) ]
   taken noPlace [ (FieldCountry, has exifCountry), (FieldProvince, has exifProvince)
                 , (FieldCity, has exifCity), (FieldLocation, has exifLocation) ]
-  return $ withTags . withDate . withCamera . withLens . withPlace $ composite
+  return . withTags . withExposure . withDate . withCamera . withLens $
+    withPlace composite
 
 parseExifs :: BS.ByteString -> Either Text [ERawExif]
 parseExifs bs =
