@@ -22,7 +22,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 {-# LANGUAGE RecordWildCards   #-}
 
 -- | Where an image's exif comes from: its files' exif (and, for a
--- composite image, its first component's), the merge of them, and
+-- composite image, what its components give), the merge of them, and
 -- which of them each field was taken from, as the image page shows
 -- them; and which fields of a movie come from none of them, but from
 -- other images (see "Repository.Equipment"). Computed for one image
@@ -46,6 +46,8 @@ module Handler.ExifSources
   ) where
 
 import           Control.Monad.Trans.Writer.Strict (runWriter, tell)
+import           Data.List.NonEmpty                (NonEmpty)
+import qualified Data.List.NonEmpty                as NonEmpty
 import qualified Data.Text                         as Text
 import qualified Data.Text.Short                   as TS
 
@@ -56,14 +58,15 @@ import           Import
 import           Repository
 
 -- | What a source of an image's exif is: one of its files, by its
--- place in the image, or the first component of a composite image.
+-- place in the image, or the components of a composite image, taken
+-- together.
 data SourceRole
   = RoleRaw
   | RoleSidecar
   | RoleProcessed
   | RoleMasterMovie
   | RoleMovie
-  | RoleComponent
+  | RoleComponents
   deriving (Show, Eq)
 
 -- | How a source's role is shown.
@@ -73,23 +76,26 @@ roleLabel RoleSidecar     = "Sidecar"
 roleLabel RoleProcessed   = "Processed"
 roleLabel RoleMasterMovie = "Master movie"
 roleLabel RoleMovie       = "Movie"
-roleLabel RoleComponent   = "First component"
+roleLabel RoleComponents  = "Components"
 
 -- | A source of an image's exif.
 data ExifSource = ExifSource
   { srcRole :: !SourceRole
   , srcName :: !Text
-    -- ^ The file's path in its folder, or the component's name.
+    -- ^ The file's path in its folder, or the names of the first and
+    -- of the last component.
   , srcFile :: !(Maybe File)
-    -- ^ The file; none for a component.
+    -- ^ The file; none for the components.
   , srcExif :: !Exif
+    -- ^ The file's exif, or what the components give
+    -- ('Exif.componentsExif').
   } deriving (Show, Eq)
 
 -- | The sources of an image's exif, and what was taken from which.
 data ImageExifSources = ImageExifSources
   { iesSources :: ![ExifSource]
     -- ^ The sources, in the order the merge prefers them (see
-    -- 'Exif.filePreferenceOrder'), and the first component last.
+    -- 'Exif.filePreferenceOrder'), and the components last.
   , iesExif    :: !Exif
     -- ^ The image's exif, merged from them (and for a movie, with the
     -- camera and lens filled in).
@@ -105,10 +111,20 @@ data ImageExifSources = ImageExifSources
     -- 'Repository.Equipment.fillEquipment').
   }
 
+-- | How the components of a composite image are named as a source:
+-- the first and the last of them, or the only one.
+componentsName :: NonEmpty Image -> Text
+componentsName found
+  | firstName == lastName = firstName
+  | otherwise             = firstName <> " to " <> lastName
+  where nameOf = TS.toText . unImageName . imgName
+        firstName = nameOf (NonEmpty.head found)
+        lastName = nameOf (NonEmpty.last found)
+
 -- | Merges an image's exif again, as the scan does, noting where each
 -- field comes from: from the image's files, and, for a composite
--- image, from its first component among the given images (those of
--- its folder). What a movie's files don't say of its camera and lens
+-- image, from its components among the given images (those of its
+-- folder). What a movie's files don't say of its camera and lens
 -- depends on the whole library, so it is not worked out again, but
 -- taken from the movie's exif.
 imageExifSources :: Map ImageName Image -> Image -> ImageExifSources
@@ -120,13 +136,14 @@ imageExifSources images img =
       processed = map (fromFile RoleProcessed) (imgJpegPath img)
       masterMovie = fromFile RoleMasterMovie <$> imgMasterMov img
       movies = map (fromFile RoleMovie) (imgMovs img)
-      component = componentSource <$> compositeFirstComponent images img
-      componentSource c =
-        ExifSource RoleComponent (TS.toText (unImageName (imgName c))) Nothing (imgExif c)
+      components = componentsSource <$> compositeComponents images img
+      componentsSource found =
+        ExifSource RoleComponents (componentsName found) Nothing
+                   (componentsExif (imgExif <$> found))
       note field source = tell [(field, source)]
       (exif, notes) = runWriter $ do
         merged <- mergeFileExifs note srcExif raw sidecar processed masterMovie movies
-        case component of
+        case components of
           Just c  -> fillCompositeExifWith note c (srcExif c) merged
           Nothing -> return merged
       -- The merged exif, with the fields that 'fillEquipment' fills in.
@@ -140,7 +157,7 @@ imageExifSources images img =
                          , fieldText field result /= fieldText field exif ]
   in ImageExifSources
        { iesSources = filePreferenceOrder raw sidecar processed masterMovie movies ++
-                      maybeToList component
+                      maybeToList components
        , iesExif = result
        , iesNotes = filter ((`notElem` filledIn) . fst) notes
        , iesFilledIn = filledIn
@@ -162,9 +179,9 @@ data FieldRow = FieldRow
     -- ^ The sources it was taken from.
   , frCells  :: ![(ExifSource, Maybe Text)]
     -- ^ Each source's own value, in the order of the sources. A
-    -- composite image only takes some fields from its component (see
-    -- 'Exif.fillCompositeExif'): the component's other values are
-    -- there, but not taken.
+    -- composite image takes from its components only what it lacks
+    -- (see 'Exif.fillCompositeExif'): their other values are there,
+    -- but not taken.
   , frFilledIn :: !Bool
     -- ^ Whether the image's value was filled in from other images (see
     -- 'iesFilledIn').
@@ -177,10 +194,18 @@ fieldRows ImageExifSources{..} =
   [ FieldRow { frField = field
              , frResult = fieldText field iesExif
              , frFrom = [ source | (f, source) <- iesNotes, f == field ]
-             , frCells = [ (source, fieldText field (srcExif source)) | source <- iesSources ]
+             , frCells = [ (source, sourceText field source) | source <- iesSources ]
              , frFilledIn = field `elem` iesFilledIn
              }
   | field <- [minBound .. maxBound] ]
+
+-- | A source's own value of a field, as text. The components of a
+-- composite image give no orientation. Every exif has one, so the
+-- exif of what they give ('Exif.componentsExif') has the default one,
+-- which says nothing of them.
+sourceText :: ExifField -> ExifSource -> Maybe Text
+sourceText FieldOrientation ExifSource{srcRole = RoleComponents} = Nothing
+sourceText field source = fieldText field (srcExif source)
 
 -- | How a field compares between the sources, from the groups the image
 -- page shows first to the last. 'GroupInNone' stays last: the page only
@@ -200,7 +225,7 @@ data RowGroup
     -- ^ No source has a value.
   deriving (Show, Eq, Ord, Enum, Bounded)
 
--- | How a field compares between the sources. A component's value
+-- | How a field compares between the sources. The components' value
 -- counts only if the composite image took it.
 rowGroup :: FieldRow -> RowGroup
 rowGroup FieldRow{..}
@@ -214,8 +239,9 @@ rowGroup FieldRow{..}
           | length present < length counted -> GroupMissingInSome
           | otherwise -> GroupSameInAll
   where
-    counted = [ value | (source, value) <- frCells
-                      , srcRole source /= RoleComponent || source `elem` frFrom ]
+    counted = [ value
+              | (source, value) <- frCells
+              , srcRole source /= RoleComponents || source `elem` frFrom ]
 
 -- | How a field is named on the image page.
 fieldLabel :: ExifField -> Text

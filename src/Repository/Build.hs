@@ -620,13 +620,13 @@ linkedStatus images img =
     (_, status) -> status
   where hasMaster name = maybe False (isJust . imgRawPath) (Map.lookup name images)
 
--- | Fills in a composite image's exif from its first component's (see
+-- | Fills in a composite image's exif from its components' (see
 -- 'fillCompositeExif'). Other images are left as they are.
 linkedExif :: Map ImageName Image -> Image -> Exif
 linkedExif images img =
-  case compositeFirstComponent images img of
-    Just component -> fillCompositeExif (imgExif component) (imgExif img)
-    Nothing        -> imgExif img
+  case compositeComponents images img of
+    Just components -> fillCompositeExif (imgExif <$> components) (imgExif img)
+    Nothing         -> imgExif img
 
 -- | Restores, in a folder read from the repository cache, the sharing
 -- between its values that a scan builds, and that reading the cache

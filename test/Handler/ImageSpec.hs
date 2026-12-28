@@ -372,19 +372,20 @@ spec = parallel $ withApp $ do
       htmlAnyContain "td.taken" "normal"
       htmlAnyContain ".compare-group" "In the file"
       htmlNoneContain ".compare-group" "Same in all files"
-    it "compare a composite image with its first component" $ do
+    it "compare a composite image with what its components give" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       injectImages (toList (pdImages (mixedExifFolder config)))
       login
       get $ ImageMetadataR "f" "d_01-02"
       statusIs 200
-      htmlAnyContain ".exif-compare thead th" "First component"
+      htmlAnyContain ".exif-compare thead th" "Components"
+      htmlAnyContain ".exif-compare thead .source-name" "d_01 to d_02"
       htmlAnyContain "td.taken" "Cam"
-      -- The component's values the composite doesn't take are set
-      -- aside (here, one the component doesn't have).
+      -- What the composite doesn't take of them is set aside (here,
+      -- a value they don't give).
       htmlAnyContain "td.aside" "—"
       htmlNoneContain "td.aside" "Cam"
-      -- It has one file: its component's column doesn't make the
+      -- It has one file: its components' column doesn't make the
       -- file's values "the same in all files".
       htmlAnyContain ".compare-group" "In the file"
       htmlNoneContain ".compare-group" "Same in all files"
@@ -429,7 +430,9 @@ spec = parallel $ withApp $ do
       htmlCount ".source-tag[title=a.nef]" 4
       get $ ImageR "f" "d_01-02"
       statusIs 200
-      htmlAnyContain ".source-tag[title=d_01]" "First component"
+      htmlAnyContain ".source-tag" "Components"
+      -- The tag names the components when pointed at.
+      bodyContains "title=\"d_01 to d_02\""
     it "list all the image's files, the untracked ones too" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       let img = exifImage config "trip" "h1" id

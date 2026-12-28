@@ -321,8 +321,8 @@ data CellUse
   = CellTaken
   | CellNotTaken
   | CellAside
-    -- ^ A component's value that the composite image doesn't take, as
-    -- it has one of its own (see 'Exif.fillCompositeExif').
+    -- ^ A value of the components that the composite image doesn't
+    -- take, as it has one of its own (see 'Exif.fillCompositeExif').
 
 -- | The class of a cell of the comparison, by whether the image took its
 -- value.
@@ -346,7 +346,7 @@ data CompareRow = CompareRow
   , crResult :: !(Maybe Html)
   , crSame   :: !Bool
     -- ^ Whether there are several sources and each has the image's
-    -- value (a component's too, taken or not); the row then says so,
+    -- value (the components too, taken or not); the row then says so,
     -- instead of a cell per source.
   , crCells  :: ![CompareCell]
   }
@@ -368,7 +368,7 @@ compareRow several FieldRow{..} =
   where
     use source
       | source `elem` frFrom = CellTaken
-      | srcRole source == RoleComponent = CellAside
+      | srcRole source == RoleComponents = CellAside
       | otherwise = CellNotTaken
 
 -- | How a group of the comparison is titled, given whether there are
@@ -383,7 +383,7 @@ groupTitle _ GroupNotMerged         = "Each file's own, not merged"
 groupTitle _ GroupInNone            = "In no file"
 
 -- | The metadata of an image compared between the sources of its exif
--- (its files, and a composite image's first component; see
+-- (its files, and a composite image's components; see
 -- 'imageExifSources'): one column per source, the fields grouped by
 -- how they compare.
 getImageMetadataR :: ShortText -> ImageName -> Handler Html
@@ -391,9 +391,9 @@ getImageMetadataR folder iname = do
   page@ImagePage{..} <- imagePage folder iname
   let sources = iesSources ipSources
       several = length sources > 1
-      -- The groups count only the files (a component only for the
-      -- values taken from it, see 'rowGroup').
-      severalFiles = length (filter ((/= RoleComponent) . srcRole) sources) > 1
+      -- The groups count only the files (the components only for the
+      -- values taken from them, see 'rowGroup').
+      severalFiles = length (filter ((/= RoleComponents) . srcRole) sources) > 1
       rows = filter ((`elem` shownFields page) . frField) (fieldRows ipSources)
       grouped = [ (groupTitle severalFiles rowsGroup, map (compareRow several) inGroup)
                 | rowsGroup <- [minBound .. pred GroupInNone]
@@ -402,7 +402,7 @@ getImageMetadataR folder iname = do
       inNone = [ Text.toLower (fieldLabel (frField row))
                | row <- rows, rowGroup row == GroupInNone ]
       columns = 2 + length sources
-      isComposite = any ((== RoleComponent) . srcRole) sources
+      isComposite = any ((== RoleComponents) . srcRole) sources
       hasFilledIn = not (null (iesFilledIn ipSources))
   defaultLayout $ do
     imageHead ImageMetadata page
