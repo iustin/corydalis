@@ -405,8 +405,9 @@ isRejectedPicture = maybe False (< 0) . exifRating . imgExif
 -- picture is never one, whatever else it has, as its rating compares
 -- first. Neither is a hidden component (see 'isHiddenComponent'),
 -- which is never a cover: its composite images stand out by their own
--- values. So the folder's images must be linked already (as
--- 'finishFolder' does).
+-- values, which include the people and keywords of their components
+-- (see 'fillCompositeExif'). So the folder's images must be linked
+-- already (as 'finishFolder' does).
 coverCandidates :: Map ImageName Image -> [ImageName]
 coverCandidates =
   take maxCoverCandidates . map imgName . sortOn (Down . coverSignals) .
