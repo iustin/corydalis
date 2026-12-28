@@ -131,15 +131,22 @@ spec = parallel $ do
         shown "d_02" `shouldBe` ["d_02"]
         shown "d_01-03" `shouldBe` ["d_01-03"]
         shown "x" `shouldBe` ["x"]
-    describe "compositeFirstComponent" $
-      it "gives a composite image's first component, and nothing for others" $ \config -> do
+    describe "compositeComponents" $
+      it "gives a composite image's components in order, and nothing for others" $ \config -> do
         let dir = compositeFolder config
                     [[("d_02.nef", 10), ("d_03.nef", 10), ("s_01-05.nef", 10)]]
                     [[("d_01-03.jpg", 50)]]
             images = pdImages dir
-            firstOf n = imgName <$> compositeFirstComponent images (images Map.! n)
+            namesOf' among n =
+              map imgName . toList <$> compositeComponents among (images Map.! n)
+            namesOf = namesOf' images
         -- d_01 doesn't exist: d_02 is the first component.
-        map firstOf ["d_01-03", "d_02", "s_01-05"] `shouldBe` [Just "d_02", Nothing, Nothing]
+        map namesOf ["d_01-03", "d_02", "s_01-05"]
+          `shouldBe` [Just ["d_02", "d_03"], Nothing, Nothing]
+        -- Only the components among the given images count.
+        namesOf' (Map.delete "d_02" images) "d_01-03" `shouldBe` Just ["d_03"]
+        namesOf' (Map.filterWithKey (\name _ -> name == "d_01-03") images) "d_01-03"
+          `shouldBe` Nothing
     describe "NFData" $ do
       it "forces the media type" $ \_ ->
         evaluate (rnf (error "type" :: MediaType)) `shouldThrow` anyErrorCall

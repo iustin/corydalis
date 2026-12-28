@@ -69,15 +69,20 @@ spec = parallel $ do
       let images = pdImages (mixedExifFolder config)
           ies = imageExifSources images (images Map.! "b")
       map srcRole (iesSources ies) `shouldBe` [RoleMasterMovie, RoleMovie]
-    it "adds a composite image's first component, and what it took from it" $ \config -> do
+    it "names the only component of a composite image that is there" $ \config -> do
+      let images = pdImages $ compositeFolder config
+                     [[("d_02.nef", 10)]] [[("d_01-03.jpg", 50)]]
+      roleNames (iesSources (imageExifSources images (images Map.! "d_01-03")))
+        `shouldBe` [(RoleProcessed, "d_01-03.jpg"), (RoleComponents, "d_02")]
+    it "adds a composite image's components as one source, and what it took from them" $ \config -> do
       let images = pdImages (mixedExifFolder config)
           ies = imageExifSources images (images Map.! "d_01-02")
       roleNames (iesSources ies) `shouldBe`
-        [(RoleProcessed, "d_01-02.jpg"), (RoleComponent, "d_01")]
-      -- The component is no file of the composite's.
+        [(RoleProcessed, "d_01-02.jpg"), (RoleComponents, "d_01 to d_02")]
+      -- The components are no file of the composite's.
       map (fmap fileName . srcFile) (iesSources ies) `shouldBe` [Just "d_01-02.jpg", Nothing]
       map (takenFrom ies) [FieldCamera, FieldCreateDate, FieldPeople]
-        `shouldBe` [ [(RoleComponent, "d_01")], [(RoleComponent, "d_01")]
+        `shouldBe` [ [(RoleComponents, "d_01 to d_02")], [(RoleComponents, "d_01 to d_02")]
                    , [(RoleProcessed, "d_01-02.jpg")] ]
       -- A component has no component of its own.
       map srcRole (iesSources (imageExifSources images (images Map.! "d_01")))
@@ -118,7 +123,7 @@ spec = parallel $ do
       groupOf FieldCamera `shouldBe` GroupMissingInSome
       -- It has its own people, and never takes the component's.
       groupOf FieldPeople `shouldBe` GroupSameInAll
-      let component = ExifSource RoleComponent "c" Nothing def { exifISO = Just 100 }
+      let component = ExifSource RoleComponents "c" Nothing def { exifISO = Just 100 }
           file = ExifSource RoleProcessed "f.jpg" Nothing def
           row from = FieldRow FieldISO (Just "100") from
                        [(file, Nothing), (component, Just "100")] False
@@ -132,6 +137,16 @@ spec = parallel $ do
           row = rowOf ies FieldCity
       (frResult row, roleNames (frFrom row), map snd (frCells row))
         `shouldBe` (Just "C1", [(RoleRaw, "a.nef")], [Just "C1", Just "C2"])
+    it "have no orientation for the components of a composite image" $ do
+      -- Every exif has an orientation: the components' is no value
+      -- that they give.
+      let turned = def { exifOrientation = OrientationRightTop }
+          jpeg = ExifSource RoleProcessed "d_01-02.jpg" Nothing turned
+          components = ExifSource RoleComponents "d_01 to d_02" Nothing def
+          ies = ImageExifSources [jpeg, components] turned [(FieldOrientation, jpeg)] []
+          row = rowOf ies FieldOrientation
+      map snd (frCells row) `shouldBe` [fieldText FieldOrientation turned, Nothing]
+      rowGroup row `shouldBe` GroupSameInAll
     it "are one per field, in their order" $
       map frField (fieldRows (ImageExifSources [] def [] []))
         `shouldBe` [minBound .. maxBound]

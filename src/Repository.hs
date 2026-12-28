@@ -42,7 +42,7 @@ module Repository
   , ImageRange(..)
   , ImageRole(..)
   , imageRange
-  , compositeFirstComponent
+  , compositeComponents
   , isHiddenComponent
   , imagesShownFor
   , Image(..)
@@ -133,7 +133,7 @@ import           Control.Applicative
 import           Control.DeepSeq
 import           Data.Data               (Data)
 import qualified Data.Foldable
-import           Data.List.NonEmpty      (NonEmpty)
+import           Data.List.NonEmpty      (NonEmpty, nonEmpty)
 import qualified Data.Map.Strict         as Map
 import           Data.Semigroup
 import qualified Data.Set                as Set
@@ -398,15 +398,15 @@ imageRange img = case imgRole img of
   CompositeOf range _ -> Just range
   _                   -> Nothing
 
--- | The first component of a composite image, among the images of its
--- folder: the one it takes what its own exif lacks from (see
--- 'Exif.fillCompositeExif'). None for other images, for a composite
--- image without components, or if the first one isn't among the
--- images.
-compositeFirstComponent :: Map ImageName Image -> Image -> Maybe Image
-compositeFirstComponent images img = case imgRole img of
-  CompositeOf _ (name:_) -> Map.lookup name images
-  _                      -> Nothing
+-- | The components of a composite image that are among the given
+-- images (those of its folder), in the order of its range.
+-- 'Exif.fillCompositeExif' fills the composite image's exif from
+-- them. None for an image that is not a composite image, or when none
+-- of its components is among the images.
+compositeComponents :: Map ImageName Image -> Image -> Maybe (NonEmpty Image)
+compositeComponents images img = case imgRole img of
+  CompositeOf _ names -> nonEmpty (mapMaybe (`Map.lookup` images) names)
+  _                   -> Nothing
 
 -- | Whether an image is hidden when browsing: a component (covered by
 -- a composite image, even one without an output yet) that has no JPEG

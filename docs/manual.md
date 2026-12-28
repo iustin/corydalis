@@ -240,13 +240,13 @@ its folder. The views are:
 - **Overview**: a preview (leading to the viewer), the buttons to view,
   open, download and flag the image, its main fields, how it relates to
   [composite images](#composite-images), and its files. When the image's
-  metadata comes from several files (or from a composite image's first
-  component), each field is tagged with the kind of file it was taken
+  metadata comes from several files (or from a composite image's
+  components), each field is tagged with the kind of file it was taken
   from, with the file's name on hover.
 - **Metadata by file**: each field of the image next to its value in
-  each file, the files it was taken from shaded; a composite image's
-  first component has a column too, greyed where the composite has a
-  value of its own. The fields are grouped by how they compare: those
+  each file, the files it was taken from shaded; what a composite
+  image's components give it has a column too, greyed where the
+  composite has a value of its own. The fields are grouped by how they compare: those
   that differ between the files first, then those missing in some files,
   those the same in all, and the MIME type, which each file has of its
   own; the fields no file has are only named. For a movie, the camera

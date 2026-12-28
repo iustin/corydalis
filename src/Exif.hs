@@ -51,6 +51,7 @@ module Exif ( Exif(..)
             , filePreferenceOrder
             , mergeFileExifs
             , promoteFileExif
+            , componentsExif
             , fillCompositeExif
             , fillCompositeExifWith
             , addExifToGroup
@@ -84,6 +85,7 @@ import           Data.Aeson.Types           (Parser, modifyFailure, parseEither,
 import           Data.Data                  (Data)
 import qualified Data.ByteString            as BS (ByteString)
 import           Data.Default
+import           Data.List.NonEmpty         (NonEmpty (..))
 import qualified Data.Map.Strict            as Map
 import           Data.Scientific            (toBoundedInteger)
 import           Data.Semigroup
@@ -1297,27 +1299,50 @@ promoteFileExif raw sidecar processed masterMovie movies =
   runIdentity $
     mergeFileExifs (\_ _ -> return ()) id raw sidecar processed masterMovie movies
 
--- | Fills in what a composite image's exif lacks from that of its
--- first component: the date, the camera, the lens and the place. The
--- last three are groups of fields, each taken whole and only when the
--- composite has none of the group's fields, so that a composite never
--- mixes, say, its own camera model with a component's serial number.
--- Everything else (the size, the orientation, the people and
--- keywords, the exposure) stays the composite's own.
-fillCompositeExif :: Exif  -- ^ The first component's exif.
-                  -> Exif  -- ^ The composite image's exif.
+-- | What the components of a composite image have to give it, as one
+-- exif: the date, the camera, the lens and the place of the first
+-- component. Every other field is empty. 'fillCompositeExif' takes
+-- from it what the composite image lacks.
+componentsExif :: NonEmpty Exif  -- ^ The components' exif, in their order.
+               -> Exif
+componentsExif (firstExif :| _) =
+  def { exifCreateDate = exifCreateDate firstExif
+      , exifCamera     = exifCamera firstExif
+      , exifModel      = exifModel firstExif
+      , exifSerial     = exifSerial firstExif
+      , exifMake       = exifMake firstExif
+      , exifLens       = exifLens firstExif
+      , exifLensMake   = exifLensMake firstExif
+      , exifCountry    = exifCountry firstExif
+      , exifProvince   = exifProvince firstExif
+      , exifCity       = exifCity firstExif
+      , exifLocation   = exifLocation firstExif
+      }
+
+-- | Fills in what a composite image's exif lacks from what its
+-- components give ('componentsExif'): the date, the camera, the lens
+-- and the place. The last three are groups of fields, each taken whole
+-- and only when the composite has none of the group's fields, so that
+-- a composite never mixes, say, its own camera model with a
+-- component's serial number. Everything else (the size, the
+-- orientation, the people and keywords, the exposure) stays the
+-- composite's own.
+fillCompositeExif :: NonEmpty Exif  -- ^ The components' exif, in their order.
+                  -> Exif           -- ^ The composite image's exif.
                   -> Exif
-fillCompositeExif component composite =
-  runIdentity $ fillCompositeExifWith (\_ _ -> return ()) () component composite
+fillCompositeExif components composite =
+  runIdentity $
+    fillCompositeExifWith (\_ _ -> return ()) () (componentsExif components)
+      composite
 
 -- | Fills in a composite image's exif as 'fillCompositeExif' does, and
--- tells @note@ each field it takes from the component, as
+-- tells @note@ each field it takes from the components, as
 -- 'mergeFileExifs' does for an image's files (a field of a group taken
--- whole is noted only if the component has it).
+-- whole is noted only if the components give it).
 fillCompositeExifWith :: Monad m
                       => (ExifField -> a -> m ())  -- ^ Notes a field's source.
-                      -> a     -- ^ The first component, for the notes.
-                      -> Exif  -- ^ The first component's exif.
+                      -> a     -- ^ The components, for the notes.
+                      -> Exif  -- ^ What the components give ('componentsExif').
                       -> Exif  -- ^ The composite image's exif.
                       -> m Exif
 fillCompositeExifWith note source component composite = do
@@ -1328,8 +1353,8 @@ fillCompositeExifWith note source component composite = do
       noLens = exifLens composite == unknownLens && lacks exifLensMake
       noPlace = all lacks [exifCountry, exifProvince, exifCity, exifLocation]
       componentLens = exifLens component
-      -- Notes the fields of a group, if it is taken, that the component
-      -- has.
+      -- Notes the fields of a group, if it is taken, that the
+      -- components give.
       taken isTaken fields =
         when isTaken $ forM_ fields $ \(field, present) -> when present (note field source)
       withDate e

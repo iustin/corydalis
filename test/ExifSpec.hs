@@ -30,6 +30,7 @@ import           ClassyPrelude.Yesod
 import           Data.Aeson
 import           Data.Aeson.Types    (Parser, parseMaybe)
 import           Data.Either         (isLeft)
+import           Data.List.NonEmpty  (NonEmpty (..))
 import           Data.Text.Arbitrary ()
 import           Data.Time           (LocalTime (..), TimeOfDay (..),
                                       ZonedTime (..), TimeZone (..), utc)
@@ -638,6 +639,24 @@ spec = parallel $ do
     it "never names a file for the MIME type" $ property $ \exifs ->
       filesOf FieldMimeType (snd (mergeNoted exifs)) === []
 
+  describe "componentsExif" $ do
+    -- The fields that only the first component gives.
+    let fromFirst = [ FieldCountry, FieldProvince, FieldCity, FieldLocation
+                    , FieldCamera, FieldModel, FieldSerial, FieldMake
+                    , FieldLensName, FieldLensSpec, FieldLensFL, FieldLensAperture
+                    , FieldLensSerial, FieldLensMake, FieldCreateDate ]
+    it "gives the first component's date, camera, lens and place" $ property $ \firstExif others ->
+      let given = componentsExif (firstExif :| others)
+      in conjoin [ counterexample (show field) $
+                   shownField field given === shownField field firstExif
+                 | field <- fromFirst ]
+    it "gives nothing else" $ property $ \firstExif others ->
+      let given = componentsExif (firstExif :| others)
+      in conjoin [ counterexample (show field) (hasDefault field given)
+                 | field <- [minBound .. maxBound], field `notElem` fromFirst ]
+    it "is what a composite image with nothing of its own gets" $ property $ \firstExif others ->
+      fillCompositeExif (firstExif :| others) def === componentsExif (firstExif :| others)
+
   describe "fillCompositeExif" $ do
     let date d = Just (zonedExifTime (ZonedTime (LocalTime (fromGregorian 2024 6 d) (TimeOfDay 10 0 0)) (TimeZone 0 False "")))
         lens = LensInfo (mkSym "Lens A") (mkSym "Lens A") (Just (Prime 50)) Nothing Nothing
@@ -658,14 +677,25 @@ spec = parallel $ do
                         , exifISO = Just 100
                         }
     it "takes the date, camera, lens and place the composite lacks" $ do
-      let filled = fillCompositeExif component def
+      let filled = fillCompositeExif (component :| []) def
       exifCreateDate filled `shouldBe` exifCreateDate component
       (exifCamera filled, exifModel filled, exifSerial filled, exifMake filled) `shouldBe`
         (exifCamera component, exifModel component, exifSerial component, exifMake component)
       (exifLens filled, exifLensMake filled) `shouldBe` (lens, exifLensMake component)
       (exifCountry filled, exifCity filled) `shouldBe` (exifCountry component, exifCity component)
+    it "takes them from the first component only" $ do
+      let other = def { exifCreateDate = date 9
+                      , exifCamera = Just (mkSym "Cam Z")
+                      , exifLensMake = Just (mkSym "Lens make Z")
+                      , exifProvince = Just (mkSym "Province Z")
+                      }
+      fillCompositeExif (component :| [other]) def `shouldBe`
+        fillCompositeExif (component :| []) def
+      -- Not even a field that the first component lacks.
+      exifProvince (fillCompositeExif (component :| [other]) def) `shouldBe` Nothing
+      exifCreateDate (fillCompositeExif (other :| [component]) def) `shouldBe` date 9
     it "never takes the size, orientation, exposure, people or keywords" $ do
-      let filled = fillCompositeExif component def
+      let filled = fillCompositeExif (component :| []) def
       (exifWidth filled, exifHeight filled) `shouldBe` (Nothing, Nothing)
       exifOrientation filled `shouldBe` OrientationTopLeft
       exifISO filled `shouldBe` Nothing
@@ -677,13 +707,13 @@ spec = parallel $ do
                           , exifLens = unknownLens { liFL = Just (Prime 24) }
                           , exifLocation = Just (mkSym "Place B")
                           }
-          filled = fillCompositeExif component composite
+          filled = fillCompositeExif (component :| []) composite
       filled `shouldBe` composite
     it "fills each group on its own" $ do
       let composite = def { exifCreateDate = date 5
                           , exifCamera = Just (mkSym "Cam B")
                           }
-          filled = fillCompositeExif component composite
+          filled = fillCompositeExif (component :| []) composite
       exifCreateDate filled `shouldBe` date 5
       -- The camera is the composite's own, without the component's
       -- serial number or make.
@@ -710,7 +740,7 @@ spec = parallel $ do
             , (def { exifLens = unknownLens { liSerial = sym } }, sameLens)
             ]
       forM_ composites $ \(composite, sameGroup) ->
-        fillCompositeExif component composite `shouldSatisfy` sameGroup composite
+        fillCompositeExif (component :| []) composite `shouldSatisfy` sameGroup composite
 
   describe "fillCompositeExifWith" $ do
     let fillNoted component composite =
