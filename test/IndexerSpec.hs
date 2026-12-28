@@ -39,12 +39,12 @@ import qualified Types
 import           Yesod.Core          (fromPathPiece, toPathPiece)
 
 import           GHC.Stack           ()
-import           Test.QuickCheck     (Arbitrary (..), Gen, choose,
-                                      chooseEnum, conjoin, counterexample,
-                                      elements, forAll, frequency, listOf,
-                                      oneof, resize, sized, sublistOf,
-                                      suchThat, suchThatMap, vectorOf,
-                                      withMaxSuccess, (===), (==>))
+import           Test.QuickCheck     (Arbitrary (..), Gen, checkCoverage,
+                                      choose, chooseEnum, conjoin,
+                                      counterexample, cover, elements, forAll,
+                                      frequency, listOf, oneof, resize, sized,
+                                      sublistOf, suchThat, suchThatMap,
+                                      vectorOf, withMaxSuccess, (===), (==>))
 
 import           AtomTypes
 import           CanonicalSearches
@@ -377,11 +377,20 @@ genWarningsExif = do
 
 -- | A folder of a name, of pictures with exifs of 'genSearchExif', of
 -- any type and status, with any event, and with or without untracked
--- files.
+-- files. The last picture of two or more is sometimes a composite
+-- image of the others, which then are its components (but the
+-- movies), hidden if they have only a raw file.
 genSearchFolder :: ShortText -> Gen PicDir
 genSearchFolder name = do
   dir <- genNamedFolder name genSearchExif
-  images <- mapM withAnyKind (pdImages dir)
+  let pictures = pdImages dir
+      -- The pictures are named p1, p2 and so on ('genNamedFolder').
+      others = ImageRange "p" 1 (Map.size pictures - 1) 1
+      asComposite img = img { imgRole = CompositeOf others [] }
+  linked <- elements $ pictures :
+    [ Map.insert (imgName final) (asComposite final) pictures
+    | Map.size pictures >= 2, Just (final, _) <- [Map.maxView pictures] ]
+  images <- mapM withAnyKind linked
   untracked <- elements [[], [simpleFile "notes.txt"]]
   curation <- genEventCuration
   return (finishFolder dir { pdImages = images, pdUntracked = untracked })
@@ -389,7 +398,11 @@ genSearchFolder name = do
   where withAnyKind img = do
           mediaType <- elements [MediaUnknown, MediaImage, MediaMovie]
           status <- elements [minBound .. maxBound]
-          return img { imgType = mediaType, imgStatus = status }
+          asRaw <- arbitrary
+          let files = imgJpegPath img
+          return img { imgType = mediaType, imgStatus = status
+                     , imgRawPath = if asRaw then listToMaybe files else Nothing
+                     , imgJpegPath = if asRaw then [] else files }
 
 -- | A search of terms of most symbols, combined in any way.
 genSearchAtom :: Gen Atom
@@ -1988,6 +2001,20 @@ spec = parallel $ do
           folderSearchFunction (EventKind (KindIn category)) (curatedDir curation)
             `shouldBe` maybe False ((`elem` categoryKinds category) . eventKind)
                              (taggedEvent curation)
+
+  describe "genSearchFolder" $
+    prop "makes composite images, components and hidden components" $
+      checkCoverage $ forAll (genSearchFolder "a") $ \dir ->
+        let isComposite img = case imgRole img of
+                                CompositeOf _ _ -> True
+                                _               -> False
+            isComponent img = case imgRole img of
+                                ComponentOf _ -> True
+                                _             -> False
+        in cover 15 (any isComposite (pdImages dir)) "a composite image" $
+           cover 10 (any isComponent (pdImages dir)) "a component" $
+           cover 5 (any isHiddenComponent (pdImages dir)) "a hidden component"
+             True
 
   describe "folderMayMatch" $ do
     prop "rules out only folders in which no picture matches" $
