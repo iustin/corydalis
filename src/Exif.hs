@@ -1399,17 +1399,17 @@ fillCompositeExifWith :: Monad m
                       -> Exif  -- ^ What the components give ('componentsExif').
                       -> Exif  -- ^ The composite image's exif.
                       -> m Exif
-fillCompositeExifWith note source component composite = do
+fillCompositeExifWith note source given composite = do
   let lacks f = isNothing (f composite)
-      has f = isJust (f component)
+      has f = isJust (f given)
       takeDate = lacks exifCreateDate
       noCamera = all lacks [exifCamera, exifModel, exifSerial, exifMake]
       noLens = exifLens composite == unknownLens && lacks exifLensMake
       noPlace = all lacks [exifCountry, exifProvince, exifCity, exifLocation]
-      componentLens = exifLens component
-      people = exifPeople composite `Set.union` exifPeople component
+      givenLens = exifLens given
+      people = exifPeople composite `Set.union` exifPeople given
       notPeople = (`Set.difference` people)
-      givenKeywords = notPeople (exifKeywords component)
+      givenKeywords = notPeople (exifKeywords given)
       withTags e =
         e { exifPeople   = people
           , exifKeywords = notPeople (exifKeywords composite) `Set.union`
@@ -1421,7 +1421,7 @@ fillCompositeExifWith note source component composite = do
         when isTaken $ forM_ fields $ \(field, present) -> when present (note field source)
       -- The composite's own value of a field, or else the one given.
       orGiven :: (Exif -> Maybe v) -> Maybe v
-      orGiven f = f composite <|> f component
+      orGiven f = f composite <|> f given
       noSpeed = lacks exifSSpeedDesc && lacks exifSSpeedVal
       withExposure e = withSpeed e { exifAperture    = orGiven exifAperture
                                    , exifFocalLength = orGiven exifFocalLength
@@ -1429,33 +1429,33 @@ fillCompositeExifWith note source component composite = do
                                    , exifISO         = orGiven exifISO
                                    }
       withSpeed e
-        | noSpeed = e { exifSSpeedDesc = exifSSpeedDesc component
-                      , exifSSpeedVal  = exifSSpeedVal component
+        | noSpeed = e { exifSSpeedDesc = exifSSpeedDesc given
+                      , exifSSpeedVal  = exifSSpeedVal given
                       }
         | otherwise = e
       withDate e
-        | takeDate = e { exifCreateDate = exifCreateDate component }
+        | takeDate = e { exifCreateDate = exifCreateDate given }
         | otherwise = e
       withCamera e
-        | noCamera = e { exifCamera = exifCamera component
-                       , exifModel  = exifModel component
-                       , exifSerial = exifSerial component
-                       , exifMake   = exifMake component
+        | noCamera = e { exifCamera = exifCamera given
+                       , exifModel  = exifModel given
+                       , exifSerial = exifSerial given
+                       , exifMake   = exifMake given
                        }
         | otherwise = e
       withLens e
-        | noLens = e { exifLens     = componentLens
-                     , exifLensMake = exifLensMake component
+        | noLens = e { exifLens     = givenLens
+                     , exifLensMake = exifLensMake given
                      }
         | otherwise = e
       withPlace e
-        | noPlace = e { exifCountry  = exifCountry component
-                      , exifProvince = exifProvince component
-                      , exifCity     = exifCity component
-                      , exifLocation = exifLocation component
+        | noPlace = e { exifCountry  = exifCountry given
+                      , exifProvince = exifProvince given
+                      , exifCity     = exifCity given
+                      , exifLocation = exifLocation given
                       }
         | otherwise = e
-  taken True [ (FieldPeople, not (Set.null (exifPeople component)))
+  taken True [ (FieldPeople, not (Set.null (exifPeople given)))
              , (FieldKeywords, not (Set.null givenKeywords)) ]
   taken (lacks exifAperture) [(FieldAperture, has exifAperture)]
   taken (lacks exifFocalLength) [(FieldFocalLength, has exifFocalLength)]
@@ -1466,11 +1466,11 @@ fillCompositeExifWith note source component composite = do
   taken takeDate [(FieldCreateDate, has exifCreateDate)]
   taken noCamera [ (FieldCamera, has exifCamera), (FieldModel, has exifModel)
                  , (FieldSerial, has exifSerial), (FieldMake, has exifMake) ]
-  taken noLens [ (FieldLensName, liName componentLens /= liName unknownLens)
-               , (FieldLensSpec, liSpec componentLens /= liSpec unknownLens)
-               , (FieldLensFL, isJust (liFL componentLens))
-               , (FieldLensAperture, isJust (liAp componentLens))
-               , (FieldLensSerial, isJust (liSerial componentLens))
+  taken noLens [ (FieldLensName, liName givenLens /= liName unknownLens)
+               , (FieldLensSpec, liSpec givenLens /= liSpec unknownLens)
+               , (FieldLensFL, isJust (liFL givenLens))
+               , (FieldLensAperture, isJust (liAp givenLens))
+               , (FieldLensSerial, isJust (liSerial givenLens))
                , (FieldLensMake, has exifLensMake) ]
   taken noPlace [ (FieldCountry, has exifCountry), (FieldProvince, has exifProvince)
                 , (FieldCity, has exifCity), (FieldLocation, has exifLocation) ]
