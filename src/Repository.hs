@@ -45,6 +45,7 @@ module Repository
   , compositeComponents
   , isHiddenComponent
   , displaySizeForImage
+  , imageShape
   , Image(..)
   , InodeInfo(..)
   , inodeFullName
@@ -89,6 +90,7 @@ module Repository
   , totalStatsCount
   , statusCount
   , typeCount
+  , shapeCount
   , sumStats
   , updateStatsWithPic
   , computeImagesStats
@@ -432,9 +434,10 @@ isHiddenComponent img = case imgRole img of
 -- picture as metadata, and browsers apply it to an image they show.
 --
 -- This is only a good guess, good enough to lay out a page before the
--- pictures load: what is actually shown can be a preview embedded in a
--- raw file, with its own dimensions and orientation. An image with
--- only a movie has no file to view, so no known size.
+-- pictures load, and to tell the shape of a picture ('imageShape'):
+-- what is actually shown can be a preview embedded in a raw file, with
+-- its own dimensions and orientation. An image with only a movie has
+-- no file to view, so no known size.
 --
 -- Both dimensions are positive, so that the size has an aspect ratio.
 -- The exif reader already drops other values; this covers exif data
@@ -454,6 +457,28 @@ fileToView img =
   case imgJpegPath img of
     f:_ -> Just f
     []  -> imgRawPath img
+
+-- | The shape of an image as browsing shows it, from its shown size
+-- ('displaySizeForImage'): a square, a landscape (wider than tall)
+-- or a portrait (taller than wide). A picture that is nearly square
+-- is a square, see 'nearlySquare'.
+--
+-- An image whose shown size isn't known has no shape, such as an
+-- image with only a movie.
+imageShape :: Image -> Maybe ImageShape
+imageShape img = shapeOf <$> displaySizeForImage img
+  where shapeOf size@(width, height)
+          | nearlySquare size = ShapeSquare
+          | width > height    = ShapeLandscape
+          | otherwise         = ShapePortrait
+
+-- | Whether a size is nearly square: its longer side is at most a
+-- tenth longer than its shorter side. So a picture of 1100 by 1000
+-- pixels is a square, and one of 1101 by 1000 is not.
+nearlySquare :: (Int, Int) -> Bool
+nearlySquare (width, height) = 10 * (long - short) <= short
+  where long = max width height
+        short = min width height
 
 imageTimeKey :: Image -> ImageTimeKey
 imageTimeKey img = (imageLocalDate img, imgName img)
@@ -795,6 +820,9 @@ data Stats = Stats
   , sByLens         :: !(Map SymbolizedItem (Occurrence LensInfo))
   , sPeople         :: !(Set SymbolizedItem)
   , sDateRange      :: !(Maybe DateRange)
+  , sShapes         :: !(Map ImageShape Int)
+    -- ^ The number of images of each shape (see 'imageShape'); a
+    -- shape that no image has is left out.
   } deriving (Show, Generic, Data)
 
 instance Store Stats
@@ -803,7 +831,8 @@ instance NFData Stats where
   rnf Stats{..} = rnf sByCamera  `seq`
                   rnf sByLens    `seq`
                   rnf sPeople    `seq`
-                  rnf sDateRange
+                  rnf sDateRange `seq`
+                  rnf sShapes
 
 data RepoStats = RepoStats
   { rsPicStats   :: !Stats
@@ -840,7 +869,8 @@ type SearchResults = (SearchResultsPics, Map (Day, ShortText) Image)
 
 -- | The empty (zero) stats.
 zeroStats :: Stats
-zeroStats = Stats 0 0 0 0 0 0 0 0 0 0 0 0 Map.empty Map.empty Set.empty Nothing
+zeroStats =
+  Stats 0 0 0 0 0 0 0 0 0 0 0 0 Map.empty Map.empty Set.empty Nothing Map.empty
 
 instance Default Stats where
   def = zeroStats
@@ -876,17 +906,23 @@ typeCount MediaImage   stats = sum [ statusCount s stats | s <- [minBound .. max
 typeCount MediaMovie   stats = sMovies stats
 typeCount MediaUnknown stats = sUntracked stats
 
+-- | The number of images of a shape in the statistics (see
+-- 'imageShape').
+shapeCount :: ImageShape -> Stats -> Int
+shapeCount shape = Map.findWithDefault 0 shape . sShapes
+
 sumStats :: Stats -> Stats -> Stats
-sumStats (Stats r1 s1 p1 h1 u1 m1 rs1 ps1 ss1 sd1 us1 ms1 sc1 sl1 sp1 sdr1)
-         (Stats r2 s2 p2 h2 u2 m2 rs2 ps2 ss2 sd2 us2 ms2 sc2 sl2 sp2 sdr2) =
+sumStats (Stats r1 s1 p1 h1 u1 m1 rs1 ps1 ss1 sd1 us1 ms1 sc1 sl1 sp1 sdr1 sh1)
+         (Stats r2 s2 p2 h2 u2 m2 rs2 ps2 ss2 sd2 us2 ms2 sc2 sl2 sp2 sdr2 sh2) =
   Stats (r1 + r2) (s1 + s2) (p1 + p2) (h1 + h2) (u1 + u2) (m1 + m2)
         (rs1 + rs2) (ps1 + ps2) (ss1 + ss2) (sd1 + sd2) (us1 + us2) (ms1 + ms2)
-        sc sl sp sdr
+        sc sl sp sdr sh
 
   where sc = Map.unionWith mappend sc1 sc2
         sl = Map.unionWith (<>) sl1 sl2
         sp = Set.union sp1 sp2
         sdr = mergeMinMaxPair sdr1 sdr2
+        sh = Map.unionWith (+) sh1 sh2
 
 updateStatsWithPic :: Stats -> Image -> Stats
 updateStatsWithPic orig img =
@@ -936,6 +972,9 @@ updateStatsWithPic orig img =
       us = sum . map fileSize . imgUntracked $ img
       us' = sUntrackedSize orig + us
       people = sPeople stats `Set.union` exifPeople exif
+      shapes = case imageShape img of
+                 Nothing    -> sShapes orig
+                 Just shape -> Map.insertWith (+) shape 1 (sShapes orig)
   in stats { sRawSize = rs'
            , sProcSize = ps'
            , sStandaloneSize = ss'
@@ -946,6 +985,7 @@ updateStatsWithPic orig img =
            , sByLens = Map.insertWith (<>) (liName lens) lensOcc (sByLens orig)
            , sPeople = people
            , sDateRange = mergeMinMaxPair (sDateRange orig) captureDate
+           , sShapes = shapes
            }
 
 computeImagesStats :: (Foldable a) => a Image -> Stats
@@ -1224,4 +1264,4 @@ type CachedRepo = (CacheRevision, Config, StoredRepository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "6Y9JBrtuJ1vr7LR_wYquct8rzwI="
+repoCacheVersion = hashedVersionConfig "Ii2UsvMRhR8zvkU7s9NWENvRezA="

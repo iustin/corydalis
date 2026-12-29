@@ -23,6 +23,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 module RepositorySpec (spec) where
 
 import           Data.Default
+import           Data.List.NonEmpty (NonEmpty (..))
 import qualified Data.Map         as Map
 import qualified Data.Set         as Set
 import qualified Data.Text.Short  as TS
@@ -32,8 +33,9 @@ import           Exif
 import           Repository
 import           Repository.Build  (finishFolder)
 import           Repository.ValueIndex
-import           Test.QuickCheck   (Gen, arbitrary, elements, forAll, listOf,
-                                    oneof)
+import           Test.QuickCheck   (Gen, arbitrary, arbitraryBoundedEnum,
+                                    checkCoverage, choose, cover, elements,
+                                    forAll, listOf, oneof, (===))
 import           TestImport
 import           Utils.Timestamp   (Timestamp (..))
 
@@ -59,6 +61,18 @@ genDatedFolders = Map.fromList <$> listOf (do
                           , fromGregorian 2024 1 2 ]
                , ModifiedJulianDay <$> arbitrary ]
   return (name, (createTestPicDir name) { pdDate = day }))
+
+-- | The width and the height of a picture: any two sides, or two
+-- that are close to each other, so that sizes near a square, on
+-- either side of the limit, are tried often.
+genSize :: Gen (Int, Int)
+genSize = oneof [(,) <$> side <*> side, nearSquare]
+  where
+    side = choose (1, 9000)
+    nearSquare = do
+      width <- side
+      longer <- choose (- (width `div` 6), width `div` 6)
+      return (width, max 1 (width + longer))
 
 spec :: Spec
 spec = parallel $ do
@@ -162,6 +176,72 @@ spec = parallel $ do
           displaySizeForImage (image config Nothing [jpeg $ sized 600 400 o])
             `shouldBe` Just (400, 600)
 
+    describe "imageShape" $ do
+      let sized w h o = def { exifWidth = Just w, exifHeight = Just h, exifOrientation = o }
+          jpeg e = (simpleFile "a.jpg") { fileExif = e }
+          raw e = (simpleFile "a.nef") { fileExif = e }
+          image config r js =
+            mkImage config "a" "test" r Nothing js Nothing [] [] Nothing MediaImage def
+          shapeOf config w h o = imageShape (image config Nothing [jpeg $ sized w h o])
+      it "is by the longer side" $ \config -> do
+        shapeOf config 600 400 OrientationTopLeft `shouldBe` Just ShapeLandscape
+        shapeOf config 400 600 OrientationTopLeft `shouldBe` Just ShapePortrait
+      it "is a square when the longer side is at most a tenth longer" $ \config -> do
+        shapeOf config 500 500 OrientationTopLeft `shouldBe` Just ShapeSquare
+        shapeOf config 550 500 OrientationTopLeft `shouldBe` Just ShapeSquare
+        shapeOf config 500 550 OrientationTopLeft `shouldBe` Just ShapeSquare
+        shapeOf config 551 500 OrientationTopLeft `shouldBe` Just ShapeLandscape
+        shapeOf config 500 551 OrientationTopLeft `shouldBe` Just ShapePortrait
+        -- The tenth is of the shorter side, not of the longer one.
+        shapeOf config 1000 909 OrientationTopLeft `shouldBe` Just ShapeLandscape
+        shapeOf config 1000 910 OrientationTopLeft `shouldBe` Just ShapeSquare
+      it "is that of the picture as shown, when the orientation turns it on its side" $ \config -> do
+        shapeOf config 600 400 OrientationRightTop `shouldBe` Just ShapePortrait
+        shapeOf config 400 600 OrientationLeftBot `shouldBe` Just ShapeLandscape
+        shapeOf config 500 500 OrientationRightTop `shouldBe` Just ShapeSquare
+        -- Upside down is not on its side.
+        shapeOf config 600 400 OrientationBotRight `shouldBe` Just ShapeLandscape
+      it "is that of the shown size, for any size and orientation" $ \config ->
+        forAll ((,) <$> genSize <*> arbitraryBoundedEnum) $
+          \((w, h), o) ->
+            let img = image config Nothing [jpeg $ sized w h o]
+                ratio :: (Int, Int) -> Rational
+                ratio (shownWidth, shownHeight) =
+                  toRational shownWidth / toRational shownHeight
+                expected size
+                  | ratio size > 11 / 10 = ShapeLandscape
+                  | ratio size < 10 / 11 = ShapePortrait
+                  | otherwise            = ShapeSquare
+                shape = imageShape img
+            in checkCoverage $
+               cover 20 (shape == Just ShapeLandscape) "landscape" $
+               cover 20 (shape == Just ShapePortrait) "portrait" $
+               cover 20 (shape == Just ShapeSquare) "square" $
+               shape === (expected <$> displaySizeForImage img)
+      it "is that of the processed file, when the raw file has another" $ \config -> do
+        -- A landscape, cropped to a portrait.
+        let cropped = image config (Just (raw $ sized 600 400 OrientationTopLeft))
+                        [jpeg $ sized 400 500 OrientationTopLeft]
+            stats = updateStatsWithPic zeroStats cropped
+        imageShape cropped `shouldBe` Just ShapePortrait
+        shapeCount ShapePortrait stats `shouldBe` 1
+        shapeCount ShapeLandscape stats `shouldBe` 0
+      it "is unknown without a known size" $ \config -> do
+        imageShape (simpleUntrackedImage config "test" "a") `shouldBe` Nothing
+        imageShape (simpleRawImage config) `shouldBe` Nothing
+        imageShape (mkImage config "a" "test" Nothing Nothing []
+                      (Just (simpleFile "a.mov") { fileExif = sized 600 400 OrientationTopLeft })
+                      [] [] Nothing MediaMovie def)
+          `shouldBe` Nothing
+      it "is that of its own file for any role, also for a hidden component" $ \config -> do
+        let alone = image config (Just (raw $ sized 600 400 OrientationTopLeft)) []
+            hidden = alone { imgRole = ComponentOf ("a-b" :| []) }
+            composite = alone { imgRole = CompositeOf (ImageRange "a" 1 2 1) [] }
+        map isHiddenComponent [alone, hidden, composite] `shouldBe` [False, True, False]
+        map imageShape [alone, hidden, composite]
+          `shouldBe` replicate 3 (Just ShapeLandscape)
+        shapeCount ShapeLandscape (computeImagesStats [alone, hidden, composite])
+          `shouldBe` 3
     describe "compositeComponents" $
       it "gives a composite image's components in order, and nothing for others" $ \config -> do
         let dir = compositeFolder config
@@ -238,6 +318,23 @@ spec = parallel $ do
         totalStatsCount stats `shouldBe` 6
         totalStatsSize stats `shouldBe` 100 + 40 + 50 + 20 + 5 + 80 + 7
         sRawSize stats `shouldBe` 150
+      it "counts the images of each shape, and none without one" $ \config -> do
+        let sized w h = def { exifWidth = Just w, exifHeight = Just h }
+            jpegOf name w h =
+              mkImage config name "t" Nothing Nothing
+                [(simpleFile "x.jpg") { fileExif = sized w h }] Nothing [] [] Nothing MediaImage def
+            unsized = mkImage config "d" "t" Nothing Nothing [simpleFile "d.jpg"]
+                        Nothing [] [] Nothing MediaImage def
+            stats = foldl' updateStatsWithPic zeroStats
+                      [jpegOf "a" 600 400, jpegOf "b" 30 20, jpegOf "c" 400 600, unsized]
+        shapeCount ShapeLandscape stats `shouldBe` 2
+        shapeCount ShapePortrait stats `shouldBe` 1
+        shapeCount ShapeSquare stats `shouldBe` 0
+        -- A shape that nothing has is not kept with a count of zero.
+        Map.keys (sShapes stats) `shouldBe` [ShapePortrait, ShapeLandscape]
+        shapeCount ShapeLandscape (sumStats stats stats) `shouldBe` 4
+        shapeCount ShapeSquare (sumStats stats (updateStatsWithPic zeroStats (jpegOf "e" 5 5)))
+          `shouldBe` 1
       it "sums two stats structures" $ \_ -> do
         let a = zeroStats { sRaw = 1, sRawSize = 10 }
             b = zeroStats { sStandalone = 2, sStandaloneSize = 5 }
