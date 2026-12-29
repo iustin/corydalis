@@ -174,6 +174,14 @@ its frames:
   `d_02`, not the panorama it is part of. As only the kind of
   condition counts, a broad one such as `no:problem` (images without
   problems) shows almost all hidden components.
+- The search field `role` finds an image by what it is:
+  `role:composite` finds a composite image, `role:component` a
+  component, and `role:plain` an image that is neither. A search by
+  role is not a search about the files, so it looks only at the
+  images that browsing shows: `role:component` shows the components
+  with their own output. Together with a part of the file name it
+  also shows the hidden ones (`role:component filename:d_`). The list
+  of the roles counts every component, hidden or not.
 - A composite image is found by what it has: its own metadata, and
   what it takes from its components (see above). What it doesn't
   take doesn't find it: an exposure value that not all its components

@@ -77,6 +77,14 @@
   keywords of all its components, and the ISO, aperture, shutter speed
   and focal length that they all share, so a search still finds it by
   these (see "Composite images" in the user manual).
+- Three new search fields say what a picture is like: `shape`
+  (portrait, landscape or square), `aspect` for its aspect ratio
+  (such as `aspect:3:2` or `aspect:16:9`), and `role` for a composite
+  image, a component of one or neither (`role:composite` finds the
+  panoramas and stacks). They and the flash fields are now technical
+  fields: the search box suggests their names last, after the values,
+  and the help page lists them apart (see "Full search API" in the
+  user manual).
 - A search for a text no longer looks at the accents on letters:
   `tokyo` finds Tōkyō and `zurich` finds Zürich, as a plain word,
   after a field's colon and in the suggestions. A whole value after
@@ -100,10 +108,11 @@
   classes of lenses. The lens's own focal length has a search of its
   own, `physical-focal-length`.
 - A plain word in the search box is no longer searched in the numbers
-  other than the dates, such as the ISO, nor in the technical fields,
-  such as the file name, the type or the flash, so that `2018` is a
-  year and no longer also an ISO speed. Name the field to search by
-  one, as in `iso:400` or `filename:img_1234`.
+  other than the dates, such as the ISO, nor in the fields with words
+  of their own or with file names, such as the type, the flash or the
+  file name, so that `2018` is a year and no longer also an ISO
+  speed. Name the field to search by one, as in `iso:400` or
+  `filename:img_1234`.
 - The lists of the focal lengths, apertures, megapixels, shutter
   speeds and ISO speeds say what each group means, such as the class
   of the lenses, what an aperture does to the picture, or the cameras
