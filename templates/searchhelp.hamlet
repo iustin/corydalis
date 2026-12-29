@@ -32,25 +32,7 @@
     text, only when it is such a value (as <code>2018</code> is a
     year, and <code>2018-06</code> a date).
 
-  <div .table-responsive>
-    <table .table .table-sm #search-help-fields>
-      <thead>
-        <tr>
-          <th scope="col">Field
-          <th scope="col">Also written
-          <th scope="col">What it is
-          <th scope="col">Its values are
-      <tbody>
-        $forall field <- fields
-          <tr>
-            <td .field-name>
-              <code>#{fhName field}
-            <td>
-              $forall (before, other) <- separatedList ", " (fhOtherNames field)
-                #{before}<code>#{other}</code>
-            <td>
-              <a href=@{ListItemsR (fhSymbol field)}>#{symbolPlCap (fhSymbol field)}
-            <td>#{valuesWord (fhValues field)}
+  ^{fieldsTable "search-help-fields" mainFields}
 
   <p>
     The values that the library has of a field are listed on the page
@@ -85,6 +67,17 @@
         #{before}<code>#{name}</code>
     \ (a folder without an event, and so without a kind of one, is
     found with <code>no:event</code>).
+
+  $if not (null technicalFields)
+    <h2>Technical fields
+
+    <p>
+      These fields are about a technical detail of a picture, and not
+      about what it shows, where it was taken or when. They are
+      written and searched as the fields above. The search box offers
+      their names last, after the values that hold what is typed.
+
+    ^{fieldsTable "search-help-technical-fields" technicalFields}
 
   <h2>What something is
 

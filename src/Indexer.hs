@@ -39,6 +39,7 @@ module Indexer ( Symbol(..)
                , symbolAsFolders
                , symbolOrdered
                , symbolNamedOnly
+               , symbolIsTechnical
                , atomTypeDescriptions
                , symbolPlCap
                , buildAtom
@@ -283,9 +284,18 @@ data SymbolDef = SymbolDef
     -- ISO 2000, its nearest third of a stop), the days of the year
     -- (the long name of a month is searched by the month already,
     -- and a short one, such as @mar@, is seldom meant as a month),
-    -- and the technical fields (problems, types, file names, status,
-    -- folder classes, flash), whose values a word meant for a place
-    -- or a keyword would match.
+    -- and the fields with words of their own or with file names
+    -- (problems, types, file names, status, folder classes, flash),
+    -- whose values a word meant for a place or a keyword would match.
+  , sdTechnical  :: !Bool
+    -- ^ Whether the symbol is about a technical detail of a picture
+    -- (how the flash fired), and not about what the picture shows,
+    -- where it was taken or when. A technical symbol comes after the
+    -- others. The search box offers its name last, after the other
+    -- fields and the values
+    -- ('SearchLanguage.Completion.technicalFieldOffers'). The help of
+    -- the search language lists it in a table of its own. Its
+    -- searches work as any other.
   , sdAtoms      :: !AtomBuilder
     -- ^ How the symbol's atoms are built from the text of a value.
   , sdMissing    :: !(Maybe (Atom, Text))
@@ -308,6 +318,7 @@ symbolDef TCountry = SymbolDef
   , sdAsFolders  = True
   , sdOrdered    = False
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = TextAtoms Country
   , sdMissing    = Just (Country OpMissing, "has no country information")
   }
@@ -321,6 +332,7 @@ symbolDef TProvince = SymbolDef
   , sdAsFolders  = True
   , sdOrdered    = False
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = TextAtoms Province
   , sdMissing    = Just (Province OpMissing, "has no province information")
   }
@@ -334,6 +346,7 @@ symbolDef TCity = SymbolDef
   , sdAsFolders  = True
   , sdOrdered    = False
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = TextAtoms City
   , sdMissing    = Just (City OpMissing, "has no city information")
   }
@@ -347,6 +360,7 @@ symbolDef TLocation = SymbolDef
   , sdAsFolders  = True
   , sdOrdered    = False
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = TextAtoms Location
   , sdMissing    = Just (Location OpMissing, "has no location information")
   }
@@ -360,6 +374,7 @@ symbolDef TPerson = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = TextAtoms Person
   , sdMissing    = Just (Person OpMissing, "has no person information")
   }
@@ -373,6 +388,7 @@ symbolDef TKeyword = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = TextAtoms Keyword
   , sdMissing    = Just (Keyword OpMissing, "not tagged with any keywords")
   }
@@ -386,6 +402,7 @@ symbolDef TTitle = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = TextAtoms Title
   , sdMissing    = Just (Title OpMissing, "has no title information")
   }
@@ -399,6 +416,7 @@ symbolDef TCaption = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = TextAtoms Caption
   , sdMissing    = Just (Caption OpMissing, "has no caption information")
   }
@@ -412,6 +430,7 @@ symbolDef TYear = SymbolDef
   , sdAsFolders  = True
   , sdOrdered    = True
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = NumberAtoms parseDecimal Year
   , sdMissing    = Just (Year OpNa, "does not have date information")
   }
@@ -425,6 +444,7 @@ symbolDef TSeason = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = ChoiceAtoms ["spring", "summer", "autumn", "winter"]
                      parseSeason Season
   , sdMissing    = Just (Season SeasonUnknown, "taken in an unknown season")
@@ -439,6 +459,7 @@ symbolDef TMonth = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = ChoiceAtoms
                      [ "january", "february", "march", "april", "may"
                      , "june", "july", "august", "september", "october"
@@ -456,6 +477,7 @@ symbolDef TDay = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = ChoiceAtoms
                      -- The days of a month (1st to 31st) are read as
                      -- well, and are no words to offer.
@@ -477,6 +499,7 @@ symbolDef TDate = SymbolDef
   , sdAsFolders  = True
   , sdOrdered    = True
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = DateAtoms Date
   , sdMissing    = Just (Date OpNa, "does not have date information")
   }
@@ -493,6 +516,7 @@ symbolDef TEveryYear = SymbolDef
   -- the month already ('TMonth'), which finds the same pictures. A
   -- short name, such as @mar@, is seldom meant as a month.
   , sdNamedOnly  = True
+  , sdTechnical  = False
   , sdAtoms      = CalendarAtoms EveryYear
   , sdMissing    = Just ( EveryYear OnUnknownDay
                         , "does not have date information" )
@@ -507,6 +531,7 @@ symbolDef TCamera = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = TextAtoms Camera
   , sdMissing    = Just (Camera OpMissing, "has no camera information")
   }
@@ -520,6 +545,7 @@ symbolDef TLens = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = TextAtoms Lens
   , sdMissing    = Just (Lens OpMissing, "has no lens information")
   }
@@ -533,6 +559,7 @@ symbolDef TFStop = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
+  , sdTechnical  = False
   , sdAtoms      = NumberAtoms parseApertureStop FStop
   , sdMissing    = Just (FStop OpNa, "without aperture information")
   }
@@ -546,6 +573,7 @@ symbolDef TShutterSpeed = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
+  , sdTechnical  = False
   , sdAtoms      = NumberAtoms parseShutterStop ShutterSpeed
   , sdMissing    = Just (ShutterSpeed OpNa, "without shutter speed information")
   }
@@ -559,6 +587,7 @@ symbolDef TIso = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
+  , sdTechnical  = False
   , sdAtoms      = NumberAtoms parseIsoStop Iso
   , sdMissing    = Just (Iso OpNa, "without ISO information")
   }
@@ -572,6 +601,7 @@ symbolDef TFocalLength = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
+  , sdTechnical  = False
   , sdAtoms      = NumberAtoms parseEquivalentFocalLength FocalLength
   , sdMissing    = Just ( FocalLength OpNa
                         , "without a 35 mm equivalent focal length" )
@@ -588,6 +618,7 @@ symbolDef TPhysicalFocalLength = SymbolDef
     -- The folders keep no statistics of it, so its search reads every
     -- picture.
   , sdNamedOnly  = True
+  , sdTechnical  = False
   , sdAtoms      = NumberAtoms parseMillimetres PhysicalFocalLength
   , sdMissing    = Just ( PhysicalFocalLength OpNa
                         , "without physical focal length information" )
@@ -602,6 +633,7 @@ symbolDef TProblem = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = True
+  , sdTechnical  = False
   , sdAtoms      = TextAtoms Problem
   , sdMissing    = Just (Problem OpMissing, "has no problems")
   }
@@ -615,6 +647,7 @@ symbolDef TType = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = True
+  , sdTechnical  = False
   , sdAtoms      = ChoiceAtoms ["image", "movie"] parseType Type
   , sdMissing    = Just (Type MediaUnknown, "is of unknown type")
   }
@@ -628,6 +661,7 @@ symbolDef TFolder = SymbolDef
   , sdAsFolders  = True
   , sdOrdered    = False
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = TextAtoms Folder
   , sdMissing    = Nothing
   }
@@ -641,6 +675,7 @@ symbolDef TFileName = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = True
+  , sdTechnical  = False
   , sdAtoms      = TextAtoms FileName
   , sdMissing    = Nothing
   }
@@ -654,6 +689,7 @@ symbolDef TStatus = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = True
+  , sdTechnical  = False
   , sdAtoms      = ChoiceAtoms
                      ["orphaned", "standalone", "unprocessed", "processed"]
                      parseImageStatus Status
@@ -669,6 +705,7 @@ symbolDef TFClass = SymbolDef
   , sdAsFolders  = True
   , sdOrdered    = False
   , sdNamedOnly  = True
+  , sdTechnical  = False
   , sdAtoms      = ChoiceAtoms
                      [ "empty", "raw", "standalone", "unprocessed"
                      , "processed", "mixed" ]
@@ -685,6 +722,7 @@ symbolDef TRating = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
+  , sdTechnical  = False
   , sdAtoms      = NumberAtoms parseDecimal Rating
   , sdMissing    = Just (Rating OpNa, "unrated")
   }
@@ -698,6 +736,7 @@ symbolDef TPplCnt = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
+  , sdTechnical  = False
   , sdAtoms      = NumberAtoms parseDecimal PplCnt
   , sdMissing    = Nothing
   }
@@ -711,6 +750,7 @@ symbolDef TKwdCnt = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
+  , sdTechnical  = False
   , sdAtoms      = NumberAtoms parseDecimal KwdCnt
   , sdMissing    = Nothing
   }
@@ -724,6 +764,7 @@ symbolDef TFlashSrc = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
+  , sdTechnical  = True
   , sdAtoms      = ChoiceAtoms ["none", "internal", "external", "any"]
                      parseFlash FlashSrc
   , sdMissing    = Just ( FlashSrc FlashUnknown
@@ -739,6 +780,7 @@ symbolDef TFlashMode = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = False
   , sdNamedOnly  = True
+  , sdTechnical  = True
   , sdAtoms      = TextAtoms FlashMode
   , sdMissing    = Just (FlashMode OpMissing, "has no flash mode information")
   }
@@ -752,6 +794,7 @@ symbolDef TMegapixels = SymbolDef
   , sdAsFolders  = False
   , sdOrdered    = True
   , sdNamedOnly  = True
+  , sdTechnical  = False
   , sdAtoms      = NumberAtoms parseMegapixelQuery Megapixels
   , sdMissing    = Just (Megapixels OpNa, "with an unknown megapixel count")
   }
@@ -765,6 +808,7 @@ symbolDef TEvent = SymbolDef
   , sdAsFolders  = True
   , sdOrdered    = False
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = TextAtoms Event
   , sdMissing    = Just (Event OpMissing, "declares no event")
   }
@@ -779,6 +823,7 @@ symbolDef TEventKind = SymbolDef
   , sdAsFolders  = True
   , sdOrdered    = True
   , sdNamedOnly  = False
+  , sdTechnical  = False
   , sdAtoms      = ChoiceAtoms (map kindOpKeyword kindOps) readKindOp
                      EventKind
   -- A folder declares no kind exactly when it declares no event,
@@ -831,6 +876,11 @@ symbolOrdered = sdOrdered . symbolDef
 -- 'sdNamedOnly'.
 symbolNamedOnly :: Symbol -> Bool
 symbolNamedOnly = sdNamedOnly . symbolDef
+
+-- | Whether a symbol is about a technical detail of a picture, see
+-- 'sdTechnical'.
+symbolIsTechnical :: Symbol -> Bool
+symbolIsTechnical = sdTechnical . symbolDef
 
 -- | Builds the atom for a missing value of the given symbol, if any.
 --

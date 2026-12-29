@@ -1,0 +1,19 @@
+<div .table-responsive>
+  <table .table .table-sm ##{tableId}>
+    <thead>
+      <tr>
+        <th scope="col">Field
+        <th scope="col">Also written
+        <th scope="col">What it is
+        <th scope="col">Its values are
+    <tbody>
+      $forall field <- fields
+        <tr>
+          <td .field-name>
+            <code>#{fhName field}
+          <td>
+            $forall (before, other) <- separatedList ", " (fhOtherNames field)
+              #{before}<code>#{other}</code>
+          <td>
+            <a href=@{ListItemsR (fhSymbol field)}>#{symbolPlCap (fhSymbol field)}
+          <td>#{valuesWord (fhValues field)}

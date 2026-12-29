@@ -74,7 +74,10 @@ has it inside a word; among the values of one place, those that more
 pictures have come first. For a plain word, at most four values of a
 field are taken, and the best ten of all fields are offered, so that
 one field with many values that hold the word leaves room for the
-others. After a field's name, ten of its values are offered.
+others. After a field's name, ten of its values are offered. The
+fields come before the values, except the technical ones, whose names
+come last (2026-12-29, see part 15 of [A search language written as
+text](2026-12-17-search-language.md)).
 
 **What a row says.** A field is offered with what a search by it is
 for, in a few words that each field's definition has (`sdSearchBy`:

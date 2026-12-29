@@ -88,6 +88,26 @@ valuesOf found =
 wordsOf :: [Suggestion] -> [Text]
 wordsOf found = [ word | Suggestion (OfferWord _ word) _ <- found ]
 
+-- | The start of a word that someone may type for a field: the first
+-- letters of a name of a technical field, of a name of another field,
+-- or two letters of any kind. It is of two letters or more, as a
+-- word of one letter is offered nothing. It is never @or@: that word
+-- joins two alternatives of a search, so it is no plain word.
+genFieldStart :: Gen Text
+genFieldStart =
+  oneof [startOf fhTechnical, startOf (not . fhTechnical), anyTwo]
+    `suchThat` (/= "or")
+  where
+    startOf picked = do
+      field <- elements (filter picked fieldsHelp)
+      -- Only the names of two letters or more: another name of a
+      -- field can be of one letter (@f@), which is offered nothing.
+      name <- elements (filter ((>= 2) . length) (fieldNames field))
+      size <- choose (2, length name)
+      return (take size name)
+    fieldNames field = fhName field : fhOtherNames field
+    anyTwo = pack <$> vectorOf 2 (choose ('a', 'z'))
+
 -- | A library that has the given values as its cities.
 withCities :: [(ShortText, Int)] -> ValueIndex
 withCities cities =
@@ -182,6 +202,29 @@ spec = parallel $ do
       written (suggestions (const True) (withCities [("Como", 3)]) "co")
         `shouldBe` ["country:", "city=Como "]
 
+    it "offers the technical fields after the values" $ do
+      written (suggestions (const True) (withCities [("Flims", 3)]) "fl")
+        `shouldBe` ["city=Flims ", "flash-source:", "flash-mode:"]
+      -- Under another of its names too.
+      written (suggestions (const True) (withCities [("Flashing", 3)]) "flash")
+        `shouldBe` ["city=Flashing ", "flash-source:", "flash-mode:"]
+
+    prop "offers no technical field before a value or another field" $
+      forAll genFieldStart $ \typed ->
+        let city = TS.fromText (typed <> "ville")
+            found = suggestions (const True) (withCities [(city, 3)]) typed
+            technical (Suggestion (OfferField name _) _) =
+              name `elem` map fhName (filter fhTechnical fieldsHelp)
+            technical _ = False
+            (ahead, behind) = break technical found
+        in checkCoverage $
+           counterexample (show (written found)) $
+           cover 25 (not (null behind)) "offers a technical field" $
+           cover 25 (length ahead > 1) "offers another field" $
+           -- The value is always offered, so there is something to be
+           -- behind.
+           not (null ahead) .&&. all technical behind
+
     it "offers a field whatever the case of the word" $
       fieldsOf (suggested "COUN") `shouldBe` ["country"]
 
@@ -189,6 +232,10 @@ spec = parallel $ do
       fieldsOf (suggested "pro") `shouldBe` ["province", "problem"]
       fieldsOf (suggestions (/= TProblem) library "pro")
         `shouldBe` ["province"]
+      -- Nor a technical field.
+      fieldsOf (suggested "flash") `shouldBe` ["flash-source", "flash-mode"]
+      fieldsOf (suggestions (/= TFlashSrc) library "flash")
+        `shouldBe` ["flash-mode"]
 
     it "offers the values that hold it, the best places first" $
       valuesOf (suggested "ro") `shouldBe`

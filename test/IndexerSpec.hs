@@ -1460,6 +1460,10 @@ spec = parallel $ do
             in found (canonicalForm atom) `shouldBe` found atom
 
   describe "atom metadata" $ do
+    it "marks the fields of technical details as technical, and no other" $
+      filter symbolIsTechnical [minBound .. maxBound]
+        `shouldBe` [TFlashSrc, TFlashMode]
+
     it "has names, descriptions and file-finding, folder-showing and order flags for every symbol" $ do
       let symbols = [minBound .. maxBound] :: [Symbol]
       symbolNames `shouldBe` map (\t -> (t, symbolName t)) symbols
