@@ -1,21 +1,26 @@
 # A search language written as text
 
 Date: 2026-12-17. Status: accepted; built in steps, of which this
-record has a part for each. So far: [the text and its
-parser](#part-1-the-text-and-its-parser-2026-12-17), [the
-printer](#part-2-the-printer-2026-12-17), [the
-fields](#part-3-the-fields-2026-12-17), [the atoms back to
-text](#part-4-the-atoms-back-to-text-2026-12-17), [the plain
-word](#part-5-the-plain-word-2026-12-17), [the text in an
-address](#part-6-the-text-in-an-address-2026-12-17), [the search
-box](#part-7-the-search-box-2026-12-18), [the quick search
-removed](#part-8-the-quick-search-removed-2026-12-18), [a search
-shown, corrected and
-explained](#part-9-a-search-shown-corrected-and-explained-2026-12-18),
-[the links in the
-language](#part-10-the-links-in-the-language-2026-12-18) and [the
-stack notation
-removed](#part-11-the-stack-notation-removed-2026-12-18).
+record has a part for each:
+
+1. [The text and its parser](#part-1-the-text-and-its-parser-2026-12-17)
+2. [The printer](#part-2-the-printer-2026-12-17)
+3. [The fields](#part-3-the-fields-2026-12-17)
+4. [The atoms back to text](#part-4-the-atoms-back-to-text-2026-12-17)
+5. [The plain word](#part-5-the-plain-word-2026-12-17)
+6. [The text in an address](#part-6-the-text-in-an-address-2026-12-17)
+7. [The search box](#part-7-the-search-box-2026-12-18)
+8. [The quick search removed](#part-8-the-quick-search-removed-2026-12-18)
+9. [A search shown, corrected and explained](#part-9-a-search-shown-corrected-and-explained-2026-12-18)
+10. [The links in the language](#part-10-the-links-in-the-language-2026-12-18)
+11. [The stack notation removed](#part-11-the-stack-notation-removed-2026-12-18)
+12. [The date field](#part-12-the-date-field-2026-12-23)
+13. [The days of every year](#part-13-the-days-of-every-year-2026-12-23)
+14. [Text without the accents on its letters](#part-14-text-without-the-accents-on-its-letters-2026-12-23)
+15. [Technical fields](#part-15-technical-fields-2026-12-29)
+16. [The shape of a picture](#part-16-the-shape-of-a-picture-2026-12-29)
+17. [The aspect ratio of a picture](#part-17-the-aspect-ratio-of-a-picture-2026-12-29)
+18. [The role of an image with composite images](#part-18-the-role-of-an-image-with-composite-images-2026-12-29)
 
 ## Context
 
