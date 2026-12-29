@@ -159,11 +159,12 @@ spec = parallel $ withApp $ do
       liftIO $ do
         page `shouldNotSatisfy` ("/list/problems" `isInfixOf`)
         page `shouldSatisfy` ("/list/cameras" `isInfixOf`)
-  it "links the lists of the shapes and of the aspect ratios" $ do
+  it "links the lists of the shapes, of the aspect ratios and of the roles" $ do
     login
     checkRoute HomeR
     bodyContains "/list/shapes\""
     bodyContains "/list/aspect-ratios\""
+    bodyContains "/list/roles\""
   it "doesn't link the physical focal lengths, which are read from every picture" $ do
     login
     checkRoute HomeR

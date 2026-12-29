@@ -66,13 +66,14 @@ instance Arbitrary FolderClass where
 missingAtomSymbols :: [Symbol]
 missingAtomSymbols =
   filter (`notElem` [ TFolder, TFileName, TStatus, TFClass, TPplCnt, TKwdCnt
-                    , TShape, TAspect, TEventKind ])
+                    , TShape, TAspect, TRole, TEventKind ])
          [minBound .. maxBound]
 
 -- | Values to build atoms from: each symbol reads at least one.
 symbolValues :: [Text]
 symbolValues = [ "x", "1", "2..3", "f/2.8", "winter", "movie", "processed", "raw"
-               , "none", "birthday", "2019-06", "june-15", "portrait", "3:2" ]
+               , "none", "birthday", "2019-06", "june-15", "portrait", "3:2"
+               , "composite" ]
 
 -- | Checks that a search is in its canonical form already: built
 -- again from its terms, it is the same.
@@ -450,6 +451,7 @@ genSearchTerm = oneof $
      , Status <$> elements [minBound .. maxBound]
      , Shape <$> elements [minBound .. maxBound]
      , Aspect <$> elements [minBound .. maxBound]
+     , Role <$> elements [minBound .. maxBound]
      -- A problem is found by its name, which the warning alone is
      -- not: "bad" finds nothing.
      , Problem <$> oneof [ OpEqual <$> elements ["exif: bad", "exif: truncated", "bad"]
@@ -760,6 +762,7 @@ spec = parallel $ do
                 TKwdCnt    -> KwdCnt (OpEq 1)
                 TShape     -> Shape ShapePortrait
                 TAspect    -> Aspect Aspect3x2
+                TRole      -> Role CompositeRole
                 TEventKind -> EventKind (KindIs BirthdayEvent)
                 _          -> error ("no atom for " <> show s)
         atomSymbols atom `shouldBe` [s]
@@ -1323,6 +1326,11 @@ spec = parallel $ do
         namedAtom "aspect" turned `shouldBe` Just (Aspect aspect)
       namedAtom "aspect" "3:1" `shouldBe` Nothing
       namedAtom "aspect" "1.5" `shouldBe` Nothing
+      namedAtom "role" "plain" `shouldBe` Just (Role PlainRole)
+      namedAtom "role" "composite" `shouldBe` Just (Role CompositeRole)
+      namedAtom "role" "component" `shouldBe` Just (Role ComponentRole)
+      -- Hidden is no role.
+      namedAtom "role" "hidden" `shouldBe` Nothing
       namedAtom "folder-class" "empty" `shouldBe` Just (FClass FolderEmpty)
       namedAtom "folder-class" "mixed" `shouldBe` Just (FClass FolderMixed)
       namedAtom "rating" "4" `shouldBe` Just (Rating (OpEq 4))
@@ -1504,7 +1512,7 @@ spec = parallel $ do
   describe "atom metadata" $ do
     it "marks the fields of technical details as technical, and no other" $
       filter symbolIsTechnical [minBound .. maxBound]
-        `shouldBe` [TFlashSrc, TFlashMode, TShape, TAspect]
+        `shouldBe` [TFlashSrc, TFlashMode, TShape, TAspect, TRole]
 
     it "has names, descriptions and file-finding, folder-showing and order flags for every symbol" $ do
       let symbols = [minBound .. maxBound] :: [Symbol]
@@ -1518,12 +1526,13 @@ spec = parallel $ do
       filter symbolOrdered symbols `shouldBe`
         [ TYear, TSeason, TMonth, TDay, TDate, TEveryYear, TFStop
         , TShutterSpeed, TIso, TFocalLength, TPhysicalFocalLength, TRating
-        , TPplCnt, TKwdCnt, TFlashSrc, TMegapixels, TAspect, TEventKind ]
+        , TPplCnt, TKwdCnt, TFlashSrc, TMegapixels, TAspect, TRole
+        , TEventKind ]
       filter symbolNamedOnly symbols `shouldBe`
         [ TEveryYear, TFStop, TShutterSpeed, TIso, TFocalLength
         , TPhysicalFocalLength
         , TProblem, TType, TFileName, TStatus, TFClass, TRating, TPplCnt, TKwdCnt
-        , TFlashSrc, TFlashMode, TMegapixels, TShape, TAspect ]
+        , TFlashSrc, TFlashMode, TMegapixels, TShape, TAspect, TRole ]
 
     it "reports atomFindsFiles for events and combinators" $ do
       atomFindsFiles (Event (OpEqual "x")) `shouldBe` False
@@ -1763,11 +1772,12 @@ spec = parallel $ do
                        , Problem . OpFuzzy . makeFuzzy . TS.toText <$> value
                        , return (Problem OpMissing) ]) $ \atom ->
            folderSearchFunction atom dir `shouldBe` any (imageSearchFunction atom) (pdImages dir)
-    prop "finds a folder by type, status, shape, aspect ratio or problem exactly when one of its pictures matches" $
+    prop "finds a folder by type, status, shape, aspect ratio, role or problem exactly when one of its pictures matches" $
       withMaxSuccess 500 $
       forAll (genSearchFolder "a") $ \dir ->
       forAll (genSearchTerm `suchThat`
-                (any (`elem` [TType, TStatus, TShape, TAspect, TProblem]) . atomSymbols)) $ \atom ->
+                (any (`elem` [TType, TStatus, TShape, TAspect, TRole, TProblem])
+                 . atomSymbols)) $ \atom ->
         -- A folder is also of unknown type for its untracked files.
         folderSearchFunction atom dir `shouldBe`
           (atom == Type MediaUnknown && not (null (pdUntracked dir)))
@@ -2364,6 +2374,19 @@ spec = parallel $ do
       getAtoms TShape repo `shouldBe`
         [ (Just "portrait", Just "portrait", "", 1)
         , (Just "landscape", Just "landscape", "", 2) ]
+    prop "counts the images of each role as its search finds each, in the order of the roles" $
+      forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
+        let images = concatMap (Map.elems . pdImages) dirs
+            having role =
+              length (filter (imageSearchFunction (Role role)) images)
+            counts = [ (k, c) | (Just k, _, _, c) <- getAtoms TRole (testRepo dirs) ]
+        in checkCoverage $
+           cover 20 (having CompositeRole > 0) "with a composite image" $
+           -- Every image has a role, so the counts add up to all.
+           (counts, sum (map snd counts)) ===
+             ( [ (showRoleName r, fromIntegral (having r))
+               | r <- [minBound .. maxBound], having r > 0 ]
+             , fromIntegral (length images) )
     prop "counts the images of each aspect ratio as its search finds each, in the order of the ratios" $
       forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
         let images = concatMap (Map.elems . pdImages) dirs
@@ -2647,6 +2670,34 @@ spec = parallel $ do
       found' hiding (All [Shape ShapeLandscape, FileName (OpFuzzy (makeFuzzy "d_"))])
         `shouldMatchList` ["d_01", "d_02"]
       folderSearchFunction (Shape ShapeLandscape) hiding `shouldBe` True
+    it "finds by role the images that it looks at, so no hidden component" $ \config -> do
+      -- d_01 and d_03 are hidden, d_02 has its own output, x is plain.
+      let repo = testRepo
+            [ compositeFolder config
+                [[("d_01.nef", 10), ("d_02.nef", 10), ("d_03.nef", 10), ("x.nef", 10)]]
+                [[("d_01-03.jpg", 50), ("d_02.jpg", 5)]] ]
+          shown atom = map imgName . Map.elems . fst $ buildImageMap atom repo
+      shown (Role CompositeRole) `shouldBe` ["d_01-03"]
+      shown (Role ComponentRole) `shouldBe` ["d_02"]
+      shown (Role PlainRole) `shouldBe` ["x"]
+      -- The negation is exact: the other pictures that browsing shows.
+      shown (Not (Role CompositeRole)) `shouldMatchList` ["d_02", "x"]
+      shown (Not (Role ComponentRole)) `shouldMatchList` ["d_01-03", "x"]
+      shown (Not (Role PlainRole)) `shouldMatchList` ["d_01-03", "d_02"]
+      -- A role doesn't make a search one about the files.
+      forM_ [minBound .. maxBound] $ \role ->
+        atomIsAboutFiles (Role role) `shouldBe` False
+      -- A search that is about the files looks at the hidden ones too.
+      shown (All [Role ComponentRole, FileName (OpFuzzy (makeFuzzy "d_"))])
+        `shouldMatchList` ["d_01", "d_02", "d_03"]
+      -- The list counts every image, so also the hidden components,
+      -- and each of its rows has a note.
+      [ (key, name, images) | (key, name, _, images) <- getAtoms TRole repo ]
+        `shouldBe` [ (Just "plain", Just "plain", 1)
+                   , (Just "composite", Just "composite", 1)
+                   , (Just "component", Just "component", 3) ]
+      [ note | (_, _, note, _) <- getAtoms TRole repo ]
+        `shouldSatisfy` notElem ""
     it "shows the hidden components found by a search about the files" $ \config -> do
       found config (FileName (OpEqual "d_01")) `shouldBe` ["d_01"]
       found config (Any [FileName (OpEqual "d_01"), FileName (OpEqual "d_03")])

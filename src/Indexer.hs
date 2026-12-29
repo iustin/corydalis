@@ -176,6 +176,7 @@ data Symbol = TCountry
             | TMegapixels
             | TShape
             | TAspect
+            | TRole
             | TEvent
             | TEventKind
             deriving (Enum, Bounded, Show, Read, Eq)
@@ -288,14 +289,15 @@ data SymbolDef = SymbolDef
     -- and a short one, such as @mar@, is seldom meant as a month),
     -- and the fields with words of their own or with file names
     -- (problems, types, file names, status, folder classes, flash,
-    -- shapes, aspect ratios), whose values a word meant for a place
-    -- or a keyword would match.
+    -- shapes, aspect ratios, roles), whose values a word meant for a
+    -- place or a keyword would match.
   , sdTechnical  :: !Bool
     -- ^ Whether the symbol is about a technical detail of a picture
-    -- (how the flash fired), and not about what the picture shows,
-    -- where it was taken or when. A technical symbol comes after the
-    -- others. The search box offers its name last, after the other
-    -- fields and the values
+    -- (how the flash fired, the shape and the aspect ratio of the
+    -- picture, its role with composite images), and not about what
+    -- the picture shows, where it was taken or when. A technical
+    -- symbol comes after the others. The search box offers its name
+    -- last, after the other fields and the values
     -- ('SearchLanguage.Completion.technicalFieldOffers'). The help of
     -- the search language lists it in a table of its own. Its
     -- searches work as any other.
@@ -837,6 +839,22 @@ symbolDef TAspect = SymbolDef
   -- a movie, or a picture whose size isn't known.
   , sdMissing    = Nothing
   }
+symbolDef TRole = SymbolDef
+  { sdName       = "role"
+  , sdPathPiece  = "roles"
+  , sdPlural     = "roles"
+  , sdHeading    = "Roles"
+  , sdSearchBy   = "composite image, component or neither"
+  , sdFindsFiles = True
+  , sdAsFolders  = False
+  , sdOrdered    = True
+  , sdNamedOnly  = True
+  , sdTechnical  = True
+  , sdAtoms      = ChoiceAtoms (map showRoleName [minBound .. maxBound])
+                     parseRoleName Role
+  -- Every image has a role.
+  , sdMissing    = Nothing
+  }
 symbolDef TEvent = SymbolDef
   { sdName       = "event"
   , sdPathPiece  = "events"
@@ -1254,6 +1272,11 @@ folderSearchFunction (Shape s) =
 folderSearchFunction (Aspect a) =
   (> 0) . aspectCount a . pdStats
 
+-- By the folder's count of the role, which is of every image too:
+-- also of the hidden components.
+folderSearchFunction (Role r) =
+  (> 0) . roleCount r . pdStats
+
 folderSearchFunction (Event e) = matchDeclaredEvent e . pdEvent
 folderSearchFunction (EventKind op) = declaresKind op . pdEvent
 
@@ -1386,6 +1409,12 @@ imageSearchFunction (Shape s) =
 imageSearchFunction (Aspect a) =
   (== Just a) . imageAspect
 
+-- The role of the image itself. Which images a search looks at is
+-- not decided here (see 'searchLooksAt'): a search by role is not
+-- about the files, so it leaves the hidden components out.
+imageSearchFunction (Role r) =
+  (== r) . roleName . imgRole
+
 -- Not implemented yet, see docs/todo.md.
 imageSearchFunction (Event _) = const False
 imageSearchFunction (EventKind _) = const False
@@ -1455,6 +1484,7 @@ atomParts (FlashMode v)            = SymbolValue TFlashMode v
 atomParts (Megapixels v)           = SymbolValue TMegapixels v
 atomParts (Shape v)                = SymbolValue TShape v
 atomParts (Aspect v)               = SymbolValue TAspect v
+atomParts (Role v)                 = SymbolValue TRole v
 atomParts (Event v)                = SymbolValue TEvent v
 atomParts (EventKind v)            = SymbolValue TEventKind v
 atomParts (Not a)   = Negated a
@@ -1616,6 +1646,7 @@ getAtoms TFlashMode    = symBuilder . gExifFlashMode . repoExif
 getAtoms TMegapixels   = stepGroupBuilder megapixelGroup . gExifMegapixels . repoExif
 getAtoms TShape        = simpleBuilder showImageShape . shapeStats
 getAtoms TAspect       = aspectRows . aspectStats
+getAtoms TRole         = roleRows . roleStats
 getAtoms TEvent        = stBuilder . eventStats
 getAtoms TEventKind = simpleBuilder eventKindKeyword . eventKindStats
 
@@ -1668,6 +1699,32 @@ describeAspect Aspect16x9  = ""
 describeAspect AspectWide  =
   "the longer side is at least twice the shorter, as in a panorama"
 describeAspect AspectOther = "any other ratio"
+
+-- | Gets role statistics from repository statistics (see
+-- 'roleCount').
+roleStats :: Repository -> NameStats RoleName
+roleStats (rsPicStats . repoStats -> stats) =
+  countedStats [ (r, roleCount r stats) | r <- [minBound .. maxBound] ]
+
+-- | The rows of the list of the roles, in the order of the roles,
+-- each with a note on what the role is.
+roleRows :: NameStats RoleName -> AtomStats
+roleRows stats =
+  [ (name, name, maybe "" describeRole role, images)
+  | (role, images) <- Map.toList stats
+  , let name = showRoleName <$> role ]
+
+-- | What a role is, for the list of the roles. The note of the
+-- components says why their search shows fewer pictures than the
+-- list counts: the count is of every component, and a search for
+-- pictures doesn't look at the hidden ones ('searchLooksAt').
+describeRole :: RoleName -> Text
+describeRole PlainRole     = "neither a composite image nor a component"
+describeRole CompositeRole =
+  "made of several images, such as a panorama or a stack"
+describeRole ComponentRole =
+  "one of the images of a composite image; counted with the hidden "
+  <> "ones, which a search for pictures leaves out"
 
 fClassStats :: Repository -> NameStats Text
 fClassStats =
@@ -2037,6 +2094,9 @@ instance AtomValue ImageShape where
 instance AtomValue ImageAspect where
   valueSearch = ValueIs . showImageAspect
 
+instance AtomValue RoleName where
+  valueSearch = ValueIs . showRoleName
+
 instance AtomValue FolderClass where
   valueSearch = ValueIs . showFolderClass
 
@@ -2195,6 +2255,7 @@ folderMayMatch a@(FlashMode _) = folderSearchFunction a
 folderMayMatch a@(Megapixels _) = folderSearchFunction a
 folderMayMatch a@(Shape _)    = folderSearchFunction a
 folderMayMatch a@(Aspect _)   = folderSearchFunction a
+folderMayMatch a@(Role _)     = folderSearchFunction a
 -- A folder's class and event belong to the folder, not to its
 -- pictures: the picture search finds no picture by them today
 -- ('False' would do), but the folder search stays right if pictures
@@ -2313,6 +2374,7 @@ libraryHasValue repo = has
     has (Megapixels _)   = Nothing
     has (Shape _)        = Nothing
     has (Aspect _)       = Nothing
+    has (Role _)         = Nothing
     has (EventKind _)    = Nothing
     -- Not a term on a field: a negation or a list is asked as it is.
     has (Not _)          = Nothing
