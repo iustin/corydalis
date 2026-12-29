@@ -38,7 +38,7 @@ import           Handler.Search   (getSearchCompleteR, getSearchHelpR,
                                    getBestHandler, searchExamples)
 import           Handler.View     (getRandomImageInfoR)
 import           Indexer         (Atom (..), Symbol (TCountry))
-import           Repository       (PicDir (pdEvent), folderDayKey)
+import           Repository       (PicDir (pdEvent, pdImages), folderDayKey)
 import           Repository.Scan  (launchScanFileSystem, waitForScan)
 import           Repository.State (SearchEntry (..), getSearchResults)
 import           SearchLanguage        (maxSearchSize, readSearch)
@@ -207,6 +207,28 @@ handlerSpec = parallel $ withApp $ do
       bodyContains "/view/ratios/tall?q=aspect%3A3%3A2\""
       bodyContains "/view/ratios/wide?q=aspect%3A3%3A2\""
       bodyNotContains "/view/ratios/tv"
+    it "is the images of a role that browsing shows, for a search by role" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      let dir = compositeFolder config
+                  [[("d_01.nef", 10), ("d_02.nef", 10), ("x.nef", 10)]]
+                  [[("d_01-02.jpg", 50), ("d_02.jpg", 5)]]
+      injectImages (toList (pdImages dir))
+      login
+      leadsTo [("q", "role:component")] "images/grid/0?q=role%3Acomponent"
+      followRedirectOK
+      -- The component with an output of its own, and not the hidden
+      -- one.
+      bodyContains "/view/f/d_02?q=role%3Acomponent\""
+      bodyNotContains "/view/f/d_01?"
+      bodyNotContains "/view/f/d_01-02"
+      leadsTo [("q", "role:composite")] "images/grid/0?q=role%3Acomposite"
+      followRedirectOK
+      bodyContains "/view/f/d_01-02?q=role%3Acomposite\""
+      bodyNotContains "/view/f/d_02?"
+      leadsTo [("q", "role:plain")] "images/grid/0?q=role%3Aplain"
+      followRedirectOK
+      bodyContains "/view/f/x?q=role%3Aplain\""
+      bodyNotContains "/view/f/d_"
     it "is pictures for a search with a term about the shot" $ do
       login
       leadsTo [("q", "person=Ann")] "images/grid/0?q=person%3DAnn"

@@ -1903,3 +1903,85 @@ it.
   fiftieth of a ratio is `other`.
 - The statistics of a folder have one more set of counts, so the
   repository cache has a new format again.
+
+## Part 18: the role of an image with composite images (2026-12-29)
+
+### Context
+
+The model knew which image is a composite image, such as a panorama
+or a stack, and which is a component of one (`ImageRole`). Only the
+pages of an image showed it. A composite image could be searched for
+by the form of its file name alone.
+
+A search for pictures looks at the images that browsing shows, and
+shows each image that matches as itself (see the record of the
+composite images). So a condition on the role of an image can be an
+ordinary one, on the image itself.
+
+### Decision
+
+**A field `role` with three fixed values: `plain`, `composite` and
+`component`.** Every image has exactly one of them (`roleName`), so
+each image that a search looks at is found by exactly one of the
+three values. The field is defined as the shape is, and is technical
+too (part 15). `is:` does not take its values.
+
+**The role comes from the links of the image** (`ImageRole`). A
+composite image is one also when none of its components exist. A
+component is one whether it is hidden or not.
+
+**Hidden is no role.** A hidden component is a component without an
+output of its own, and browsing leaves it out. Which images a search
+looks at is not a condition of the search: it is decided before the
+conditions are tested (`searchLooksAt`). So `role:component` shows
+the components that browsing shows, which are those with an output
+of their own.
+
+**A search by role is not about the files.** Only a search that
+names a file or a problem looks at the hidden components too
+(`atomIsAboutFiles`), and a role in such a search is then tested on
+them as on any image.
+
+**The field has no missing value**, since every image has a role.
+`no:role` is refused.
+
+**The field has to be named.** A plain word is not searched in it:
+`composite` is a word that a keyword or a title can have.
+
+**A folder is found by the counts of its statistics** (`sRoles` in
+`Stats`), which count every image, hidden components included, as
+all the statistics do. The list of the roles has a note on each
+role, and the note of the components says that the count includes
+the hidden ones.
+
+### Alternatives
+
+**A fourth value for the hidden components**, or `component` for the
+shown ones only. Rejected: both kinds are components. Whether one is
+hidden depends only on whether it has an output of its own.
+
+**Two values, without `plain`.** Rejected: an image that is neither
+would be found only by excluding both values, and the list of the
+roles would have no row for it.
+
+**A search by role that is about the files**, so that
+`role:component` lists every component. Rejected: a search would then
+show images that browsing hides because of one of its conditions.
+What a search looks at is to be chosen by a word of its own, which
+is not designed yet.
+
+**Words of `is:` as well** (`is:composite`). Rejected, as for the
+shape.
+
+### Consequences
+
+- A panorama or a stack is found without knowing how its files are
+  named (`role:composite`).
+- `-role:composite` is exactly the other pictures that browsing
+  shows.
+- The hidden components can't be listed by their role alone. With a
+  term about the files they can, such as a part of the file name.
+- The list of the roles counts more components than the search of
+  `role:component` shows, by the hidden ones.
+- The statistics of a folder have one more set of counts, so the
+  repository cache has a new format again.

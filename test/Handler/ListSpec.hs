@@ -225,6 +225,20 @@ spec = parallel $ withApp $ do
     htmlAllContain "#itemlist td[data-sort=0] span.text-muted" "square or nearly"
     htmlAllContain "#itemlist td[data-sort=2] span.text-muted" "panorama"
     htmlCount "#itemlist td[data-sort=1] span.text-muted" 0
+  it "lists the roles in their order, each with its search and note" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    let dir = compositeFolder config
+                [[("d_01.nef", 10), ("d_02.nef", 10), ("x.nef", 10)]]
+                [[("d_01-02.jpg", 50)]]
+    injectImages (toList (pdImages dir))
+    login
+    checkRoute $ ListItemsR TRole
+    htmlCount "#itemlist tbody tr" 3
+    forM_ (zip [0 :: Int ..] ["plain", "composite", "component"]) $ \(pos, role) -> do
+      let row = "#itemlist td[data-sort=" ++ tshow pos ++ "]"
+      htmlCount (row ++ " a[href$=?q=role%3A" ++ role ++ "]") 2
+      htmlCount (row ++ " span.text-muted") 1
+    htmlAllContain "#itemlist td[data-sort=2] span.text-muted" "hidden"
   it "sorts names by the table's own order" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages

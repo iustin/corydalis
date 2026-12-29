@@ -68,6 +68,7 @@ specialViews =
   , TMegapixels
   , TShape
   , TAspect
+  , TRole
   ]
 
 debugViews :: [Symbol]

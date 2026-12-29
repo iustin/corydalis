@@ -128,7 +128,8 @@ valuePool =
   , "december", "december-23", "feb-29", "Jan-01", "DEC-31", "february-30"
   , "06", "12-23", "13", "december-5th", "23.12"
   , "portrait", "square", "Landscape"
-  , "3:2", "16:9", "2:3", "wide", "Other", "3:1", "3x2" ]
+  , "3:2", "16:9", "2:3", "wide", "Other", "3:1", "3x2"
+  , "plain", "composite", "Component", "hidden" ]
 
 -- | Whether a field reads a text as a value, asked of the reader of
 -- a value alone ('buildAtom'), which reads the fixed values of some
@@ -509,6 +510,7 @@ fixedValueNames =
   , ("status", map showImageStatus [minBound .. maxBound])
   , ("shape", map showImageShape [minBound .. maxBound])
   , ("aspect", map showImageAspect [minBound .. maxBound])
+  , ("role", map showRoleName [minBound .. maxBound])
   , ("folder-class", map showFolderClass [minBound .. maxBound])
   , ("kind", map kindOpKeyword kindOps) ]
 
@@ -1001,6 +1003,11 @@ spec = parallel $ do
       "shape=Landscape" `means` Shape ShapeLandscape
       "shape!=square" `means` Not (Shape ShapeSquare)
       "shape:portrait,square" `means` Any [Shape ShapePortrait, Shape ShapeSquare]
+      "role:composite" `means` Role CompositeRole
+      "role=Component" `means` Role ComponentRole
+      "role:plain" `means` Role PlainRole
+      "role!=plain" `means` Not (Role PlainRole)
+      "role:composite,component" `means` Any [Role CompositeRole, Role ComponentRole]
       -- A colon inside a value is part of the value.
       "aspect:3:2" `means` Aspect Aspect3x2
       "aspect=16:9" `means` Aspect Aspect16x9
@@ -1373,6 +1380,13 @@ spec = parallel $ do
       "shape<square" `misuses` UnfitComparison "shape" Less
       -- The shape has no missing value.
       "no:shape" `misuses` UnreadableValue "no" "shape"
+      -- Hidden is no role, and the role has no missing value.
+      "role:hidden" `misuses` UnreadableValue "role" "hidden"
+      "role>plain" `misuses` UnfitComparison "role" Greater
+      "no:role" `misuses` UnreadableValue "no" "role"
+      forM_ [minBound .. maxBound] $ \role ->
+        ("is:" <> showRoleName role)
+          `misuses` UnreadableValue "is" (showRoleName role)
       "aspect:3:1" `misuses` UnreadableValue "aspect" "3:1"
       "aspect:1.5" `misuses` UnreadableValue "aspect" "1.5"
       "aspect>3:2" `misuses` UnfitComparison "aspect" Greater

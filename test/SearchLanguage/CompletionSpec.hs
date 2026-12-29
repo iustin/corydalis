@@ -166,8 +166,8 @@ spec = parallel $ do
       suggested "year:2018 r" `shouldBe` []
 
     it "offers the fields whose name starts with it, then values" $ do
-      let found = suggested "ro"
-      fieldsOf found `shouldBe` []
+      -- No field starts with these letters, and a city does.
+      fieldsOf (suggested "ve") `shouldBe` []
       fieldsOf (suggested "co") `shouldBe` ["country"]
       take 1 (suggested "ci") `shouldBe`
         [Suggestion (OfferField "city" "search by city name") "city:"]
@@ -208,6 +208,11 @@ spec = parallel $ do
       -- Under another of its names too.
       written (suggestions (const True) (withCities [("Flashing", 3)]) "flash")
         `shouldBe` ["city=Flashing ", "flash-source:", "flash-mode:"]
+      -- @ro@ is in a city of the test library (Rome): the value
+      -- comes before the field @role@.
+      take 1 (written (suggested "ro")) `shouldBe` ["city=Rome "]
+      lastEx (written (suggested "ro")) `shouldBe` "role:"
+      fieldsOf (suggested "ro") `shouldBe` ["role"]
       -- A field that is not technical stays before the values.
       written (suggestions (const True) (withCities [("Shanghai", 3)]) "sh")
         `shouldBe` ["shutter-speed:", "city=Shanghai ", "shape:"]
@@ -429,6 +434,8 @@ spec = parallel $ do
       wordsOf (suggested "aspect:")
         `shouldBe` ["1:1", "5:4", "4:3", "3:2", "16:9", "wide", "other"]
       wordsOf (suggested "aspect:1") `shouldBe` ["1:1", "16:9"]
+      wordsOf (suggested "role:") `shouldBe` ["plain", "composite", "component"]
+      wordsOf (suggested "role:co") `shouldBe` ["composite", "component"]
       written (suggested "aspect:16") `shouldBe` ["aspect:16:9 "]
       -- The colon of a value is part of the word that is typed.
       wordsOf (suggested "aspect:16:") `shouldBe` ["16:9"]
