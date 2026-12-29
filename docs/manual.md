@@ -437,13 +437,14 @@ Several values after one name, with commas and no spaces, are
 alternatives: `country:italy,france` finds either. After `!=`, none
 of them may match.
 
-Three words work like fields. `has:` and `no:` take the name of a field,
-and find what has a value of it and what has none: `has:person`,
-`no:country`. A field that nothing is without can't follow them: the
-folder, the file name, the status, the folder class, the counts of
-people and of keywords, and the kind of event. `is:` takes a value
-without its field: a type (`is:movie`), a status (`is:processed`), a
-kind of event or a category of kinds (`is:birthday`, `is:trip`), or
+Three words work like fields. `has:` and `no:` take the name of a
+field, and find what has a value of it and what has none:
+`has:person`, `no:country`. A field that nothing is without can't
+follow them: the folder, the file name, the status, the folder class,
+the counts of people and of keywords, and the kind of event; nor can
+the shape, the aspect ratio and the role. `is:` takes a value without
+its field: a type (`is:movie`), a status (`is:processed`), a kind of
+event or a category of kinds (`is:birthday`, `is:trip`), or
 `is:weekday` and `is:weekend`.
 
 Terms are joined in these ways:
@@ -468,7 +469,10 @@ While a search is typed, the box suggests what the term being typed
 could be, in a list under it (over it where there is no room below):
 
 - the fields whose name starts with what is typed, each with a few
-  words on what it searches (`cou` suggests `country:`);
+  words on what it searches (`cou` suggests `country:`); the
+  technical fields (the flash, the shape, the aspect ratio and the
+  role, see [Full search API](#full-search-api)) come last, after
+  the values;
 - after the name of a field that takes fixed words, those words
   (`month:ju` suggests `june` and `july`);
 - the countries, provinces, cities, locations, people, keywords,
@@ -635,6 +639,26 @@ The search atoms are:
 - flash-source: internal (or int), external (or ext), none, or any
   (or yes); a picture without flash information has no flash source
 - flash-mode (string): this is mostly descriptive
+- shape (set): portrait, landscape or square, as the picture is
+  shown, so after it is rotated; a picture is square when its longer
+  side is at most a tenth longer than the other, so `shape:square`
+  also finds the nearly square ones
+- aspect (set): the aspect ratio of the picture, of its longer side
+  to its shorter side: `1:1`, `5:4`, `4:3`, `3:2`, `16:9`, `wide` or
+  `other`, written with the colon (`aspect:16:9`). The ratio is the
+  same whichever side is the width: `aspect:3:2` finds the upright
+  pictures and those on their side, and `aspect:2:3` means the same.
+  `aspect:3:2 shape:portrait` finds the upright ones only. `1:1` is
+  the nearly square pictures of `shape:square`. The other four ratios
+  take a picture within 2% of theirs, as cameras round their sizes.
+  `wide` is any other picture whose longer side is at least twice the
+  shorter, such as a panorama, and `other` is the rest
+- role (set): plain, composite or component: whether the image is a
+  [composite image](#composite-images), such as a panorama, a
+  component of one, or neither. Every image is one of the three. As
+  any search for pictures, it leaves out the components that
+  browsing hides, so `role:component` finds the components that have
+  an output of their own
 - event (string): the name of the folder's declared event, of any
   kind (see [Folder events](#folder-events)), and not its people;
   `no:event` finds the folders that declare no event
@@ -655,6 +679,16 @@ The search atoms are:
 
 The event atoms only match folders, not images, for now: searching
 images by them finds nothing.
+
+The flash, the shape, the aspect ratio and the role are technical
+fields: they are about a detail of a picture, and not about what it
+shows, where it was taken or when. They are searched as any field.
+Their names are suggested last when a search is typed, and the help
+page lists them in a table of their own. All of them have to be
+named, and `is:` reads none of their values. `no:` and `has:` don't
+take the shape, the aspect ratio and the role. Every image has a
+role. A shape and an aspect ratio are missing only when the size of
+the picture isn't known, and there is no search for that.
 
 Numeric atoms (e.g. year, ISO, shutter speed, etc.) allow, after the
 name of the field:
@@ -1179,8 +1213,9 @@ doesn't look at these components either: it finds the composite image
 by what it has, which includes the people and keywords of its
 components, and the ISO, aperture, shutter speed and focal length
 that they all share. Only a search by file name or problem shows
-them as they are. The full rules, with examples, are in [Composite
-images](composite-images.md).
+them as they are. `role:composite` finds the composite images, and
+`-role:composite` the other pictures that browsing shows. The full
+rules, with examples, are in [Composite images](composite-images.md).
 
 ## Known limitations
 
