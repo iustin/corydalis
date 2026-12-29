@@ -46,6 +46,7 @@ module Repository
   , isHiddenComponent
   , displaySizeForImage
   , imageShape
+  , imageAspect
   , Image(..)
   , InodeInfo(..)
   , inodeFullName
@@ -91,6 +92,7 @@ module Repository
   , statusCount
   , typeCount
   , shapeCount
+  , aspectCount
   , sumStats
   , updateStatsWithPic
   , computeImagesStats
@@ -433,11 +435,12 @@ isHiddenComponent img = case imgRole img of
 -- directly, as images; the previews keep the orientation of the
 -- picture as metadata, and browsers apply it to an image they show.
 --
--- This is only a good guess, good enough to lay out a page before the
--- pictures load, and to tell the shape of a picture ('imageShape'):
--- what is actually shown can be a preview embedded in a raw file, with
--- its own dimensions and orientation. An image with only a movie has
--- no file to view, so no known size.
+-- This is only a good guess: what is actually shown can be a preview
+-- embedded in a raw file, with its own dimensions and orientation.
+-- The guess is good enough to lay out a page before the pictures
+-- load, and to tell the shape ('imageShape') and the aspect ratio
+-- ('imageAspect') of a picture. An image with only a movie has no
+-- file to view, so no known size.
 --
 -- Both dimensions are positive, so that the size has an aspect ratio.
 -- The exif reader already drops other values; this covers exif data
@@ -479,6 +482,42 @@ nearlySquare :: (Int, Int) -> Bool
 nearlySquare (width, height) = 10 * (long - short) <= short
   where long = max width height
         short = min width height
+
+-- | The aspect ratio of an image as browsing shows it, from its shown
+-- size ('displaySizeForImage'): the ratio of its longer side to its
+-- shorter side, whichever of them is the width.
+--
+-- A nearly square picture has the ratio 1:1 ('nearlySquare'), so
+-- these are the pictures whose shape is a square ('imageShape'). Any
+-- other picture has one of the ratios 5:4, 4:3, 3:2 and 16:9 when its
+-- own ratio is within a fiftieth of it: cameras round the sides of a
+-- picture to whole pixels, and to sizes that their sensors and their
+-- file formats take, so a picture in 3:2 can be of 4288 by 2848
+-- pixels. Of the rest, a picture is wide when its longer side is at
+-- least twice its shorter side, as a panorama is.
+--
+-- An image whose shown size isn't known has no aspect ratio, as it
+-- has no shape.
+imageAspect :: Image -> Maybe ImageAspect
+imageAspect img = aspectOf <$> displaySizeForImage img
+  where
+    aspectOf size@(width, height)
+      | nearlySquare size = Aspect1x1
+      | near 5 4          = Aspect5x4
+      | near 4 3          = Aspect4x3
+      | near 3 2          = Aspect3x2
+      | near 16 9         = Aspect16x9
+      | long >= 2 * short = AspectWide
+      | otherwise         = AspectOther
+      where
+        long = max width height
+        short = min width height
+        -- Whether long:short is within a fiftieth of a ratio. No size
+        -- is within a fiftieth of two of the ratios above, so the
+        -- order of the tests doesn't matter.
+        near :: Int -> Int -> Bool
+        near more less =
+          50 * abs (long * less - short * more) <= short * more
 
 imageTimeKey :: Image -> ImageTimeKey
 imageTimeKey img = (imageLocalDate img, imgName img)
@@ -823,6 +862,9 @@ data Stats = Stats
   , sShapes         :: !(Map ImageShape Int)
     -- ^ The number of images of each shape (see 'imageShape'); a
     -- shape that no image has is left out.
+  , sAspects        :: !(Map ImageAspect Int)
+    -- ^ The number of images of each aspect ratio (see
+    -- 'imageAspect'); a ratio that no image has is left out.
   } deriving (Show, Generic, Data)
 
 instance Store Stats
@@ -832,7 +874,8 @@ instance NFData Stats where
                   rnf sByLens    `seq`
                   rnf sPeople    `seq`
                   rnf sDateRange `seq`
-                  rnf sShapes
+                  rnf sShapes    `seq`
+                  rnf sAspects
 
 data RepoStats = RepoStats
   { rsPicStats   :: !Stats
@@ -871,6 +914,7 @@ type SearchResults = (SearchResultsPics, Map (Day, ShortText) Image)
 zeroStats :: Stats
 zeroStats =
   Stats 0 0 0 0 0 0 0 0 0 0 0 0 Map.empty Map.empty Set.empty Nothing Map.empty
+        Map.empty
 
 instance Default Stats where
   def = zeroStats
@@ -911,18 +955,26 @@ typeCount MediaUnknown stats = sUntracked stats
 shapeCount :: ImageShape -> Stats -> Int
 shapeCount shape = Map.findWithDefault 0 shape . sShapes
 
+-- | The number of images of an aspect ratio in the statistics (see
+-- 'imageAspect').
+aspectCount :: ImageAspect -> Stats -> Int
+aspectCount aspect = Map.findWithDefault 0 aspect . sAspects
+
 sumStats :: Stats -> Stats -> Stats
-sumStats (Stats r1 s1 p1 h1 u1 m1 rs1 ps1 ss1 sd1 us1 ms1 sc1 sl1 sp1 sdr1 sh1)
-         (Stats r2 s2 p2 h2 u2 m2 rs2 ps2 ss2 sd2 us2 ms2 sc2 sl2 sp2 sdr2 sh2) =
+sumStats (Stats r1 s1 p1 h1 u1 m1 rs1 ps1 ss1 sd1 us1 ms1 sc1 sl1 sp1 sdr1 sh1
+                ar1)
+         (Stats r2 s2 p2 h2 u2 m2 rs2 ps2 ss2 sd2 us2 ms2 sc2 sl2 sp2 sdr2 sh2
+                ar2) =
   Stats (r1 + r2) (s1 + s2) (p1 + p2) (h1 + h2) (u1 + u2) (m1 + m2)
         (rs1 + rs2) (ps1 + ps2) (ss1 + ss2) (sd1 + sd2) (us1 + us2) (ms1 + ms2)
-        sc sl sp sdr sh
+        sc sl sp sdr sh ar
 
   where sc = Map.unionWith mappend sc1 sc2
         sl = Map.unionWith (<>) sl1 sl2
         sp = Set.union sp1 sp2
         sdr = mergeMinMaxPair sdr1 sdr2
         sh = Map.unionWith (+) sh1 sh2
+        ar = Map.unionWith (+) ar1 ar2
 
 updateStatsWithPic :: Stats -> Image -> Stats
 updateStatsWithPic orig img =
@@ -975,6 +1027,9 @@ updateStatsWithPic orig img =
       shapes = case imageShape img of
                  Nothing    -> sShapes orig
                  Just shape -> Map.insertWith (+) shape 1 (sShapes orig)
+      aspects = case imageAspect img of
+                  Nothing     -> sAspects orig
+                  Just aspect -> Map.insertWith (+) aspect 1 (sAspects orig)
   in stats { sRawSize = rs'
            , sProcSize = ps'
            , sStandaloneSize = ss'
@@ -986,6 +1041,7 @@ updateStatsWithPic orig img =
            , sPeople = people
            , sDateRange = mergeMinMaxPair (sDateRange orig) captureDate
            , sShapes = shapes
+           , sAspects = aspects
            }
 
 computeImagesStats :: (Foldable a) => a Image -> Stats
@@ -1264,4 +1320,4 @@ type CachedRepo = (CacheRevision, Config, StoredRepository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "Ii2UsvMRhR8zvkU7s9NWENvRezA="
+repoCacheVersion = hashedVersionConfig "oIIzx258Gc1F84aBO2aQKfJTAyE="

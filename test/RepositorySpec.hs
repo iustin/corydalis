@@ -74,6 +74,18 @@ genSize = oneof [(,) <$> side <*> side, nearSquare]
       longer <- choose (- (width `div` 6), width `div` 6)
       return (width, max 1 (width + longer))
 
+-- | The width and the height of a picture whose aspect ratio is
+-- close to one of the named ratios or to the start of the wide ones,
+-- within a few percent on either side, with either side as the longer
+-- one.
+genSizeNearRatio :: Gen (Int, Int)
+genSizeNearRatio = do
+  (more, less) <- elements [(1, 1), (5, 4), (4, 3), (3, 2), (16, 9), (2, 1)]
+  short <- choose (100, 6000)
+  percent <- choose (96, 104)
+  let long = (short * more * percent) `div` (less * 100)
+  elements [(long, short), (short, long)]
+
 spec :: Spec
 spec = parallel $ do
   describe "inode info" $ do
@@ -242,6 +254,108 @@ spec = parallel $ do
           `shouldBe` replicate 3 (Just ShapeLandscape)
         shapeCount ShapeLandscape (computeImagesStats [alone, hidden, composite])
           `shouldBe` 3
+    describe "imageAspect" $ do
+      let sized w h o = def { exifWidth = Just w, exifHeight = Just h, exifOrientation = o }
+          jpeg e = (simpleFile "a.jpg") { fileExif = e }
+          image config js =
+            mkImage config "a" "test" Nothing Nothing js Nothing [] [] Nothing MediaImage def
+          aspectOf config w h = imageAspect (image config [jpeg $ sized w h OrientationTopLeft])
+      it "is the named ratio that the sides have" $ \config -> do
+        aspectOf config 1000 1000 `shouldBe` Just Aspect1x1
+        aspectOf config 1000 800 `shouldBe` Just Aspect5x4
+        aspectOf config 4000 3000 `shouldBe` Just Aspect4x3
+        aspectOf config 6000 4000 `shouldBe` Just Aspect3x2
+        aspectOf config 1920 1080 `shouldBe` Just Aspect16x9
+      it "is the ratio of the longer side to the shorter, whichever is the width" $ \config -> do
+        aspectOf config 4000 6000 `shouldBe` Just Aspect3x2
+        aspectOf config 1080 1920 `shouldBe` Just Aspect16x9
+        imageAspect (image config [jpeg $ sized 6000 4000 OrientationRightTop])
+          `shouldBe` Just Aspect3x2
+      it "is a named ratio for sides that are close to it" $ \config -> do
+        aspectOf config 4288 2848 `shouldBe` Just Aspect3x2
+        aspectOf config 1920 1088 `shouldBe` Just Aspect16x9
+        aspectOf config 4592 3448 `shouldBe` Just Aspect4x3
+      it "takes a ratio within a fiftieth of a named one, and no further" $ \config -> do
+        -- 3:2 of a short side of 1000 is 1500, and a fiftieth of it 30.
+        aspectOf config 1530 1000 `shouldBe` Just Aspect3x2
+        aspectOf config 1531 1000 `shouldBe` Just AspectOther
+        aspectOf config 1470 1000 `shouldBe` Just Aspect3x2
+        aspectOf config 1469 1000 `shouldBe` Just AspectOther
+        -- The same with the height as the longer side.
+        aspectOf config 1000 1530 `shouldBe` Just Aspect3x2
+        aspectOf config 1000 1531 `shouldBe` Just AspectOther
+      it "has the same limit of a fiftieth for each named ratio" $ \config -> do
+        -- For each ratio: the last size inside and the first outside,
+        -- above the ratio and below it.
+        let atLimit = [ (Aspect5x4,  (1275, 1000), (1276, 1000))
+                      , (Aspect5x4,  (1225, 1000), (1224, 1000))
+                      , (Aspect4x3,  (4080, 3000), (4081, 3000))
+                      , (Aspect4x3,  (3920, 3000), (3919, 3000))
+                      , (Aspect16x9, (4080, 2250), (4081, 2250))
+                      , (Aspect16x9, (3920, 2250), (3919, 2250))
+                      ]
+        forM_ atLimit $ \(aspect, (inW, inH), (outW, outH)) -> do
+          aspectOf config inW inH `shouldBe` Just aspect
+          aspectOf config outW outH `shouldBe` Just AspectOther
+        -- Half-way between 4:3 and 3:2.
+        aspectOf config 1415 1000 `shouldBe` Just AspectOther
+      it "is 1:1 for a nearly square picture" $ \config -> do
+        aspectOf config 1100 1000 `shouldBe` Just Aspect1x1
+        aspectOf config 1000 1100 `shouldBe` Just Aspect1x1
+        aspectOf config 1101 1000 `shouldBe` Just AspectOther
+      it "is wide from twice the shorter side on" $ \config -> do
+        aspectOf config 2000 1000 `shouldBe` Just AspectWide
+        aspectOf config 1000 2000 `shouldBe` Just AspectWide
+        aspectOf config 9000 1000 `shouldBe` Just AspectWide
+        aspectOf config 1999 1000 `shouldBe` Just AspectOther
+      it "is unknown without a known size" $ \config -> do
+        imageAspect (simpleUntrackedImage config "test" "a") `shouldBe` Nothing
+        imageAspect (simpleRawImage config) `shouldBe` Nothing
+      it "is that of its own file for any role, also for a hidden component" $ \config -> do
+        let alone = image config [jpeg $ sized 600 400 OrientationTopLeft]
+            hidden = (mkImage config "a" "test"
+                        (Just (simpleFile "a.nef")
+                                { fileExif = sized 600 400 OrientationTopLeft })
+                        Nothing [] Nothing [] [] Nothing MediaImage def)
+                       { imgRole = ComponentOf ("a-b" :| []) }
+            composite = alone { imgRole = CompositeOf (ImageRange "a" 1 2 1) [] }
+        map isHiddenComponent [alone, hidden, composite] `shouldBe` [False, True, False]
+        map imageAspect [alone, hidden, composite]
+          `shouldBe` replicate 3 (Just Aspect3x2)
+        aspectCount Aspect3x2 (computeImagesStats [alone, hidden, composite])
+          `shouldBe` 3
+      it "is by the exact ratio of the shown sides, for any size and orientation" $ \config ->
+        forAll ((,) <$> oneof [genSize, genSizeNearRatio] <*> arbitraryBoundedEnum) $
+          \((w, h), o) ->
+            let img = image config [jpeg $ sized w h o]
+                ratio :: Rational
+                ratio = toRational (max w h) / toRational (min w h)
+                within part named = abs (ratio - named) <= named * part
+                expected
+                  | within (1 / 50) (5 / 4)  = Aspect5x4
+                  | within (1 / 50) (4 / 3)  = Aspect4x3
+                  | within (1 / 50) (3 / 2)  = Aspect3x2
+                  | within (1 / 50) (16 / 9) = Aspect16x9
+                  | ratio <= 11 / 10         = Aspect1x1
+                  | ratio >= 2               = AspectWide
+                  | otherwise                = AspectOther
+                aspect = imageAspect img
+                has value = aspect == Just value
+            in checkCoverage $
+               cover 5 (has Aspect1x1) "1:1" $
+               cover 3 (has Aspect5x4) "5:4" $
+               cover 3 (has Aspect4x3) "4:3" $
+               cover 3 (has Aspect3x2) "3:2" $
+               cover 3 (has Aspect16x9) "16:9" $
+               cover 5 (has AspectWide) "wide" $
+               cover 5 (has AspectOther) "other" $
+               aspect === Just expected
+      it "is 1:1 exactly for the pictures whose shape is a square" $ \config ->
+        forAll (oneof [genSize, genSizeNearRatio]) $ \(w, h) ->
+          let img = image config [jpeg $ sized w h OrientationTopLeft]
+          in (imageAspect img == Just Aspect1x1)
+               === (imageShape img == Just ShapeSquare)
+
     describe "compositeComponents" $
       it "gives a composite image's components in order, and nothing for others" $ \config -> do
         let dir = compositeFolder config
@@ -334,6 +448,23 @@ spec = parallel $ do
         Map.keys (sShapes stats) `shouldBe` [ShapePortrait, ShapeLandscape]
         shapeCount ShapeLandscape (sumStats stats stats) `shouldBe` 4
         shapeCount ShapeSquare (sumStats stats (updateStatsWithPic zeroStats (jpegOf "e" 5 5)))
+          `shouldBe` 1
+      it "counts the images of each aspect ratio, and none without one" $ \config -> do
+        let sized w h = def { exifWidth = Just w, exifHeight = Just h }
+            jpegOf name w h =
+              mkImage config name "t" Nothing Nothing
+                [(simpleFile "x.jpg") { fileExif = sized w h }] Nothing [] [] Nothing MediaImage def
+            unsized = mkImage config "d" "t" Nothing Nothing [simpleFile "d.jpg"]
+                        Nothing [] [] Nothing MediaImage def
+            stats = foldl' updateStatsWithPic zeroStats
+                      [jpegOf "a" 600 400, jpegOf "b" 30 20, jpegOf "c" 400 300, unsized]
+        aspectCount Aspect3x2 stats `shouldBe` 2
+        aspectCount Aspect4x3 stats `shouldBe` 1
+        aspectCount Aspect1x1 stats `shouldBe` 0
+        -- A ratio that nothing has is not kept with a count of zero.
+        Map.keys (sAspects stats) `shouldBe` [Aspect4x3, Aspect3x2]
+        aspectCount Aspect3x2 (sumStats stats stats) `shouldBe` 4
+        aspectCount Aspect1x1 (sumStats stats (updateStatsWithPic zeroStats (jpegOf "e" 5 5)))
           `shouldBe` 1
       it "sums two stats structures" $ \_ -> do
         let a = zeroStats { sRaw = 1, sRawSize = 10 }

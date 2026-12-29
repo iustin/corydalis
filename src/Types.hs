@@ -48,6 +48,9 @@ module Types ( Config(..)
              , ImageShape(..)
              , showImageShape
              , parseImageShape
+             , ImageAspect(..)
+             , showImageAspect
+             , parseImageAspect
              , ImageName(..)
              , JSDiffTime(..)
              , UrlParams
@@ -517,6 +520,52 @@ parseImageShape "portrait"  = Just ShapePortrait
 parseImageShape "landscape" = Just ShapeLandscape
 parseImageShape "square"    = Just ShapeSquare
 parseImageShape _           = Nothing
+
+-- | The aspect ratio that an image is shown in: its longer side to
+-- its shorter side, as one of five named ratios, or as one of two
+-- groups for the rest (see 'Repository.imageAspect'). A picture on
+-- its side has the ratio that it has upright.
+data ImageAspect = Aspect1x1
+                 | Aspect5x4
+                 | Aspect4x3
+                 | Aspect3x2
+                 | Aspect16x9
+                 | AspectWide
+                   -- ^ The longer side is at least twice the shorter.
+                 | AspectOther
+                   -- ^ Any other ratio.
+                   deriving (Show, Read, Eq, Ord, Enum, Bounded, Generic, Data)
+
+instance Store ImageAspect
+
+instance NFData ImageAspect where
+  rnf = rwhnf
+
+showImageAspect :: ImageAspect -> Text
+showImageAspect Aspect1x1   = "1:1"
+showImageAspect Aspect5x4   = "5:4"
+showImageAspect Aspect4x3   = "4:3"
+showImageAspect Aspect3x2   = "3:2"
+showImageAspect Aspect16x9  = "16:9"
+showImageAspect AspectWide  = "wide"
+showImageAspect AspectOther = "other"
+
+-- | Reads an aspect ratio as 'showImageAspect' writes it. A ratio is
+-- also read with its shorter side first (@2:3@ is @3:2@), as the
+-- ratio of an upright picture can be written.
+parseImageAspect :: Text -> Maybe ImageAspect
+parseImageAspect "1:1"   = Just Aspect1x1
+parseImageAspect "5:4"   = Just Aspect5x4
+parseImageAspect "4:5"   = Just Aspect5x4
+parseImageAspect "4:3"   = Just Aspect4x3
+parseImageAspect "3:4"   = Just Aspect4x3
+parseImageAspect "3:2"   = Just Aspect3x2
+parseImageAspect "2:3"   = Just Aspect3x2
+parseImageAspect "16:9"  = Just Aspect16x9
+parseImageAspect "9:16"  = Just Aspect16x9
+parseImageAspect "wide"  = Just AspectWide
+parseImageAspect "other" = Just AspectOther
+parseImageAspect _       = Nothing
 
 -- | Newtype wrapper for image names.
 newtype ImageName = ImageName { unImageName :: ShortText }
