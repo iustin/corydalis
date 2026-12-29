@@ -356,6 +356,35 @@ spec = parallel $ do
           in (imageAspect img == Just Aspect1x1)
                === (imageShape img == Just ShapeSquare)
 
+    describe "roleName" $ do
+      it "names a composite image, a component, and an image that is neither" $ \config -> do
+        let dir = compositeFolder config
+                    [[("d_01.nef", 10), ("d_02.nef", 10), ("x.nef", 10), ("s_01-05.nef", 10)]]
+                    [[("d_01-02.jpg", 50), ("d_02.jpg", 5)]]
+            named n = roleName (imgRole (pdImages dir Map.! n))
+        map named ["d_01-02", "d_01", "d_02", "x"]
+          `shouldBe` [CompositeRole, ComponentRole, ComponentRole, PlainRole]
+        -- A composite image also when none of its components exist.
+        named "s_01-05" `shouldBe` CompositeRole
+      it "counts the images of each role, hidden components included" $ \config -> do
+        let dir = compositeFolder config
+                    [[("d_01.nef", 10), ("d_02.nef", 10), ("d_03.nef", 10), ("x.nef", 10)]]
+                    [[("d_01-03.jpg", 50), ("d_02.jpg", 5)]]
+            stats = pdStats dir
+            plain = pdStats (compositeFolder config [[("x.nef", 10)]] [])
+        map (`roleCount` stats) [PlainRole, CompositeRole, ComponentRole]
+          `shouldBe` [1, 1, 3]
+        roleCount ComponentRole (sumStats stats stats) `shouldBe` 6
+        -- A role that nothing has is not kept with a count of zero.
+        sRoles plain `shouldBe` Map.singleton PlainRole 1
+        roleCount CompositeRole plain `shouldBe` 0
+      it "counts every image under exactly one role" $ \config ->
+        forAll (listOf (elements [PlainImage, CompositeOf (ImageRange "a" 1 2 1) []
+                                 , ComponentOf ("a-b" :| [])])) $ \roles ->
+          let images = [ (simpleRawImage config) { imgRole = role } | role <- roles ]
+              stats = computeImagesStats images
+          in sum (Map.elems (sRoles stats)) === length images
+
     describe "compositeComponents" $
       it "gives a composite image's components in order, and nothing for others" $ \config -> do
         let dir = compositeFolder config

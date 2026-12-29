@@ -51,6 +51,9 @@ module Types ( Config(..)
              , ImageAspect(..)
              , showImageAspect
              , parseImageAspect
+             , RoleName(..)
+             , showRoleName
+             , parseRoleName
              , ImageName(..)
              , JSDiffTime(..)
              , UrlParams
@@ -566,6 +569,30 @@ parseImageAspect "9:16"  = Just Aspect16x9
 parseImageAspect "wide"  = Just AspectWide
 parseImageAspect "other" = Just AspectOther
 parseImageAspect _       = Nothing
+
+-- | The role that an image has with composite images: a composite
+-- image, a component of one, or neither. It is the name of the role
+-- alone, without the links that 'Repository.ImageRole' holds.
+data RoleName = PlainRole
+              | CompositeRole
+              | ComponentRole
+                deriving (Show, Read, Eq, Ord, Enum, Bounded, Generic, Data)
+
+instance Store RoleName
+
+instance NFData RoleName where
+  rnf = rwhnf
+
+showRoleName :: RoleName -> Text
+showRoleName PlainRole     = "plain"
+showRoleName CompositeRole = "composite"
+showRoleName ComponentRole = "component"
+
+parseRoleName :: Text -> Maybe RoleName
+parseRoleName "plain"     = Just PlainRole
+parseRoleName "composite" = Just CompositeRole
+parseRoleName "component" = Just ComponentRole
+parseRoleName _           = Nothing
 
 -- | Newtype wrapper for image names.
 newtype ImageName = ImageName { unImageName :: ShortText }
