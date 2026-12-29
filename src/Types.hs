@@ -45,6 +45,9 @@ module Types ( Config(..)
              , ImageStatus(..)
              , showImageStatus
              , parseImageStatus
+             , ImageShape(..)
+             , showImageShape
+             , parseImageShape
              , ImageName(..)
              , JSDiffTime(..)
              , UrlParams
@@ -490,6 +493,30 @@ instance PathPiece FlagScope where
 instance PathPiece ImageStatus where
   toPathPiece = showImageStatus
   fromPathPiece = parseImageStatus
+
+-- | The shape that an image is shown in: taller than wide, wider
+-- than tall, or with both sides nearly equal (see
+-- 'Repository.imageShape').
+data ImageShape = ShapePortrait
+                | ShapeLandscape
+                | ShapeSquare
+                  deriving (Show, Read, Eq, Ord, Enum, Bounded, Generic, Data)
+
+instance Store ImageShape
+
+instance NFData ImageShape where
+  rnf = rwhnf
+
+showImageShape :: ImageShape -> Text
+showImageShape ShapePortrait  = "portrait"
+showImageShape ShapeLandscape = "landscape"
+showImageShape ShapeSquare    = "square"
+
+parseImageShape :: Text -> Maybe ImageShape
+parseImageShape "portrait"  = Just ShapePortrait
+parseImageShape "landscape" = Just ShapeLandscape
+parseImageShape "square"    = Just ShapeSquare
+parseImageShape _           = Nothing
 
 -- | Newtype wrapper for image names.
 newtype ImageName = ImageName { unImageName :: ShortText }
