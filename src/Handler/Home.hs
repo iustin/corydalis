@@ -66,6 +66,7 @@ specialViews =
   , TPplCnt
   , TKwdCnt
   , TMegapixels
+  , TShape
   ]
 
 debugViews :: [Symbol]

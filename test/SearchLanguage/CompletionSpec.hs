@@ -208,6 +208,9 @@ spec = parallel $ do
       -- Under another of its names too.
       written (suggestions (const True) (withCities [("Flashing", 3)]) "flash")
         `shouldBe` ["city=Flashing ", "flash-source:", "flash-mode:"]
+      -- A field that is not technical stays before the values.
+      written (suggestions (const True) (withCities [("Shanghai", 3)]) "sh")
+        `shouldBe` ["shutter-speed:", "city=Shanghai ", "shape:"]
 
     prop "offers no technical field before a value or another field" $
       forAll genFieldStart $ \typed ->
@@ -422,6 +425,7 @@ spec = parallel $ do
       wordsOf (suggested "month:ju") `shouldBe` ["june", "july"]
       wordsOf (suggested "month:JU") `shouldBe` ["june", "july"]
       wordsOf (suggested "season:") `shouldBe` ownWords "season"
+      wordsOf (suggested "shape:") `shouldBe` ["portrait", "landscape", "square"]
       length (suggested "month:") `shouldBe` 12
       wordsOf (suggested "month:une") `shouldBe` []
 
@@ -456,6 +460,8 @@ spec = parallel $ do
       wordsOf (suggestions (/= TType) library "is:mo") `shouldBe` []
       wordsOf (suggested "is:week") `shouldBe` ["weekday", "weekend"]
       wordsOf (suggestions (/= TDay) library "is:week") `shouldBe` []
+      -- A shape is no word of is.
+      wordsOf (suggested "is:por") `shouldBe` []
       wordsOf (suggestions (/= TEventKind) library "is:")
         `shouldBe` filter (`notElem` ownWords "kind") (ownWords "is")
       wordsOf (suggestions (/= TProblem) library "is:") `shouldBe` ownWords "is"
