@@ -194,6 +194,19 @@ handlerSpec = parallel $ withApp $ do
       followRedirectOK
       bodyContains "/view/shapes/tall?q=shape%3Aportrait\""
       bodyNotContains "/view/shapes/wide"
+    it "is the pictures of an aspect ratio, upright or not, for a search by it" $ do
+      config <- ctxConfig . appContext <$> getTestYesod
+      injectImages
+        [ exifImage config "ratios" name $ \e ->
+            e { exifWidth = Just width, exifHeight = Just height }
+        | (name, width, height) <-
+            [("wide", 600, 400), ("tall", 400, 600), ("tv", 1600, 900 :: Int)] ]
+      login
+      leadsTo [("q", "aspect:2:3")] "images/grid/0?q=aspect%3A3%3A2"
+      followRedirectOK
+      bodyContains "/view/ratios/tall?q=aspect%3A3%3A2\""
+      bodyContains "/view/ratios/wide?q=aspect%3A3%3A2\""
+      bodyNotContains "/view/ratios/tv"
     it "is pictures for a search with a term about the shot" $ do
       login
       leadsTo [("q", "person=Ann")] "images/grid/0?q=person%3DAnn"

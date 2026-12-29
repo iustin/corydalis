@@ -175,6 +175,7 @@ data Symbol = TCountry
             | TFlashMode
             | TMegapixels
             | TShape
+            | TAspect
             | TEvent
             | TEventKind
             deriving (Enum, Bounded, Show, Read, Eq)
@@ -287,8 +288,8 @@ data SymbolDef = SymbolDef
     -- and a short one, such as @mar@, is seldom meant as a month),
     -- and the fields with words of their own or with file names
     -- (problems, types, file names, status, folder classes, flash,
-    -- shapes), whose values a word meant for a place or a keyword
-    -- would match.
+    -- shapes, aspect ratios), whose values a word meant for a place
+    -- or a keyword would match.
   , sdTechnical  :: !Bool
     -- ^ Whether the symbol is about a technical detail of a picture
     -- (how the flash fired), and not about what the picture shows,
@@ -819,6 +820,23 @@ symbolDef TShape = SymbolDef
   -- for, so the field has no missing value.
   , sdMissing    = Nothing
   }
+symbolDef TAspect = SymbolDef
+  { sdName       = "aspect"
+  , sdPathPiece  = "aspect-ratios"
+  , sdPlural     = "aspect ratios"
+  , sdHeading    = "Aspect ratios"
+  , sdSearchBy   = "aspect ratio, such as 3:2 or 16:9"
+  , sdFindsFiles = True
+  , sdAsFolders  = False
+  , sdOrdered    = True
+  , sdNamedOnly  = True
+  , sdTechnical  = True
+  , sdAtoms      = ChoiceAtoms (map showImageAspect [minBound .. maxBound])
+                     parseImageAspect Aspect
+  -- As for the shape: what has no aspect ratio is an image with only
+  -- a movie, or a picture whose size isn't known.
+  , sdMissing    = Nothing
+  }
 symbolDef TEvent = SymbolDef
   { sdName       = "event"
   , sdPathPiece  = "events"
@@ -1232,6 +1250,10 @@ folderSearchFunction (Megapixels m) =
 folderSearchFunction (Shape s) =
   (> 0) . shapeCount s . pdStats
 
+-- By the folder's count of the ratio, as for the shape.
+folderSearchFunction (Aspect a) =
+  (> 0) . aspectCount a . pdStats
+
 folderSearchFunction (Event e) = matchDeclaredEvent e . pdEvent
 folderSearchFunction (EventKind op) = declaresKind op . pdEvent
 
@@ -1361,6 +1383,9 @@ imageSearchFunction (Megapixels m) =
 imageSearchFunction (Shape s) =
   (== Just s) . imageShape
 
+imageSearchFunction (Aspect a) =
+  (== Just a) . imageAspect
+
 -- Not implemented yet, see docs/todo.md.
 imageSearchFunction (Event _) = const False
 imageSearchFunction (EventKind _) = const False
@@ -1429,6 +1454,7 @@ atomParts (FlashSrc v)             = SymbolValue TFlashSrc v
 atomParts (FlashMode v)            = SymbolValue TFlashMode v
 atomParts (Megapixels v)           = SymbolValue TMegapixels v
 atomParts (Shape v)                = SymbolValue TShape v
+atomParts (Aspect v)               = SymbolValue TAspect v
 atomParts (Event v)                = SymbolValue TEvent v
 atomParts (EventKind v)            = SymbolValue TEventKind v
 atomParts (Not a)   = Negated a
@@ -1589,6 +1615,7 @@ getAtoms TFlashSrc     = gaBuilder showFlash formatFlashSource . flashStats
 getAtoms TFlashMode    = symBuilder . gExifFlashMode . repoExif
 getAtoms TMegapixels   = stepGroupBuilder megapixelGroup . gExifMegapixels . repoExif
 getAtoms TShape        = simpleBuilder showImageShape . shapeStats
+getAtoms TAspect       = aspectRows . aspectStats
 getAtoms TEvent        = stBuilder . eventStats
 getAtoms TEventKind = simpleBuilder eventKindKeyword . eventKindStats
 
@@ -1613,6 +1640,34 @@ statusStats (rsPicStats . repoStats -> stats) =
 shapeStats :: Repository -> NameStats ImageShape
 shapeStats (rsPicStats . repoStats -> stats) =
   countedStats [ (s, shapeCount s stats) | s <- [minBound .. maxBound] ]
+
+-- | Gets aspect ratio statistics from repository statistics (see
+-- 'aspectCount').
+aspectStats :: Repository -> NameStats ImageAspect
+aspectStats (rsPicStats . repoStats -> stats) =
+  countedStats [ (a, aspectCount a stats) | a <- [minBound .. maxBound] ]
+
+-- | The rows of the list of the aspect ratios, in the order of the
+-- ratios. A row has a note where the name doesn't say what the value
+-- holds (@1:1@, @wide@, @other@).
+aspectRows :: NameStats ImageAspect -> AtomStats
+aspectRows stats =
+  [ (name, name, maybe "" describeAspect aspect, images)
+  | (aspect, images) <- Map.toList stats
+  , let name = showImageAspect <$> aspect ]
+
+-- | What a value of the aspect ratio holds, where its name doesn't
+-- say it (see 'Repository.imageAspect').
+describeAspect :: ImageAspect -> Text
+describeAspect Aspect1x1   =
+  "square or nearly: one side is at most a tenth longer"
+describeAspect Aspect5x4   = ""
+describeAspect Aspect4x3   = ""
+describeAspect Aspect3x2   = ""
+describeAspect Aspect16x9  = ""
+describeAspect AspectWide  =
+  "the longer side is at least twice the shorter, as in a panorama"
+describeAspect AspectOther = "any other ratio"
 
 fClassStats :: Repository -> NameStats Text
 fClassStats =
@@ -1979,6 +2034,9 @@ instance AtomValue ImageStatus where
 instance AtomValue ImageShape where
   valueSearch = ValueIs . showImageShape
 
+instance AtomValue ImageAspect where
+  valueSearch = ValueIs . showImageAspect
+
 instance AtomValue FolderClass where
   valueSearch = ValueIs . showFolderClass
 
@@ -2136,6 +2194,7 @@ folderMayMatch a@(FlashSrc _) = folderSearchFunction a
 folderMayMatch a@(FlashMode _) = folderSearchFunction a
 folderMayMatch a@(Megapixels _) = folderSearchFunction a
 folderMayMatch a@(Shape _)    = folderSearchFunction a
+folderMayMatch a@(Aspect _)   = folderSearchFunction a
 -- A folder's class and event belong to the folder, not to its
 -- pictures: the picture search finds no picture by them today
 -- ('False' would do), but the folder search stays right if pictures
@@ -2253,6 +2312,7 @@ libraryHasValue repo = has
     has (FlashSrc _)     = Nothing
     has (Megapixels _)   = Nothing
     has (Shape _)        = Nothing
+    has (Aspect _)       = Nothing
     has (EventKind _)    = Nothing
     -- Not a term on a field: a negation or a list is asked as it is.
     has (Not _)          = Nothing

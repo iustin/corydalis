@@ -48,7 +48,8 @@ import           Exif.Exposure
 import           Exif.MegapixelCount
 import           Indexer.CalendarDay         (CalendarOp)
 import           Repository                  (MediaType)
-import           Types                       (FolderClass, ImageShape,
+import           Types                       (FolderClass, ImageAspect,
+                                              ImageShape,
                                               ImageStatus)
 import           Utils.TextFolding           (foldText)
 
@@ -124,6 +125,9 @@ data Atom = Country  StrOp
           -- | Matches the shape that a picture is shown in (see
           -- 'Repository.imageShape').
           | Shape ImageShape
+          -- | Matches the aspect ratio that a picture is shown in
+          -- (see 'Repository.imageAspect').
+          | Aspect ImageAspect
           | Event StrOp       -- ^ Matches the name of the declared event
           | EventKind KindOp  -- ^ Matches the declared event's kind, or its category
           -- Meta atoms below
