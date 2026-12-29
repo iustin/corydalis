@@ -209,6 +209,22 @@ spec = parallel $ withApp $ do
     htmlCount "#itemlist a[href$=?q=shape%3Aportrait]" 2
     -- No picture is a square, so the list has no row for it.
     htmlCount "#itemlist a[href*=square]" 0
+  it "lists the aspect ratios in their order, each with its search and note" $ do
+    config <- ctxConfig . appContext <$> getTestYesod
+    injectImages
+      [ exifImage config "ratios" name $ \e ->
+          e { exifWidth = Just width, exifHeight = Just height }
+      | (name, width, height) <-
+          [ ("a", 600, 400), ("b", 400, 600), ("c", 900, 300)
+          , ("d", 520, 500 :: Int) ] ]
+    login
+    checkRoute $ ListItemsR TAspect
+    forM_ (zip [0 :: Int ..] ["1%3A1", "3%3A2", "wide"]) $ \(pos, search) ->
+      htmlCount ("#itemlist td[data-sort=" ++ tshow pos ++ "] a[href$=?q=aspect%3A"
+                 ++ search ++ "]") 2
+    htmlAllContain "#itemlist td[data-sort=0] span.text-muted" "square or nearly"
+    htmlAllContain "#itemlist td[data-sort=2] span.text-muted" "panorama"
+    htmlCount "#itemlist td[data-sort=1] span.text-muted" 0
   it "sorts names by the table's own order" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     injectImages

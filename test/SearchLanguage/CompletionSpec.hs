@@ -426,6 +426,13 @@ spec = parallel $ do
       wordsOf (suggested "month:JU") `shouldBe` ["june", "july"]
       wordsOf (suggested "season:") `shouldBe` ownWords "season"
       wordsOf (suggested "shape:") `shouldBe` ["portrait", "landscape", "square"]
+      wordsOf (suggested "aspect:")
+        `shouldBe` ["1:1", "5:4", "4:3", "3:2", "16:9", "wide", "other"]
+      wordsOf (suggested "aspect:1") `shouldBe` ["1:1", "16:9"]
+      written (suggested "aspect:16") `shouldBe` ["aspect:16:9 "]
+      -- The colon of a value is part of the word that is typed.
+      wordsOf (suggested "aspect:16:") `shouldBe` ["16:9"]
+      wordsOf (suggested "aspect:3:") `shouldBe` ["3:2"]
       length (suggested "month:") `shouldBe` 12
       wordsOf (suggested "month:une") `shouldBe` []
 

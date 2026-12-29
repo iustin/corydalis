@@ -1822,3 +1822,84 @@ and a search for pictures then skips the folders that have none.
   counts more images than the search of a shape shows.
 - The statistics of a folder have one more set of counts, so the
   repository cache has a new format.
+
+## Part 17: the aspect ratio of a picture (2026-12-29)
+
+### Context
+
+The shape (part 16) tells a portrait from a landscape, and nothing
+more about the sides of a picture. No search asked for the pictures
+in 16:9, or for the wide ones, such as panoramas.
+
+### Decision
+
+**A field `aspect` with seven fixed values:** `1:1`, `5:4`, `4:3`,
+`3:2`, `16:9`, `wide` and `other`. It is defined as the shape is, and
+is technical too (part 15). Every picture with a known shown size
+has exactly one of the values (`imageAspect`).
+
+**The ratio is of the longer side to the shorter side**, whichever
+of them is the width. An upright picture in 2:3 has the value `3:2`.
+The field `shape` says whether the picture is upright. A search for
+upright pictures in 3:2 uses both fields: `aspect:3:2 shape:portrait`.
+
+**A value is written as the ratio is, with its colon**
+(`aspect:16:9`). The parser reads the first sign after the name of a
+field as the sign, and any later colon as a part of the value, so the
+value needs no quotes. A ratio is also read with its shorter side
+first (`aspect:2:3`), and is written back with the longer side first.
+
+**`1:1` is a nearly square picture**, with a longer side that is at
+most a tenth longer than the shorter side. These are the pictures of
+`shape:square`: the two share one limit (`nearlySquare`).
+
+**The other four ratios take a picture whose own ratio is within a
+fiftieth of theirs.** A camera rounds the sides of a picture to whole
+pixels, and to sizes that its sensor and its file format take: a
+picture in 3:2 can be of 4288 by 2848 pixels. A fiftieth holds such
+sizes, and no size is within a fiftieth of two of the ratios.
+
+**`wide` is any other picture whose longer side is at least twice
+its shorter side**, as a panorama is. `other` is the rest, such as a
+picture in 16:10 or one cropped freely.
+
+**The list of the ratios keeps their order**, from the square to the
+wide ones. A row has a note where the name doesn't say what the value
+holds (`1:1`, `wide`, `other`).
+
+**No missing value, and named only**, as for the shape.
+
+### Alternatives
+
+**A number, compared as the megapixels are** (`aspect>=2`,
+`aspect:1.5`). Rejected: a ratio is known by its two numbers, and a
+field of numbers would need a rule for how near a picture must be to
+the number that was asked.
+
+**The nearest of the ratios for every picture**, without `other`.
+Rejected: a picture cropped freely would be listed as 3:2 or 4:3, in
+which it was not made.
+
+**The width to the height**, so that `2:3` and `3:2` are two values.
+Rejected: it doubles the values, and the shape already says which
+side is the longer.
+
+**More ratios** (16:10, 7:5, 2:1, 21:9). Left out for now: each is a
+line in `ImageAspect` and in `imageAspect`, and can be added when it
+is asked for. Until then 16:10 and 7:5 are in `other`, and 2:1 and
+21:9 in `wide`.
+
+**Another spelling of a value** (`3x2`, `3-2`), with no colon in it.
+Rejected: a ratio is written with a colon, and the language reads
+it.
+
+### Consequences
+
+- `aspect:1:1` and `shape:square` find the same pictures.
+- A picture that is not nearly square, not wide and close to none of
+  the four ratios is `other`, also when its ratio is a known one,
+  such as 16:10.
+- The limits are fixed in the code. A picture just outside the
+  fiftieth of a ratio is `other`.
+- The statistics of a folder have one more set of counts, so the
+  repository cache has a new format again.

@@ -127,7 +127,8 @@ valuePool =
   , "2019-13", "2019-02-30", "2019-6-5", "06/07/2019", "20190615"
   , "december", "december-23", "feb-29", "Jan-01", "DEC-31", "february-30"
   , "06", "12-23", "13", "december-5th", "23.12"
-  , "portrait", "square", "Landscape" ]
+  , "portrait", "square", "Landscape"
+  , "3:2", "16:9", "2:3", "wide", "Other", "3:1", "3x2" ]
 
 -- | Whether a field reads a text as a value, asked of the reader of
 -- a value alone ('buildAtom'), which reads the fixed values of some
@@ -507,6 +508,7 @@ fixedValueNames =
   , ("type", map showMedia [MediaImage, MediaMovie, MediaUnknown])
   , ("status", map showImageStatus [minBound .. maxBound])
   , ("shape", map showImageShape [minBound .. maxBound])
+  , ("aspect", map showImageAspect [minBound .. maxBound])
   , ("folder-class", map showFolderClass [minBound .. maxBound])
   , ("kind", map kindOpKeyword kindOps) ]
 
@@ -999,6 +1001,15 @@ spec = parallel $ do
       "shape=Landscape" `means` Shape ShapeLandscape
       "shape!=square" `means` Not (Shape ShapeSquare)
       "shape:portrait,square" `means` Any [Shape ShapePortrait, Shape ShapeSquare]
+      -- A colon inside a value is part of the value.
+      "aspect:3:2" `means` Aspect Aspect3x2
+      "aspect=16:9" `means` Aspect Aspect16x9
+      "aspect!=1:1" `means` Not (Aspect Aspect1x1)
+      "aspect:3:2,4:3" `means` Any [Aspect Aspect3x2, Aspect Aspect4x3]
+      "aspect:Wide" `means` Aspect AspectWide
+      "-aspect:other" `means` Not (Aspect AspectOther)
+      -- The shorter side first is the same ratio.
+      "aspect:2:3" `means` Aspect Aspect3x2
       "MONTH=JUNE" `means` Month June
       -- A letter that has no lower case of its own, but compares as
       -- one that has: the case is that of the text fields.
@@ -1362,6 +1373,12 @@ spec = parallel $ do
       "shape<square" `misuses` UnfitComparison "shape" Less
       -- The shape has no missing value.
       "no:shape" `misuses` UnreadableValue "no" "shape"
+      "aspect:3:1" `misuses` UnreadableValue "aspect" "3:1"
+      "aspect:1.5" `misuses` UnreadableValue "aspect" "1.5"
+      "aspect>3:2" `misuses` UnfitComparison "aspect" Greater
+      "aspect:3:2..16:9" `misuses` UnfitRange "aspect"
+      "no:aspect" `misuses` UnreadableValue "no" "aspect"
+      "is:wide" `misuses` UnreadableValue "is" "wide"
       -- A shape is asked by its field, and is no word of is.
       forM_ [minBound .. maxBound] $ \shape ->
         ("is:" <> showImageShape shape)

@@ -66,13 +66,13 @@ instance Arbitrary FolderClass where
 missingAtomSymbols :: [Symbol]
 missingAtomSymbols =
   filter (`notElem` [ TFolder, TFileName, TStatus, TFClass, TPplCnt, TKwdCnt
-                    , TShape, TEventKind ])
+                    , TShape, TAspect, TEventKind ])
          [minBound .. maxBound]
 
 -- | Values to build atoms from: each symbol reads at least one.
 symbolValues :: [Text]
 symbolValues = [ "x", "1", "2..3", "f/2.8", "winter", "movie", "processed", "raw"
-               , "none", "birthday", "2019-06", "june-15", "portrait" ]
+               , "none", "birthday", "2019-06", "june-15", "portrait", "3:2" ]
 
 -- | Checks that a search is in its canonical form already: built
 -- again from its terms, it is the same.
@@ -419,6 +419,11 @@ genSearchFolder name = do
             , sizedFile 400 600 OrientationTopLeft
             , sizedFile 500 500 OrientationTopLeft
             , sizedFile 540 500 OrientationTopLeft
+            , sizedFile 1600 900 OrientationTopLeft
+            , sizedFile 300 900 OrientationTopLeft
+            , sizedFile 800 500 OrientationTopLeft
+            , sizedFile 1000 800 OrientationTopLeft
+            , sizedFile 800 600 OrientationTopLeft
             , sizedFile 600 400 OrientationRightTop ]
           let files = map withSize (imgJpegPath img)
           return img { imgType = mediaType, imgStatus = status
@@ -444,6 +449,7 @@ genSearchTerm = oneof $
      , PhysicalFocalLength <$> genNumOp (svReal pooledValues)
      , Status <$> elements [minBound .. maxBound]
      , Shape <$> elements [minBound .. maxBound]
+     , Aspect <$> elements [minBound .. maxBound]
      -- A problem is found by its name, which the warning alone is
      -- not: "bad" finds nothing.
      , Problem <$> oneof [ OpEqual <$> elements ["exif: bad", "exif: truncated", "bad"]
@@ -753,6 +759,7 @@ spec = parallel $ do
                 TPplCnt    -> PplCnt (OpEq 1)
                 TKwdCnt    -> KwdCnt (OpEq 1)
                 TShape     -> Shape ShapePortrait
+                TAspect    -> Aspect Aspect3x2
                 TEventKind -> EventKind (KindIs BirthdayEvent)
                 _          -> error ("no atom for " <> show s)
         atomSymbols atom `shouldBe` [s]
@@ -1308,6 +1315,14 @@ spec = parallel $ do
       namedAtom "shape" "landscape" `shouldBe` Just (Shape ShapeLandscape)
       namedAtom "shape" "square" `shouldBe` Just (Shape ShapeSquare)
       namedAtom "shape" "round" `shouldBe` Nothing
+      forM_ [minBound .. maxBound] $ \aspect ->
+        namedAtom "aspect" (showImageAspect aspect) `shouldBe` Just (Aspect aspect)
+      -- With the shorter side first, it is the same ratio.
+      forM_ [ ("4:5", Aspect5x4), ("3:4", Aspect4x3), ("2:3", Aspect3x2)
+            , ("9:16", Aspect16x9) ] $ \(turned, aspect) ->
+        namedAtom "aspect" turned `shouldBe` Just (Aspect aspect)
+      namedAtom "aspect" "3:1" `shouldBe` Nothing
+      namedAtom "aspect" "1.5" `shouldBe` Nothing
       namedAtom "folder-class" "empty" `shouldBe` Just (FClass FolderEmpty)
       namedAtom "folder-class" "mixed" `shouldBe` Just (FClass FolderMixed)
       namedAtom "rating" "4" `shouldBe` Just (Rating (OpEq 4))
@@ -1489,7 +1504,7 @@ spec = parallel $ do
   describe "atom metadata" $ do
     it "marks the fields of technical details as technical, and no other" $
       filter symbolIsTechnical [minBound .. maxBound]
-        `shouldBe` [TFlashSrc, TFlashMode, TShape]
+        `shouldBe` [TFlashSrc, TFlashMode, TShape, TAspect]
 
     it "has names, descriptions and file-finding, folder-showing and order flags for every symbol" $ do
       let symbols = [minBound .. maxBound] :: [Symbol]
@@ -1503,12 +1518,12 @@ spec = parallel $ do
       filter symbolOrdered symbols `shouldBe`
         [ TYear, TSeason, TMonth, TDay, TDate, TEveryYear, TFStop
         , TShutterSpeed, TIso, TFocalLength, TPhysicalFocalLength, TRating
-        , TPplCnt, TKwdCnt, TFlashSrc, TMegapixels, TEventKind ]
+        , TPplCnt, TKwdCnt, TFlashSrc, TMegapixels, TAspect, TEventKind ]
       filter symbolNamedOnly symbols `shouldBe`
         [ TEveryYear, TFStop, TShutterSpeed, TIso, TFocalLength
         , TPhysicalFocalLength
         , TProblem, TType, TFileName, TStatus, TFClass, TRating, TPplCnt, TKwdCnt
-        , TFlashSrc, TFlashMode, TMegapixels, TShape ]
+        , TFlashSrc, TFlashMode, TMegapixels, TShape, TAspect ]
 
     it "reports atomFindsFiles for events and combinators" $ do
       atomFindsFiles (Event (OpEqual "x")) `shouldBe` False
@@ -1682,6 +1697,21 @@ spec = parallel $ do
       imageSearchFunction (FlashSrc FlashAny) onePersonImg `shouldBe` True
       imageSearchFunction (FlashSrc FlashUnknown) noFlashImg `shouldBe` False
 
+    it "finds a picture by its aspect ratio, whichever side is the longer" $ do
+      let wide = sizedImg "w.jpg" "f" 600 400
+          tall = sizedImg "t.jpg" "f" 400 600
+          ratiosOf img =
+            filter (\a -> imageSearchFunction (Aspect a) img) [minBound .. maxBound]
+      ratiosOf wide `shouldBe` [Aspect3x2]
+      ratiosOf tall `shouldBe` [Aspect3x2]
+      ratiosOf (sizedImg "s.jpg" "f" 540 500) `shouldBe` [Aspect1x1]
+      ratiosOf (sizedImg "p.jpg" "f" 300 900) `shouldBe` [AspectWide]
+      ratiosOf (sizedImg "o.jpg" "f" 800 500) `shouldBe` [AspectOther]
+      -- The size of its file isn't known.
+      ratiosOf blankImg `shouldBe` []
+      imageSearchFunction (Not (Aspect Aspect3x2)) wide `shouldBe` False
+      imageSearchFunction (Not (Aspect Aspect3x2)) blankImg `shouldBe` True
+
     it "finds a picture by the shape that it is shown in" $ do
       let wide = sizedImg "w.jpg" "f" 600 400
           tall = sizedImg "t.jpg" "f" 400 600
@@ -1733,11 +1763,11 @@ spec = parallel $ do
                        , Problem . OpFuzzy . makeFuzzy . TS.toText <$> value
                        , return (Problem OpMissing) ]) $ \atom ->
            folderSearchFunction atom dir `shouldBe` any (imageSearchFunction atom) (pdImages dir)
-    prop "finds a folder by type, status, shape or problem exactly when one of its pictures matches" $
+    prop "finds a folder by type, status, shape, aspect ratio or problem exactly when one of its pictures matches" $
       withMaxSuccess 500 $
       forAll (genSearchFolder "a") $ \dir ->
       forAll (genSearchTerm `suchThat`
-                (any (`elem` [TType, TStatus, TShape, TProblem]) . atomSymbols)) $ \atom ->
+                (any (`elem` [TType, TStatus, TShape, TAspect, TProblem]) . atomSymbols)) $ \atom ->
         -- A folder is also of unknown type for its untracked files.
         folderSearchFunction atom dir `shouldBe`
           (atom == Type MediaUnknown && not (null (pdUntracked dir)))
@@ -2334,6 +2364,26 @@ spec = parallel $ do
       getAtoms TShape repo `shouldBe`
         [ (Just "portrait", Just "portrait", "", 1)
         , (Just "landscape", Just "landscape", "", 2) ]
+    prop "counts the images of each aspect ratio as its search finds each, in the order of the ratios" $
+      forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
+        let images = concatMap (Map.elems . pdImages) dirs
+            having aspect =
+              length (filter (imageSearchFunction (Aspect aspect)) images)
+        in [ (k, c) | (Just k, _, _, c) <- getAtoms TAspect (testRepo dirs) ] ===
+             [ (showImageAspect a, fromIntegral (having a))
+             | a <- [minBound .. maxBound], having a > 0 ]
+    it "lists the aspect ratios that pictures have, with a note where the name doesn't say it" $ do
+      let repo = testRepo
+            [ picDirWith "f" [ sizedImg "a" "f" 600 400, sizedImg "b" "f" 400 600
+                             , sizedImg "c" "f" 500 500, sizedImg "d" "f" 900 300
+                             , sizedImg "e" "f" 800 500, mkImg "g" "f" def ] ]
+          rows = getAtoms TAspect repo
+      [ (key, shown, images) | (key, shown, _, images) <- rows ] `shouldBe`
+        [ (Just "1:1", Just "1:1", 1), (Just "3:2", Just "3:2", 2)
+        , (Just "wide", Just "wide", 1), (Just "other", Just "other", 1) ]
+      -- Only a plain ratio says by its name what it holds.
+      [ key | (Just key, _, note, _) <- rows, Text.null note ]
+        `shouldBe` ["3:2"]
     it "lists the focal lengths by the classes of lenses, each with its search and note" $ do
       let img n fl35 = mkImg n "f" def { exifFL35mm = fl35, exifFocalLength = Just 10 }
           repo = testRepo [picDirWith "f"

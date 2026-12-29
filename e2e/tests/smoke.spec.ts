@@ -64,6 +64,7 @@ const PAGES = [
     'iso',
     'focal-length',
     'shapes',
+    'aspect-ratios',
   ].map((s) => `/list/${s}`),
 ];
 
