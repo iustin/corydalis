@@ -160,23 +160,33 @@ searchExamples =
 
 -- | The help of the search language: examples, and the fields as the
 -- language reads them (see 'fieldsHelp'), without those that the
--- visitor can't search by.
+-- visitor can't search by. The technical fields ('fhTechnical') are
+-- in a table of their own, after the others.
 getSearchHelpR :: Handler Html
 getSearchHelpR = do
   allowed <- getSymbolAccess
   let fields = filter (allowed . fhSymbol) fieldsHelp
+      (technicalFields, mainFields) = partition fhTechnical fields
       plainWordFields = map fhName (filter fhPlainWord fields)
       neverLacking = map fhName (filter (not . fhCanLack) fields)
       example search = (SearchR, [(searchTextParam, search)])
-      valuesWord :: FieldValues -> Text
-      valuesWord ValuesAreText    = "text"
-      valuesWord ValuesAreNumbers = "numbers"
-      valuesWord ValuesAreFixed   = "its own words"
-      valuesWord ValuesAreDates   = "dates"
-      valuesWord ValuesAreCalendarDays = "days of the year"
   defaultLayout $ do
     setHtmlTitle "how to write a search"
     $(widgetFile "searchhelp")
+
+-- | A table of fields for the help of the search language, with the
+-- given id: one row for each field, with its names, the list of its
+-- values and what kind its values are.
+fieldsTable :: Text -> [FieldHelp] -> Widget
+fieldsTable tableId fields =
+  $(whamletFile "templates/searchhelpfields.hamlet")
+  where
+    valuesWord :: FieldValues -> Text
+    valuesWord ValuesAreText         = "text"
+    valuesWord ValuesAreNumbers      = "numbers"
+    valuesWord ValuesAreFixed        = "its own words"
+    valuesWord ValuesAreDates        = "dates"
+    valuesWord ValuesAreCalendarDays = "days of the year"
 
 -- | A suggestion as a row of the list that shows it.
 data SuggestionRow = SuggestionRow

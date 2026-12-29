@@ -530,6 +530,9 @@ data FieldHelp = FieldHelp
     -- ^ Whether a word without a field is searched in it.
   , fhCanLack    :: !Bool
     -- ^ Whether @no:@ and @has:@ take it (see 'missingAtom').
+  , fhTechnical  :: !Bool
+    -- ^ Whether it is about a technical detail of a picture (see
+    -- 'sdTechnical').
   } deriving (Show, Eq)
 
 -- | The help of every field that names a symbol, in the symbols'
@@ -545,6 +548,7 @@ fieldsHelp =
       , fhValues     = builderValues (symbolAtoms symbol)
       , fhPlainWord  = not (symbolNamedOnly symbol)
       , fhCanLack    = isJust (missingAtom name)
+      , fhTechnical  = symbolIsTechnical symbol
       }
   | (symbol, name) <- symbolNames ]
 

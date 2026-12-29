@@ -63,13 +63,19 @@ record holds:
   reads every picture (the physical focal length), and for one whose
   values a word would match by chance: the numbers other than the
   dates, as a bare `2018` would also be ISO 2000, its nearest third of
-  a stop, and the technical fields (problem, type, file name, status,
-  folder class, flash), whose values are common words (2026-12-16).
+  a stop, and the fields with words of their own or with file names
+  (problem, type, file name, status, folder class, flash), whose
+  values are common words (2026-12-16).
 - `sdAsFolders`, whether the symbol is about the folder as a whole
   (the place, the year, the folder, the event) and not about the
   single shot: a search by such symbols alone is shown as folders
   (2026-12-17, see
   [Folders or pictures](2026-12-17-folders-or-pictures.md)).
+- `sdTechnical`, whether the symbol is about a technical detail of a
+  picture, such as how the flash fired: the search box offers its name
+  last, and the help page lists it in a table of its own (2026-12-29,
+  see part 15 of
+  [A search language written as text](2026-12-17-search-language.md)).
 
 The functions above keep their names and types, and read their answer
 from the definition. The lookups by name and by path piece go through

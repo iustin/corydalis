@@ -609,15 +609,29 @@ handlerSpec = parallel $ withApp $ do
         get (SearchR, [("q", typed)])
         statusIs 303
     it "lists every field, with a link to its values" $ do
+      let (technical, others) = partition fhTechnical fieldsHelp
+          tables = [ ("#search-help-fields", others)
+                   , ("#search-help-technical-fields", technical) ]
+      -- Both tables have rows, or the test checks one of them only.
+      liftIO $ map (null . snd) tables `shouldBe` [False, False]
       login
       checkRoute SearchHelpR
-      htmlCount "#search-help-fields tbody tr" (length fieldsHelp)
-      htmlCount "#search-help-fields tbody a[href*=/list/]"
-        (length fieldsHelp)
-      htmlCount "#search-help-fields .field-name code" (length fieldsHelp)
-      forM_ fieldsHelp $ \field ->
-        htmlAnyContain "#search-help-fields .field-name code"
-          (unpack (fhName field))
+      forM_ tables $ \(table, fields) -> do
+        htmlCount (table <> " tbody tr") (length fields)
+        htmlCount (table <> " tbody a[href*=/list/]") (length fields)
+        htmlCount (table <> " .field-name code") (length fields)
+        forM_ fields $ \field ->
+          htmlAnyContain (table <> " .field-name code")
+            (unpack (fhName field))
+    it "lists the technical fields in a table of their own" $ do
+      login
+      checkRoute SearchHelpR
+      htmlAnyContain "#search-help-technical-fields .field-name code"
+        "flash-source"
+      htmlNoneContain "#search-help-fields .field-name code" "flash-source"
+      htmlAnyContain "#search-help-fields .field-name code" "country"
+      htmlNoneContain "#search-help-technical-fields .field-name code"
+        "country"
     it "says that the field of dates takes dates, and how one is written" $ do
       login
       checkRoute SearchHelpR

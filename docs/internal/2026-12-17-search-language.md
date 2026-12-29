@@ -1686,3 +1686,58 @@ suggestions link to a value in this form.
   fold than a plain one.
 - The package `unicode-transforms` is a new dependency. It does the
   normalization in Haskell, without a system library.
+
+## Part 15: technical fields (2026-12-29)
+
+### Context
+
+When a search was typed, every field was offered alike: the names of
+the fields that start with the typed word came first, before the
+values that hold it. A field about a technical detail of a picture,
+such as how the flash fired, then stood before the place or the
+person that the word was typed for. More such fields were about to
+be added (parts 16 to 18).
+
+The help page listed all the fields in one table.
+
+### Decision
+
+**A field can be marked as technical** (`sdTechnical` in its
+`SymbolDef`): it is about a technical detail of a picture, and not
+about what the picture shows, where it was taken or when.
+
+**The search box offers the name of a technical field last**, after
+the values that hold the typed word (`technicalFieldOffers`). The
+other fields stay before the values. After the name and the sign of
+a technical field, its words are offered as those of any field.
+
+**The help page lists the technical fields in a table of their
+own**, after the other fields.
+
+**The mark changes nothing else.** A technical field is read,
+searched and written as any field, and its list of values is where
+it was.
+
+**The two fields of the flash are technical** (`flash-source` and
+`flash-mode`). The fields that follow in this record say so
+themselves.
+
+### Alternatives
+
+**No suggestion of a technical field at all.** Rejected: the
+suggestions are how a field is found by someone who does not know
+its name.
+
+**An order of all the fields by a number**, in place of a mark.
+Rejected: the fields have an order already, and one mark says all
+that the pages need.
+
+**The fields that a search has to name** (`sdNamedOnly`) taken as
+the technical ones. Rejected: the fields of numbers have to be named
+too, such as the rating and the ISO.
+
+### Consequences
+
+- Typing `fl` offers the values that hold it before `flash-source:`
+  and `flash-mode:`.
+- The page of a field does not say that it is technical.

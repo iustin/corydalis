@@ -25,10 +25,12 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 --
 -- A plain word of two characters or more is offered the fields whose
 -- names start with it, and the values of the library that hold it,
--- from the fields with short values (see 'valueFields'). After the
--- name of a field and its sign, the values of that field alone are
--- offered, or the field's own words, and at once: with nothing typed
--- yet, the values that the most pictures have.
+-- from the fields with short values (see 'valueFields'). The names of
+-- the technical fields come last, after the values
+-- ('technicalFieldOffers'). After the name of a field and its sign,
+-- the values of that field alone are offered, or the field's own
+-- words, and at once: with nothing typed yet, the values that the
+-- most pictures have.
 --
 -- Each suggestion carries the whole text that the search is once it
 -- is picked, up to where the typing was, so that whoever shows the
@@ -151,7 +153,9 @@ suggestions allowed values typed
 termOffers :: (Symbol -> Bool) -> ValueIndex -> Unfinished -> [(Offer, Text)]
 termOffers allowed values (UnfinishedWord word)
   | length word < minWordLength = []
-  | otherwise = fieldOffers allowed word ++ wordValueOffers allowed values word
+  | otherwise = fieldOffers allowed word
+                ++ wordValueOffers allowed values word
+                ++ technicalFieldOffers allowed word
 termOffers allowed values (UnfinishedValue name comparison text) =
   case find ((== name) . fst) wordFieldsHelp of
     Just _  -> ownWordOffers name comparison text (filter mayBeAsked offered)
@@ -169,19 +173,44 @@ termOffers allowed values (UnfinishedValue name comparison text) =
         (termAtom (TermField name Colon [Single word]))
 
 -- | The fields whose name starts with a word, under any of their
--- names: first those that are about other fields or about several
--- (@has@, @no@, @is@), then the others in their order. Picking one
--- writes its own name and a colon, after which its values or words
--- are offered.
+-- names, without the technical ones ('fhTechnical'): first those
+-- that are about other fields or about several (@has@, @no@, @is@),
+-- then the others in their order. Picking one writes its own name
+-- and a colon, after which its values or words are offered.
+fieldOffers :: (Symbol -> Bool) -> Text -> [(Offer, Text)]
+fieldOffers allowed word =
+  startingWith word (aboutFields ++ namedFields (not . fhTechnical) allowed)
+  where aboutFields = [ (name, purpose, [name])
+                      | (name, purpose) <- wordFieldsHelp ]
+
+-- | The technical fields ('fhTechnical') whose name starts with a
+-- word, as 'fieldOffers' gives the other fields. They are offered
+-- after the values that hold the word (see 'termOffers'), so that
+-- a word typed for a place or a person shows those first.
+technicalFieldOffers :: (Symbol -> Bool) -> Text -> [(Offer, Text)]
+technicalFieldOffers allowed word =
+  startingWith word (namedFields fhTechnical allowed)
+
+-- | Those fields that name a symbol, that a test picks and that may
+-- be searched by, in their order: each with its own name, what a
+-- search by it is for, and all its names.
+namedFields :: (FieldHelp -> Bool) -> (Symbol -> Bool)
+            -> [(Text, Text, [Text])]
+namedFields picked allowed =
+  [ (fhName field, fhPurpose field, fieldNamesOf field)
+  | field <- fieldsHelp, picked field, allowed (fhSymbol field) ]
+
+-- | The offers of those fields that have a name starting with a
+-- word. A field is given as 'namedFields' gives it.
 --
 -- A field is offered by its own name. Where the word is the start of
 -- another of its names only (@sta@ of @stars@, for the rating), what
 -- the field is for also says that name, so that the offer explains
 -- itself.
-fieldOffers :: (Symbol -> Bool) -> Text -> [(Offer, Text)]
-fieldOffers allowed word =
+startingWith :: Text -> [(Text, Text, [Text])] -> [(Offer, Text)]
+startingWith word fields =
   [ (OfferField name (purpose <> alsoWritten name started), name <> ":")
-  | (name, purpose, names) <- aboutFields ++ ofSymbols
+  | (name, purpose, names) <- fields
   , let started = filter (lowered `isPrefixOf`) names
   , not (null started) ]
   where
@@ -189,10 +218,6 @@ fieldOffers allowed word =
     alsoWritten name started = case started of
       other : _ | name `notElem` started -> " (also written " <> other <> ":)"
       _                                  -> ""
-    aboutFields = [ (name, purpose, [name])
-                  | (name, purpose) <- wordFieldsHelp ]
-    ofSymbols = [ (fhName field, fhPurpose field, fieldNamesOf field)
-                | field <- fieldsHelp, allowed (fhSymbol field) ]
 
 -- | The names of a field: its own, and the other ones.
 fieldNamesOf :: FieldHelp -> [Text]
