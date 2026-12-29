@@ -1399,64 +1399,66 @@ fillCompositeExifWith :: Monad m
                       -> Exif  -- ^ What the components give ('componentsExif').
                       -> Exif  -- ^ The composite image's exif.
                       -> m Exif
-fillCompositeExifWith note source given composite = do
+fillCompositeExifWith note source fromComponents composite = do
   let lacks f = isNothing (f composite)
-      has f = isJust (f given)
+      has f = isJust (f fromComponents)
       takeDate = lacks exifCreateDate
       noCamera = all lacks [exifCamera, exifModel, exifSerial, exifMake]
       noLens = exifLens composite == unknownLens && lacks exifLensMake
       noPlace = all lacks [exifCountry, exifProvince, exifCity, exifLocation]
-      givenLens = exifLens given
-      people = exifPeople composite `Set.union` exifPeople given
+      lensFromComponents = exifLens fromComponents
+      people = exifPeople composite `Set.union` exifPeople fromComponents
       notPeople = (`Set.difference` people)
-      givenKeywords = notPeople (exifKeywords given)
+      keywordsFromComponents = notPeople (exifKeywords fromComponents)
       withTags e =
         e { exifPeople   = people
           , exifKeywords = notPeople (exifKeywords composite) `Set.union`
-                           givenKeywords
+                           keywordsFromComponents
           }
       -- Notes the fields of a group, if it is taken, that the
       -- components give.
       taken isTaken fields =
         when isTaken $ forM_ fields $ \(field, present) -> when present (note field source)
-      -- The composite's own value of a field, or else the one given.
-      orGiven :: (Exif -> Maybe v) -> Maybe v
-      orGiven f = f composite <|> f given
+      -- The composite's own value of a field, or else the one from
+      -- the components.
+      orFromComponents :: (Exif -> Maybe v) -> Maybe v
+      orFromComponents f = f composite <|> f fromComponents
       noSpeed = lacks exifSSpeedDesc && lacks exifSSpeedVal
-      withExposure e = withSpeed e { exifAperture    = orGiven exifAperture
-                                   , exifFocalLength = orGiven exifFocalLength
-                                   , exifFL35mm      = orGiven exifFL35mm
-                                   , exifISO         = orGiven exifISO
-                                   }
+      withExposure e =
+        withSpeed e { exifAperture    = orFromComponents exifAperture
+                    , exifFocalLength = orFromComponents exifFocalLength
+                    , exifFL35mm      = orFromComponents exifFL35mm
+                    , exifISO         = orFromComponents exifISO
+                    }
       withSpeed e
-        | noSpeed = e { exifSSpeedDesc = exifSSpeedDesc given
-                      , exifSSpeedVal  = exifSSpeedVal given
+        | noSpeed = e { exifSSpeedDesc = exifSSpeedDesc fromComponents
+                      , exifSSpeedVal  = exifSSpeedVal fromComponents
                       }
         | otherwise = e
       withDate e
-        | takeDate = e { exifCreateDate = exifCreateDate given }
+        | takeDate = e { exifCreateDate = exifCreateDate fromComponents }
         | otherwise = e
       withCamera e
-        | noCamera = e { exifCamera = exifCamera given
-                       , exifModel  = exifModel given
-                       , exifSerial = exifSerial given
-                       , exifMake   = exifMake given
+        | noCamera = e { exifCamera = exifCamera fromComponents
+                       , exifModel  = exifModel fromComponents
+                       , exifSerial = exifSerial fromComponents
+                       , exifMake   = exifMake fromComponents
                        }
         | otherwise = e
       withLens e
-        | noLens = e { exifLens     = givenLens
-                     , exifLensMake = exifLensMake given
+        | noLens = e { exifLens     = lensFromComponents
+                     , exifLensMake = exifLensMake fromComponents
                      }
         | otherwise = e
       withPlace e
-        | noPlace = e { exifCountry  = exifCountry given
-                      , exifProvince = exifProvince given
-                      , exifCity     = exifCity given
-                      , exifLocation = exifLocation given
+        | noPlace = e { exifCountry  = exifCountry fromComponents
+                      , exifProvince = exifProvince fromComponents
+                      , exifCity     = exifCity fromComponents
+                      , exifLocation = exifLocation fromComponents
                       }
         | otherwise = e
-  taken True [ (FieldPeople, not (Set.null (exifPeople given)))
-             , (FieldKeywords, not (Set.null givenKeywords)) ]
+  taken True [ (FieldPeople, not (Set.null (exifPeople fromComponents)))
+             , (FieldKeywords, not (Set.null keywordsFromComponents)) ]
   taken (lacks exifAperture) [(FieldAperture, has exifAperture)]
   taken (lacks exifFocalLength) [(FieldFocalLength, has exifFocalLength)]
   taken (lacks exifFL35mm) [(FieldFL35mm, has exifFL35mm)]
@@ -1466,12 +1468,13 @@ fillCompositeExifWith note source given composite = do
   taken takeDate [(FieldCreateDate, has exifCreateDate)]
   taken noCamera [ (FieldCamera, has exifCamera), (FieldModel, has exifModel)
                  , (FieldSerial, has exifSerial), (FieldMake, has exifMake) ]
-  taken noLens [ (FieldLensName, liName givenLens /= liName unknownLens)
-               , (FieldLensSpec, liSpec givenLens /= liSpec unknownLens)
-               , (FieldLensFL, isJust (liFL givenLens))
-               , (FieldLensAperture, isJust (liAp givenLens))
-               , (FieldLensSerial, isJust (liSerial givenLens))
-               , (FieldLensMake, has exifLensMake) ]
+  taken noLens
+    [ (FieldLensName, liName lensFromComponents /= liName unknownLens)
+    , (FieldLensSpec, liSpec lensFromComponents /= liSpec unknownLens)
+    , (FieldLensFL, isJust (liFL lensFromComponents))
+    , (FieldLensAperture, isJust (liAp lensFromComponents))
+    , (FieldLensSerial, isJust (liSerial lensFromComponents))
+    , (FieldLensMake, has exifLensMake) ]
   taken noPlace [ (FieldCountry, has exifCountry), (FieldProvince, has exifProvince)
                 , (FieldCity, has exifCity), (FieldLocation, has exifLocation) ]
   return . withTags . withExposure . withDate . withCamera . withLens $
