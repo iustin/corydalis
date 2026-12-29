@@ -307,7 +307,8 @@ wordFields =
 -- | The atom for what has no value of the field of that name (any of
 -- its names), if the field's symbol has such an atom. A field that
 -- nothing is without has none (@folder@), and neither has the kind of
--- an event: a folder without an event is found by @no:event@.
+-- an event: a folder without an event is found by @no:event@. The
+-- shape has none either, as its symbol says ('symbolDef').
 missingAtom :: Text -> Maybe Atom
 missingAtom = fieldSymbol >=> buildMissingAtom
 

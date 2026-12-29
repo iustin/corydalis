@@ -91,7 +91,8 @@ each with these sections.
 - 2026-12-17: [A search language written as text](2026-12-17-search-language.md)
   (extended on 2026-12-17 and 2026-12-18 with a part for each step
   of building it, on 2026-12-23 with the date field and with the
-  days of every year, and on 2026-12-29 with the technical fields)
+  days of every year, and on 2026-12-29 with the technical fields
+  and the shape of a picture)
 - 2026-12-21: [Suggestions for a search that is being typed](2026-12-21-search-completion.md)
 - 2026-12-25: [Downloading the flagged images](2026-12-25-picture-download.md)
 

@@ -126,7 +126,8 @@ valuePool =
   , "2019", "2019-06", "2019-06-15", "2019-12-31", "2020-02-29", "0000"
   , "2019-13", "2019-02-30", "2019-6-5", "06/07/2019", "20190615"
   , "december", "december-23", "feb-29", "Jan-01", "DEC-31", "february-30"
-  , "06", "12-23", "13", "december-5th", "23.12" ]
+  , "06", "12-23", "13", "december-5th", "23.12"
+  , "portrait", "square", "Landscape" ]
 
 -- | Whether a field reads a text as a value, asked of the reader of
 -- a value alone ('buildAtom'), which reads the fixed values of some
@@ -505,6 +506,7 @@ fixedValueNames =
   , ("flash-source", map showFlash [minBound .. maxBound])
   , ("type", map showMedia [MediaImage, MediaMovie, MediaUnknown])
   , ("status", map showImageStatus [minBound .. maxBound])
+  , ("shape", map showImageShape [minBound .. maxBound])
   , ("folder-class", map showFolderClass [minBound .. maxBound])
   , ("kind", map kindOpKeyword kindOps) ]
 
@@ -993,6 +995,10 @@ spec = parallel $ do
       "month!=june" `means` Not (Month June)
       "type:movie" `means` Type MediaMovie
       "type:Movie" `means` Type MediaMovie
+      "shape:portrait" `means` Shape ShapePortrait
+      "shape=Landscape" `means` Shape ShapeLandscape
+      "shape!=square" `means` Not (Shape ShapeSquare)
+      "shape:portrait,square" `means` Any [Shape ShapePortrait, Shape ShapeSquare]
       "MONTH=JUNE" `means` Month June
       -- A letter that has no lower case of its own, but compares as
       -- one that has: the case is that of the text fields.
@@ -1352,6 +1358,14 @@ spec = parallel $ do
       "year:\"2018 \"" `misuses` UnreadableValue "year" "2018 "
       "month:\" june\"" `misuses` UnreadableValue "month" " june"
       "type:\"movie \"" `misuses` UnreadableValue "type" "movie "
+      "shape:round" `misuses` UnreadableValue "shape" "round"
+      "shape<square" `misuses` UnfitComparison "shape" Less
+      -- The shape has no missing value.
+      "no:shape" `misuses` UnreadableValue "no" "shape"
+      -- A shape is asked by its field, and is no word of is.
+      forM_ [minBound .. maxBound] $ \shape ->
+        ("is:" <> showImageShape shape)
+          `misuses` UnreadableValue "is" (showImageShape shape)
       "month:13" `misuses` UnreadableValue "month" "13"
       "month!=13" `misuses` UnreadableValue "month" "13"
 

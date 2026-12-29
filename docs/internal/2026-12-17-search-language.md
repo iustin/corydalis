@@ -1741,3 +1741,84 @@ too, such as the rating and the ISO.
 - Typing `fl` offers the values that hold it before `flash-source:`
   and `flash-mode:`.
 - The page of a field does not say that it is technical.
+
+## Part 16: the shape of a picture (2026-12-29)
+
+### Context
+
+No search asked whether a picture is a portrait, a landscape or a
+square. The size of a file and its orientation were known, and the
+grid lays out each picture by them, but no search used them.
+
+### Decision
+
+**A field `shape` with three fixed values: `portrait`, `landscape`
+and `square`.** It is defined as `type` and `status` are
+(`ChoiceAtoms`). The help page and the suggestions follow from the
+definition. The list of its values is built from the counts of the
+folders (`shapeStats`).
+
+**The field is technical** (part 15), and `is:` does not take its
+values. `is:portrait` is left free for a picture that is a portrait
+of a person.
+
+**The shape is that of the picture as it is shown** (`imageShape`):
+from the width and the height of the file that a browser shows, with
+the two swapped if the orientation turns the picture on its side
+(`displaySizeForImage`). The grid lays out a picture by the same
+size.
+
+**A picture that is nearly square is a square** (`nearlySquare`):
+its longer side is at most a tenth longer than its shorter side. A
+square is a shape of its own, not a landscape.
+
+**A picture whose shown size isn't known has no shape**, for example
+an image that has only a movie.
+
+**The field has no missing value**, so `no:shape` is refused. What
+has no shape is either an image with only a movie or a picture of
+unknown size. The two have nothing in common to search for.
+
+**The field has to be named.** A plain word is not searched in it:
+`portrait` is a word that a keyword or a title can have.
+
+**An image of any role has the shape of its own file.** A hidden
+component has a shape too. A search for pictures doesn't look at it,
+so a search by shape doesn't show it (see the record of the composite
+images).
+
+**A folder is found by the counts of its statistics** (`sShapes` in
+`Stats`), which count the images of each shape. A search for
+pictures skips a folder whose count is zero.
+
+### Alternatives
+
+**Words of `is:` as well** (`is:portrait`). Rejected: the shape is a
+technical detail, and the word `portrait` says something else about
+a picture too.
+
+**The shape from the merged metadata of the image** (`imgExif`), as
+the megapixels are read. Rejected: it takes the size of the raw file
+first, and the picture shown is the processed one, which may be
+cropped to another shape.
+
+**A square only with both sides equal, to the pixel.** Rejected: a
+picture that looks square is searched for as one, and the aspect
+ratio of a square has the same limit (part 17).
+
+**A square as a kind of landscape.** Rejected: a square crop is made
+on purpose.
+
+**The folders asked by reading each picture**, without counts.
+Rejected: the folders keep such counts for the type and the status,
+and a search for pictures then skips the folders that have none.
+
+### Consequences
+
+- The negation of a shape (`-shape:portrait`) also finds what has no
+  shape: an image with only a movie, and a picture of unknown size.
+- The counts are of every image that has a shape, hidden components
+  included, as in all the statistics. So the list of the shapes
+  counts more images than the search of a shape shows.
+- The statistics of a folder have one more set of counts, so the
+  repository cache has a new format.
