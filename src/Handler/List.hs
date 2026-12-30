@@ -46,6 +46,7 @@ import qualified Data.Text.Short      as TS
 
 import           Exif                 (GroupExif (gExifCities, gExifCountries, gExifPeople))
 import           Handler.FolderGroups
+import           Handler.PageKeys
 import           Handler.Utils
 import           Handler.Widgets
 import           Import
@@ -242,6 +243,15 @@ foldersHead view FoldersPage{..} tools = do
              ]
   $(widgetFile "foldershead")
 
+-- | The keys of both views of the folders list, also when the search
+-- finds no folders.
+foldersPageKeys :: FoldersPage -> Widget
+foldersPageKeys FoldersPage{..} = pageKeys $ do
+  viewerKey findsPictures fpParams
+  gridKey findsPictures fpParams
+  listKey findsPictures fpParams
+  where findsPictures = atomFindsFiles fpAtom
+
 -- | The menu leading to the pictures that the page's search finds, in
 -- each of their views. These aren't always the pictures of the
 -- folders shown (a search by a person finds the folders with pictures
@@ -271,7 +281,7 @@ picturesMenu params atom =
               As a list
       $else
         <button type="button" .btn .btn-sm .btn-outline-secondary disabled
-                title="This search can't find pictures, only folders">
+                title=#{foldersOnlyMessage}>
           <span .fa-regular .fa-images aria-hidden="true">
           <span .d-none .d-sm-inline>Pictures
   |]
@@ -468,6 +478,11 @@ getListImagesR = do
   let images = Map.elems (fst results)
   foldersR <- getFoldersRoute
   let thumbsize = cfgThumbnailSize config
+      findsPictures = atomFindsFiles atom
+      shortcuts = do
+        viewerKey findsPictures params
+        gridKey findsPictures params
+        foldersKey params
   defaultLayout $ do
     setHtmlTitle "Listing images"
     $(widgetFile "listimages")

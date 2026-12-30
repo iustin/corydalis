@@ -161,6 +161,7 @@ library:
     - Handler.Items
     - Handler.Lens
     - Handler.List
+    - Handler.PageKeys
     - Handler.Reload
     - Handler.Search
     - Handler.Settings

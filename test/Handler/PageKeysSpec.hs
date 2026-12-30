@@ -1,0 +1,121 @@
+{-
+
+Copyright (C) 2013 Iustin Pop
+
+This program is free software: you can redistribute it and/or modify
+it under the terms of the GNU Affero General Public License as published by
+the Free Software Foundation, either version 3 of the License, or
+(at your option) any later version.
+
+This program is distributed in the hope that it will be useful,
+but WITHOUT ANY WARRANTY; without even the implied warranty of
+MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE.  See the
+GNU Affero General Public License for more details.
+
+You should have received a copy of the GNU Affero General Public License
+along with this program.  If not, see <http://www.gnu.org/licenses/>.
+
+-}
+
+{-# LANGUAGE NoImplicitPrelude #-}
+{-# LANGUAGE OverloadedStrings #-}
+
+module Handler.PageKeysSpec (spec) where
+
+import           Exif       (Exif (..))
+import           Repository (Image)
+import           TestImport
+
+-- | Three folders, a day after another, each with two pictures of Ann.
+addPictures :: YesodExample App ()
+addPictures = do
+  config <- ctxConfig . appContext <$> getTestYesod
+  injectImages
+    [ picture config folder name day
+    | (folder, day) <- [("first", 1), ("middle", 2), ("last", 3)]
+    , name <- ["one", "two"] ]
+  where
+    picture :: Config -> Text -> Text -> Int -> Image
+    picture config folder name day = exifImage config folder name $ \e -> e
+      { exifCreateDate = Just (exifDate 2024 7 day)
+      , exifPeople = setFromList [ mkSym "Ann" ] }
+
+-- | A search that finds the pictures.
+byPerson :: [(Text, Text)]
+byPerson = [("q", "person=Ann")]
+
+-- | A search that can only find folders.
+byEvent :: [(Text, Text)]
+byEvent = [("q", "event=Party")]
+
+-- | Checks that these keys, and no others, lead somewhere on the page.
+keysAre :: [Text] -> YesodExample App ()
+keysAre expected = do
+  htmlCount "#page-keys a" (length expected)
+  forM_ expected $ \key ->
+    bodyContains $ "<a data-shortcut=\"" <> unpack key <> "\" href="
+
+-- | Checks that a key leads to the address that ends as given.
+leadsTo :: Text -> Text -> YesodExample App ()
+leadsTo key address =
+  htmlCount ("#page-keys a[data-shortcut=" <> key <> "][href$=" <> address <> "]") 1
+
+-- | Checks that a key says that the search finds no pictures.
+findsNone :: Text -> YesodExample App ()
+findsNone key =
+  htmlCount ("#page-keys span[data-shortcut=" <> key <> "][data-unavailable]") 1
+
+spec :: Spec
+spec = parallel $ withApp $ do
+  describe "the keys of a search's pages" $ do
+    it "lead from each view to the other ones, with the search" $ do
+      addPictures
+      login
+      let viewer  = "v" `leadsTo` "/search/images/view?q=person%3DAnn"
+          grid    = "b" `leadsTo` "/search/images/grid/0?q=person%3DAnn"
+          list    = "l" `leadsTo` "/search/images/list?q=person%3DAnn"
+          folders = "d" `leadsTo` "/search/folders/covers?q=person%3DAnn"
+      checkRouteIsWithParams (BrowseImagesR 0) byPerson 200
+      keysAre ["v", "l", "d"]
+      viewer >> list >> folders
+      checkRouteIsWithParams ListImagesR byPerson 200
+      keysAre ["v", "b", "d"]
+      viewer >> grid >> folders
+      checkRouteIsWithParams BrowseFoldersR byPerson 200
+      keysAre ["v", "b", "l"]
+      viewer >> grid >> list
+    it "lead to the view of the folders that was shown last" $ do
+      addPictures
+      login
+      checkRoute ListFoldersR
+      keysAre ["v", "b", "l"]
+      checkRoute ListImagesR
+      htmlCount "#page-keys a[data-shortcut=d][href*=/search/folders/list]" 1
+    it "say so if the search can't find pictures" $ do
+      addPictures
+      login
+      checkRouteIsWithParams BrowseFoldersR byEvent 200
+      keysAre []
+      mapM_ findsNone ["v", "b", "l"]
+      -- Such an address can only be typed.
+      checkRouteIsWithParams (BrowseImagesR 0) byEvent 200
+      keysAre ["d"]
+      mapM_ findsNone ["v", "l"]
+      checkRouteIsWithParams ListImagesR byEvent 200
+      keysAre ["d"]
+      mapM_ findsNone ["v", "b"]
+    it "are there also for the viewer that has nothing to show" $ do
+      addPictures
+      login
+      checkRouteIsWithParams SearchViewR [("q", "person=Bob")] 200
+      keysAre ["b", "l", "d"]
+      "b" `leadsTo` "/search/images/grid/0?q=person%3DBob"
+      checkRouteIsWithParams SearchViewR byEvent 200
+      keysAre ["d"]
+      mapM_ findsNone ["b", "l"]
+  describe "a page without a search" $
+    it "has no keys of its own" $ do
+      addPictures
+      login
+      checkRoute HomeR
+      htmlCount "[data-shortcut]" 0

@@ -10,6 +10,8 @@
   data-page-size=#{pageSize}
   />
 
+^{pageKeys shortcuts}
+
 <div .row>
  <div .col-12>
    $if can_find_elems
