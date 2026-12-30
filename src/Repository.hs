@@ -504,8 +504,10 @@ imageShape img = shapeOf <$> displaySizeForImage img
 -- pixels is a square, and one of 1101 by 1000 is not.
 nearlySquare :: (Int, Int) -> Bool
 nearlySquare (width, height) = 10 * (long - short) <= short
-  where long = max width height
-        short = min width height
+  -- As 'Integer's: ten times the difference doesn't fit an 'Int' for
+  -- every size that an 'Int' holds.
+  where long = toInteger (max width height)
+        short = toInteger (min width height)
 
 -- | The aspect ratio of an image as browsing shows it, from its shown
 -- size ('displaySizeForImage'): the ratio of its longer side to its
@@ -539,13 +541,15 @@ imageAspect img = aspectOf <$> displaySizeForImage img
       | long < 3 * short        = AspectWide
       | otherwise               = AspectUltraWide
       where
-        long = max width height
-        short = min width height
+        -- As 'Integer's: the products below don't fit an 'Int' for
+        -- every size that an 'Int' holds.
+        long = toInteger (max width height)
+        short = toInteger (min width height)
         -- Whether long:short is below the geometric middle of two
         -- ratios: its square is below their product. In whole
         -- numbers, so that no rounding decides a picture near a
         -- border.
-        below :: (Int, Int) -> (Int, Int) -> Bool
+        below :: (Integer, Integer) -> (Integer, Integer) -> Bool
         below (more, less) (more', less') =
           long * long * less * less' < short * short * more * more'
 
