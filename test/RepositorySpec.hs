@@ -190,6 +190,27 @@ spec = parallel $ do
         displaySizeForImage
           (image config (Just rawFile) [jpeg $ sized 300 200 OrientationTopLeft])
           `shouldBe` Just (300, 200)
+      it "is the size of the movie, for an image with only movies" $ \config -> do
+        let movie name w h = (simpleFile name) { fileExif = sized w h OrientationTopLeft }
+            master = movie "a.mov" 1920 1080
+            processed = movie "a.mp4" 720 1280
+            withMovies r js movs mmaster =
+              mkImage config "a" "test" r Nothing js mmaster movs [] Nothing MediaMovie def
+        displaySizeForImage (withMovies Nothing [] [] (Just master))
+          `shouldBe` Just (1920, 1080)
+        -- The movie that is played: a processed one before the master.
+        displaySizeForImage (withMovies Nothing [] [processed] (Just master))
+          `shouldBe` Just (720, 1280)
+        -- A picture comes before any movie.
+        displaySizeForImage
+          (withMovies Nothing [jpeg $ sized 300 200 OrientationTopLeft] [processed] (Just master))
+          `shouldBe` Just (300, 200)
+        displaySizeForImage
+          (withMovies (Just (raw $ sized 600 400 OrientationTopLeft)) [] [processed] Nothing)
+          `shouldBe` Just (600, 400)
+        -- A movie whose size isn't known gives none.
+        displaySizeForImage (withMovies Nothing [] [simpleFile "a.mp4"] (Just master))
+          `shouldBe` Nothing
       it "keeps the size for the orientations that don't turn the image on its side" $ \config ->
         forM_ [ OrientationTopLeft, OrientationTopRight
               , OrientationBotRight, OrientationBotLeft ] $ \o ->
@@ -254,10 +275,16 @@ spec = parallel $ do
       it "is unknown without a known size" $ \config -> do
         imageShape (simpleUntrackedImage config "test" "a") `shouldBe` Nothing
         imageShape (simpleRawImage config) `shouldBe` Nothing
-        imageShape (mkImage config "a" "test" Nothing Nothing []
-                      (Just (simpleFile "a.mov") { fileExif = sized 600 400 OrientationTopLeft })
-                      [] [] Nothing MediaMovie def)
-          `shouldBe` Nothing
+      it "is that of the movie, for an image with only a movie" $ \config -> do
+        let movieOf w h =
+              mkImage config "a" "test" Nothing Nothing []
+                (Just (simpleFile "a.mov") { fileExif = sized w h OrientationTopLeft })
+                [] [] Nothing MediaMovie def
+        imageShape (movieOf 1920 1080) `shouldBe` Just ShapeLandscape
+        imageShape (movieOf 1080 1920) `shouldBe` Just ShapePortrait
+        imageAspect (movieOf 1080 1920) `shouldBe` Just Aspect16x9
+        shapeCount (Just ShapePortrait) (updateStatsWithPic zeroStats (movieOf 1080 1920))
+          `shouldBe` 1
       it "is that of its own file for any role, also for a hidden component" $ \config -> do
         let alone = image config (Just (raw $ sized 600 400 OrientationTopLeft)) []
             hidden = alone { imgRole = ComponentOf ("a-b" :| []) }

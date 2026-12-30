@@ -414,7 +414,7 @@ genSearchFolder name = do
   where withAnyKind img = do
           mediaType <- elements [MediaUnknown, MediaImage, MediaMovie]
           status <- elements [minBound .. maxBound]
-          asRaw <- arbitrary
+          keptAs <- elements [asJpegs, asRawFile, asMovie]
           withSize <- elements
             [ id, sizedFile 600 400 OrientationTopLeft
             , sizedFile 400 600 OrientationTopLeft
@@ -428,9 +428,13 @@ genSearchFolder name = do
             , sizedFile 800 600 OrientationTopLeft
             , sizedFile 600 400 OrientationRightTop ]
           let files = map withSize (imgJpegPath img)
-          return img { imgType = mediaType, imgStatus = status
-                     , imgRawPath = if asRaw then listToMaybe files else Nothing
-                     , imgJpegPath = if asRaw then [] else files }
+          return (keptAs files img) { imgType = mediaType, imgStatus = status }
+        -- The files of the picture as its only files of one kind:
+        -- processed files, a raw file, or a movie.
+        asJpegs files img = img { imgRawPath = Nothing, imgJpegPath = files }
+        asRawFile files img = img { imgRawPath = listToMaybe files, imgJpegPath = [] }
+        asMovie files img = img { imgRawPath = Nothing, imgJpegPath = []
+                                , imgMasterMov = listToMaybe files }
 
 -- | A search of terms of most symbols, combined in any way.
 genSearchAtom :: Gen Atom

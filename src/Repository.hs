@@ -446,12 +446,15 @@ isHiddenComponent img = case imgRole img of
 -- directly, as images; the previews keep the orientation of the
 -- picture as metadata, and browsers apply it to an image they show.
 --
+-- An image with only a movie is shown as a frame of the movie, so it
+-- has the size that the movie plays in, which is the size that the
+-- exif data of a movie has (see 'Exif.exifFromRaw').
+--
 -- This is only a good guess: what is actually shown can be a preview
--- embedded in a raw file, with its own dimensions and orientation.
--- The guess is good enough to lay out a page before the pictures
--- load, and to tell the shape ('imageShape') and the aspect ratio
--- ('imageAspect') of a picture. An image with only a movie has no
--- file to view, so no known size.
+-- embedded in a raw file or in a movie, with its own dimensions and
+-- orientation. The guess is good enough to lay out a page before the
+-- pictures load, and to tell the shape ('imageShape') and the aspect
+-- ratio ('imageAspect') of a picture.
 --
 -- Both dimensions are positive, so that the size has an aspect ratio.
 -- The exif reader already drops other values; this covers exif data
@@ -466,11 +469,13 @@ displaySizeForImage img = do
              then (height, width)
              else (width, height)
 
+-- | The file that gives an image its shown size: the first processed
+-- file, else the raw file, else the movie that is played
+-- ('bestMovie'). An image with only a movie is shown as a frame of
+-- that movie.
 fileToView :: Image -> Maybe File
 fileToView img =
-  case imgJpegPath img of
-    f:_ -> Just f
-    []  -> imgRawPath img
+  listToMaybe (imgJpegPath img) <|> imgRawPath img <|> bestMovie img
 
 -- | The movie that is played for an image: its first processed movie,
 -- else its master movie.
@@ -485,8 +490,8 @@ bestMovie img =
 -- or a portrait (taller than wide). A picture that is nearly square
 -- is a square, see 'nearlySquare'.
 --
--- An image whose shown size isn't known has no shape, such as an
--- image with only a movie.
+-- An image whose shown size isn't known has no shape: a file that
+-- gives no size, or an image without a file to show.
 imageShape :: Image -> Maybe ImageShape
 imageShape img = shapeOf <$> displaySizeForImage img
   where shapeOf size@(width, height)
