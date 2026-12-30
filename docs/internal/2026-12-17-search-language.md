@@ -1983,6 +1983,11 @@ too (part 15). `is:` does not take its values.
 composite image is one also when none of its components exist. A
 component is one whether it is hidden or not.
 
+**`plain` is a standard image.** The list of the roles and the
+manual describe it so, by what it is, and then add that it is neither
+a composite image nor a component. Described by the other two roles
+alone, such an image reads as if it lacked something.
+
 **Hidden is no role.** A hidden component is a component without an
 output of its own, and browsing leaves it out. Which images a search
 looks at is not a condition of the search: it is decided before the

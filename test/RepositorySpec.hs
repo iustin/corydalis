@@ -398,7 +398,7 @@ spec = parallel $ do
                === (imageShape img == Just ShapeSquare)
 
     describe "roleName" $ do
-      it "names a composite image, a component, and an image that is neither" $ \config -> do
+      it "names a standard image, a composite image and a component" $ \config -> do
         let dir = compositeFolder config
                     [[("d_01.nef", 10), ("d_02.nef", 10), ("x.nef", 10), ("s_01-05.nef", 10)]]
                     [[("d_01-02.jpg", 50), ("d_02.jpg", 5)]]
