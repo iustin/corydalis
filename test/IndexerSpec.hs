@@ -66,7 +66,7 @@ instance Arbitrary FolderClass where
 missingAtomSymbols :: [Symbol]
 missingAtomSymbols =
   filter (`notElem` [ TFolder, TFileName, TStatus, TFClass, TPplCnt, TKwdCnt
-                    , TShape, TAspect, TRole, TEventKind ])
+                    , TRole, TEventKind ])
          [minBound .. maxBound]
 
 -- | Values to build atoms from: each symbol reads at least one.
@@ -450,8 +450,8 @@ genSearchTerm = oneof $
      , EventKind <$> elements kindOps
      , PhysicalFocalLength <$> genNumOp (svReal pooledValues)
      , Status <$> elements [minBound .. maxBound]
-     , Shape <$> elements [minBound .. maxBound]
-     , Aspect <$> elements [minBound .. maxBound]
+     , Shape <$> elements (Nothing : map Just [minBound .. maxBound])
+     , Aspect <$> elements (Nothing : map Just [minBound .. maxBound])
      , Role <$> elements [minBound .. maxBound]
      -- A problem is found by its name, which the warning alone is
      -- not: "bad" finds nothing.
@@ -761,8 +761,8 @@ spec = parallel $ do
                 TFClass    -> FClass FolderRaw
                 TPplCnt    -> PplCnt (OpEq 1)
                 TKwdCnt    -> KwdCnt (OpEq 1)
-                TShape     -> Shape ShapePortrait
-                TAspect    -> Aspect Aspect3x2
+                TShape     -> Shape (Just ShapePortrait)
+                TAspect    -> Aspect (Just Aspect3x2)
                 TRole      -> Role CompositeRole
                 TEventKind -> EventKind (KindIs BirthdayEvent)
                 _          -> error ("no atom for " <> show s)
@@ -1315,16 +1315,16 @@ spec = parallel $ do
       namedAtom "status" "orphaned" `shouldBe` Just (Status ImageOrphaned)
       namedAtom "status" "unprocessed" `shouldBe` Just (Status ImageUnprocessed)
       namedAtom "status" "processed" `shouldBe` Just (Status ImageProcessed)
-      namedAtom "shape" "portrait" `shouldBe` Just (Shape ShapePortrait)
-      namedAtom "shape" "landscape" `shouldBe` Just (Shape ShapeLandscape)
-      namedAtom "shape" "square" `shouldBe` Just (Shape ShapeSquare)
+      namedAtom "shape" "portrait" `shouldBe` Just (Shape (Just ShapePortrait))
+      namedAtom "shape" "landscape" `shouldBe` Just (Shape (Just ShapeLandscape))
+      namedAtom "shape" "square" `shouldBe` Just (Shape (Just ShapeSquare))
       namedAtom "shape" "round" `shouldBe` Nothing
       forM_ [minBound .. maxBound] $ \aspect ->
-        namedAtom "aspect" (showImageAspect aspect) `shouldBe` Just (Aspect aspect)
+        namedAtom "aspect" (showImageAspect aspect) `shouldBe` Just (Aspect (Just aspect))
       -- With the shorter side first, it is the same ratio.
       forM_ [ ("4:5", Aspect5x4), ("3:4", Aspect4x3), ("2:3", Aspect3x2)
             , ("9:16", Aspect16x9) ] $ \(turned, aspect) ->
-        namedAtom "aspect" turned `shouldBe` Just (Aspect aspect)
+        namedAtom "aspect" turned `shouldBe` Just (Aspect (Just aspect))
       namedAtom "aspect" "3:1" `shouldBe` Nothing
       namedAtom "aspect" "1.5" `shouldBe` Nothing
       namedAtom "role" "plain" `shouldBe` Just (Role PlainRole)
@@ -1711,7 +1711,7 @@ spec = parallel $ do
       let wide = sizedImg "w.jpg" "f" 600 400
           tall = sizedImg "t.jpg" "f" 400 600
           ratiosOf img =
-            filter (\a -> imageSearchFunction (Aspect a) img) [minBound .. maxBound]
+            filter (\a -> imageSearchFunction (Aspect (Just a)) img) [minBound .. maxBound]
       ratiosOf wide `shouldBe` [Aspect3x2]
       ratiosOf tall `shouldBe` [Aspect3x2]
       ratiosOf (sizedImg "s.jpg" "f" 540 500) `shouldBe` [Aspect1x1]
@@ -1719,10 +1719,14 @@ spec = parallel $ do
       ratiosOf (sizedImg "c.jpg" "f" 1000 2400) `shouldBe` [AspectWide]
       -- 16:10 is no value of its own: the nearest ratio has it.
       ratiosOf (sizedImg "o.jpg" "f" 800 500) `shouldBe` [Aspect3x2]
-      -- The size of its file isn't known.
+      -- The size of its file isn't known: it has no aspect ratio, and
+      -- that is what finds it.
       ratiosOf blankImg `shouldBe` []
-      imageSearchFunction (Not (Aspect Aspect3x2)) wide `shouldBe` False
-      imageSearchFunction (Not (Aspect Aspect3x2)) blankImg `shouldBe` True
+      imageSearchFunction (Aspect Nothing) blankImg `shouldBe` True
+      imageSearchFunction (Aspect Nothing) wide `shouldBe` False
+      imageSearchFunction (Not (Aspect Nothing)) wide `shouldBe` True
+      imageSearchFunction (Not (Aspect (Just Aspect3x2))) wide `shouldBe` False
+      imageSearchFunction (Not (Aspect (Just Aspect3x2))) blankImg `shouldBe` True
 
     it "finds a picture by the shape that it is shown in" $ do
       let wide = sizedImg "w.jpg" "f" 600 400
@@ -1732,16 +1736,20 @@ spec = parallel $ do
           turned = wide { imgJpegPath = map (sizedFile 600 400 OrientationRightTop)
                                             (imgJpegPath wide) }
           shapesOf img =
-            filter (\s -> imageSearchFunction (Shape s) img) [minBound .. maxBound]
+            filter (\s -> imageSearchFunction (Shape (Just s)) img) [minBound .. maxBound]
       shapesOf wide `shouldBe` [ShapeLandscape]
       shapesOf tall `shouldBe` [ShapePortrait]
       shapesOf sameSides `shouldBe` [ShapeSquare]
       shapesOf nearlySame `shouldBe` [ShapeSquare]
       shapesOf turned `shouldBe` [ShapePortrait]
-      -- The size of its file isn't known.
+      -- The size of its file isn't known: it has no shape, and that is
+      -- what finds it.
       shapesOf blankImg `shouldBe` []
-      imageSearchFunction (Not (Shape ShapePortrait)) wide `shouldBe` True
-      imageSearchFunction (Not (Shape ShapePortrait)) blankImg `shouldBe` True
+      imageSearchFunction (Shape Nothing) blankImg `shouldBe` True
+      imageSearchFunction (Shape Nothing) wide `shouldBe` False
+      imageSearchFunction (Not (Shape Nothing)) wide `shouldBe` True
+      imageSearchFunction (Not (Shape (Just ShapePortrait))) wide `shouldBe` True
+      imageSearchFunction (Not (Shape (Just ShapePortrait))) blankImg `shouldBe` True
 
     it "classifies weekend dates" $ do
       let sat = mkImg "sat.jpg" "w" (withDate 2020 7 18 def)
@@ -1978,9 +1986,17 @@ spec = parallel $ do
       folderSearchFunction (FileName (OpEqual "rich.jpg")) spainDir `shouldBe` True
       folderSearchFunction (Status ImageStandalone) spainDir `shouldBe` True
       let shapedDir = picDirWith "f" [sizedImg "w.jpg" "f" 600 400, mkImg "x.jpg" "f" def]
-      folderSearchFunction (Shape ShapeLandscape) shapedDir `shouldBe` True
-      folderSearchFunction (Shape ShapePortrait) shapedDir `shouldBe` False
-      folderSearchFunction (Shape ShapeSquare) spainDir `shouldBe` False
+      folderSearchFunction (Shape (Just ShapeLandscape)) shapedDir `shouldBe` True
+      folderSearchFunction (Shape (Just ShapePortrait)) shapedDir `shouldBe` False
+      folderSearchFunction (Shape (Just ShapeSquare)) spainDir `shouldBe` False
+      -- The folder has a picture of an unknown size, and so one with
+      -- no shape and no aspect ratio.
+      folderSearchFunction (Shape Nothing) shapedDir `shouldBe` True
+      folderSearchFunction (Aspect Nothing) shapedDir `shouldBe` True
+      let sizedDir = picDirWith "g" [sizedImg "w.jpg" "g" 600 400]
+      folderSearchFunction (Shape Nothing) sizedDir `shouldBe` False
+      folderSearchFunction (Aspect Nothing) sizedDir `shouldBe` False
+      folderSearchFunction (Aspect (Just Aspect3x2)) sizedDir `shouldBe` True
       folderSearchFunction (FClass FolderStandalone) spainDir `shouldBe` True
       folderSearchFunction (FClass FolderEmpty) (createTestPicDir "empty") `shouldBe` True
       folderSearchFunction (Rating (OpEq 4)) spainDir `shouldBe` True
@@ -2362,21 +2378,27 @@ spec = parallel $ do
         in List.sort [ (k, c) | (Just k, _, _, c) <- getAtoms TStatus (testRepo dirs) ] ===
              List.sort [ (showImageStatus s, fromIntegral (found s))
                        | s <- [minBound .. maxBound], found s > 0 ]
-    prop "counts the images of each shape as its search finds each, and no shape without any" $
+    prop "counts the images of each shape as its search finds each, and those without a shape" $
       forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
         let images = concatMap (Map.elems . pdImages) dirs
             having shape =
               length (filter (imageSearchFunction (Shape shape)) images)
-        in [ (k, c) | (Just k, _, _, c) <- getAtoms TShape (testRepo dirs) ] ===
-             [ (showImageShape s, fromIntegral (having s))
-             | s <- [minBound .. maxBound], having s > 0 ]
+        in checkCoverage $
+           cover 20 (having Nothing > 0) "with an image without a shape" $
+           [ (k, c) | (k, _, _, c) <- getAtoms TShape (testRepo dirs) ] ===
+             [ (showImageShape <$> s, fromIntegral (having s))
+             | s <- Nothing : map Just [minBound .. maxBound], having s > 0 ]
     it "lists the shapes that pictures have, each with its count" $ do
       let repo = testRepo
             [ picDirWith "f" [ sizedImg "a" "f" 600 400, sizedImg "b" "f" 400 600
                              , sizedImg "c" "f" 30 20, mkImg "d" "f" def ] ]
       getAtoms TShape repo `shouldBe`
-        [ (Just "portrait", Just "portrait", "", 1)
+        [ (Nothing, Nothing, "", 1)
+        , (Just "portrait", Just "portrait", "", 1)
         , (Just "landscape", Just "landscape", "", 2) ]
+      -- No row for a missing shape when every picture has one.
+      getAtoms TShape (testRepo [picDirWith "f" [sizedImg "a" "f" 600 400]])
+        `shouldBe` [(Just "landscape", Just "landscape", "", 1)]
     prop "counts the images of each role as its search finds each, in the order of the roles" $
       forAll (mapM genSearchFolder ["a", "b"]) $ \dirs ->
         let images = concatMap (Map.elems . pdImages) dirs
@@ -2395,9 +2417,11 @@ spec = parallel $ do
         let images = concatMap (Map.elems . pdImages) dirs
             having aspect =
               length (filter (imageSearchFunction (Aspect aspect)) images)
-        in [ (k, c) | (Just k, _, _, c) <- getAtoms TAspect (testRepo dirs) ] ===
-             [ (showImageAspect a, fromIntegral (having a))
-             | a <- [minBound .. maxBound], having a > 0 ]
+        in checkCoverage $
+           cover 20 (having Nothing > 0) "with an image without an aspect ratio" $
+           [ (k, c) | (k, _, _, c) <- getAtoms TAspect (testRepo dirs) ] ===
+             [ (showImageAspect <$> a, fromIntegral (having a))
+             | a <- Nothing : map Just [minBound .. maxBound], having a > 0 ]
     it "lists the aspect ratios that pictures have, each with a note on what it holds" $ do
       let repo = testRepo
             [ picDirWith "f" [ sizedImg "a" "f" 600 400, sizedImg "b" "f" 400 600
@@ -2406,11 +2430,12 @@ spec = parallel $ do
                              , mkImg "g" "f" def ] ]
           rows = getAtoms TAspect repo
       [ (key, shown, images) | (key, shown, _, images) <- rows ] `shouldBe`
-        [ (Just "1:1", Just "1:1", 1), (Just "3:2", Just "3:2", 3)
+        [ (Nothing, Nothing, 1)
+        , (Just "1:1", Just "1:1", 1), (Just "3:2", Just "3:2", 3)
         , (Just "wide", Just "wide", 1)
         , (Just "ultra-wide", Just "ultra-wide", 1) ]
-      -- No two rows say the same.
-      let notes = [ note | (_, _, note, _) <- rows ]
+      -- No two rows of a ratio say the same.
+      let notes = [ note | (Just _, _, note, _) <- rows ]
       notes `shouldSatisfy` notElem ""
       length (ordNub notes) `shouldBe` length notes
     it "lists the focal lengths by the classes of lenses, each with its search and note" $ do
@@ -2661,7 +2686,7 @@ spec = parallel $ do
                       [[("d_01-02.jpg", 50), ("d_02.jpg", 5)]]
           found' dir atom =
             map imgName . Map.elems . fst $ buildImageMap atom (testRepo [dir])
-          names dir = found' dir . Shape
+          names dir = found' dir . Shape . Just
       names hiding ShapePortrait `shouldBe` ["d_01-02"]
       names hiding ShapeLandscape `shouldBe` []
       names showing ShapePortrait `shouldBe` ["d_01-02"]
@@ -2669,13 +2694,13 @@ spec = parallel $ do
       -- The negation finds the other pictures that the search looks
       -- at. The composite image is not shown in the place of its
       -- hidden components.
-      found' hiding (Not (Shape ShapePortrait)) `shouldBe` []
-      found' showing (Not (Shape ShapePortrait)) `shouldBe` ["d_02"]
+      found' hiding (Not (Shape (Just ShapePortrait))) `shouldBe` []
+      found' showing (Not (Shape (Just ShapePortrait))) `shouldBe` ["d_02"]
       -- A hidden component has a shape, which a search about the
       -- files finds, and which the folder's statistics count.
-      found' hiding (All [Shape ShapeLandscape, FileName (OpFuzzy (makeFuzzy "d_"))])
+      found' hiding (All [Shape (Just ShapeLandscape), FileName (OpFuzzy (makeFuzzy "d_"))])
         `shouldMatchList` ["d_01", "d_02"]
-      folderSearchFunction (Shape ShapeLandscape) hiding `shouldBe` True
+      folderSearchFunction (Shape (Just ShapeLandscape)) hiding `shouldBe` True
     it "finds by role the images that it looks at, so no hidden component" $ \config -> do
       -- d_01 and d_03 are hidden, d_02 has its own output, x is plain.
       let repo = testRepo

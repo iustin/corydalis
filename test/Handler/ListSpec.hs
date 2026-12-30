@@ -198,7 +198,9 @@ spec = parallel $ withApp $ do
         htmlCount (row ++ " a[href$=?q=on%3A" ++ search ++ "]") 2
   it "lists the shapes that pictures have, each with its search" $ do
     config <- ctxConfig . appContext <$> getTestYesod
-    injectImages
+    injectImages $
+      -- A picture of an unknown size.
+      exifImage config "shapes" "d" id :
       [ exifImage config "shapes" name $ \e ->
           e { exifWidth = Just width, exifHeight = Just height }
       | (name, width, height) <-
@@ -209,9 +211,14 @@ spec = parallel $ withApp $ do
     htmlCount "#itemlist a[href$=?q=shape%3Aportrait]" 2
     -- No picture is a square, so the list has no row for it.
     htmlCount "#itemlist a[href*=square]" 0
+    -- The picture without a shape has a row, which leads to its search.
+    htmlCount "#itemlist a[href$=?q=no%3Ashape]" 2
+    htmlAnyContain "#itemlist td i" "of an unknown shape"
   it "lists the aspect ratios in their order, each with its search and note" $ do
     config <- ctxConfig . appContext <$> getTestYesod
-    injectImages
+    injectImages $
+      -- A picture of an unknown size.
+      exifImage config "ratios" "e" id :
       [ exifImage config "ratios" name $ \e ->
           e { exifWidth = Just width, exifHeight = Just height }
       | (name, width, height) <-
@@ -219,12 +226,17 @@ spec = parallel $ withApp $ do
           , ("d", 520, 500 :: Int) ] ]
     login
     checkRoute $ ListItemsR TAspect
-    forM_ (zip [0 :: Int ..] ["1%3A1", "3%3A2", "ultra-wide"]) $ \(pos, search) ->
+    -- The first row is of the picture without an aspect ratio, and
+    -- has no place in the order.
+    htmlCount "#itemlist a[href$=?q=no%3Aaspect]" 2
+    htmlCount "#itemlist td[data-sort] a[href$=?q=no%3Aaspect]" 0
+    htmlAnyContain "#itemlist td i" "with an unknown aspect ratio"
+    forM_ (zip [1 :: Int ..] ["1%3A1", "3%3A2", "ultra-wide"]) $ \(pos, search) ->
       htmlCount ("#itemlist td[data-sort=" ++ tshow pos ++ "] a[href$=?q=aspect%3A"
                  ++ search ++ "]") 2
-    htmlAllContain "#itemlist td[data-sort=0] span.text-muted" "square or nearly"
-    htmlAllContain "#itemlist td[data-sort=2] span.text-muted" "panorama"
-    htmlAllContain "#itemlist td[data-sort=1] span.text-muted" "1.41 to 1.63"
+    htmlAllContain "#itemlist td[data-sort=1] span.text-muted" "square or nearly"
+    htmlAllContain "#itemlist td[data-sort=3] span.text-muted" "panorama"
+    htmlAllContain "#itemlist td[data-sort=2] span.text-muted" "1.41 to 1.63"
   it "lists the roles in their order, each with its search and note" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     let dir = compositeFolder config

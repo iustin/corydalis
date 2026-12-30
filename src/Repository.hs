@@ -875,12 +875,14 @@ data Stats = Stats
   , sByLens         :: !(Map SymbolizedItem (Occurrence LensInfo))
   , sPeople         :: !(Set SymbolizedItem)
   , sDateRange      :: !(Maybe DateRange)
-  , sShapes         :: !(Map ImageShape Int)
-    -- ^ The number of images of each shape (see 'imageShape'); a
-    -- shape that no image has is left out.
-  , sAspects        :: !(Map ImageAspect Int)
+  , sShapes         :: !(Map (Maybe ImageShape) Int)
+    -- ^ The number of images of each shape (see 'imageShape'), and
+    -- under 'Nothing' the number of images that have no shape. A key
+    -- that no image has is left out.
+  , sAspects        :: !(Map (Maybe ImageAspect) Int)
     -- ^ The number of images of each aspect ratio (see
-    -- 'imageAspect'); a ratio that no image has is left out.
+    -- 'imageAspect'), and under 'Nothing' the number of images that
+    -- have none. A key that no image has is left out.
   , sRoles          :: !(Map RoleName Int)
     -- ^ The number of images of each role (see 'roleName'), hidden
     -- components included; a role that no image has is left out.
@@ -971,13 +973,15 @@ typeCount MediaMovie   stats = sMovies stats
 typeCount MediaUnknown stats = sUntracked stats
 
 -- | The number of images of a shape in the statistics (see
--- 'imageShape').
-shapeCount :: ImageShape -> Stats -> Int
+-- 'imageShape'), or with 'Nothing' the number of images that have no
+-- shape.
+shapeCount :: Maybe ImageShape -> Stats -> Int
 shapeCount shape = Map.findWithDefault 0 shape . sShapes
 
 -- | The number of images of an aspect ratio in the statistics (see
--- 'imageAspect').
-aspectCount :: ImageAspect -> Stats -> Int
+-- 'imageAspect'), or with 'Nothing' the number of images that have
+-- none.
+aspectCount :: Maybe ImageAspect -> Stats -> Int
 aspectCount aspect = Map.findWithDefault 0 aspect . sAspects
 
 -- | The number of images of a role in the statistics (see
@@ -1050,12 +1054,8 @@ updateStatsWithPic orig img =
       us = sum . map fileSize . imgUntracked $ img
       us' = sUntrackedSize orig + us
       people = sPeople stats `Set.union` exifPeople exif
-      shapes = case imageShape img of
-                 Nothing    -> sShapes orig
-                 Just shape -> Map.insertWith (+) shape 1 (sShapes orig)
-      aspects = case imageAspect img of
-                  Nothing     -> sAspects orig
-                  Just aspect -> Map.insertWith (+) aspect 1 (sAspects orig)
+      shapes = Map.insertWith (+) (imageShape img) 1 (sShapes orig)
+      aspects = Map.insertWith (+) (imageAspect img) 1 (sAspects orig)
       roles = Map.insertWith (+) (roleName (imgRole img)) 1 (sRoles orig)
   in stats { sRawSize = rs'
            , sProcSize = ps'
@@ -1348,4 +1348,4 @@ type CachedRepo = (CacheRevision, Config, StoredRepository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "zUHkopHVN8Q7nUw-QQQw8zBPW9c="
+repoCacheVersion = hashedVersionConfig "GFCpl8EcvOUHuXX8CMz8Bv1YiTk="

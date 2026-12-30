@@ -1780,9 +1780,10 @@ square is a shape of its own, not a landscape.
 **A picture whose shown size isn't known has no shape**, for example
 an image that has only a movie.
 
-**The field has no missing value**, so `no:shape` is refused. What
-has no shape is either an image with only a movie or a picture of
-unknown size. The two have nothing in common to search for.
+**`no:shape` finds the images that have no shape**, and `has:shape`
+the others. The atom holds a shape or none (`Shape Nothing`), and
+the counts of a folder have a count of the images without a shape,
+so the list of the shapes has a row for them.
 
 **The field has to be named.** A plain word is not searched in it:
 `portrait` is a word that a keyword or a title can have.
@@ -1814,6 +1815,12 @@ ratio of a square has the same limit (part 17).
 **A square as a kind of landscape.** Rejected: a square crop is made
 on purpose.
 
+**No missing value**, with `no:shape` refused. This was the first
+version. Rejected: the images without a shape were then found only
+by the negation of every value (`-shape:portrait -shape:landscape
+-shape:square`). A field that an image can be without says so in one
+term.
+
 **The folders asked by reading each picture**, without counts.
 Rejected: the folders keep such counts for the type and the status,
 and a search for pictures then skips the folders that have none.
@@ -1822,9 +1829,10 @@ and a search for pictures then skips the folders that have none.
 
 - The negation of a shape (`-shape:portrait`) also finds what has no
   shape: an image with only a movie, and a picture of unknown size.
-- The counts are of every image that has a shape, hidden components
-  included, as in all the statistics. So the list of the shapes
-  counts more images than the search of a shape shows.
+  `-shape:portrait has:shape` leaves these out.
+- The counts are of every image, hidden components included, as in
+  all the statistics. So the list of the shapes counts more images
+  than the search of a shape shows.
 - The statistics of a folder have one more set of counts, so the
   repository cache has a new format.
 
@@ -1888,7 +1896,9 @@ lies between: 2:1, 21:9 and the like.
 **The list of the ratios keeps their order**, from the square to the
 ultra-wide ones. Every row has a note with the limits of its band.
 
-**No missing value, and named only**, as for the shape.
+**`no:aspect` finds the images that have no aspect ratio, and the
+field has to be named**, both as for the shape. An image has no
+aspect ratio exactly when it has no shape.
 
 ### Alternatives
 
