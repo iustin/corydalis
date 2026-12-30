@@ -70,6 +70,10 @@ cases belong in a unit test.
     keys and the mouse, the home page's list that opens over its box,
     the list of each box of the home page, none once the session has
     ended);
+  - `shortcuts.spec.ts`: the keyboard shortcuts outside the viewer: the
+    keys between the views of a search, of a folder and of a picture,
+    those that flag, the search box's and the help's, on a page of
+    each script bundle;
   - `folders.spec.ts`: the two views of the folders (covers and
     list): their layout, also on phones, the filters by name and by
     kind, the switch between the events and all the folders, jumping

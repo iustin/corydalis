@@ -32,11 +32,12 @@ export default defineConfig({
   // Test files run in parallel, but the tests in a file run in order,
   // one at a time. Four workers: the servers and the browsers share the
   // machine, and more didn't help much locally. Only flagging.spec.ts
-  // and one test in viewer.spec.ts change the server's state, by
-  // flagging an image of FOLDER (fixtures.ts): IMG_0001 and IMG_0002,
-  // whose flags no other file changes or relies on. A new test that
-  // changes the state must likewise use something no other file
-  // depends on, so that it doesn't race with them.
+  // and one test each in viewer.spec.ts and shortcuts.spec.ts change
+  // the server's state, by flagging an image of FOLDER (fixtures.ts):
+  // IMG_0001, IMG_0002 and IMG_0003, whose flags no other file changes
+  // or relies on. A new test that changes the state must likewise use
+  // something no other file depends on, so that it doesn't race with
+  // them.
   workers: 4,
   fullyParallel: false,
   // No retries: a test that passes only on a retry hides a real
