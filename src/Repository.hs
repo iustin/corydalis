@@ -497,14 +497,19 @@ nearlySquare (width, height) = 10 * (long - short) <= short
 -- size ('displaySizeForImage'): the ratio of its longer side to its
 -- shorter side, whichever of them is the width.
 --
--- A nearly square picture has the ratio 1:1 ('nearlySquare'), so
--- these are the pictures whose shape is a square ('imageShape'). Any
--- other picture has one of the ratios 5:4, 4:3, 3:2 and 16:9 when its
--- own ratio is within a fiftieth of it: cameras round the sides of a
--- picture to whole pixels, and to sizes that their sensors and their
--- file formats take, so a picture in 3:2 can be of 4288 by 2848
--- pixels. Of the rest, a picture is wide when its longer side is at
--- least twice its shorter side, as a panorama is.
+-- The values are bands that follow one another without a gap, so
+-- every picture of a known size has one:
+--
+-- * A nearly square picture has the ratio 1:1 ('nearlySquare'), so
+--   these are the pictures whose shape is a square ('imageShape').
+-- * A picture up to three times as long as it is short has the
+--   nearest of the ratios 5:4, 4:3, 3:2, 16:9 and 2:1, where 2:1
+--   stands for the wide pictures ('AspectWide'). Two ratios meet at
+--   their geometric middle, which is as far from the one as from the
+--   other in proportion: 5:4 and 4:3 at about 1.29, 4:3 and 3:2 at
+--   about 1.41, 3:2 and 16:9 at about 1.63, 16:9 and the wide
+--   pictures at about 1.89.
+-- * A longer picture is ultra-wide, as a panorama of many frames is.
 --
 -- An image whose shown size isn't known has no aspect ratio, as it
 -- has no shape.
@@ -512,22 +517,23 @@ imageAspect :: Image -> Maybe ImageAspect
 imageAspect img = aspectOf <$> displaySizeForImage img
   where
     aspectOf size@(width, height)
-      | nearlySquare size = Aspect1x1
-      | near 5 4          = Aspect5x4
-      | near 4 3          = Aspect4x3
-      | near 3 2          = Aspect3x2
-      | near 16 9         = Aspect16x9
-      | long >= 2 * short = AspectWide
-      | otherwise         = AspectOther
+      | nearlySquare size       = Aspect1x1
+      | below (5, 4) (4, 3)     = Aspect5x4
+      | below (4, 3) (3, 2)     = Aspect4x3
+      | below (3, 2) (16, 9)    = Aspect3x2
+      | below (16, 9) (2, 1)    = Aspect16x9
+      | long < 3 * short        = AspectWide
+      | otherwise               = AspectUltraWide
       where
         long = max width height
         short = min width height
-        -- Whether long:short is within a fiftieth of a ratio. No size
-        -- is within a fiftieth of two of the ratios above, so the
-        -- order of the tests doesn't matter.
-        near :: Int -> Int -> Bool
-        near more less =
-          50 * abs (long * less - short * more) <= short * more
+        -- Whether long:short is below the geometric middle of two
+        -- ratios: its square is below their product. In whole
+        -- numbers, so that no rounding decides a picture near a
+        -- border.
+        below :: (Int, Int) -> (Int, Int) -> Bool
+        below (more, less) (more', less') =
+          long * long * less * less' < short * short * more * more'
 
 imageTimeKey :: Image -> ImageTimeKey
 imageTimeKey img = (imageLocalDate img, imgName img)
@@ -1342,4 +1348,4 @@ type CachedRepo = (CacheRevision, Config, StoredRepository)
 -- It is defined here, not in "Repository.Encoding", because a value
 -- used at compile time can't come from the module that uses it.
 repoCacheVersion :: VersionConfig CachedRepo
-repoCacheVersion = hashedVersionConfig "3shSelzaBFNLkJutXiuVJLDyTo4="
+repoCacheVersion = hashedVersionConfig "zUHkopHVN8Q7nUw-QQQw8zBPW9c="

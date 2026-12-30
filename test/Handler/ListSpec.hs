@@ -219,12 +219,12 @@ spec = parallel $ withApp $ do
           , ("d", 520, 500 :: Int) ] ]
     login
     checkRoute $ ListItemsR TAspect
-    forM_ (zip [0 :: Int ..] ["1%3A1", "3%3A2", "wide"]) $ \(pos, search) ->
+    forM_ (zip [0 :: Int ..] ["1%3A1", "3%3A2", "ultra-wide"]) $ \(pos, search) ->
       htmlCount ("#itemlist td[data-sort=" ++ tshow pos ++ "] a[href$=?q=aspect%3A"
                  ++ search ++ "]") 2
     htmlAllContain "#itemlist td[data-sort=0] span.text-muted" "square or nearly"
     htmlAllContain "#itemlist td[data-sort=2] span.text-muted" "panorama"
-    htmlCount "#itemlist td[data-sort=1] span.text-muted" 0
+    htmlAllContain "#itemlist td[data-sort=1] span.text-muted" "1.41 to 1.63"
   it "lists the roles in their order, each with its search and note" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     let dir = compositeFolder config

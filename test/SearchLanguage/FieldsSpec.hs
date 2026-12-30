@@ -128,7 +128,7 @@ valuePool =
   , "december", "december-23", "feb-29", "Jan-01", "DEC-31", "february-30"
   , "06", "12-23", "13", "december-5th", "23.12"
   , "portrait", "square", "Landscape"
-  , "3:2", "16:9", "2:3", "wide", "Other", "3:1", "3x2"
+  , "3:2", "16:9", "2:3", "wide", "Ultra-Wide", "other", "3:1", "3x2"
   , "plain", "composite", "Component", "hidden" ]
 
 -- | Whether a field reads a text as a value, asked of the reader of
@@ -1014,7 +1014,7 @@ spec = parallel $ do
       "aspect!=1:1" `means` Not (Aspect Aspect1x1)
       "aspect:3:2,4:3" `means` Any [Aspect Aspect3x2, Aspect Aspect4x3]
       "aspect:Wide" `means` Aspect AspectWide
-      "-aspect:other" `means` Not (Aspect AspectOther)
+      "-aspect:ultra-wide" `means` Not (Aspect AspectUltraWide)
       -- The shorter side first is the same ratio.
       "aspect:2:3" `means` Aspect Aspect3x2
       "MONTH=JUNE" `means` Month June
