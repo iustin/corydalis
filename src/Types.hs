@@ -572,10 +572,13 @@ parseImageAspect "wide"       = Just AspectWide
 parseImageAspect "ultra-wide" = Just AspectUltraWide
 parseImageAspect _            = Nothing
 
--- | The role that an image has with composite images: a composite
--- image, a component of one, or neither. It is the name of the role
--- alone, without the links that 'Repository.ImageRole' holds.
+-- | The role that an image has with composite images: a standard
+-- image, a composite image or a component of one. It is the name of
+-- the role alone, without the links that 'Repository.ImageRole'
+-- holds.
 data RoleName = PlainRole
+                -- ^ A standard image: neither a composite image nor
+                -- a component.
               | CompositeRole
               | ComponentRole
                 deriving (Show, Read, Eq, Ord, Enum, Bounded, Generic, Data)

@@ -839,7 +839,7 @@ symbolDef TRole = SymbolDef
   , sdPathPiece  = "roles"
   , sdPlural     = "roles"
   , sdHeading    = "Roles"
-  , sdSearchBy   = "composite image, component or neither"
+  , sdSearchBy   = "standard image, composite image or component"
   , sdFindsFiles = True
   , sdAsFolders  = False
   , sdOrdered    = True
@@ -1717,7 +1717,8 @@ roleRows stats =
 -- list counts: the count is of every component, and a search for
 -- pictures doesn't look at the hidden ones ('searchLooksAt').
 describeRole :: RoleName -> Text
-describeRole PlainRole     = "neither a composite image nor a component"
+describeRole PlainRole     =
+  "a standard image (neither a composite image nor a component)"
 describeRole CompositeRole =
   "made of several images, such as a panorama or a stack"
 describeRole ComponentRole =

@@ -250,6 +250,7 @@ spec = parallel $ withApp $ do
       let row = "#itemlist td[data-sort=" ++ tshow pos ++ "]"
       htmlCount (row ++ " a[href$=?q=role%3A" ++ role ++ "]") 2
       htmlCount (row ++ " span.text-muted") 1
+    htmlAllContain "#itemlist td[data-sort=0] span.text-muted" "a standard image"
     htmlAllContain "#itemlist td[data-sort=2] span.text-muted" "hidden"
   it "sorts names by the table's own order" $ do
     config <- ctxConfig . appContext <$> getTestYesod
