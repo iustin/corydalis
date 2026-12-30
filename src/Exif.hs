@@ -1098,11 +1098,21 @@ exifFromRaw config RawExif{..} = flip evalState Set.empty $ do
       flashSource      = rExifFlashSource >>= parseFlashSource
       flashMode        = mkSymbolizedItem <$>rExifFlashMode
       exifFlashInfo    = FlashInfo flashSource flashMode
-      -- exiftool gives the width and the height of a movie as they
-      -- are stored. A movie that plays turned by a quarter of a turn
-      -- is seen with the two swapped, so they are swapped here. A
-      -- picture is turned by its orientation instead, and keeps its
-      -- sizes as they are stored ('exifOrientation').
+      -- A picture and a movie are both stored as the sensor saw
+      -- them, with a note on how to turn them. The two notes differ,
+      -- and so does what is done with them.
+      --
+      -- The note of a picture is its orientation, and it is kept
+      -- ('exifOrientation'). The width and the height stay as they
+      -- are stored, and the code that shows the picture swaps them
+      -- by the orientation.
+      --
+      -- The note of a movie is its rotation, in degrees. A player
+      -- turns the movie by it, and so does the tool that extracts a
+      -- frame, so the movie is always seen turned, and its
+      -- orientation here stays the normal one. Only the width and
+      -- the height are still as they are stored: they are swapped
+      -- here for a movie that plays turned by a quarter of a turn.
       isMovie          = maybe False ("video/" `Text.isPrefixOf`) rExifMimeType
       playsOnItsSide   = isMovie && maybe False quarterTurn rExifRotation
       (shownWidth, shownHeight)
