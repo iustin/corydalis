@@ -72,6 +72,8 @@ controls:
   (useful in full screen mode).
 - `>` (greater than): navigate forwards in history.
 - `m` or `.`: open the navigation menu (bottom right).
+- `/`: go to the search box, leaving full screen mode; `escape` goes
+  back from it.
 - `?`/`h`: show shortcuts help.
 
 And that is it. The image advancing flows continuously from one folder

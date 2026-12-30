@@ -24,9 +24,10 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import { bootData, bootJSON } from './boot.ts';
 import { flagErrorMessage, sendFlag } from './flag.ts';
 import { type RequestEnv, getJSON, requestFailureMessage } from './http.ts';
-import { isBrowserKey } from './key-events.ts';
+import { isBrowserKey, isModifierAlone, isTyping } from './key-events.ts';
 import { type LiveUpdatesEnv, applyLiveUpdate } from './live-update.ts';
 import { LOAD_FAILURE_MESSAGE, playFailureMessage } from './media.ts';
+import { goToSearchBox, setupSearchBoxEscape } from './shortcuts.ts';
 import {
   Cory,
   Dimensions,
@@ -621,14 +622,17 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
     }
   }
 
-  function leaveFullScreen() {
+  /** Leaves the full screen, which the browser takes a moment to do. */
+  async function leaveFullScreen(): Promise<void> {
     // Check the actual mode, as entering real full screen might have
     // fallen back to the fake one.
     if (screenfull.isEnabled && screenfull.isFullscreen) {
       LOG('exiting full screen via screenfull');
-      screenfull.exit().catch((err: unknown) => {
+      try {
+        await screenfull.exit();
+      } catch (err) {
         console.error('Failed to exit full screen:', err);
-      });
+      }
     } else {
       leaveFakeFullScreen();
     }
@@ -649,11 +653,29 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
 
   function toggleFullScreen() {
     if (cory.state.fullscreen) {
-      leaveFullScreen();
+      void leaveFullScreen();
     } else {
       enterFullScreen();
     }
     updateFullScreenIcon();
+  }
+
+  let goingToSearch = false;
+
+  /**
+   * Goes to the search box. The full screen hides it, and the browser
+   * lets nothing outside the full screen have the focus until it has
+   * left it. Until then, `goingToSearch` keeps the keys, already meant for
+   * the search box, from doing something in the viewer.
+   */
+  async function searchFromViewer(): Promise<void> {
+    if (cory.state.fullscreen) {
+      goingToSearch = true;
+      await leaveFullScreen();
+      goingToSearch = false;
+      updateFullScreenIcon();
+    }
+    goToSearchBox(document);
   }
 
   // Switches to a non-preloaded image and schedules its drawing.
@@ -1214,18 +1236,9 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
     else setZoom(1);
   }
 
+  setupSearchBoxEscape(document);
   document.addEventListener('keydown', function (e) {
-    // Ignore pressses of just the modifier key.
-    if (
-      e.key === 'Shift' ||
-      e.key === 'Control' ||
-      e.key === 'Alt' ||
-      e.key === 'Meta'
-    ) {
-      return;
-    }
-    const active = document.activeElement;
-    if (active != null && active.id === 'entry') {
+    if (isModifierAlone(e) || isTyping(document)) {
       return;
     }
     let handled = true;
@@ -1275,6 +1288,10 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
     }
     if (isBrowserKey(e)) {
       LOG('Leaving the key to the browser');
+      return;
+    }
+    if (goingToSearch) {
+      e.preventDefault();
       return;
     }
     switch (e.key) {
@@ -1382,6 +1399,9 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
       case '?':
       case 'h':
         toggleHelp();
+        break;
+      case '/':
+        void searchFromViewer();
         break;
       default:
         handled = false;

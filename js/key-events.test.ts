@@ -20,7 +20,7 @@ import { describe, it } from 'node:test';
 
 import { JSDOM } from 'jsdom';
 
-import { isBrowserKey } from './key-events.ts';
+import { isBrowserKey, isModifierAlone, isTyping } from './key-events.ts';
 
 const { window: win } = new JSDOM('');
 
@@ -69,5 +69,40 @@ describe('isBrowserKey', () => {
         false,
       );
     }
+  });
+});
+
+describe('isModifierAlone', () => {
+  it('tells a modifier from a key', () => {
+    for (const key of ['Shift', 'Alt', 'AltGraph', 'CapsLock', 'Fn']) {
+      assert.equal(isModifierAlone(press(key)), true, key);
+    }
+    assert.equal(isModifierAlone(press('?', { shiftKey: true })), false);
+  });
+});
+
+describe('isTyping', () => {
+  /** Says whether the user types, with the focus on the given element. */
+  function typingIn(html: string): boolean {
+    const doc = new JSDOM(html).window.document;
+    const element = doc.body.firstElementChild as HTMLElement;
+    element.focus();
+    assert.equal(doc.activeElement, element);
+    return isTyping(doc);
+  }
+
+  it('is so in the fields that take letters', () => {
+    assert.equal(typingIn('<input>'), true);
+    assert.equal(typingIn('<input type="search">'), true);
+    assert.equal(typingIn('<textarea></textarea>'), true);
+    assert.equal(typingIn('<select><option>a</option></select>'), true);
+  });
+
+  it('is not so elsewhere', () => {
+    assert.equal(typingIn('<input type="range">'), false);
+    assert.equal(typingIn('<input type="checkbox">'), false);
+    assert.equal(typingIn('<button>a</button>'), false);
+    assert.equal(typingIn('<a href="/">a</a>'), false);
+    assert.equal(isTyping(new JSDOM('<input>').window.document), false);
   });
 });

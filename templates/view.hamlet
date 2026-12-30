@@ -132,6 +132,11 @@
               <b>Miscellaneous
           <tr>
             <td .keyName>
+              <kbd>/
+            <td .keyDesc>
+              Go to the search box, leaving the full screen mode
+          <tr>
+            <td .keyName>
               <kbd>.
               /
               <kbd>m
