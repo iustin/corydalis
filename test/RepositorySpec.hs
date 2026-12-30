@@ -337,6 +337,17 @@ spec = parallel $ do
         aspectOf config 1100 1000 `shouldBe` Just Aspect1x1
         aspectOf config 1000 1100 `shouldBe` Just Aspect1x1
         aspectOf config 1101 1000 `shouldBe` Just Aspect5x4
+      it "is right for sides whose products don't fit a machine integer" $ \config -> do
+        -- No picture is this large, but a damaged file can say so.
+        let billion = 1000000000
+        aspectOf config (3 * billion) (2 * billion) `shouldBe` Just Aspect3x2
+        aspectOf config (16 * billion) (9 * billion) `shouldBe` Just Aspect16x9
+        aspectOf config billion (6 * billion) `shouldBe` Just AspectUltraWide
+        -- Ten times the difference of these sides doesn't fit either.
+        let huge = billion * billion
+            twoToOne = image config [jpeg $ sized (2 * huge) huge OrientationTopLeft]
+        imageShape twoToOne `shouldBe` Just ShapeLandscape
+        imageAspect twoToOne `shouldBe` Just AspectWide
       it "is wide up to three times the shorter side, and ultra-wide from there on" $ \config -> do
         aspectOf config 2000 1000 `shouldBe` Just AspectWide
         aspectOf config 1000 2000 `shouldBe` Just AspectWide
