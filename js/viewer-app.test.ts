@@ -67,6 +67,7 @@ function viewInfo(
     yearurl: `${BASE}/year`,
     folder: `folder-${current.name}`,
     folderurl: `${BASE}/folder`,
+    folderviews: { grid: `${BASE}/foldergrid`, list: `${BASE}/foldertable` },
     folderlist: `${BASE}/folderlist`,
     image: `image-${current.name}`,
     imageurl: `${BASE}/image/${current.name}`,
@@ -907,6 +908,16 @@ describe('image navigation', () => {
       `${BASE}/image/a`,
     ];
     assert.deepEqual(v.navigations, [...urls, ...urls]);
+  });
+
+  it('goes to the views of the folder', () => {
+    const v = loaded();
+    v.key('B');
+    v.key('L');
+    assert.deepEqual(v.navigations, [
+      `${BASE}/foldergrid`,
+      `${BASE}/foldertable`,
+    ]);
   });
 
   it('navigates by default by changing the location', () => {

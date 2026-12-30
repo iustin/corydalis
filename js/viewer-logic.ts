@@ -44,6 +44,9 @@ export type ViewInfo = {
   yearurl: Url;
   folder: string;
   folderurl: Url;
+  /** The views of the folder itself. */
+  folderviews: { grid: Url; list: Url };
+  /** The folders of the search. */
   folderlist: Url;
   image: string;
   imageurl: Url;

@@ -340,6 +340,8 @@ spec = parallel $ do
         -- date is a guess from its files' times, which are zero here.
         jsonShouldBe v ["year"] "1970"
         jsonShouldBe v ["yearurl"] "http://localhost:3000/search/folders/by-year/1970"
+        jsonShouldBe v ["folderviews", "grid"] "http://localhost:3000/folder/nav-b?q"
+        jsonShouldBe v ["folderviews", "list"] "http://localhost:3000/folder/nav-b/list?q"
         jsonShouldBe v ["current", "name"] "1"
         jsonShouldBe v ["current", "info"] "http://localhost:3000/image/info/nav-b/1?q"
         jsonShouldBe v ["current", "view"] "http://localhost:3000/view/nav-b/1?q"
