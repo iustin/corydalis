@@ -157,6 +157,13 @@
   alone. The text file with the paths of the flagged images can be
   downloaded for one's own flags or for all of them, and the flagged
   images page can remove all of one's own flags at once.
+- Keyboard shortcuts work on all pages, and `?` lists those of a page.
+  `/` goes to the search box, and `v`, `b`, `l` and `d` switch between
+  the viewer, the grid, the list and the folders of a search (see
+  "Keyboard shortcuts" in the user manual). Some keys of the viewer
+  changed for this: `a` and `A` flag and un-flag an image, in place of
+  `x` and `n`, `d` shows the folders, in place of `L`, and `D` no longer
+  downloads the image.
 
 ### Fixed bugs
 
@@ -201,6 +208,8 @@
 - The text file with the paths of the flagged images listed only the
   names of their folders; it now has the full path of each image's
   processed file.
+- The viewer no longer takes the browser's own key combinations, such as
+  Ctrl+R, for its shortcuts.
 
 ### Internal changes
 
