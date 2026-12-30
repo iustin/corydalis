@@ -977,6 +977,27 @@ describe('keys', () => {
     assert.equal(v.message(), 'a');
   });
 
+  it('leaves the combinations of the browser alone', () => {
+    const v = loaded();
+    // Reloading, the address bar, the zoom, and switching tabs.
+    assert.equal(v.key('r', { ctrlKey: true }), false);
+    assert.equal(v.key('l', { ctrlKey: true }), false);
+    assert.equal(v.key('b', { altKey: true }), false);
+    assert.equal(v.key('+', { ctrlKey: true }), false);
+    const twoModifiers = { altKey: true, metaKey: true };
+    assert.equal(v.key('ArrowRight', twoModifiers), false);
+    assert.deepEqual(v.navigations, []);
+    assert.equal(v.message(), 'a');
+  });
+
+  it('takes the brackets as typed on keyboards that need AltGr', () => {
+    const v = loaded({
+      info: viewInfo(image('a'), { nextfolder: image('nf') }),
+    });
+    assert.ok(v.key(']', { altKey: true, ctrlKey: true }));
+    assertLoading(v, 'nf');
+  });
+
   it('ignores keys typed in the search entry', () => {
     const v = loaded();
     (v.byId('entry') as HTMLInputElement).focus();
@@ -996,6 +1017,8 @@ describe('keys', () => {
     v.key('h');
     assert.equal(v.modal.toggles, 2);
     v.byId('helpDiv').classList.add('show');
+    assert.equal(v.key('r', { ctrlKey: true }), false);
+    assert.equal(v.modal.hides, 0);
     assert.ok(v.key('ArrowRight'));
     assert.equal(v.modal.hides, 1);
     assert.equal(v.message(), 'a');

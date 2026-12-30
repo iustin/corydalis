@@ -24,6 +24,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 import { bootData, bootJSON } from './boot.ts';
 import { flagErrorMessage, sendFlag } from './flag.ts';
 import { type RequestEnv, getJSON, requestFailureMessage } from './http.ts';
+import { isBrowserKey } from './key-events.ts';
 import { type LiveUpdatesEnv, applyLiveUpdate } from './live-update.ts';
 import { LOAD_FAILURE_MESSAGE, playFailureMessage } from './media.ts';
 import {
@@ -1231,23 +1232,19 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
     LOG('key: %o, full event: %o', e.key, e);
 
     // Handle the modal first, as it's a special case. Any key press here
-    // closes the modal, and does nothing else (and doesn't propagate).
+    // closes the modal, and does nothing else (and doesn't propagate),
+    // unless it is the browser's.
     if (helpDiv.classList.contains('show')) {
+      if (isBrowserKey(e)) {
+        return;
+      }
       helpModal.hide();
       e.preventDefault();
       return;
     }
 
-    // Currently we don't handle complex key shortcuts, so if any modifier
-    // key is pressed, return. Shift is special as it's used for capital
-    // letters and reflects in the key value, so we don't check for it.
-    // And Command/Control is handled separately, so basically only
-    // Alt/Meta is ignored.
-    if (e.metaKey) {
-      LOG('Ignoring key with meta modifier');
-      return;
-    }
-    if (e.altKey) {
+    // The one combination that the viewer has: Alt and an arrow key pan.
+    if (e.altKey && !e.ctrlKey && !e.metaKey) {
       handled = true;
       const modifier = e.shiftKey ? 50 : 25;
       let didPan = false;
@@ -1275,6 +1272,10 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
         e.preventDefault();
         return;
       }
+    }
+    if (isBrowserKey(e)) {
+      LOG('Leaving the key to the browser');
+      return;
     }
     switch (e.key) {
       case '+':
