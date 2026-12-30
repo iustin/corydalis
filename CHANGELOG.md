@@ -78,13 +78,14 @@
   and focal length that they all share, so a search still finds it by
   these (see "Composite images" in the user manual).
 - Three new search fields say what a picture is like: `shape`
-  (portrait, landscape or square), `aspect` for its aspect ratio
-  (such as `aspect:3:2` or `aspect:16:9`), and `role` for a composite
-  image, a component of one or neither (`role:composite` finds the
-  panoramas and stacks). They and the flash fields are now technical
-  fields: the search box suggests their names last, after the values,
-  and the help page lists them apart (see "Full search API" in the
-  user manual).
+  (portrait, landscape or square), `aspect` for the nearest aspect
+  ratio (such as `aspect:3:2` or `aspect:16:9`), and `role` for a
+  standard image, a composite image or a component of one
+  (`role:composite` finds the panoramas and stacks). A movie has a
+  shape and an aspect ratio too. They and the flash fields are now
+  technical fields: the search box suggests their names last, after
+  the values, and the help page lists them apart (see "Full search
+  API" in the user manual).
 - A search for a text no longer looks at the accents on letters:
   `tokyo` finds Tōkyō and `zurich` finds Zürich, as a plain word,
   after a field's colon and in the suggestions. A whole value after

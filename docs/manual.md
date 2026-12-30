@@ -441,11 +441,10 @@ Three words work like fields. `has:` and `no:` take the name of a
 field, and find what has a value of it and what has none:
 `has:person`, `no:country`. A field that nothing is without can't
 follow them: the folder, the file name, the status, the folder class,
-the counts of people and of keywords, and the kind of event; nor can
-the shape, the aspect ratio and the role. `is:` takes a value without
-its field: a type (`is:movie`), a status (`is:processed`), a kind of
-event or a category of kinds (`is:birthday`, `is:trip`), or
-`is:weekday` and `is:weekend`.
+the counts of people and of keywords, the role, and the kind of event.
+`is:` takes a value without its field: a type (`is:movie`), a status
+(`is:processed`), a kind of event or a category of kinds
+(`is:birthday`, `is:trip`), or `is:weekday` and `is:weekend`.
 
 Terms are joined in these ways:
 
@@ -642,23 +641,29 @@ The search atoms are:
 - shape (set): portrait, landscape or square, as the picture is
   shown, so after it is rotated; a picture is square when its longer
   side is at most a tenth longer than the other, so `shape:square`
-  also finds the nearly square ones
+  also finds the nearly square ones. A movie has the shape that it
+  plays in. `no:shape` finds what has no shape: an image whose size
+  isn't known
 - aspect (set): the aspect ratio of the picture, of its longer side
   to its shorter side: `1:1`, `5:4`, `4:3`, `3:2`, `16:9`, `wide` or
-  `other`, written with the colon (`aspect:16:9`). The ratio is the
-  same whichever side is the width: `aspect:3:2` finds the upright
-  pictures and those on their side, and `aspect:2:3` means the same.
-  `aspect:3:2 shape:portrait` finds the upright ones only. `1:1` is
-  the nearly square pictures of `shape:square`. The other four ratios
-  take a picture within 2% of theirs, as cameras round their sizes.
-  `wide` is any other picture whose longer side is at least twice the
-  shorter, such as a panorama, and `other` is the rest
+  `ultra-wide`, written with the colon (`aspect:16:9`). The ratio is
+  the same whichever side is the width: `aspect:3:2` finds the
+  upright pictures and those on their side, and `aspect:2:3` means
+  the same. `aspect:3:2 shape:portrait` finds the upright ones only.
+  Every picture has the value that is nearest to its own ratio, so
+  the values follow one another without a gap. With the longer side
+  in times the shorter side: `1:1` is up to 1.1 (the nearly square
+  pictures of `shape:square`), `5:4` up to 1.29, `4:3` up to 1.41,
+  `3:2` up to 1.63, `16:9` up to 1.89, `wide` up to 3, and
+  `ultra-wide` is from 3 on, such as a panorama. So a picture in
+  16:10 is found by `aspect:3:2`. `no:aspect` finds what has no
+  aspect ratio, which is what `no:shape` finds
 - role (set): plain, composite or component: whether the image is a
-  [composite image](#composite-images), such as a panorama, a
-  component of one, or neither. Every image is one of the three. As
-  any search for pictures, it leaves out the components that
-  browsing hides, so `role:component` finds the components that have
-  an output of their own
+  standard image (`plain`), a [composite image](#composite-images),
+  such as a panorama, or a component of one. Every image is one of
+  the three. As any search for pictures, it leaves out the components
+  that browsing hides, so `role:component` finds the components that
+  have an output of their own
 - event (string): the name of the folder's declared event, of any
   kind (see [Folder events](#folder-events)), and not its people;
   `no:event` finds the folders that declare no event
@@ -684,11 +689,9 @@ The flash, the shape, the aspect ratio and the role are technical
 fields: they are about a detail of a picture, and not about what it
 shows, where it was taken or when. They are searched as any field.
 Their names are suggested last when a search is typed, and the help
-page lists them in a table of their own. All of them have to be
-named, and `is:` reads none of their values. `no:` and `has:` don't
-take the shape, the aspect ratio and the role. Every image has a
-role. A shape and an aspect ratio are missing only when the size of
-the picture isn't known, and there is no search for that.
+page lists them in a table of their own. All of them have to be named,
+and `is:` reads none of their values. `no:` and `has:` don't take the
+role, as every image has one.
 
 Numeric atoms (e.g. year, ISO, shutter speed, etc.) allow, after the
 name of the field:
