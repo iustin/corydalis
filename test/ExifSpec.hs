@@ -369,6 +369,32 @@ spec = parallel $ do
         Right [Just (at 8, Nothing)]
       dates (created <> ", \"DateTimeOriginal\": {\"val\": \"0000:00:00 00:00:00\"}") `shouldBe`
         Right [Just (at 8, Nothing)]
+    it "gives a movie that plays on its side the sizes that it plays in" $ \config -> do
+      let sizes mime rotation =
+            map ((\e -> (exifWidth e, exifHeight e)) . exifFromRaw config) . rights
+            <$> parseExifs ("[{\"SourceFile\": \"a.mov\"" <> mime
+                            <> ", \"ImageWidth\": {\"val\": 320}"
+                            <> ", \"ImageHeight\": {\"val\": 180}"
+                            <> rotation <> "}]")
+          ofType mime = ", \"MIMEType\": {\"val\": \"" <> mime <> "\"}"
+          turned degrees = ", \"Rotation\": {\"desc\": \"Rotation\", \"val\": "
+                           <> degrees <> "}"
+          stored = Right [(Just 320, Just 180)]
+          swapped = Right [(Just 180, Just 320)]
+      sizes (ofType "video/quicktime") (turned "90") `shouldBe` swapped
+      sizes (ofType "video/mp4") (turned "270") `shouldBe` swapped
+      sizes (ofType "video/quicktime") (turned "0") `shouldBe` stored
+      sizes (ofType "video/quicktime") (turned "180") `shouldBe` stored
+      sizes (ofType "video/quicktime") "" `shouldBe` stored
+      -- A picture is turned by its orientation, and keeps its sizes.
+      sizes (ofType "image/heic") (turned "90") `shouldBe` stored
+      sizes (ofType "image/jpeg") (turned "270") `shouldBe` stored
+      -- A file of an unknown type is not known to be a movie.
+      sizes "" (turned "90") `shouldBe` stored
+      -- A camera's own tag of that name has a text. It is not read,
+      -- and the file is still read.
+      sizes (ofType "image/jpeg") (turned "\"Rotate 90 CW\"") `shouldBe` stored
+      sizes (ofType "video/mp4") (turned "\"Rotate 90 CW\"") `shouldBe` stored
     it "works out the zone of a Nikon camera's clock" $ \config -> do
       let zones date zone summer =
             map (fmap (fmap timeZoneMinutes . etZone) . exifCreateDate . exifFromRaw config) . rights
