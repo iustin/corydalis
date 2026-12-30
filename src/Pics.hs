@@ -33,7 +33,6 @@ module Pics
   , imagePendingSizes
   , loadCachedOrBuild
   , checkMagickPolicy
-  , bestMovie
   , ensureStorageFile
   , imageAtRes
   , imageProcessedFile
@@ -933,13 +932,6 @@ movieDemuxer config path =
 -- Both embedded previews and movie frames are extracted as JPEGs.
 extractedDecoder :: Either Text String
 extractedDecoder = Right "jpeg"
-
--- | Select best movie for an image.
-bestMovie :: Image -> Maybe File
-bestMovie img =
-  case imgMovs img of
-    m:_ -> Just m
-    _   -> imgMasterMov img
 
 -- | Ensures that a file can be read, i.e. it's still within the
 -- configured picture directories, without symbolic links.

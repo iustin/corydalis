@@ -152,6 +152,19 @@ spec = parallel $ do
             img n = pdImages dir Map.! n
         map (isHiddenComponent . img) ["d_01", "d_02", "d_03", "d_01-03", "x"]
           `shouldBe` [True, False, True, False, False]
+    describe "bestMovie" $ do
+      let movie = simpleFile "a.mp4"
+          master = simpleFile "a.mov"
+          withMovies config movs mmaster =
+            (mkImage config "a" "folder" Nothing Nothing [simpleFile "a.jpg"]
+               Nothing [] [] Nothing MediaImage def)
+              { imgMovs = movs, imgMasterMov = mmaster }
+      it "prefers the processed movies" $ \config ->
+        bestMovie (withMovies config [movie] (Just master)) `shouldBe` Just movie
+      it "falls back to the master movie" $ \config ->
+        bestMovie (withMovies config [] (Just master)) `shouldBe` Just master
+      it "returns nothing for images without movies" $ \config ->
+        bestMovie (withMovies config [] Nothing) `shouldBe` Nothing
     describe "displaySizeForImage" $ do
       let sized w h o = def { exifWidth = Just w, exifHeight = Just h, exifOrientation = o }
           jpeg e = (simpleFile "a.jpg") { fileExif = e }
