@@ -37,6 +37,7 @@ import qualified Data.Map.Strict as Map
 import           Text.Hamlet (hamletFile)
 
 import           Handler.List (counted)
+import           Handler.PageKeys
 import           Handler.Utils
 import           Handler.Widgets (noItemsFound)
 import           Import
@@ -69,6 +70,11 @@ getSearchViewR :: Handler Html
 getSearchViewR = do
     (ctx, _, search_params, atom, search_string, _) <- searchContext
     images <- fst <$> liftIO (searchImages ctx atom)
+    let findsPictures = atomFindsFiles atom
+        shortcuts = do
+          gridKey findsPictures search_params
+          listKey findsPictures search_params
+          foldersKey search_params
     case Map.minView images of
       Just (i, _) ->
         redirect (ViewR (imgParent i) (imgName i), search_params)
@@ -77,6 +83,7 @@ getSearchViewR = do
         [whamlet|
           <h1>Image search failed
           ^{noItemsFound search_string True}
+          ^{pageKeys shortcuts}
          |]
 
 getSearchFoldersByYearR :: Text -> Handler Html

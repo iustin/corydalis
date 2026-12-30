@@ -2,9 +2,11 @@
   ^{searchStepLinks ListImagesR steps}
   <h1>Listing images
 
+^{pageKeys shortcuts}
+
 <div .row>
  <div .col-12>
-   $if atomFindsFiles atom
+   $if findsPictures
      $if null images
        ^{noItemsFound search_string True}
      $else

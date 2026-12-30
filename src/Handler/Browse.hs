@@ -28,6 +28,7 @@ module Handler.Browse ( getBrowseImagesR
 
 import qualified Data.Map.Strict as Map
 
+import           Handler.PageKeys
 import           Handler.Utils
 import           Handler.Widgets
 import           Import
@@ -53,6 +54,10 @@ getBrowseImagesR page = do
       hasNext = not $ null after
       nextPage = page + 1
       can_find_elems = atomFindsFiles atom
+      shortcuts = do
+        viewerKey can_find_elems params
+        listKey can_find_elems params
+        foldersKey params
   defaultLayout $ do
     setHtmlTitle "browsing images"
     $(widgetFile "browse")

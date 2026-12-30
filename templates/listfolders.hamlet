@@ -1,3 +1,5 @@
+^{foldersPageKeys page}
+
 $if null fpFolders
   <div .page-head>
     ^{searchStepLinks (foldersViewRoute FoldersList) fpSteps}
