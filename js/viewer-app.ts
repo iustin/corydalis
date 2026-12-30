@@ -1313,10 +1313,10 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
       case 'u':
         gotoFolder();
         break;
-      case 'x':
+      case 'a':
         flagImage(true);
         break;
-      case 'n':
+      case 'A':
         flagImage(false);
         break;
       case 'b':
@@ -1328,7 +1328,7 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
       case 'z':
         toggleZoomFit();
         break;
-      case 'L':
+      case 'd':
         triggerFolderListMode();
         break;
       case 'i':
@@ -1336,9 +1336,6 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
         break;
       case 'o':
         triggerGoToImageInfo();
-        break;
-      case 'D':
-        triggerImageDownload();
         break;
       case 'ArrowUp':
         toggleFullScreen();
