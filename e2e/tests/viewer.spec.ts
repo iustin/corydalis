@@ -515,6 +515,8 @@ test.describe('leaving the viewer', () => {
     ['b', '/search/images/grid/0'],
     ['l', '/search/images/list'],
     ['d', '/search/folders/list'],
+    ['B', `/folder/${FOLDER}`],
+    ['L', `/folder/${FOLDER}/list`],
   ]) {
     test(`${key} goes to ${path}`, async ({ page }) => {
       await page.keyboard.press(key);

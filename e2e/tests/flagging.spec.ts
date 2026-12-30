@@ -69,8 +69,8 @@ test('the flagged image downloads in a zip', async ({ page }) => {
   // starts.
   const end = zip.subarray(-22);
   expect(end.readUInt32LE(0)).toBe(0x06054b50);
-  // Not how many files it has: the viewer's test may have flagged its
-  // image too, at this moment.
+  // Not how many files it has: the tests of other files may have flagged
+  // their images too, at this moment.
   const files = zip.subarray(end.readUInt32LE(16)).toString();
   expect(files).toContain('/IMG_0001.');
 });
