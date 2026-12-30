@@ -496,6 +496,8 @@ data RawExif = RawExif
   , rExifFlashMode    :: !(Maybe Text)
   , rExifWidth        :: !(Maybe Int)
   , rExifHeight       :: !(Maybe Int)
+  , rExifRotation     :: !(Maybe Int)
+    -- ^ By how many degrees a movie is turned when it plays.
   , rExifMegapixels   :: !(Maybe Double)
   , rExifMake         :: !(Maybe Text)
   , rExifLensMake     :: !(Maybe Text)
@@ -559,6 +561,10 @@ instance FromJSON RawExif where
     rExifFlashMode   <- o .~:? "FlashMode"
     rExifWidth       <- o .!:? "ImageWidth"
     rExifHeight      <- o .!:? "ImageHeight"
+    -- A movie gives a number of degrees. A picture can have a tag of
+    -- the same name from its camera, with a text as its value: that
+    -- one is left out.
+    rExifRotation    <- o .~:? "Rotation" <|> giveUp
     rExifMegapixels  <- o .!:? "Megapixels"
     rExifMake        <- o .!:? "Make"
     rExifLensMake    <- o .!:? "LensMake"
@@ -595,7 +601,10 @@ data Exif = Exif
   , exifRating       :: !(Maybe Int)
   , exifFlashInfo    :: !FlashInfo
   , exifWidth        :: !(Maybe Int)
+    -- ^ The width in pixels, as the file stores it. A movie has the
+    -- width that it plays in (see 'exifFromRaw').
   , exifHeight       :: !(Maybe Int)
+    -- ^ The height in pixels, as for the width.
   , exifMegapixels   :: !(Maybe Double)
   , exifMake         :: !(Maybe SymbolizedItem)
   , exifLensMake     :: !(Maybe SymbolizedItem)
@@ -717,7 +726,7 @@ type EExif = Either Text Exif
 -- 'SymbolizedItem'), or to a library's encoding of a type whose name
 -- stays the same. Such a change needs a new 'Repository.CacheRevision'
 -- too, as the repository cache holds the same types.
-data BExifRevision = BExifRevision3
+data BExifRevision = BExifRevision4
   deriving (Show, Eq, Generic, Data)
 
 instance Store BExifRevision
@@ -740,7 +749,7 @@ type CachedExif = (BExifRevision, EExif)
 -- defined here, not in "Exif.Load", because a value used at compile
 -- time can't come from the module that uses it.
 bExifCacheVersion :: VersionConfig CachedExif
-bExifCacheVersion = hashedVersionConfig "3c5vzRtNQ3o7rUn3t7XLQjcDsU4="
+bExifCacheVersion = hashedVersionConfig "DtuDYdET8UeJavN8W8RtypEeAk0="
 
 -- | Data type for raw exif parse failures.
 data FailRExif = FailRExif
@@ -1042,6 +1051,11 @@ cameraName model serial =
     Nothing  -> "#" <> serial
     Just txt -> txt <> " (#" <> serial <> ")"
 
+-- | Whether a rotation by that many degrees is a quarter of a turn,
+-- to either side: it puts a movie on its side.
+quarterTurn :: Int -> Bool
+quarterTurn degrees = degrees `mod` 180 == 90
+
 exifFromRaw :: Config -> RawExif -> Exif
 exifFromRaw config RawExif{..} = flip evalState Set.empty $ do
   let logger s = modify' (s `Set.insert`)
@@ -1084,6 +1098,16 @@ exifFromRaw config RawExif{..} = flip evalState Set.empty $ do
       flashSource      = rExifFlashSource >>= parseFlashSource
       flashMode        = mkSymbolizedItem <$>rExifFlashMode
       exifFlashInfo    = FlashInfo flashSource flashMode
+      -- exiftool gives the width and the height of a movie as they
+      -- are stored. A movie that plays turned by a quarter of a turn
+      -- is seen with the two swapped, so they are swapped here. A
+      -- picture is turned by its orientation instead, and keeps its
+      -- sizes as they are stored ('exifOrientation').
+      isMovie          = maybe False ("video/" `Text.isPrefixOf`) rExifMimeType
+      playsOnItsSide   = isMovie && maybe False quarterTurn rExifRotation
+      (shownWidth, shownHeight)
+        | playsOnItsSide = (rExifHeight, rExifWidth)
+        | otherwise      = (rExifWidth, rExifHeight)
   exifModel        <- checkSymNull "model" rExifModel
   exifSerial       <- checkSymNull "serial" rExifSerial
   exifTitle        <- checkSymNull "title" rExifTitle
@@ -1095,8 +1119,8 @@ exifFromRaw config RawExif{..} = flip evalState Set.empty $ do
   exifShutterCount <- evalV (> tooHighShutterCount)
                       (TS.fromText . sformat ("Unlikely shutter count: " % int))
                       rExifShutterCount
-  exifWidth        <- evalV (< 1) (TS.fromText . sformat ("Invalid (Exif) image width " % int)) rExifWidth
-  exifHeight       <- evalV (< 1) (TS.fromText . sformat ("Invalid (Exif) image height" % int)) rExifHeight
+  exifWidth        <- evalV (< 1) (TS.fromText . sformat ("Invalid (Exif) image width " % int)) shownWidth
+  exifHeight       <- evalV (< 1) (TS.fromText . sformat ("Invalid (Exif) image height" % int)) shownHeight
   exifMegapixels   <- evalV (<=0) (TS.fromText . sformat ("Invalid (Exif) megapixels: " % float)) rExifMegapixels
   exifMake         <- checkSymNull "make" rExifMake
   exifLensMake     <- checkSymNull "lensmake" rExifLensMake
