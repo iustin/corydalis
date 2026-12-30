@@ -40,10 +40,12 @@ function load(html = PAGE) {
   dialogs.close = function (this: HTMLDialogElement) {
     this.open = false;
   };
-  setupShortcuts(doc);
+  const notices: string[] = [];
+  setupShortcuts((text, kind) => notices.push(`${kind}: ${text}`), doc);
   return {
     win,
     doc,
+    notices,
     entry: doc.getElementById('entry') as HTMLInputElement,
     filter: doc.getElementById('filter') as HTMLInputElement,
     /** Whether the help is shown. */
@@ -173,5 +175,66 @@ describe('keys that are no shortcuts', () => {
     page.doc.body.addEventListener('keydown', (e) => e.preventDefault());
     page.key('/');
     assert.equal(page.doc.activeElement, page.doc.body);
+  });
+});
+
+describe("the page's own keys", () => {
+  const KEYS = `${PAGE}
+    <nav hidden>
+      <a data-shortcut="b" href="/grid"> As a grid
+      </a>
+      <a data-shortcut="B" href="/folder">The folder</a>
+      <span data-shortcut="v" data-unavailable="No pictures">One by one</span>
+    </nav>
+    <button type="button" data-shortcut="a" title="Flag the picture"
+      >Flag</button>`;
+
+  /** Loads the page, and notes what is clicked in it. */
+  function loadKeys() {
+    const page = load(KEYS);
+    const clicks: string[] = [];
+    page.doc.body.addEventListener('click', (event) => {
+      event.preventDefault();
+      clicks.push((event.target as HTMLElement).dataset.shortcut ?? '');
+    });
+    return { ...page, clicks };
+  }
+
+  it('click their elements', () => {
+    const page = loadKeys();
+    assert.equal(page.key('b'), true);
+    assert.equal(page.key('B', { shiftKey: true }), true);
+    assert.equal(page.key('a'), true);
+    assert.deepEqual(page.clicks, ['b', 'B', 'a']);
+    assert.deepEqual(page.notices, []);
+  });
+
+  it('are text in a field', () => {
+    const page = loadKeys();
+    page.filter.focus();
+    assert.equal(page.key('b'), false);
+    assert.deepEqual(page.clicks, []);
+  });
+
+  it('say why they do nothing', () => {
+    const page = loadKeys();
+    assert.equal(page.key('v'), true);
+    assert.deepEqual(page.clicks, []);
+    assert.deepEqual(page.notices, ['info: No pictures']);
+  });
+
+  it('are in the help if they do something', () => {
+    const page = loadKeys();
+    page.key('?');
+    const texts = (what: string) =>
+      [...page.doc.querySelectorAll(`#${HELP_ID} ${what}`)].map(
+        (element) => element.textContent,
+      );
+    assert.deepEqual(texts('kbd'), ['b', 'B', 'a', '/', '?']);
+    assert.deepEqual(texts('dd').slice(0, 3), [
+      'As a grid',
+      'The folder',
+      'Flag the picture',
+    ]);
   });
 });

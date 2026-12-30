@@ -18,7 +18,14 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // The keyboard shortcuts of all the pages but the viewer's, which has
 // many keys of its own (see js/viewer-app.ts) and shares only the search
 // box's.
+//
+// Two keys are on every page: `/` and `?`. The others are up to the page,
+// and so to the server: an element with a `data-shortcut` is clicked when
+// that key is pressed. It can be a button of the page, or a link that is
+// there only for its key (see src/Handler/PageKeys.hs). One that also has
+// `data-unavailable` does nothing on this page, and says why.
 
+import type { Notify } from './flag-actions.ts';
 import { isBrowserKey, isModifierAlone, isTyping } from './key-events.ts';
 
 /** What a key does on a page. */
@@ -26,6 +33,8 @@ export type Shortcut = {
   key: string;
   /** What the help says that the key does. */
   label: string;
+  /** Why the key does nothing on this page, if it does not. */
+  unavailable?: string;
   run: () => void;
 };
 
@@ -64,7 +73,7 @@ export function setupSearchBoxEscape(doc: Document): void {
   });
 }
 
-/** Makes the help, a list of the shortcuts. */
+/** Makes the help, a list of the shortcuts that do something. */
 function makeHelp(
   doc: Document,
   shortcuts: readonly Shortcut[],
@@ -76,7 +85,10 @@ function makeHelp(
   title.textContent = 'Keyboard shortcuts';
   help.setAttribute('aria-labelledby', title.id);
   const list = doc.createElement('dl');
-  for (const { key, label } of shortcuts) {
+  for (const { key, label, unavailable } of shortcuts) {
+    if (unavailable !== undefined) {
+      continue;
+    }
     const kbd = doc.createElement('kbd');
     kbd.textContent = key;
     const term = doc.createElement('dt');
@@ -99,10 +111,32 @@ function makeHelp(
   return help;
 }
 
+/** The shortcuts that the page's elements have. */
+function elementShortcuts(notify: Notify, doc: Document): Shortcut[] {
+  return [...doc.querySelectorAll<HTMLElement>('[data-shortcut]')].map(
+    (element) => {
+      const { shortcut, unavailable } = element.dataset;
+      return {
+        key: shortcut ?? '',
+        label: element.title || (element.textContent?.trim() ?? ''),
+        unavailable,
+        run: () => {
+          if (unavailable === undefined) {
+            element.click();
+          } else {
+            notify(unavailable, 'info');
+          }
+        },
+      };
+    },
+  );
+}
+
 /** Sets up the shortcuts of a page. */
-export function setupShortcuts(doc: Document = document): void {
+export function setupShortcuts(notify: Notify, doc: Document = document): void {
   let help: HTMLDialogElement | null = null;
   const shortcuts: Shortcut[] = [
+    ...elementShortcuts(notify, doc),
     {
       key: '/',
       label: 'Go to the search box',
