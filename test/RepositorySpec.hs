@@ -75,15 +75,15 @@ genSize = oneof [(,) <$> side <*> side, nearSquare]
       return (width, max 1 (width + longer))
 
 -- | The width and the height of a picture whose aspect ratio is
--- close to one of the named ratios or to the start of the wide ones,
--- within a few percent on either side, with either side as the longer
--- one.
-genSizeNearRatio :: Gen (Int, Int)
-genSizeNearRatio = do
-  (more, less) <- elements [(1, 1), (5, 4), (4, 3), (3, 2), (16, 9), (2, 1)]
+-- close to a border between two values of the aspect ratio, within a
+-- few percent on either side, with either side as the longer one. The
+-- borders are given in thousandths.
+genSizeNearBorder :: Gen (Int, Int)
+genSizeNearBorder = do
+  border <- elements [1100, 1291, 1414, 1633, 1886, 3000]
   short <- choose (100, 6000)
   percent <- choose (96, 104)
-  let long = (short * more * percent) `div` (less * 100)
+  let long = (short * border * percent) `div` (1000 * 100)
   elements [(long, short), (short, long)]
 
 spec :: Spec
@@ -271,43 +271,39 @@ spec = parallel $ do
         aspectOf config 1080 1920 `shouldBe` Just Aspect16x9
         imageAspect (image config [jpeg $ sized 6000 4000 OrientationRightTop])
           `shouldBe` Just Aspect3x2
-      it "is a named ratio for sides that are close to it" $ \config -> do
+      it "is the nearest named ratio for sides that are not exactly one" $ \config -> do
         aspectOf config 4288 2848 `shouldBe` Just Aspect3x2
         aspectOf config 1920 1088 `shouldBe` Just Aspect16x9
         aspectOf config 4592 3448 `shouldBe` Just Aspect4x3
-      it "takes a ratio within a fiftieth of a named one, and no further" $ \config -> do
-        -- 3:2 of a short side of 1000 is 1500, and a fiftieth of it 30.
-        aspectOf config 1530 1000 `shouldBe` Just Aspect3x2
-        aspectOf config 1531 1000 `shouldBe` Just AspectOther
-        aspectOf config 1470 1000 `shouldBe` Just Aspect3x2
-        aspectOf config 1469 1000 `shouldBe` Just AspectOther
-        -- The same with the height as the longer side.
-        aspectOf config 1000 1530 `shouldBe` Just Aspect3x2
-        aspectOf config 1000 1531 `shouldBe` Just AspectOther
-      it "has the same limit of a fiftieth for each named ratio" $ \config -> do
-        -- For each ratio: the last size inside and the first outside,
-        -- above the ratio and below it.
-        let atLimit = [ (Aspect5x4,  (1275, 1000), (1276, 1000))
-                      , (Aspect5x4,  (1225, 1000), (1224, 1000))
-                      , (Aspect4x3,  (4080, 3000), (4081, 3000))
-                      , (Aspect4x3,  (3920, 3000), (3919, 3000))
-                      , (Aspect16x9, (4080, 2250), (4081, 2250))
-                      , (Aspect16x9, (3920, 2250), (3919, 2250))
+        -- 16:10 and 7:5 are no values of their own.
+        aspectOf config 1920 1200 `shouldBe` Just Aspect3x2
+        aspectOf config 1400 1000 `shouldBe` Just Aspect4x3
+      it "changes from a ratio to the next at their geometric middle" $ \config -> do
+        -- For a shorter side of 1000: the last longer side of a ratio
+        -- and the first of the next. The middles are the square roots
+        -- of 5/3, 2, 8/3 and 32/9, times 1000.
+        let borders = [ (1290, Aspect5x4,  1291, Aspect4x3)
+                      , (1414, Aspect4x3,  1415, Aspect3x2)
+                      , (1632, Aspect3x2,  1633, Aspect16x9)
+                      , (1885, Aspect16x9, 1886, AspectWide)
                       ]
-        forM_ atLimit $ \(aspect, (inW, inH), (outW, outH)) -> do
-          aspectOf config inW inH `shouldBe` Just aspect
-          aspectOf config outW outH `shouldBe` Just AspectOther
-        -- Half-way between 4:3 and 3:2.
-        aspectOf config 1415 1000 `shouldBe` Just AspectOther
-      it "is 1:1 for a nearly square picture" $ \config -> do
+        forM_ borders $ \(lastLong, lower, firstLong, upper) -> do
+          aspectOf config lastLong 1000 `shouldBe` Just lower
+          aspectOf config firstLong 1000 `shouldBe` Just upper
+          -- The same with the height as the longer side.
+          aspectOf config 1000 lastLong `shouldBe` Just lower
+          aspectOf config 1000 firstLong `shouldBe` Just upper
+      it "is 1:1 for a nearly square picture, and 5:4 from there on" $ \config -> do
         aspectOf config 1100 1000 `shouldBe` Just Aspect1x1
         aspectOf config 1000 1100 `shouldBe` Just Aspect1x1
-        aspectOf config 1101 1000 `shouldBe` Just AspectOther
-      it "is wide from twice the shorter side on" $ \config -> do
+        aspectOf config 1101 1000 `shouldBe` Just Aspect5x4
+      it "is wide up to three times the shorter side, and ultra-wide from there on" $ \config -> do
         aspectOf config 2000 1000 `shouldBe` Just AspectWide
         aspectOf config 1000 2000 `shouldBe` Just AspectWide
-        aspectOf config 9000 1000 `shouldBe` Just AspectWide
-        aspectOf config 1999 1000 `shouldBe` Just AspectOther
+        aspectOf config 2999 1000 `shouldBe` Just AspectWide
+        aspectOf config 3000 1000 `shouldBe` Just AspectUltraWide
+        aspectOf config 1000 3000 `shouldBe` Just AspectUltraWide
+        aspectOf config 9000 1000 `shouldBe` Just AspectUltraWide
       it "is unknown without a known size" $ \config -> do
         imageAspect (simpleUntrackedImage config "test" "a") `shouldBe` Nothing
         imageAspect (simpleRawImage config) `shouldBe` Nothing
@@ -324,34 +320,39 @@ spec = parallel $ do
           `shouldBe` replicate 3 (Just Aspect3x2)
         aspectCount Aspect3x2 (computeImagesStats [alone, hidden, composite])
           `shouldBe` 3
-      it "is by the exact ratio of the shown sides, for any size and orientation" $ \config ->
-        forAll ((,) <$> oneof [genSize, genSizeNearRatio] <*> arbitraryBoundedEnum) $
+      it "is the nearest ratio in proportion, for any size and orientation" $ \config ->
+        forAll ((,) <$> oneof [genSize, genSizeNearBorder] <*> arbitraryBoundedEnum) $
           \((w, h), o) ->
             let img = image config [jpeg $ sized w h o]
-                ratio :: Rational
-                ratio = toRational (max w h) / toRational (min w h)
-                within part named = abs (ratio - named) <= named * part
+                long = max w h
+                short = min w h
+                ratio :: Double
+                ratio = fromIntegral long / fromIntegral short
+                -- How far the ratio is from a named one in proportion:
+                -- by their logarithms.
+                apart :: (Double, ImageAspect) -> Double
+                apart (named, _) = abs (log ratio - log named)
+                nearest = minimumByEx (comparing apart)
+                            [ (5 / 4, Aspect5x4), (4 / 3, Aspect4x3)
+                            , (3 / 2, Aspect3x2), (16 / 9, Aspect16x9)
+                            , (2, AspectWide) ]
                 expected
-                  | within (1 / 50) (5 / 4)  = Aspect5x4
-                  | within (1 / 50) (4 / 3)  = Aspect4x3
-                  | within (1 / 50) (3 / 2)  = Aspect3x2
-                  | within (1 / 50) (16 / 9) = Aspect16x9
-                  | ratio <= 11 / 10         = Aspect1x1
-                  | ratio >= 2               = AspectWide
-                  | otherwise                = AspectOther
+                  | toRational long <= toRational short * (11 / 10) = Aspect1x1
+                  | long >= 3 * short = AspectUltraWide
+                  | otherwise         = snd nearest
                 aspect = imageAspect img
                 has value = aspect == Just value
             in checkCoverage $
                cover 5 (has Aspect1x1) "1:1" $
-               cover 3 (has Aspect5x4) "5:4" $
-               cover 3 (has Aspect4x3) "4:3" $
-               cover 3 (has Aspect3x2) "3:2" $
-               cover 3 (has Aspect16x9) "16:9" $
+               cover 5 (has Aspect5x4) "5:4" $
+               cover 5 (has Aspect4x3) "4:3" $
+               cover 5 (has Aspect3x2) "3:2" $
+               cover 5 (has Aspect16x9) "16:9" $
                cover 5 (has AspectWide) "wide" $
-               cover 5 (has AspectOther) "other" $
+               cover 5 (has AspectUltraWide) "ultra-wide" $
                aspect === Just expected
       it "is 1:1 exactly for the pictures whose shape is a square" $ \config ->
-        forAll (oneof [genSize, genSizeNearRatio]) $ \(w, h) ->
+        forAll (oneof [genSize, genSizeNearBorder]) $ \(w, h) ->
           let img = image config [jpeg $ sized w h OrientationTopLeft]
           in (imageAspect img == Just Aspect1x1)
                === (imageShape img == Just ShapeSquare)

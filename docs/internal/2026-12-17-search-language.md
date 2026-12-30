@@ -1839,9 +1839,9 @@ in 16:9, or for the wide ones, such as panoramas.
 ### Decision
 
 **A field `aspect` with seven fixed values:** `1:1`, `5:4`, `4:3`,
-`3:2`, `16:9`, `wide` and `other`. It is defined as the shape is, and
-is technical too (part 15). Every picture with a known shown size
-has exactly one of the values (`imageAspect`).
+`3:2`, `16:9`, `wide` and `ultra-wide`. It is defined as the shape
+is, and is technical too (part 15). Every picture with a known shown
+size has exactly one of the values (`imageAspect`).
 
 **The ratio is of the longer side to the shorter side**, whichever
 of them is the width. An upright picture in 2:3 has the value `3:2`.
@@ -1858,19 +1858,35 @@ first (`aspect:2:3`), and is written back with the longer side first.
 most a tenth longer than the shorter side. These are the pictures of
 `shape:square`: the two share one limit (`nearlySquare`).
 
-**The other four ratios take a picture whose own ratio is within a
-fiftieth of theirs.** A camera rounds the sides of a picture to whole
-pixels, and to sizes that its sensor and its file format take: a
-picture in 3:2 can be of 4288 by 2848 pixels. A fiftieth holds such
-sizes, and no size is within a fiftieth of two of the ratios.
+**The values are bands that follow one another without a gap.** A
+picture that is not nearly square has the nearest of the ratios 5:4,
+4:3, 3:2, 16:9 and 2:1, and the last of these is the start of `wide`.
+The nearest is taken in proportion: the border between two ratios is
+their geometric middle, so a picture on the border is as many times
+wider than the one ratio as it is narrower than the other. With the
+longer side given in times the shorter side, the bands are:
 
-**`wide` is any other picture whose longer side is at least twice
-its shorter side**, as a panorama is. `other` is the rest, such as a
-picture in 16:10 or one cropped freely.
+| Value        | From | Up to |
+| ------------ | ---- | ----- |
+| `1:1`        | 1    | 1.1   |
+| `5:4`        | 1.1  | 1.29  |
+| `4:3`        | 1.29 | 1.41  |
+| `3:2`        | 1.41 | 1.63  |
+| `16:9`       | 1.63 | 1.89  |
+| `wide`       | 1.89 | 3     |
+| `ultra-wide` | 3    |       |
+
+A camera rounds the sides of a picture to whole pixels, and to sizes
+that its sensor and its file format take: a picture in 3:2 can be of
+4288 by 2848 pixels. Each ratio is well inside its band, so such
+sizes keep their value.
+
+**`ultra-wide` starts where the longer side is three times the
+shorter side**, as in a panorama of several frames. `wide` is what
+lies between: 2:1, 21:9 and the like.
 
 **The list of the ratios keeps their order**, from the square to the
-wide ones. A row has a note where the name doesn't say what the value
-holds (`1:1`, `wide`, `other`).
+ultra-wide ones. Every row has a note with the limits of its band.
 
 **No missing value, and named only**, as for the shape.
 
@@ -1881,9 +1897,22 @@ holds (`1:1`, `wide`, `other`).
 field of numbers would need a rule for how near a picture must be to
 the number that was asked.
 
-**The nearest of the ratios for every picture**, without `other`.
-Rejected: a picture cropped freely would be listed as 3:2 or 4:3, in
-which it was not made.
+**A narrow band around each ratio, and a value `other` for the
+rest.** This was the first version: a ratio took the pictures within
+a fiftieth of it, and `wide` started at 2:1. Rejected: the bands had
+gaps, so a picture in 16:10 or one cropped a little was `other`, a
+value that says nothing about the picture. With the nearest ratio, a
+picture cropped freely is listed under a ratio in which it was not
+made, and that is the better of the two: a search for `aspect:3:2`
+then finds the pictures that look like it.
+
+**Borders at the middle of the two numbers** (the arithmetic
+middle). Rejected: a ratio is a proportion, and the geometric middle
+is the one that treats both neighbours alike. The two differ by less
+than a hundredth here.
+
+**A wider band for `1:1`** (up to a fifth). Rejected: its limit of a
+tenth is that of `shape:square`, and the two stay one.
 
 **The width to the height**, so that `2:3` and `3:2` are two values.
 Rejected: it doubles the values, and the shape already says which
@@ -1891,8 +1920,8 @@ side is the longer.
 
 **More ratios** (16:10, 7:5, 2:1, 21:9). Left out for now: each is a
 line in `ImageAspect` and in `imageAspect`, and can be added when it
-is asked for. Until then 16:10 and 7:5 are in `other`, and 2:1 and
-21:9 in `wide`.
+is asked for. Until then 16:10 is in `3:2`, 7:5 in `4:3`, and 2:1
+and 21:9 in `wide`.
 
 **Another spelling of a value** (`3x2`, `3-2`), with no colon in it.
 Rejected: a ratio is written with a colon, and the language reads
@@ -1901,11 +1930,11 @@ it.
 ### Consequences
 
 - `aspect:1:1` and `shape:square` find the same pictures.
-- A picture that is not nearly square, not wide and close to none of
-  the four ratios is `other`, also when its ratio is a known one,
-  such as 16:10.
-- The limits are fixed in the code. A picture just outside the
-  fiftieth of a ratio is `other`.
+- A value holds more than the pictures made in its ratio: `3:2` has
+  the pictures in 16:10 too, and every picture cropped to a ratio in
+  its band.
+- The limits are fixed in the code. Adding a ratio moves the borders
+  of its two neighbours.
 - The statistics of a folder have one more set of counts, so the
   repository cache has a new format again.
 

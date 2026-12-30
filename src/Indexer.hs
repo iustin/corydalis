@@ -1679,26 +1679,31 @@ aspectStats (rsPicStats . repoStats -> stats) =
   countedStats [ (a, aspectCount a stats) | a <- [minBound .. maxBound] ]
 
 -- | The rows of the list of the aspect ratios, in the order of the
--- ratios. A row has a note where the name doesn't say what the value
--- holds (@1:1@, @wide@, @other@).
+-- ratios, each with a note on the pictures that the value holds.
 aspectRows :: NameStats ImageAspect -> AtomStats
 aspectRows stats =
   [ (name, name, maybe "" describeAspect aspect, images)
   | (aspect, images) <- Map.toList stats
   , let name = showImageAspect <$> aspect ]
 
--- | What a value of the aspect ratio holds, where its name doesn't
--- say it (see 'Repository.imageAspect').
+-- | The pictures that a value of the aspect ratio holds: the band of
+-- ratios around its name (see 'Repository.imageAspect', which has the
+-- exact borders).
 describeAspect :: ImageAspect -> Text
-describeAspect Aspect1x1   =
+describeAspect Aspect1x1       =
   "square or nearly: one side is at most a tenth longer"
-describeAspect Aspect5x4   = ""
-describeAspect Aspect4x3   = ""
-describeAspect Aspect3x2   = ""
-describeAspect Aspect16x9  = ""
-describeAspect AspectWide  =
-  "the longer side is at least twice the shorter, as in a panorama"
-describeAspect AspectOther = "any other ratio"
+describeAspect Aspect5x4       =
+  "the longer side is 1.1 to 1.29 times the shorter"
+describeAspect Aspect4x3       =
+  "the longer side is 1.29 to 1.41 times the shorter"
+describeAspect Aspect3x2       =
+  "the longer side is 1.41 to 1.63 times the shorter"
+describeAspect Aspect16x9      =
+  "the longer side is 1.63 to 1.89 times the shorter"
+describeAspect AspectWide      =
+  "the longer side is 1.89 to 3 times the shorter"
+describeAspect AspectUltraWide =
+  "the longer side is at least 3 times the shorter, as in a panorama"
 
 -- | Gets role statistics from repository statistics (see
 -- 'roleCount').

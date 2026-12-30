@@ -423,6 +423,7 @@ genSearchFolder name = do
             , sizedFile 1600 900 OrientationTopLeft
             , sizedFile 300 900 OrientationTopLeft
             , sizedFile 800 500 OrientationTopLeft
+            , sizedFile 1000 2400 OrientationTopLeft
             , sizedFile 1000 800 OrientationTopLeft
             , sizedFile 800 600 OrientationTopLeft
             , sizedFile 600 400 OrientationRightTop ]
@@ -1714,8 +1715,10 @@ spec = parallel $ do
       ratiosOf wide `shouldBe` [Aspect3x2]
       ratiosOf tall `shouldBe` [Aspect3x2]
       ratiosOf (sizedImg "s.jpg" "f" 540 500) `shouldBe` [Aspect1x1]
-      ratiosOf (sizedImg "p.jpg" "f" 300 900) `shouldBe` [AspectWide]
-      ratiosOf (sizedImg "o.jpg" "f" 800 500) `shouldBe` [AspectOther]
+      ratiosOf (sizedImg "p.jpg" "f" 300 900) `shouldBe` [AspectUltraWide]
+      ratiosOf (sizedImg "c.jpg" "f" 1000 2400) `shouldBe` [AspectWide]
+      -- 16:10 is no value of its own: the nearest ratio has it.
+      ratiosOf (sizedImg "o.jpg" "f" 800 500) `shouldBe` [Aspect3x2]
       -- The size of its file isn't known.
       ratiosOf blankImg `shouldBe` []
       imageSearchFunction (Not (Aspect Aspect3x2)) wide `shouldBe` False
@@ -2395,18 +2398,21 @@ spec = parallel $ do
         in [ (k, c) | (Just k, _, _, c) <- getAtoms TAspect (testRepo dirs) ] ===
              [ (showImageAspect a, fromIntegral (having a))
              | a <- [minBound .. maxBound], having a > 0 ]
-    it "lists the aspect ratios that pictures have, with a note where the name doesn't say it" $ do
+    it "lists the aspect ratios that pictures have, each with a note on what it holds" $ do
       let repo = testRepo
             [ picDirWith "f" [ sizedImg "a" "f" 600 400, sizedImg "b" "f" 400 600
                              , sizedImg "c" "f" 500 500, sizedImg "d" "f" 900 300
-                             , sizedImg "e" "f" 800 500, mkImg "g" "f" def ] ]
+                             , sizedImg "e" "f" 800 500, sizedImg "h" "f" 500 1100
+                             , mkImg "g" "f" def ] ]
           rows = getAtoms TAspect repo
       [ (key, shown, images) | (key, shown, _, images) <- rows ] `shouldBe`
-        [ (Just "1:1", Just "1:1", 1), (Just "3:2", Just "3:2", 2)
-        , (Just "wide", Just "wide", 1), (Just "other", Just "other", 1) ]
-      -- Only a plain ratio says by its name what it holds.
-      [ key | (Just key, _, note, _) <- rows, Text.null note ]
-        `shouldBe` ["3:2"]
+        [ (Just "1:1", Just "1:1", 1), (Just "3:2", Just "3:2", 3)
+        , (Just "wide", Just "wide", 1)
+        , (Just "ultra-wide", Just "ultra-wide", 1) ]
+      -- No two rows say the same.
+      let notes = [ note | (_, _, note, _) <- rows ]
+      notes `shouldSatisfy` notElem ""
+      length (ordNub notes) `shouldBe` length notes
     it "lists the focal lengths by the classes of lenses, each with its search and note" $ do
       let img n fl35 = mkImg n "f" def { exifFL35mm = fl35, exifFocalLength = Just 10 }
           repo = testRepo [picDirWith "f"

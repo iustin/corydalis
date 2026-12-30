@@ -432,7 +432,7 @@ spec = parallel $ do
       wordsOf (suggested "season:") `shouldBe` ownWords "season"
       wordsOf (suggested "shape:") `shouldBe` ["portrait", "landscape", "square"]
       wordsOf (suggested "aspect:")
-        `shouldBe` ["1:1", "5:4", "4:3", "3:2", "16:9", "wide", "other"]
+        `shouldBe` ["1:1", "5:4", "4:3", "3:2", "16:9", "wide", "ultra-wide"]
       wordsOf (suggested "aspect:1") `shouldBe` ["1:1", "16:9"]
       wordsOf (suggested "role:") `shouldBe` ["plain", "composite", "component"]
       wordsOf (suggested "role:co") `shouldBe` ["composite", "component"]
