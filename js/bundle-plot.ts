@@ -25,6 +25,7 @@ import { showPageNotices } from './notices';
 import { notify } from './notify';
 import { whenReady } from './ready';
 import { setupRescanForms } from './rescan';
+import { setupShortcuts } from './shortcuts';
 import { setupSearchSuggestions } from './suggest';
 import { setupSortableTables } from './tablesort';
 
@@ -35,5 +36,6 @@ whenReady(() => {
 showPageNotices(notify);
 setupRescanForms({ notify });
 setupSearchSuggestions();
+setupShortcuts();
 setupSortableTables();
 setupLiveUpdates(document, { notify });

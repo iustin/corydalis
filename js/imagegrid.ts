@@ -24,6 +24,7 @@ import { showPageNotices } from './notices';
 import { notify } from './notify-toast';
 import { whenReady } from './ready';
 import { setupRescanForms } from './rescan';
+import { setupShortcuts } from './shortcuts';
 import { setupSearchSuggestions } from './suggest';
 
 // Only Bootstrap's toasts, for the notifications (see js/notify-toast.ts):
@@ -31,6 +32,7 @@ import { setupSearchSuggestions } from './suggest';
 showPageNotices(notify);
 setupRescanForms({ notify });
 setupSearchSuggestions();
+setupShortcuts();
 setupLiveUpdates(document, { notify });
 
 whenReady(() => setupImageGrid());

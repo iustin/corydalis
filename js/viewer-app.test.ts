@@ -1004,6 +1004,63 @@ describe('keys', () => {
     assert.equal(v.message(), 'a');
   });
 
+  it('goes to the search entry and back', () => {
+    const v = loaded();
+    const entry = v.byId('entry') as HTMLInputElement;
+    assert.ok(v.key('/'));
+    assert.equal(v.doc.activeElement, entry);
+    assert.equal(v.cory!.state.fullscreen, false);
+    v.key('Escape');
+    assert.notEqual(v.doc.activeElement, entry);
+  });
+
+  it('leaves the emulated full screen to show the search entry', async () => {
+    const v = loaded();
+    v.key('f');
+    assert.ok(v.byId('nav').classList.contains('nav-hidden'));
+    v.key('/');
+    await settle();
+    assert.equal(v.byId('nav').classList.contains('nav-hidden'), false);
+    assert.equal(v.cory!.state.fullscreen, false);
+    assert.ok(v.byId('imageFull').querySelector('.fa-maximize'));
+    assert.equal(v.doc.activeElement, v.byId('entry'));
+  });
+
+  it('goes to the search entry once the browser has left the full screen', async () => {
+    let left = () => {};
+    const v = loaded({
+      fullScreen: {
+        isEnabled: true,
+        isFullscreen: true,
+        exit: () => new Promise((resolve) => (left = resolve)),
+      },
+    });
+    v.cory!.state.fullscreen = true;
+    v.key('/');
+    await settle();
+    // The browser would refuse it the focus.
+    assert.notEqual(v.doc.activeElement, v.byId('entry'));
+    // Typed too early for the search box, but not meant for the viewer.
+    assert.ok(v.key('b'));
+    assert.deepEqual(v.navigations, []);
+    left();
+    await settle();
+    assert.equal(v.doc.activeElement, v.byId('entry'));
+    // The keys work again after the search box.
+    v.key('Escape');
+    v.key('b');
+    assert.equal(v.navigations.length, 1);
+  });
+
+  it('keeps its keys after using the seek bar', () => {
+    const v = loaded({
+      info: viewInfo(image('a'), { next: image('n') }),
+    });
+    v.byId('seekBar').focus();
+    assert.ok(v.key('ArrowRight'));
+    assertLoading(v, 'n');
+  });
+
   it('ignores unknown keys', () => {
     const v = loaded();
     assert.equal(v.key('q'), false);
@@ -1019,6 +1076,7 @@ describe('keys', () => {
     assert.equal(v.modal.toggles, 2);
     v.byId('helpDiv').classList.add('show');
     assert.equal(v.key('r', { ctrlKey: true }), false);
+    assert.equal(v.key('Shift'), false);
     assert.equal(v.modal.hides, 0);
     assert.ok(v.key('ArrowRight'));
     assert.equal(v.modal.hides, 1);

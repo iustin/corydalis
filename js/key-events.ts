@@ -15,7 +15,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 */
 
-// Which key presses are for the page, and which are not.
+// Which key presses are shortcuts of the page, and which are not.
 
 /** A single character that is neither a letter, a digit nor a space. */
 const SIGN = /^[^\p{L}\p{N}\s]$/u;
@@ -44,4 +44,49 @@ export function isBrowserKey(event: KeyboardEvent): boolean {
     return !SIGN.test(event.key);
   }
   return event.ctrlKey;
+}
+
+const MODIFIER_KEYS = [
+  'Shift',
+  'Control',
+  'Alt',
+  'AltGraph',
+  'Meta',
+  'CapsLock',
+  'Fn',
+];
+
+/** Tells whether only a modifier was pressed, maybe on the way to a key. */
+export function isModifierAlone(event: KeyboardEvent): boolean {
+  return MODIFIER_KEYS.includes(event.key);
+}
+
+/** The types of an `<input>` that is not for typing. */
+const INPUTS_WITHOUT_TEXT = [
+  'button',
+  'checkbox',
+  'color',
+  'file',
+  'image',
+  'radio',
+  'range',
+  'reset',
+  'submit',
+];
+
+/**
+ * Tells whether the page's focus is where letters are typed. That
+ * includes a `<select>`, where they choose an option.
+ */
+export function isTyping(doc: Document): boolean {
+  const active = doc.activeElement;
+  switch (active?.tagName) {
+    case 'INPUT':
+      return !INPUTS_WITHOUT_TEXT.includes((active as HTMLInputElement).type);
+    case 'SELECT':
+    case 'TEXTAREA':
+      return true;
+    default:
+      return false;
+  }
 }
