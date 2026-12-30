@@ -63,10 +63,9 @@ controls:
 - `o` (key): open the image information page, whose previous and
   next buttons move through the same pictures as the viewer, and keep
   its search;
-- `D` (key): download the current image;
-- `x`/`n` (keys): [flag](#flagged-images) the image, respectively
+- `a`/`A` (keys): [flag](#flagged-images) the image, respectively
   un-flag it;
-- `b`, `l` and `L` (keys): switch to the image grid, the image list,
+- `b`, `l` and `d` (keys): switch to the image grid, the image list,
   respectively the folders (in the view used last), for the current
   search;
 - `backspace`/`delete`/ `<` (keys): navigate backwards in history
@@ -1020,9 +1019,9 @@ public sites.
 
 Flagging marks an image to come back to it later, for example to edit
 or to download it. An image is flagged with the button on its page, or
-with `x` in the viewer. Flags are personal: several users can flag the
+with `a` in the viewer. Flags are personal: several users can flag the
 same image, and each removes only their own flag (on the image's page,
-with `n` in the viewer, or in the list).
+with `A` in the viewer, or in the list).
 
 The Flagged images page (from the Curate page) lists the images that
 any user flagged, and who did. From there:

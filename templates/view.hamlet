@@ -32,11 +32,6 @@
               Open the image info page.
           <tr>
             <td .keyName>
-              <kbd>D
-            <td .keyDesc>
-              Download the current image.
-          <tr>
-            <td .keyName>
               <kbd>⟵
             <td .keyDesc>
               Go to the previous picture.
@@ -72,6 +67,16 @@
               <kbd>b
             <td .keyDesc>
               Switch to browsing mode.
+          <tr>
+            <td .keyName>
+              <kbd>l
+            <td .keyDesc>
+              Switch to the list of images.
+          <tr>
+            <td .keyName>
+              <kbd>d
+            <td .keyDesc>
+              Switch to the folders (directories).
           <tr>
             <td colspan="2" .keyHeader>
               <b>Folder navigation
@@ -114,12 +119,12 @@
               <b>Image flagging
           <tr>
             <td .keyName>
-              <kbd>x
+              <kbd>a
             <td .keyDesc>
               Flag image for review
           <tr>
             <td .keyName>
-              <kbd>n
+              <kbd>A
             <td .keyDesc>
               Un-flag image
           <tr>
@@ -178,8 +183,6 @@ $# https://webkit.org/blog/5610/more-responsive-tapping-on-ios/.
             <span>
               <span .fa-solid .fa-download>
               Download image
-            <kbd .ms-2>
-              D
         <li>
           <hr .dropdown-divider>
         <li>
@@ -237,7 +240,7 @@ $# https://webkit.org/blog/5610/more-responsive-tapping-on-ios/.
               <span .fa-solid .fa-folder-open>
               Switch to folder list mode
             <kbd .ms-2>
-              L
+              d
     $# image zoom, vs movie play/pause.
     <button type="button" .btn .btn-light .nav-only-image #imageZoom
       title="Zoom image" style="display: #{displayPicElem}">

@@ -466,9 +466,10 @@ test.describe('overlays', () => {
 });
 
 test('download', async ({ page }) => {
+  await page.click('#menuToggle');
   const [d] = await Promise.all([
     page.waitForEvent('download'),
-    page.keyboard.press('D'),
+    page.click('#downloadImage'),
   ]);
   // The extension comes from the MIME type, and varies by platform.
   expect(d.suggestedFilename()).toMatch(/^IMG_0002\.jpe?g$/);
@@ -481,12 +482,12 @@ test('flag and un-flag via the keyboard', async ({ page }) => {
       page.waitForResponse((r) => r.url().includes('/image/flag/')),
       page.keyboard.press(key),
     ]).then(([r]) => r);
-  let r = await flag('x');
+  let r = await flag('a');
   expect(r.request().method()).toBe('PUT');
   expect(r.request().headers()['x-xsrf-token'], 'CSRF token sent').toBeTruthy();
   expect(r.ok()).toBe(true);
   await expect(page.locator('#messageBox')).toHaveText('Image flagged');
-  r = await flag('n');
+  r = await flag('A');
   expect(r.request().method()).toBe('DELETE');
   expect(r.ok()).toBe(true);
   await expect(page.locator('#messageBox')).toHaveText('Image flag removed');
@@ -513,7 +514,7 @@ test.describe('leaving the viewer', () => {
     ['o', `/folder/${FOLDER}/images/IMG_0002`],
     ['b', '/search/images/grid/0'],
     ['l', '/search/images/list'],
-    ['L', '/search/folders/list'],
+    ['d', '/search/folders/list'],
   ]) {
     test(`${key} goes to ${path}`, async ({ page }) => {
       await page.keyboard.press(key);

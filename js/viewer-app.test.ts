@@ -887,7 +887,7 @@ describe('image navigation', () => {
 
   it('goes to other pages', () => {
     const v = loaded();
-    for (const k of ['u', 'b', 'l', 'L', 'o']) {
+    for (const k of ['u', 'b', 'l', 'd', 'o']) {
       v.key(k);
     }
     for (const id of [
@@ -925,7 +925,7 @@ describe('image navigation', () => {
     assertLoading(v, 'p');
   });
 
-  it('downloads the image', () => {
+  it('downloads the image from the menu', () => {
     const v = loaded();
     const got: string[] = [];
     v.win.HTMLAnchorElement.prototype.click = function (
@@ -933,9 +933,8 @@ describe('image navigation', () => {
     ) {
       got.push(`${this.href} ${this.download}`);
     };
-    v.key('D');
     v.click('downloadImage');
-    assert.deepEqual(got, [`${BASE}/bytes/a a`, `${BASE}/bytes/a a`]);
+    assert.deepEqual(got, [`${BASE}/bytes/a a`]);
   });
 });
 
@@ -947,10 +946,10 @@ describe('flagging', () => {
           new Response(JSON.stringify({ text: `done ${method}` })),
       },
     });
-    v.key('x');
+    v.key('a');
     await settle();
     assert.equal(v.message(), 'done PUT');
-    v.key('n');
+    v.key('A');
     await settle();
     assert.equal(v.message(), 'done DELETE');
     assert.deepEqual(
@@ -961,7 +960,7 @@ describe('flagging', () => {
 
   it('shows failures', async () => {
     const v = loaded();
-    v.key('x');
+    v.key('a');
     await settle();
     assert.match(v.message() ?? '', /404|Not Found/);
   });
@@ -1008,6 +1007,8 @@ describe('keys', () => {
   it('ignores unknown keys', () => {
     const v = loaded();
     assert.equal(v.key('q'), false);
+    // What `d` does has nothing to do with a capital letter.
+    assert.equal(v.key('D'), false);
     assert.equal(v.key('q', { altKey: true }), false);
   });
 
