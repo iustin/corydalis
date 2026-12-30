@@ -48,7 +48,8 @@ controls:
 - `f` or up arrow (keys), or tap the image with two fingers: go
   full-screen, if the browser allows it;
 - `r` (key), or tab: go to a random image in the whole library;
-- `u` (key): go back to the folder view;
+- `u` (key): go back to the folder view; `B` and `L` go to the folder
+  too, always as a grid, respectively as a list;
 - `[`/`]` or `page up`/`page down` (keys): go to the previous,
   respectively next, folder;
 - `p` (key): play the current movie (if any);
@@ -91,6 +92,40 @@ choice is remembered by the browser (per browser, not per user).
 
 If you want to understand more how Corydalis looks at pictures, read
 on.
+
+### Keyboard shortcuts
+
+Some of the viewer's keys work on the other pages too. `?` lists those
+of the page you are on. On every page:
+
+- `/`: go to the search box, with its text selected, so that typing
+  replaces the search. `escape` leaves the box again.
+
+On the image grid, the image list, the folders, and the pages of a
+folder and of an image, these keys show the page's search in another
+way (without a search, they show everything):
+
+- `v`: the viewer. It opens at the image of an image's page, at the
+  first image of a folder's page, and otherwise at the first image
+  found;
+- `b`: the image grid;
+- `l`: the image list;
+- `d`: the folders ("directories"), in the view used last.
+
+A search that can only find folders, such as one for an event, has no
+images to show, and the keys for these then say so. On the page of an
+image, as in the viewer, a search that finds no images counts as the
+search for everything.
+
+On a folder's or an image's page, there are also:
+
+- `B` and `L`: the folder as a grid, respectively as a list. They work
+  in the viewer too;
+- `u`: up, from an image to its folder, and from a folder to the
+  folders of the search;
+- `[` and `]`: from a folder to the previous, respectively next, one;
+- `a` and `A`: [flag](#flagged-images) the image, respectively un-flag
+  it, on the overview of an image's page.
 
 ### The folders
 
@@ -1021,9 +1056,9 @@ public sites.
 
 Flagging marks an image to come back to it later, for example to edit
 or to download it. An image is flagged with the button on its page, or
-with `a` in the viewer. Flags are personal: several users can flag the
-same image, and each removes only their own flag (on the image's page,
-with `A` in the viewer, or in the list).
+with `a` there or in the viewer. Flags are personal: several users can
+flag the same image, and each removes only their own flag (on the
+image's page or in the viewer, with `A`, or in the list).
 
 The Flagged images page (from the Curate page) lists the images that
 any user flagged, and who did. From there:
