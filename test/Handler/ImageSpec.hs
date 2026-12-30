@@ -166,9 +166,9 @@ spec = parallel $ withApp $ do
         ]
       login
       checkRouteIsWithParams (ImageR "trip" "h1") [("q", "person=Rudolf")] 200
-      -- The preview and the button.
-      htmlCount "a[href$=/view/trip/h1?q=person%3DRudolf]" 2
-      htmlCount "a[href*=/view/trip/h1]" 2
+      -- The preview, the button and the key.
+      htmlCount "a[href$=/view/trip/h1?q=person%3DRudolf]" 3
+      htmlCount "a[href*=/view/trip/h1]" 3
       -- So do the other views.
       htmlCount "a[href$=/image-metadata/h1?q=person%3DRudolf]" 1
       -- The tab, and the note under the files.
@@ -178,8 +178,8 @@ spec = parallel $ withApp $ do
       -- The links keep the search: those to the viewer, the button to
       -- the previous picture (which the search finds), the link to the
       -- folder, and those to the other views.
-      htmlCount "a[href$=/view/trip/h2?q=person%3DRudolf]" 2
-      htmlCount "a[href*=/view/trip/h2]" 2
+      htmlCount "a[href$=/view/trip/h2?q=person%3DRudolf]" 3
+      htmlCount "a[href*=/view/trip/h2]" 3
       htmlCount ".page-head .btn-group a[href$=/folder/trip/images/h1?q=person%3DRudolf]" 1
       htmlCount ".summary a[href$=/folder/trip?q=person%3DRudolf]" 1
       htmlCount "a[href$=/image-metadata/h2?q=person%3DRudolf]" 1
@@ -190,7 +190,7 @@ spec = parallel $ withApp $ do
       -- had it: here, for Rudolf and for Rudolf again.
       checkRouteIsWithParams (ImageR "trip" "h1")
         [("q", "Person=Rudolf AND (person=Rudolf)")] 200
-      htmlCount "a[href$=/view/trip/h1?q=person%3DRudolf]" 2
+      htmlCount "a[href$=/view/trip/h1?q=person%3DRudolf]" 3
     it "keeps the search for a hidden component of a composite image" $ do
       config <- ctxConfig . appContext <$> getTestYesod
       let dir = compositeFolder config
@@ -199,7 +199,7 @@ spec = parallel $ withApp $ do
       injectImages (toList (pdImages dir))
       login
       checkRouteIsWithParams (ImageR "f" "d_01") [("q", "folder=f")] 200
-      htmlCount "a[href$=/view/f/d_01?q=folder%3Df]" 2
+      htmlCount "a[href$=/view/f/d_01?q=folder%3Df]" 3
       checkRouteIsWithParams (ViewR "f" "d_01") [("q", "folder=f")] 200
     describe "the previous and next buttons" $ do
       -- Ann is in all the pictures but "a2" and "b0". The pictures of
@@ -260,7 +260,7 @@ spec = parallel $ withApp $ do
           checkRouteIsWithParams (ImageR "a" "a3") [("q", search)] 200
           leadTo (Just "/folder/b/images/b1?q")
                  (Just "/folder/a/images/a2?q")
-          htmlCount "a[href$=/view/a/a3?q]" 2
+          htmlCount "a[href$=/view/a/a3?q]" 3
           htmlCount ".summary a[href$=/folder/a?q]" 1
           htmlCount ".toolbar .nav-link[href$=/folder/a/image-metadata/a3?q]" 1
       it "step the same way in the other views, which the tabs lead to with the search" $ do

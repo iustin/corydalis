@@ -485,8 +485,11 @@ imageFlagActions folder image flag =
   toWidget [hamlet|
             <span .image-flag-actions data-flag-url=@{ImageFlagR folder image}>
               $if flag
-                <button .btn .btn-light type=button data-flag=true>Flag
-              <button .btn .btn-light type=button data-flag=false>Un-flag
+                $# With the keys of the viewer (see js/shortcuts.ts). A
+                $# list of images, which has no button to flag them, has
+                $# no keys either: they would be for one of its images.
+                <button .btn .btn-light type=button data-flag=true data-shortcut=a title="Flag the picture">Flag
+              <button .btn .btn-light type=button data-flag=false :flag:data-shortcut=A :flag:title="Un-flag the picture">Un-flag
               |]
 
 imageViewActions :: ShortText -> ImageName -> UrlParams -> Widget

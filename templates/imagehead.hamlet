@@ -32,3 +32,4 @@
       , soft master
 
 ^{viewsToolbar tabs mempty}
+^{pageKeys shortcuts}

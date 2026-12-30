@@ -142,6 +142,32 @@ spec = parallel $ withApp $ do
       checkRouteIsWithParams (FolderR "middle") byEvent 200
       keysAre ["v", "L", "d", "u"]
       mapM_ findsNone ["b", "l"]
+  describe "the keys of an image's page" $ do
+    it "lead to the viewer, to its folder and to its search" $ do
+      addPictures
+      login
+      checkRouteIsWithParams (ImageR "middle" "one") byPerson 200
+      keysAre ["v", "B", "L", "b", "l", "d", "u"]
+      "v" `leadsTo` "/view/middle/one?q=person%3DAnn"
+      "B" `leadsTo` "/folder/middle?q=person%3DAnn"
+      "L" `leadsTo` "/folder/middle/list?q=person%3DAnn"
+      "b" `leadsTo` "/search/images/grid/0?q=person%3DAnn"
+      "l" `leadsTo` "/search/images/list?q=person%3DAnn"
+      "d" `leadsTo` "/search/folders/covers?q=person%3DAnn"
+      "u" `leadsTo` "/folder/middle?q=person%3DAnn"
+    it "go by the search for everything if the search finds no pictures" $ do
+      addPictures
+      login
+      checkRouteIsWithParams (ImageR "middle" "one") byEvent 200
+      keysAre ["v", "B", "L", "b", "l", "d", "u"]
+      "b" `leadsTo` "/search/images/grid/0?q"
+      "l" `leadsTo` "/search/images/list?q"
+    it "flag the image" $ do
+      addPictures
+      login
+      checkRoute $ ImageR "middle" "one"
+      htmlCount "button[data-shortcut=a][data-flag=true]" 1
+      htmlCount "button[data-shortcut=A][data-flag=false]" 1
   describe "a page without a search" $
     it "has no keys of its own" $ do
       addPictures

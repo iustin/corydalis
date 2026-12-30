@@ -415,6 +415,8 @@ appSpec = parallel $ withApp $ do
         liftIO $ do
           html `shouldSatisfy` isInfixOf "data-flag=\"false\""
           isInfixOf "data-flag=\"true\"" html `shouldBe` flag
+          -- In a list, the keys would be for one of its images.
+          isInfixOf "data-shortcut=" html `shouldBe` flag
       it ("is not a form, flag=" ++ show flag) $ do
         (_, html) <- render
         liftIO $ do

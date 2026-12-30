@@ -792,12 +792,13 @@ pageSpec = do
       checkRoute $ FolderListR "trip"
       -- The list of the images of a search (here, the one for all
       -- the pictures, which its links keep), the page of an image (in
-      -- its text and in the path at the top), and the viewer.
+      -- its text, in the path at the top, and with the key that goes
+      -- up; two other keys lead to one view each), and the viewer.
       checkRoute ListImagesR
       htmlCount "table#imagelist a[href$=/folder/trip/list?q]" 6
       checkRoute $ ImageR "trip" "hills/h1"
-      htmlCount "a[href$=/folder/trip/list]" 2
-      htmlCount "a[href$=/folder/trip]" 0
+      htmlCount "a[href$=/folder/trip/list]" 4
+      htmlCount "a[href$=/folder/trip]" 1
       checkRoute $ ImageInfoR "trip" "hills/h1"
       bodyContains "/folder/trip/list?"
       -- The folder's event page.

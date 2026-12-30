@@ -43,6 +43,7 @@ import qualified Data.Text.Short    as TS
 import           Exif
 import           Handler.ExifSources
 import           Handler.List       (counted)
+import           Handler.PageKeys
 import           Handler.Utils
 import           Handler.Widgets
 import           Import
@@ -159,6 +160,16 @@ imageHead view page@ImagePage{..} = do
              , tab ImageMetadata "fa-solid fa-code-compare" "Metadata by file" Nothing
              , tab ImageRecord "fa-solid fa-list" "Record" Nothing
              ]
+      -- The search of the page finds pictures (see 'ipParams').
+      shortcuts = do
+        keyTo "v" "This picture in the viewer"
+          (ViewR folder (imgName img), ipParams)
+        folderGridKey folder ipParams
+        folderListKey folder ipParams
+        gridKey True ipParams
+        listKey True ipParams
+        foldersKey ipParams
+        keyTo "u" "Up to the folder" (folderR folder, ipParams)
   setHtmlTitle $ "image " <> TS.toText folder <> "/" <> TS.toText (unImageName (imgName img))
   $(widgetFile "imagehead")
 
