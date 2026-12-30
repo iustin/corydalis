@@ -41,3 +41,4 @@
       #{counted untracked "untracked file" "untracked files"}
 
 ^{viewsToolbar tabs tools}
+^{pageKeys shortcuts}

@@ -611,6 +611,7 @@ pageSpec = do
         checkRoute $ route "plain"
         bodyContains "This folder has no pictures."
         htmlCount "button.slideshow[disabled]" 1
+        htmlCount "#page-keys [data-shortcut=v][data-unavailable]" 1
         htmlCount "a.slideshow" 0
     it "shows composite images, not their hidden components" $ do
       config <- ctxConfig . appContext <$> getTestYesod

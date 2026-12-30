@@ -113,6 +113,35 @@ spec = parallel $ withApp $ do
       checkRouteIsWithParams SearchViewR byEvent 200
       keysAre ["d"]
       mapM_ findsNone ["b", "l"]
+  describe "the keys of a folder's page" $ do
+    it "lead to its pictures, to its search and to its neighbours" $ do
+      addPictures
+      login
+      checkRouteIsWithParams (FolderDetailsR "middle") byPerson 200
+      keysAre ["v", "B", "L", "b", "l", "d", "u", "[", "]"]
+      "v" `leadsTo` "/view/middle/one?q=person%3DAnn"
+      "B" `leadsTo` "/folder/middle?q=person%3DAnn"
+      "L" `leadsTo` "/folder/middle/list?q=person%3DAnn"
+      "b" `leadsTo` "/search/images/grid/0?q=person%3DAnn"
+      "l" `leadsTo` "/search/images/list?q=person%3DAnn"
+      "d" `leadsTo` "/search/folders/covers?q=person%3DAnn"
+      "u" `leadsTo` "/search/folders/covers?q=person%3DAnn"
+      -- In the view that is shown.
+      htmlCount "#page-keys a[href$=/folder/first/details?q=person%3DAnn]" 1
+      htmlCount "#page-keys a[href$=/folder/last/details?q=person%3DAnn]" 1
+    it "leave out the view that is shown, and a missing neighbour" $ do
+      addPictures
+      login
+      checkRoute $ FolderR "first"
+      keysAre ["v", "L", "b", "l", "d", "u", "]"]
+      checkRoute $ FolderListR "last"
+      keysAre ["v", "B", "b", "l", "d", "u", "["]
+    it "say so if the search can't find pictures, but show the folder's" $ do
+      addPictures
+      login
+      checkRouteIsWithParams (FolderR "middle") byEvent 200
+      keysAre ["v", "L", "d", "u"]
+      mapM_ findsNone ["b", "l"]
   describe "a page without a search" $
     it "has no keys of its own" $ do
       addPictures
