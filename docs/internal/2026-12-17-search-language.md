@@ -1777,8 +1777,14 @@ size.
 its longer side is at most a tenth longer than its shorter side. A
 square is a shape of its own, not a landscape.
 
-**A picture whose shown size isn't known has no shape**, for example
-an image that has only a movie.
+**An image that has only a movie has the shape that the movie plays
+in.** Such an image is shown as a frame of the movie. The size of a
+movie is read with its rotation, so a movie from a phone held upright
+is a portrait. (At first such an image had no shape. The size of a
+movie was known, but not how the movie is turned.)
+
+**An image whose shown size isn't known has no shape**: a file that
+gives no size, or an image without a file to show.
 
 **`no:shape` finds the images that have no shape**, and `has:shape`
 the others. The atom holds a shape or none (`Shape Nothing`), and
@@ -1828,8 +1834,11 @@ and a search for pictures then skips the folders that have none.
 ### Consequences
 
 - The negation of a shape (`-shape:portrait`) also finds what has no
-  shape: an image with only a movie, and a picture of unknown size.
-  `-shape:portrait has:shape` leaves these out.
+  shape. `-shape:portrait has:shape` leaves these out.
+- The image grid and the folder covers take the size of a picture
+  from the same function (`displaySizeForImage`), so they now lay out
+  an image with only a movie by the size of the movie, before its
+  cover loads.
 - The counts are of every image, hidden components included, as in
   all the statistics. So the list of the shapes counts more images
   than the search of a shape shows.
