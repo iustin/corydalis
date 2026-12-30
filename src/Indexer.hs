@@ -816,11 +816,8 @@ symbolDef TShape = SymbolDef
   , sdNamedOnly  = True
   , sdTechnical  = True
   , sdAtoms      = ChoiceAtoms (map showImageShape [minBound .. maxBound])
-                     parseImageShape Shape
-  -- What has no shape is either an image with only a movie or a
-  -- picture of unknown size. The two have nothing in common to search
-  -- for, so the field has no missing value.
-  , sdMissing    = Nothing
+                     parseImageShape (Shape . Just)
+  , sdMissing    = Just (Shape Nothing, "of an unknown shape")
   }
 symbolDef TAspect = SymbolDef
   { sdName       = "aspect"
@@ -834,10 +831,8 @@ symbolDef TAspect = SymbolDef
   , sdNamedOnly  = True
   , sdTechnical  = True
   , sdAtoms      = ChoiceAtoms (map showImageAspect [minBound .. maxBound])
-                     parseImageAspect Aspect
-  -- As for the shape: what has no aspect ratio is an image with only
-  -- a movie, or a picture whose size isn't known.
-  , sdMissing    = Nothing
+                     parseImageAspect (Aspect . Just)
+  , sdMissing    = Just (Aspect Nothing, "with an unknown aspect ratio")
   }
 symbolDef TRole = SymbolDef
   { sdName       = "role"
@@ -1260,11 +1255,11 @@ folderSearchFunction (FlashMode m) =
 folderSearchFunction (Megapixels m) =
   megapixelStatsSearch m . gExifMegapixels . pdExif
 
--- A folder has images of a shape when its count of that shape is
--- above zero. The counts use 'Repository.imageShape', as the search
--- of the pictures does. They include the hidden components, as all
--- statistics do, although a search for pictures doesn't look at
--- those ('searchLooksAt').
+-- A folder has images of a shape, or images without one, when its
+-- count of them is above zero. The counts use
+-- 'Repository.imageShape', as the search of the pictures does. They
+-- include the hidden components, as all statistics do, although a
+-- search for pictures doesn't look at those ('searchLooksAt').
 folderSearchFunction (Shape s) =
   (> 0) . shapeCount s . pdStats
 
@@ -1404,10 +1399,10 @@ imageSearchFunction (Megapixels m) =
   evalMegapixels m . (exifMegapixels >=> megapixelCount) . imgExif
 
 imageSearchFunction (Shape s) =
-  (== Just s) . imageShape
+  (== s) . imageShape
 
 imageSearchFunction (Aspect a) =
-  (== Just a) . imageAspect
+  (== a) . imageAspect
 
 -- The role of the image itself. Which images a search looks at is
 -- not decided here (see 'searchLooksAt'): a search by role is not
@@ -1667,16 +1662,14 @@ statusStats (rsPicStats . repoStats -> stats) =
   countedStats [ (showImageStatus s, statusCount s stats) | s <- [minBound .. maxBound] ]
 
 -- | Gets shape statistics from repository statistics (see
--- 'shapeCount').
+-- 'sShapes'), which count the images without a shape too.
 shapeStats :: Repository -> NameStats ImageShape
-shapeStats (rsPicStats . repoStats -> stats) =
-  countedStats [ (s, shapeCount s stats) | s <- [minBound .. maxBound] ]
+shapeStats = Map.map fromIntegral . sShapes . rsPicStats . repoStats
 
 -- | Gets aspect ratio statistics from repository statistics (see
--- 'aspectCount').
+-- 'sAspects'), which count the images without an aspect ratio too.
 aspectStats :: Repository -> NameStats ImageAspect
-aspectStats (rsPicStats . repoStats -> stats) =
-  countedStats [ (a, aspectCount a stats) | a <- [minBound .. maxBound] ]
+aspectStats = Map.map fromIntegral . sAspects . rsPicStats . repoStats
 
 -- | The rows of the list of the aspect ratios, in the order of the
 -- ratios, each with a note on the pictures that the value holds.
@@ -2092,6 +2085,11 @@ instance AtomValue MediaType where
 
 instance AtomValue ImageStatus where
   valueSearch = ValueIs . showImageStatus
+
+-- | A value that an image may be without: 'Nothing' asks for the
+-- images that have none.
+instance (AtomValue a) => AtomValue (Maybe a) where
+  valueSearch = maybe ValueMissing valueSearch
 
 instance AtomValue ImageShape where
   valueSearch = ValueIs . showImageShape

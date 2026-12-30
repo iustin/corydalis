@@ -123,11 +123,13 @@ data Atom = Country  StrOp
           | FlashMode StrOp
           | Megapixels (NumOp MegapixelQuery)
           -- | Matches the shape that a picture is shown in (see
-          -- 'Repository.imageShape').
-          | Shape ImageShape
+          -- 'Repository.imageShape'), or with 'Nothing' the images
+          -- that have no shape.
+          | Shape (Maybe ImageShape)
           -- | Matches the aspect ratio that a picture is shown in
-          -- (see 'Repository.imageAspect').
-          | Aspect ImageAspect
+          -- (see 'Repository.imageAspect'), or with 'Nothing' the
+          -- images that have none.
+          | Aspect (Maybe ImageAspect)
           -- | Matches the role that an image has with composite
           -- images (see 'Repository.roleName').
           | Role RoleName

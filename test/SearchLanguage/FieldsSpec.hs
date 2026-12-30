@@ -999,24 +999,29 @@ spec = parallel $ do
       "month!=june" `means` Not (Month June)
       "type:movie" `means` Type MediaMovie
       "type:Movie" `means` Type MediaMovie
-      "shape:portrait" `means` Shape ShapePortrait
-      "shape=Landscape" `means` Shape ShapeLandscape
-      "shape!=square" `means` Not (Shape ShapeSquare)
-      "shape:portrait,square" `means` Any [Shape ShapePortrait, Shape ShapeSquare]
+      "shape:portrait" `means` Shape (Just ShapePortrait)
+      "shape=Landscape" `means` Shape (Just ShapeLandscape)
+      "shape!=square" `means` Not (Shape (Just ShapeSquare))
+      "shape:portrait,square" `means` Any [Shape (Just ShapePortrait), Shape (Just ShapeSquare)]
       "role:composite" `means` Role CompositeRole
       "role=Component" `means` Role ComponentRole
       "role:plain" `means` Role PlainRole
       "role!=plain" `means` Not (Role PlainRole)
       "role:composite,component" `means` Any [Role CompositeRole, Role ComponentRole]
       -- A colon inside a value is part of the value.
-      "aspect:3:2" `means` Aspect Aspect3x2
-      "aspect=16:9" `means` Aspect Aspect16x9
-      "aspect!=1:1" `means` Not (Aspect Aspect1x1)
-      "aspect:3:2,4:3" `means` Any [Aspect Aspect3x2, Aspect Aspect4x3]
-      "aspect:Wide" `means` Aspect AspectWide
-      "-aspect:ultra-wide" `means` Not (Aspect AspectUltraWide)
+      "aspect:3:2" `means` Aspect (Just Aspect3x2)
+      "aspect=16:9" `means` Aspect (Just Aspect16x9)
+      "aspect!=1:1" `means` Not (Aspect (Just Aspect1x1))
+      "aspect:3:2,4:3" `means` Any [Aspect (Just Aspect3x2), Aspect (Just Aspect4x3)]
+      "aspect:Wide" `means` Aspect (Just AspectWide)
+      "-aspect:ultra-wide" `means` Not (Aspect (Just AspectUltraWide))
+      -- What has no shape, and what has no aspect ratio.
+      "no:shape" `means` Shape Nothing
+      "has:shape" `means` Not (Shape Nothing)
+      "no:aspect" `means` Aspect Nothing
+      "has:aspect" `means` Not (Aspect Nothing)
       -- The shorter side first is the same ratio.
-      "aspect:2:3" `means` Aspect Aspect3x2
+      "aspect:2:3" `means` Aspect (Just Aspect3x2)
       "MONTH=JUNE" `means` Month June
       -- A letter that has no lower case of its own, but compares as
       -- one that has: the case is that of the text fields.
@@ -1378,8 +1383,6 @@ spec = parallel $ do
       "type:\"movie \"" `misuses` UnreadableValue "type" "movie "
       "shape:round" `misuses` UnreadableValue "shape" "round"
       "shape<square" `misuses` UnfitComparison "shape" Less
-      -- The shape has no missing value.
-      "no:shape" `misuses` UnreadableValue "no" "shape"
       -- Hidden is no role, and the role has no missing value.
       "role:hidden" `misuses` UnreadableValue "role" "hidden"
       "role>plain" `misuses` UnfitComparison "role" Greater
@@ -1391,7 +1394,6 @@ spec = parallel $ do
       "aspect:1.5" `misuses` UnreadableValue "aspect" "1.5"
       "aspect>3:2" `misuses` UnfitComparison "aspect" Greater
       "aspect:3:2..16:9" `misuses` UnfitRange "aspect"
-      "no:aspect" `misuses` UnreadableValue "no" "aspect"
       "is:wide" `misuses` UnreadableValue "is" "wide"
       -- A shape is asked by its field, and is no word of is.
       forM_ [minBound .. maxBound] $ \shape ->

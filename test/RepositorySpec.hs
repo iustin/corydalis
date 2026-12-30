@@ -236,8 +236,8 @@ spec = parallel $ do
                         [jpeg $ sized 400 500 OrientationTopLeft]
             stats = updateStatsWithPic zeroStats cropped
         imageShape cropped `shouldBe` Just ShapePortrait
-        shapeCount ShapePortrait stats `shouldBe` 1
-        shapeCount ShapeLandscape stats `shouldBe` 0
+        shapeCount (Just ShapePortrait) stats `shouldBe` 1
+        shapeCount (Just ShapeLandscape) stats `shouldBe` 0
       it "is unknown without a known size" $ \config -> do
         imageShape (simpleUntrackedImage config "test" "a") `shouldBe` Nothing
         imageShape (simpleRawImage config) `shouldBe` Nothing
@@ -252,7 +252,7 @@ spec = parallel $ do
         map isHiddenComponent [alone, hidden, composite] `shouldBe` [False, True, False]
         map imageShape [alone, hidden, composite]
           `shouldBe` replicate 3 (Just ShapeLandscape)
-        shapeCount ShapeLandscape (computeImagesStats [alone, hidden, composite])
+        shapeCount (Just ShapeLandscape) (computeImagesStats [alone, hidden, composite])
           `shouldBe` 3
     describe "imageAspect" $ do
       let sized w h o = def { exifWidth = Just w, exifHeight = Just h, exifOrientation = o }
@@ -318,7 +318,7 @@ spec = parallel $ do
         map isHiddenComponent [alone, hidden, composite] `shouldBe` [False, True, False]
         map imageAspect [alone, hidden, composite]
           `shouldBe` replicate 3 (Just Aspect3x2)
-        aspectCount Aspect3x2 (computeImagesStats [alone, hidden, composite])
+        aspectCount (Just Aspect3x2) (computeImagesStats [alone, hidden, composite])
           `shouldBe` 3
       it "is the nearest ratio in proportion, for any size and orientation" $ \config ->
         forAll ((,) <$> oneof [genSize, genSizeNearBorder] <*> arbitraryBoundedEnum) $
@@ -462,7 +462,7 @@ spec = parallel $ do
         totalStatsCount stats `shouldBe` 6
         totalStatsSize stats `shouldBe` 100 + 40 + 50 + 20 + 5 + 80 + 7
         sRawSize stats `shouldBe` 150
-      it "counts the images of each shape, and none without one" $ \config -> do
+      it "counts the images of each shape, and those without one" $ \config -> do
         let sized w h = def { exifWidth = Just w, exifHeight = Just h }
             jpegOf name w h =
               mkImage config name "t" Nothing Nothing
@@ -471,15 +471,20 @@ spec = parallel $ do
                         Nothing [] [] Nothing MediaImage def
             stats = foldl' updateStatsWithPic zeroStats
                       [jpegOf "a" 600 400, jpegOf "b" 30 20, jpegOf "c" 400 600, unsized]
-        shapeCount ShapeLandscape stats `shouldBe` 2
-        shapeCount ShapePortrait stats `shouldBe` 1
-        shapeCount ShapeSquare stats `shouldBe` 0
+        shapeCount (Just ShapeLandscape) stats `shouldBe` 2
+        shapeCount (Just ShapePortrait) stats `shouldBe` 1
+        shapeCount (Just ShapeSquare) stats `shouldBe` 0
+        shapeCount Nothing stats `shouldBe` 1
         -- A shape that nothing has is not kept with a count of zero.
-        Map.keys (sShapes stats) `shouldBe` [ShapePortrait, ShapeLandscape]
-        shapeCount ShapeLandscape (sumStats stats stats) `shouldBe` 4
-        shapeCount ShapeSquare (sumStats stats (updateStatsWithPic zeroStats (jpegOf "e" 5 5)))
+        Map.keys (sShapes stats)
+          `shouldBe` [Nothing, Just ShapePortrait, Just ShapeLandscape]
+        Map.keys (sShapes (updateStatsWithPic zeroStats (jpegOf "e" 5 5)))
+          `shouldBe` [Just ShapeSquare]
+        shapeCount (Just ShapeLandscape) (sumStats stats stats) `shouldBe` 4
+        shapeCount Nothing (sumStats stats stats) `shouldBe` 2
+        shapeCount (Just ShapeSquare) (sumStats stats (updateStatsWithPic zeroStats (jpegOf "e" 5 5)))
           `shouldBe` 1
-      it "counts the images of each aspect ratio, and none without one" $ \config -> do
+      it "counts the images of each aspect ratio, and those without one" $ \config -> do
         let sized w h = def { exifWidth = Just w, exifHeight = Just h }
             jpegOf name w h =
               mkImage config name "t" Nothing Nothing
@@ -488,13 +493,18 @@ spec = parallel $ do
                         Nothing [] [] Nothing MediaImage def
             stats = foldl' updateStatsWithPic zeroStats
                       [jpegOf "a" 600 400, jpegOf "b" 30 20, jpegOf "c" 400 300, unsized]
-        aspectCount Aspect3x2 stats `shouldBe` 2
-        aspectCount Aspect4x3 stats `shouldBe` 1
-        aspectCount Aspect1x1 stats `shouldBe` 0
+        aspectCount (Just Aspect3x2) stats `shouldBe` 2
+        aspectCount (Just Aspect4x3) stats `shouldBe` 1
+        aspectCount (Just Aspect1x1) stats `shouldBe` 0
+        aspectCount Nothing stats `shouldBe` 1
         -- A ratio that nothing has is not kept with a count of zero.
-        Map.keys (sAspects stats) `shouldBe` [Aspect4x3, Aspect3x2]
-        aspectCount Aspect3x2 (sumStats stats stats) `shouldBe` 4
-        aspectCount Aspect1x1 (sumStats stats (updateStatsWithPic zeroStats (jpegOf "e" 5 5)))
+        Map.keys (sAspects stats)
+          `shouldBe` [Nothing, Just Aspect4x3, Just Aspect3x2]
+        Map.keys (sAspects (updateStatsWithPic zeroStats (jpegOf "e" 5 5)))
+          `shouldBe` [Just Aspect1x1]
+        aspectCount (Just Aspect3x2) (sumStats stats stats) `shouldBe` 4
+        aspectCount Nothing (sumStats stats stats) `shouldBe` 2
+        aspectCount (Just Aspect1x1) (sumStats stats (updateStatsWithPic zeroStats (jpegOf "e" 5 5)))
           `shouldBe` 1
       it "sums two stats structures" $ \_ -> do
         let a = zeroStats { sRaw = 1, sRawSize = 10 }
