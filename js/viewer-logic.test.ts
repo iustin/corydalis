@@ -139,6 +139,7 @@ function viewInfo(): ViewInfo {
     yearurl: '/y',
     folder: 'f',
     folderurl: '/f',
+    folderviews: { grid: '/fg', list: '/ft' },
     folderlist: '/fl',
     image: 'a',
     imageurl: '/a',

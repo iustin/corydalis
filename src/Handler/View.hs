@@ -158,6 +158,11 @@ data ViewInfo = ViewInfo
   , viYearUrl    :: Text
   , viFolder     :: ShortText
   , viFldUrl     :: Text
+  , viFldGrid    :: Text
+    -- ^ The folder, as a grid of its pictures, whatever view of a
+    -- folder was shown last (as opposed to 'viFldUrl').
+  , viFldTable   :: Text
+    -- ^ The folder, as a list of its pictures.
   , viFldList    :: Text
   , viImage      :: ImageName
   , viImgUrl     :: Text
@@ -184,6 +189,8 @@ instance ToJSON ViewInfo where
            , "yearurl"      .= viYearUrl
            , "folder"       .= viFolder
            , "folderurl"    .= viFldUrl
+           , "folderviews"  .= object [ "grid" .= viFldGrid
+                                      , "list" .= viFldTable ]
            , "folderlist"   .= viFldList
            , "image"        .= viImage
            , "imageurl"     .= viImgUrl
@@ -333,6 +340,7 @@ viewInfoForImage params (images, folders) folder iname = do
   return $
     ViewInfo y (render yurl [])
       folder (render (folderR folder) params)
+      (render (FolderR folder) params) (render (FolderListR folder) params)
       (render foldersR params)
       (imgName img) (render (ImageR folder (imgName img)) params)
       (mk nbFirst) (mk <$> nbPrevFolder) (mk <$> nbPrev) (mk img)

@@ -1342,6 +1342,12 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
       case 'l':
         triggerListMode();
         break;
+      case 'B':
+        navigate(cory.info.folderviews.grid);
+        break;
+      case 'L':
+        navigate(cory.info.folderviews.list);
+        break;
       case 'z':
         toggleZoomFit();
         break;

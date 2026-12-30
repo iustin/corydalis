@@ -87,6 +87,13 @@
               Go to the parent folder, exiting the viewer.
           <tr>
             <td .keyName>
+              <kbd>B
+              /
+              <kbd>L
+            <td .keyDesc>
+              The same, with the folder as a grid, respectively as a list.
+          <tr>
+            <td .keyName>
               <kbd>[
               /
               <kbd>PgUp
