@@ -41,10 +41,11 @@ import           Handler.List         (FolderInfo (..), counted,
                                        countedPictures, fiIsEvent,
                                        fiUntracked, folderInfo,
                                        folderOwnUntracked)
+import           Handler.PageKeys
 import           Handler.Utils
 import           Handler.Widgets
 import           Import
-import           Indexer              (Atom, Symbol (..),
+import           Indexer              (Atom, Symbol (..), atomFindsFiles,
                                        folderSearchFunction)
 import           Repository
 import           Repository.Build     (folderHint)
@@ -118,6 +119,8 @@ data FolderPage = FolderPage
     -- ^ The search that the request came with, which the page's tabs,
     -- its previous and next buttons, and the links of its pictures (to
     -- the viewer and to their pages) keep.
+  , pgAtom      :: !Atom
+    -- ^ The same search, read.
   , pgInfo      :: !FolderInfo
   , pgImages    :: ![Image]
     -- ^ All the images of the folder, in the viewer's order.
@@ -166,6 +169,7 @@ folderPage name = do
     , pgNext      = after
     , pgConfig    = config
     , pgParams    = params
+    , pgAtom      = atom
     , pgInfo      = folderInfo atom dir
     , pgImages    = images
     , pgSubs      = [ SubFolder sub position subImages
@@ -279,7 +283,29 @@ folderHead view page@FolderPage{..} = do
                    else Nothing
              ]
       tools = folderTools view page
+      shortcuts = folderKeys view page
   $(widgetFile "folderhead")
+
+-- | The keys of a folder's page: to the folder's own views, to those of
+-- the search, and to the folders before and after it.
+folderKeys :: FolderView -> FolderPage -> Widget
+folderKeys view page@FolderPage{..} = do
+  foldersR <- handlerToWidget getFoldersRoute
+  let findsPictures = atomFindsFiles pgAtom
+      neighbour key label folder =
+        keyTo key label (folderViewRoute view folder, pgParams)
+  let slideshow = "The pictures of the folder, one by one"
+  case pgShown page of
+    img:_ -> keyTo "v" slideshow (ViewR pgName (imgName img), pgParams)
+    []    -> noKey "v" slideshow "This folder has no pictures"
+  when (view /= FolderGrid) $ folderGridKey pgName pgParams
+  when (view /= FolderList) $ folderListKey pgName pgParams
+  gridKey findsPictures pgParams
+  listKey findsPictures pgParams
+  foldersKey pgParams
+  keyTo "u" "Up to the folders of the search" (foldersR, pgParams)
+  forM_ pgPrev $ neighbour "[" "The previous folder"
+  forM_ pgNext $ neighbour "]" "The next folder"
 
 -- | The tools of a folder's page: a menu jumping to a sub-folder, in
 -- the views of the pictures, and the link showing the pictures one by
