@@ -1672,31 +1672,32 @@ aspectStats :: Repository -> NameStats ImageAspect
 aspectStats = Map.map fromIntegral . sAspects . rsPicStats . repoStats
 
 -- | The rows of the list of the aspect ratios, in the order of the
--- ratios, each with a note on the pictures that the value holds.
+-- ratios, each with a note on what makes pictures of that ratio.
 aspectRows :: NameStats ImageAspect -> AtomStats
 aspectRows stats =
   [ (name, name, maybe "" describeAspect aspect, images)
   | (aspect, images) <- Map.toList stats
   , let name = showImageAspect <$> aspect ]
 
--- | The pictures that a value of the aspect ratio holds: the band of
--- ratios around its name (see 'Repository.imageAspect', which has the
--- exact borders).
+-- | What makes pictures of an aspect ratio: the cameras, the films
+-- and the prints of that ratio. The note says what such a picture
+-- looks like, not where the value ends: 'Repository.imageAspect' has
+-- the limits of each value.
 describeAspect :: ImageAspect -> Text
 describeAspect Aspect1x1       =
-  "square or nearly: one side is at most a tenth longer"
+  "square or nearly, as a square crop"
 describeAspect Aspect5x4       =
-  "the longer side is 1.1 to 1.29 times the shorter"
+  "large format film, 8×10 prints"
 describeAspect Aspect4x3       =
-  "the longer side is 1.29 to 1.41 times the shorter"
+  "Four Thirds, phones, compact cameras, digital medium format"
 describeAspect Aspect3x2       =
-  "the longer side is 1.41 to 1.63 times the shorter"
+  "full frame and APS-C cameras, 35 mm film"
 describeAspect Aspect16x9      =
-  "the longer side is 1.63 to 1.89 times the shorter"
+  "video frames, widescreen"
 describeAspect AspectWide      =
-  "the longer side is 1.89 to 3 times the shorter"
+  "wider than 16:9: cinema formats, cropped panoramas"
 describeAspect AspectUltraWide =
-  "the longer side is at least 3 times the shorter, as in a panorama"
+  "3:1 and wider: stitched panoramas"
 
 -- | Gets role statistics from repository statistics (see
 -- 'roleCount').

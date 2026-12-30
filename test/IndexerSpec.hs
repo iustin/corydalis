@@ -2438,35 +2438,21 @@ spec = parallel $ do
         , (Just "1:1", Just "1:1", 1), (Just "3:2", Just "3:2", 3)
         , (Just "wide", Just "wide", 1)
         , (Just "ultra-wide", Just "ultra-wide", 1) ]
-    it "says in the note of each aspect ratio the limits that the ratio has" $ do
+    it "says in the note of each aspect ratio what makes such pictures" $ do
       -- One picture of each ratio, so that the list has every row.
       let sizes = [ (500, 500), (500, 600), (600, 800), (400, 600)
                   , (900, 1600), (500, 1100), (300, 900) ]
           repo = testRepo
             [ picDirWith "f" [ sizedImg (tshow width <> "x" <> tshow height) "f" width height
                              | (width, height) <- sizes ] ]
-          rows = [ (key, note) | (Just key, _, note, _) <- getAtoms TAspect repo ]
-          -- The numbers that a note has, in thousandths.
-          limits :: Text -> [Int]
-          limits note = [ round (number * 1000)
-                        | Just number <- map readMay (words note) :: [Maybe Double] ]
-          -- The ratio of a picture whose longer side is that many
-          -- thousandths of its shorter side.
-          ratioOf long = showImageAspect <$> imageAspect (sizedImg "x" "f" long 1000)
-      map fst rows `shouldBe` map showImageAspect [minBound .. maxBound]
-      -- The notes give the limits to the hundredth. A picture a
-      -- hundredth inside a limit has the ratio, and one a hundredth
-      -- outside has another.
-      forM_ rows $ \(key, note) ->
-        case limits note of
-          [from, upTo] -> do
-            map ratioOf [from + 10, upTo - 10] `shouldBe` [Just key, Just key]
-            map ratioOf [from - 10, upTo + 10] `shouldSatisfy` notElem (Just key)
-          [from] -> do
-            (key, ratioOf (from + 10)) `shouldBe` ("ultra-wide", Just key)
-            ratioOf (from - 10) `shouldNotBe` Just key
-          -- The square is described in words.
-          other -> (key, other) `shouldBe` ("1:1", [])
+      [ (key, note) | (Just key, _, note, _) <- getAtoms TAspect repo ] `shouldBe`
+        [ ("1:1", "square or nearly, as a square crop")
+        , ("5:4", "large format film, 8×10 prints")
+        , ("4:3", "Four Thirds, phones, compact cameras, digital medium format")
+        , ("3:2", "full frame and APS-C cameras, 35 mm film")
+        , ("16:9", "video frames, widescreen")
+        , ("wide", "wider than 16:9: cinema formats, cropped panoramas")
+        , ("ultra-wide", "3:1 and wider: stitched panoramas") ]
     it "lists the focal lengths by the classes of lenses, each with its search and note" $ do
       let img n fl35 = mkImg n "f" def { exifFL35mm = fl35, exifFocalLength = Just 10 }
           repo = testRepo [picDirWith "f"

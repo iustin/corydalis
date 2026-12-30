@@ -236,7 +236,7 @@ spec = parallel $ withApp $ do
                  ++ search ++ "]") 2
     htmlAllContain "#itemlist td[data-sort=1] span.text-muted" "square or nearly"
     htmlAllContain "#itemlist td[data-sort=3] span.text-muted" "panorama"
-    htmlAllContain "#itemlist td[data-sort=2] span.text-muted" "1.41 to 1.63"
+    htmlAllContain "#itemlist td[data-sort=2] span.text-muted" "full frame"
   it "lists the roles in their order, each with its search and note" $ do
     config <- ctxConfig . appContext <$> getTestYesod
     let dir = compositeFolder config

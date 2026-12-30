@@ -1903,7 +1903,11 @@ shorter side**, as in a panorama of several frames. `wide` is what
 lies between: 2:1, 21:9 and the like.
 
 **The list of the ratios keeps their order**, from the square to the
-ultra-wide ones. Every row has a note with the limits of its band.
+ultra-wide ones. Every row has a note on what makes pictures of that
+ratio: the cameras, the films and the prints, such as "full frame
+and APS-C cameras, 35 mm film" for `3:2`. The note is there to say
+what such a picture looks like. It does not give the limits of the
+band, which are in the manual.
 
 **`no:aspect` finds the images that have no aspect ratio, and the
 field has to be named**, both as for the shape. An image has no
@@ -1929,6 +1933,12 @@ then finds the pictures that look like it.
 middle). Rejected: a ratio is a proportion, and the geometric middle
 is the one that treats both neighbours alike. The two differ by less
 than a hundredth here.
+
+**A note with the limits of each band** in the list ("the longer
+side is 1.41 to 1.63 times the shorter"). This was the first version
+of the notes. Rejected: the numbers say nothing of what the pictures
+look like, and where a band ends matters little to someone who reads
+the list.
 
 **A wider band for `1:1`** (up to a fifth). Rejected: its limit of a
 tenth is that of `shape:square`, and the two stay one.
