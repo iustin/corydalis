@@ -32,7 +32,7 @@ import { setupSearchSuggestions } from './suggest';
 showPageNotices(notify);
 setupRescanForms({ notify });
 setupSearchSuggestions();
-setupShortcuts();
+setupShortcuts(notify);
 setupLiveUpdates(document, { notify });
 
 whenReady(() => setupImageGrid());

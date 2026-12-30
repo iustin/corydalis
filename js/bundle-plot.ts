@@ -36,6 +36,6 @@ whenReady(() => {
 showPageNotices(notify);
 setupRescanForms({ notify });
 setupSearchSuggestions();
-setupShortcuts();
+setupShortcuts(notify);
 setupSortableTables();
 setupLiveUpdates(document, { notify });

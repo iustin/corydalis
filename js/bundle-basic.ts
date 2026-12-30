@@ -32,7 +32,7 @@ import { setupSortableTables } from './tablesort';
 showPageNotices(notify);
 setupRescanForms({ notify });
 setupSearchSuggestions();
-setupShortcuts();
+setupShortcuts(notify);
 setupFlagActions(notify);
 // The tables first: the folders list marks the rows that its table is
 // to leave out and tells it so with an event, which the table should
