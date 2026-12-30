@@ -79,6 +79,42 @@
               Switch to the folders (directories).
           <tr>
             <td colspan="2" .keyHeader>
+              <b>Zoom
+          <tr>
+            <td .keyName>
+              <kbd>+
+              /
+              <kbd>-
+            <td .keyDesc>
+              Zoom in, respectively out.
+          <tr>
+            <td .keyName>
+              <kbd>0
+            <td .keyDesc>
+              Fit the picture to the screen.
+          <tr>
+            <td .keyName>
+              <kbd>1
+              /
+              <kbd>2
+              /
+              <kbd>3
+              /
+              <kbd>4
+            <td .keyDesc>
+              Zoom to 100%, 200%, 300% or 400% of the actual size.
+          <tr>
+            <td .keyName>
+              <kbd>z
+            <td .keyDesc>
+              Switch between fitting the picture to the screen and its actual size.
+          <tr>
+            <td .keyName>
+              <kbd>Alt</kbd> + <kbd>⟵ ⟶ ↑ ↓
+            <td .keyDesc>
+              Move the zoomed picture; with <kbd>Shift</kbd> too, in larger steps.
+          <tr>
+            <td colspan="2" .keyHeader>
               <b>Folder navigation
           <tr>
             <td .keyName>
@@ -111,6 +147,8 @@
               <b>Browser history navigation
           <tr>
             <td .keyName>
+              <kbd>Backspace
+              /
               <kbd>Delete
             <td .keyDesc>
               Go back in the browsing history.
@@ -137,6 +175,23 @@
           <tr>
             <td colspan="2" .keyHeader>
               <b>Miscellaneous
+          <tr>
+            <td .keyName>
+              <kbd>f
+              /
+              <kbd>↑
+            <td .keyDesc>
+              Enter or leave the full screen mode
+          <tr>
+            <td .keyName>
+              <kbd>i
+            <td .keyDesc>
+              Show or hide the information about the picture
+          <tr>
+            <td .keyName>
+              <kbd>p
+            <td .keyDesc>
+              Play or pause the movie
           <tr>
             <td .keyName>
               <kbd>/
