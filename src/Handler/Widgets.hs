@@ -39,7 +39,6 @@ import           Handler.FolderGroups (showDayRange)
 import           Handler.Utils
 import           Import
 import           Indexer
-import           Pics
 import           Repository
 import           Repository.Build    (folderCoverOrder)
 import           Stats               (DateRange)

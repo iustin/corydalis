@@ -46,6 +46,7 @@ module Repository
   , compositeComponents
   , isHiddenComponent
   , displaySizeForImage
+  , bestMovie
   , imageShape
   , imageAspect
   , Image(..)
@@ -470,6 +471,14 @@ fileToView img =
   case imgJpegPath img of
     f:_ -> Just f
     []  -> imgRawPath img
+
+-- | The movie that is played for an image: its first processed movie,
+-- else its master movie.
+bestMovie :: Image -> Maybe File
+bestMovie img =
+  case imgMovs img of
+    m:_ -> Just m
+    _   -> imgMasterMov img
 
 -- | The shape of an image as browsing shows it, from its shown size
 -- ('displaySizeForImage'): a square, a landscape (wider than tall)
