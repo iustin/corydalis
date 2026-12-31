@@ -64,6 +64,7 @@ import qualified Network.Wai                               as Wai
 import           Network.Wai.Handler.Warp                  (Settings,
                                                             defaultSettings,
                                                             defaultShouldDisplayException,
+                                                            pauseTimeout,
                                                             runSettings,
                                                             runSettingsSocket,
                                                             setHost,
@@ -273,6 +274,7 @@ makeApplication foundation = do
 -- makes browsers only use HTTPS for the site.
 appMiddlewares :: AppSettings -> Middleware
 appMiddlewares settings =
+  pauseRequestTimeout .
   addHeaders ([ ("Content-Security-Policy", contentSecurityPolicy)
               , ("X-Content-Type-Options", "nosniff")
               , ("Referrer-Policy", "same-origin")
@@ -281,6 +283,24 @@ appMiddlewares settings =
               | appStrictTransportSecurity settings ]) .
   defaultCacheControl .
   defaultMiddlewaresNoLogging
+
+-- | Lets a request take longer than the server's timeout (30 s), as long
+-- as data keeps moving on its connection.
+--
+-- This is only needed for HTTP/2, and does nothing for HTTP/1.1, where
+-- Warp already does so: the http2 library before 5.4.8 stops a request
+-- that takes longer than the timeout, however well its response flows,
+-- such as a movie sent over a slow connection. The timeout for a
+-- connection on which nothing moves is another one, and still holds.
+-- There is no test for this, as Warp gives no way to see whether the
+-- timeout is paused, other than to wait for it.
+--
+-- The timeout is paused again before the response is sent, as reading the
+-- body of the request resumes it.
+pauseRequestTimeout :: Middleware
+pauseRequestTimeout app req sendResp = do
+  pauseTimeout req
+  app req $ \res -> pauseTimeout req >> sendResp res
 
 -- | Ensures that responses without an explicit caching policy are
 -- neither stored by shared caches nor reused without revalidation.

@@ -47,7 +47,6 @@ import qualified Data.List.NonEmpty           as NonEmpty
 import qualified Data.Text                    as Text
 import           Database.Esqueleto.Legacy    ((?.), (^.))
 import qualified Database.Esqueleto.Legacy    as E
-import           Network.Wai.Handler.Warp     (pauseTimeout)
 import           System.Log.FastLogger        (toLogStr)
 
 import           Handler.List                 (counted)
@@ -241,10 +240,6 @@ postFlaggedArchiveR scope = do
   addHeader "Content-Disposition" "attachment; filename=\"flagged-images.zip\""
   -- Without it, nginx would write a large download to a temporary file.
   addHeader "X-Accel-Buffering" "no"
-  -- The http2 library before 5.4.8 ends a reply that takes longer than
-  -- the server's timeout (30 s), however well it flows. The timeout for
-  -- a browser that takes no more data is another one, and still holds.
-  waiRequest >>= liftIO . pauseTimeout
   respondSource "application/zip" $ do
     (archiveSource entries `catchC` broken) .| mapC (Chunk . byteString)
     writeIORef endLogged True
