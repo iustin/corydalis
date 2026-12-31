@@ -38,6 +38,20 @@ export type Shortcut = {
   run: () => void;
 };
 
+/** A help dialog: the parts of Bootstrap's Modal that the pages use. */
+export type HelpModal = {
+  toggle(): void;
+  hide(): void;
+};
+
+/** What the shortcuts need from the page's script. */
+export type ShortcutDeps = {
+  /** Says why a key does nothing. */
+  notify: Notify;
+  /** Creates the help dialog (Bootstrap's Modal) for the help element. */
+  helpModal: (element: HTMLElement) => HelpModal;
+};
+
 /** The id of the help, which is made when it is first shown. */
 export const HELP_ID = 'shortcut-help';
 
@@ -78,40 +92,44 @@ export function setupSearchBoxEscape(doc: Document): void {
   });
 }
 
+/** The help's dialog, as the viewer's in templates/view.hamlet. */
+const HELP_HTML = `
+  <div class="modal-dialog modal-dialog-centered modal-dialog-scrollable">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h1 class="modal-title" id="${HELP_ID}-title">Keyboard shortcuts</h1>
+        <button type="button" class="btn-close" data-bs-dismiss="modal"
+          aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <table width="100%"><tbody></tbody></table>
+      </div>
+    </div>
+  </div>`;
+
 /** Makes the help, a list of the shortcuts that do something. */
-function makeHelp(
-  doc: Document,
-  shortcuts: readonly Shortcut[],
-): HTMLDialogElement {
-  const help = doc.createElement('dialog');
+function makeHelp(doc: Document, shortcuts: readonly Shortcut[]): HTMLElement {
+  const help = doc.createElement('div');
   help.id = HELP_ID;
-  const title = doc.createElement('h1');
-  title.id = `${HELP_ID}-title`;
-  title.textContent = 'Keyboard shortcuts';
-  help.setAttribute('aria-labelledby', title.id);
-  const list = doc.createElement('dl');
+  help.className = 'modal';
+  help.tabIndex = -1;
+  help.setAttribute('aria-labelledby', `${HELP_ID}-title`);
+  help.innerHTML = HELP_HTML;
+  const rows = help.querySelector('tbody')!;
   for (const { key, label, unavailable } of shortcuts) {
     if (unavailable !== undefined) {
       continue;
     }
+    const row = rows.insertRow();
+    const name = row.insertCell();
+    name.className = 'keyName';
     const kbd = doc.createElement('kbd');
     kbd.textContent = key;
-    const term = doc.createElement('dt');
-    term.append(kbd);
-    const description = doc.createElement('dd');
+    name.append(kbd);
+    const description = row.insertCell();
+    description.className = 'keyDesc';
     description.textContent = label;
-    list.append(term, description);
   }
-  const hint = doc.createElement('p');
-  hint.textContent = 'Any key closes this list.';
-  help.append(title, list, hint);
-  // A click on the backdrop has the dialog itself as its target, as does
-  // one on its padding.
-  help.addEventListener('click', (event) => {
-    if (event.target === help) {
-      help.close();
-    }
-  });
   doc.body.append(help);
   return help;
 }
@@ -138,8 +156,12 @@ function elementShortcuts(notify: Notify, doc: Document): Shortcut[] {
 }
 
 /** Sets up the shortcuts of a page. */
-export function setupShortcuts(notify: Notify, doc: Document = document): void {
-  let help: HTMLDialogElement | null = null;
+export function setupShortcuts(
+  { notify, helpModal }: ShortcutDeps,
+  doc: Document = document,
+): void {
+  let help: HTMLElement | null = null;
+  let modal: HelpModal | null = null;
   const shortcuts: Shortcut[] = [
     ...elementShortcuts(notify, doc),
     {
@@ -152,7 +174,8 @@ export function setupShortcuts(notify: Notify, doc: Document = document): void {
       label: 'Show this list',
       run: () => {
         help ??= makeHelp(doc, shortcuts);
-        help.showModal();
+        modal ??= helpModal(help);
+        modal.toggle();
       },
     },
   ];
@@ -168,8 +191,8 @@ export function setupShortcuts(notify: Notify, doc: Document = document): void {
     ) {
       return;
     }
-    if (help?.open) {
-      help.close();
+    if (help?.classList.contains('show')) {
+      modal?.hide();
       event.preventDefault();
       return;
     }

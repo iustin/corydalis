@@ -1372,39 +1372,3 @@ a.folder-tile:hover .tile-name {
     font-size: 0.875em;
     color: var(--bs-secondary-color);
 }
-
-/* The list of the keyboard shortcuts, made by js/shortcuts.ts. */
-#shortcut-help {
-    max-width: min(36rem, calc(100vw - 2rem));
-    padding: 1.25rem 1.5rem;
-    color: var(--bs-body-color);
-    background-color: var(--bs-body-bg);
-    border: 1px solid var(--bs-border-color);
-    border-radius: var(--bs-border-radius-lg);
-    box-shadow: var(--bs-box-shadow);
-}
-
-#shortcut-help::backdrop {
-    background-color: rgb(0 0 0 / 50%);
-}
-
-#shortcut-help h1 {
-    font-size: 1.25rem;
-}
-
-#shortcut-help dl {
-    display: grid;
-    grid-template-columns: auto 1fr;
-    gap: 0.5rem 1rem;
-    align-items: baseline;
-}
-
-#shortcut-help dt,
-#shortcut-help dd {
-    margin: 0;
-}
-
-#shortcut-help p {
-    margin: 0;
-    color: var(--bs-secondary-color);
-}

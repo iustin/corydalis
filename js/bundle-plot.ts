@@ -19,6 +19,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // and sortable tables.
 import * as Plotly from 'plotly.js-cartesian-dist';
 import 'bootstrap';
+import { Modal } from 'bootstrap';
 import { pageTheming, showPageCharts } from './charts';
 import { setupLiveUpdates } from './live-update';
 import { showPageNotices } from './notices';
@@ -36,6 +37,6 @@ whenReady(() => {
 showPageNotices(notify);
 setupRescanForms({ notify });
 setupSearchSuggestions();
-setupShortcuts(notify);
+setupShortcuts({ notify, helpModal: (element) => new Modal(element) });
 setupSortableTables();
 setupLiveUpdates(document, { notify });

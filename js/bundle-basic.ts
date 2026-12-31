@@ -17,6 +17,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // PageBasic bundle: most pages, including those with sortable tables.
 import 'bootstrap';
+import { Modal } from 'bootstrap';
 import { setupEventDraft } from './event-draft';
 import { setupFlagActions } from './flag-actions';
 import { setupFolderPage } from './folder';
@@ -32,7 +33,7 @@ import { setupSortableTables } from './tablesort';
 showPageNotices(notify);
 setupRescanForms({ notify });
 setupSearchSuggestions();
-setupShortcuts(notify);
+setupShortcuts({ notify, helpModal: (element) => new Modal(element) });
 setupFlagActions(notify);
 // The tables first: the folders list marks the rows that its table is
 // to leave out and tells it so with an event, which the table should
