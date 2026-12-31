@@ -12,221 +12,154 @@
 - An address that has its search as parameters of its own (such as
   `?country=Italy&year=2018&and`) is no longer read as a search, and
   shows everything: run the search from the search box again (here
-  `country=Italy year:2018`), and bookmark its new address, which has
-  the search as text in `q`.
-- The `event` search filter matches the name of an event only, no
-  longer its people: change a search that gave a person as the event
-  (such as `kind:birthday event=Ann`) to the event's name.
-- The `focal-length` search filter compares the 35 mm equivalent
-  focal length: change a search by the lens's own focal length to
-  `physical-focal-length`.
+  `country=Italy year:2018`), and bookmark its new address.
+- The address of the old quick search, `/search/quick`, is gone: change
+  a bookmark or a browser's search shortcut that used it to `/search`,
+  with the same `q` parameter.
 - In the search box, `and`, `or`, `not`, a minus before a word,
-  parentheses and double quotes now have a meaning, and a colon after
-  a name that is no field is refused: to search for such a text as it
-  is, put it in double quotes, such as `"and"` or
-  `"http://example.org"`.
-- The address of the old quick search, `/search/quick`, is gone:
-  change a bookmark or a browser's search shortcut that used it to
-  `/search`, with the same `q` parameter.
+  parentheses and double quotes now have a meaning, and a colon after a
+  name that is no field is refused: to search for such a text as it is,
+  put it in double quotes, such as `"and"` or `"http://example.org"`.
+- The `event` search filter matches the name of an event only, no longer
+  its people: change a search that gave a person as the event (such as
+  `kind:birthday event=Ann`) to the event's name.
+- The `focal-length` search filter compares the 35 mm equivalent focal
+  length: change a search by the lens's own focal length to
+  `physical-focal-length`.
 
 ### Improvements
 
-- A search is written in a search language, in the search box and in
-  every link: plain words and named fields (`country:italy`,
-  `rating:>=4`) work as before, and a search can now also give
-  alternatives (`italy or france`), exclude (`-snow`), group with
-  parentheses and ask for a whole value (`country=Italy`). A search
-  keeps its text in the address of its pages (`?q=…`) and in their
-  search box, where it can be changed, and a text that can't be read
-  is answered with what is wrong in it, ready to be corrected. A help
-  page (`/search/help`) has examples and the fields (see also
-  "Searching by text" in the user manual).
-- The search boxes suggest fields and values while a search is typed:
-  the names of fields, and the places, people, keywords, cameras,
-  lenses, folders and events of the library that contain the typed
-  text. A chosen value is written into the box as the exact term
-  (such as `city=Kyoto`), and Enter then runs the search (see
-  "Searching by text" in the user manual).
-- Searches, the home page, and the lists of dates, camera settings and
-  ratings are much faster: each folder now keeps these values of its
-  pictures, a search for pictures skips the folders that can't have
-  any, and the home page picks its random picture without a search.
-- A folder's picture in the folders' views is now the one that stands
-  out, rather than the first by name: the best rated, else the one
-  naming the most people or with the most keywords, else one with a
-  title or caption.
-- A folder's event page (under Curate) also gives a shell command that
-  writes the folder's `corydalis.yaml`, ready to paste in a shell on
-  the server.
-- A search opens as folders or as pictures depending on what it asks,
-  wherever it comes from: as folders when it is only about the place,
-  the year or the date, the folder or the event, such as
-  `country=Italy`, and as pictures when it also says something about
-  the pictures, such as a person, a keyword or a rating (see "Folders
-  or pictures" in the user manual). Of filters that are alternatives,
-  those that find nothing in the library don't count for that.
-- A number search can ask for a range of values, both ends included,
-  such as `year=2010..2015` or `rating=3..5`.
-- The new search field `date` finds the pictures of a day, a month, a
-  year or a span of days, such as `date:2019-06` or
-  `date:2019-12-24..2020-01-06`, and compares with a date
-  (`date>=2019-06`). A month or a day typed alone, such as `2019-06`,
-  is searched as a date too (see "Searching by text" in the user
-  manual).
+- A search is now written as text, in the search box and in every link.
+  Plain words and named fields (`country:italy`, `rating:>=4`) work as
+  before, and a search can also give alternatives (`italy or france`),
+  exclude (`-snow`), group with parentheses and ask for a whole value
+  (`country=Italy`). A help page (`/search/help`) has examples and the
+  fields (see also "Searching by text" in the user manual).
+- The search boxes suggest fields and values while a search is typed,
+  such as the places, people, keywords and cameras of the library that
+  contain the typed text.
+- A search opens as folders when it is only about the place, the date,
+  the folder or the event, such as `country=Italy`, and as pictures when
+  it also asks about the pictures, such as a person or a rating (see
+  "Folders or pictures" in the user manual).
+- A plain word is no longer searched in the numbers other than the
+  dates, nor in fields such as the type or the file name, so that `2018`
+  is a year and no longer also an ISO speed. Name the field to search by
+  one, as in `iso:400`.
+- A search for a text no longer looks at the accents on letters: `tokyo`
+  finds Tōkyō. A whole value after `=` is still compared exactly.
+- Two new search fields are about dates: `date` finds the pictures of a
+  day, a month, a year or a span of days (`date:2019-06`,
+  `date:2019-12-24..2020-01-06`), and `on` those of a day, a month or a
+  span of days in every year (`on:december-23`). A month or a day typed
+  alone, such as `2019-06`, is searched as a date too, and the home page
+  links to the pictures of today's date, of this week and of this month
+  in every year.
+- Three more new search fields say what a picture is like: `shape`
+  (portrait, landscape or square), `aspect` for the nearest aspect ratio
+  (such as `aspect:3:2`), and `role`, where `role:composite` finds the
+  panoramas and stacks (see "Full search API" in the user manual).
+- A number search can ask for a range of values, such as
+  `year=2010..2015`.
+- Searches by camera settings read the values in round steps: apertures,
+  shutter speeds and ISO speeds to the nearest third of a stop, as
+  cameras set them (so `shutter-speed=1/250` also finds a recorded 1/256
+  s), megapixels to the tenth, and focal lengths as the 35 mm
+  equivalent, to the millimetre. The lists of these values group them by
+  the classic markings, such as the full stops or the classes of lenses,
+  and say what each group means.
 - A search for pictures no longer shows a composite image, such as a
-  panorama, because one of its frames matched: every picture shown
-  now matches the search itself, so `-person:Alice` no longer shows a
-  panorama tagged with Alice. A composite image now has the people and
+  panorama, because one of its frames matched: every picture shown now
+  matches the search itself. A composite image now has the people and
   keywords of all its components, and the ISO, aperture, shutter speed
-  and focal length that they all share, so a search still finds it by
-  these (see "Composite images" in the user manual).
-- Three new search fields say what a picture is like: `shape`
-  (portrait, landscape or square), `aspect` for the nearest aspect
-  ratio (such as `aspect:3:2` or `aspect:16:9`), and `role` for a
-  standard image, a composite image or a component of one
-  (`role:composite` finds the panoramas and stacks). A movie has a
-  shape and an aspect ratio too. They and the flash fields are now
-  technical fields: the search box suggests their names last, after
-  the values, and the help page lists them apart (see "Full search
-  API" in the user manual).
-- A search for a text no longer looks at the accents on letters:
-  `tokyo` finds Tōkyō and `zurich` finds Zürich, as a plain word,
-  after a field's colon and in the suggestions. A whole value after
-  `=` is still compared exactly.
-- The new search field `on` finds the pictures of a day, a month or a
-  span of days in every year, such as `on:december-23` or
-  `on:december-24..january-6`. The home page links to the pictures
-  of today's date, of this week and of this month in every year.
-- Searches by aperture, shutter speed and ISO read the values as the
-  nearest third of a stop, as cameras set them, so `shutter-speed=1/250`
-  also finds the pictures that the files record at 1/256 s. Their lists
-  group the values by the classic markings, such as the full stops of
-  the shutter speeds and the common apertures from under f/1 to f/22.
-- Searches by megapixels read the sizes to the tenth, and a whole
-  number finds every size that rounds to it, so `megapixels=24` finds
-  a camera's 24.2 megapixels. The list groups the sizes by the
-  generations of camera sensors.
-- Searches by focal length compare the 35 mm equivalent, to the
-  millimetre, so that cameras with different sensors compare by their
-  field of view, and the list groups the lengths by the classic
-  classes of lenses. The lens's own focal length has a search of its
-  own, `physical-focal-length`.
-- A plain word in the search box is no longer searched in the numbers
-  other than the dates, such as the ISO, nor in the fields with words
-  of their own or with file names, such as the type, the flash or the
-  file name, so that `2018` is a year and no longer also an ISO
-  speed. Name the field to search by one, as in `iso:400` or
-  `filename:img_1234`.
-- The lists of the focal lengths, apertures, megapixels, shutter
-  speeds and ISO speeds say what each group means, such as the class
-  of the lenses, what an aperture does to the picture, or the cameras
-  behind a size.
-- The pages of a search by one year or by one event have previous and
-  next buttons, which lead to the same search in the nearest earlier
-  or later year or event in which it finds something.
-- A folder's page, an image's page and the viewer reached from a
-  search stay within it: their previous and next buttons lead to the
-  folders, or the pictures, that it finds, also from a picture that it
-  doesn't find, and keep the search. These buttons, the image grid
-  and the list of pictures follow the order of the folders' views, by
-  date, with or without a search.
-- Every folder has a date: that of its earliest picture, else a date
-  in its name, else a guess from the times of its files, which the
-  scan reports as an error until the folder gets a dated picture or a
-  date in its name. The folders' views and the events page no longer
-  have a group without a date.
+  and focal length that they all share (see "Composite images" in the
+  user manual).
+- A folder's page, an image's page and the viewer reached from a search
+  stay within it: their previous and next buttons lead to what it finds,
+  and keep the search. These buttons, the image grid and the list of
+  pictures follow the order of the folders' views, by date. A search by
+  one year or by one event also has buttons to the nearest year or event
+  in which it finds something.
+- Searches, the home page, and the lists of dates, camera settings and
+  ratings are much faster.
+- Each user now has flags of their own: several users can flag the same
+  image, and the flagged images page can remove all of one's own flags
+  at once.
+- Flagged images can be downloaded as one zip file, except on public
+  sites. The new `download-size-limit` and `download-slots` settings
+  limit the size of a download (10 GiB by default) and how many run at
+  once (2).
+- Keyboard shortcuts work on all pages: `?` lists those of a page, `/`
+  goes to the search box, and `v`, `b`, `l` and `d` switch between the
+  viewer, the grid, the list and the folders of a search (see "Keyboard
+  shortcuts" in the user manual). In the viewer, `a` and `A` now flag
+  and un-flag an image (in place of `x` and `n`), `d` shows the folders
+  (in place of `L`, which now shows the picture's folder as a list), and
+  `D` no longer downloads the image.
+- A folder's cover is now the picture that stands out, rather than the
+  first by name: the best rated, else the one with the most people, then
+  the most keywords, else one with a title or caption.
+- Every folder has a date: that of its earliest picture, else a date in
+  its name, else a guess from the times of its files, which the scan
+  reports as an error until the folder gets a dated picture or a date in
+  its name. The folders' views and the events page no longer have a
+  group without a date.
 - The image page shows which file each of the image's values was taken
   from, and compares the metadata between its files (see "An image" in
-  the user manual). Its record, which replaces the raw dump at the
-  bottom of the page, is also shown to visitors who are not logged in,
-  with relative paths.
+  the user manual). Its record of the files is also shown to visitors
+  who are not logged in, with relative paths.
+- A folder's event page (under Curate) also gives a shell command that
+  writes the folder's `corydalis.yaml`, ready to paste in a shell on the
+  server.
+- The pages show the files' times in the server's time zone, with its
+  summer time, instead of always in UTC (see "Time zone" in the
+  installation guide), and the status page warns about an unknown zone.
 - Movies and pictures from Nikon cameras show the time zone that the
   camera's clock was set to, when the time itself is recorded without
   one.
-- The pages show the files' times in the server's time zone, with its
-  summer time, instead of always in UTC (see "Time zone" in the
-  installation guide); the settings page shows that zone, and the
-  status page warns about an unknown one.
-- The results of the latest searches are kept for up to a number of
-  pictures, all searches together, instead of for the last ten
-  searches whatever their size: half a million pictures by default
-  (about 75 MB), changed with the new `search-cache-size` setting.
-- Flagged images can be downloaded as one zip file, from the flagged
-  images page, except on public sites. The new `download-size-limit`
-  and `download-slots` settings limit the size of a download (10 GiB by
-  default) and how many run at once (2).
-- Each user now has flags of their own: several users can flag the
-  same image, and removing a flag leaves those of the other users
-  alone. The text file with the paths of the flagged images can be
-  downloaded for one's own flags or for all of them, and the flagged
-  images page can remove all of one's own flags at once.
-- Keyboard shortcuts work on all pages, and `?` lists those of a page.
-  `/` goes to the search box, and `v`, `b`, `l` and `d` switch between
-  the viewer, the grid, the list and the folders of a search (see
-  "Keyboard shortcuts" in the user manual). Some keys of the viewer
-  changed for this: `a` and `A` flag and un-flag an image, in place of
-  `x` and `n`, `d` shows the folders, in place of `L`, and `D` no longer
-  downloads the image.
+- The results of the latest searches are now kept up to a total number
+  of pictures, half a million by default (about 75 MB), rather than for
+  the last ten searches; the new `search-cache-size` setting changes it.
 
 ### Fixed bugs
 
+- When Corydalis serves HTTPS itself, a movie or a large image sent over
+  a slow connection is no longer cut off after a minute or two.
 - Movies that don't record the camera's serial number or the lens's
   name, as those of older Nikon cameras, are no longer listed under a
-  second camera and lens: they take both from the pictures of the same
-  camera model, if nearly all of them agree (see "Image metadata" in
-  the user manual).
+  second camera and lens (see "Image metadata" in the user manual).
 - Movies from iPhones and iPads show the local time they were taken at,
-  with its time zone, no longer a time in UTC or that of a later
-  export.
-- The lists of values keep numbers, months, seasons, days, flash
-  sources and event kinds in their own order, rather than sorting them
-  by their names; values with decimals, such as shutter speeds, used
-  to come out of order.
-- The list of flash sources links its row of the pictures without
-  flash information to their search; the link led to an error.
-- A search by status finds pictures only, as the list of statuses
-  counts them; it also found movies and files of an unknown type.
-  `is:movie` finds the movies.
-- A capture time that the file gives without a time zone (many
-  cameras record none) is shown without one, no longer as a time in
-  UTC.
-- The list of days counted each picture without a date three times as
-  unknown; it now counts it once.
-- Searching folders by lens now also finds the folders whose pictures
-  have a matching lens specification (such as "50mm f/1.8"), as
-  searching pictures already did.
-- The status page shows time spans by their two largest units, such as
-  "in 1 day 19 hours" for an estimated end time, where it used to show
-  "in a day". An end time it cannot estimate shows as unknown, not as
-  "in 0 years".
-- A search by a number with many decimals, such as those that the
-  rows of the list of focal lengths linked to, could find nothing, as
-  the number was read slightly off; it is now read exactly.
+  with its time zone, no longer a time in UTC or that of a later export.
+- A capture time that the file gives without a time zone (many cameras
+  record none) is shown without one, no longer as a time in UTC.
 - A picture whose file gives no 35 mm equivalent focal length, from a
   camera whose crop factor is unknown, no longer shows its physical
   focal length as the 35 mm equivalent.
-- After the session ended while the image grid was open, a login
-  through the navigation bar could lead to a bare page of pictures,
-  without the grid around it; it now leads back to the grid.
+- A search by status finds pictures only, as the list of statuses counts
+  them, no longer also movies and files of an unknown type.
+- Searching folders by lens now also finds the folders whose pictures
+  have a matching lens specification (such as "50mm f/1.8"), as
+  searching pictures already did.
 - The text file with the paths of the flagged images listed only the
   names of their folders; it now has the full path of each image's
   processed file.
 - The viewer no longer takes the browser's own key combinations, such as
   Ctrl+R, for its shortcuts.
-- When Corydalis serves HTTPS itself, a movie or a large image sent over
-  a slow connection is no longer cut off after a minute or two.
+- There are also smaller fixes for the lists of values (their order,
+  their count of the pictures without a date, and their links for the
+  pictures without flash information and for numbers with many
+  decimals), the time spans of the status page, and logging in from the
+  image grid after the session ended.
 
 ### Internal changes
 
-- The `pretty-simple` library is no longer needed.
-- The `megaparsec` library is now needed directly; it was already
-  built, as a dependency of `persistent`.
-- The `weighted-lru-cache` library (from Hackage, not yet in
-  Stackage) replaces `lrucaching`.
-- The `infinite-scroll` library is no longer needed.
-- The `zip-writer` library (from Hackage, not yet in Stackage) is now
-  needed, and the tests need `unzip`.
-- The `unicode-transforms` library is now needed.
+- Four libraries are new: `megaparsec` (already built, as a dependency
+  of `persistent`), `unicode-transforms`, and `weighted-lru-cache` and
+  `zip-writer`, which come from Hackage, as they are not yet in
+  Stackage.
+- The `lrucaching` (replaced by `weighted-lru-cache`), `pretty-simple`
+  and `infinite-scroll` libraries are no longer needed.
+- The tests now need `unzip`.
 
 ## v2026.50.0 - "Folders, events and more"
 
