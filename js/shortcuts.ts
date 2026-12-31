@@ -57,8 +57,10 @@ export function goToSearchBox(doc: Document): void {
 }
 
 /**
- * Makes Escape leave the search box, so that the keys are shortcuts
- * again. An Escape that closes the box's suggestions does only that (see
+ * Makes Escape leave a search box, so that the keys are shortcuts again.
+ * That is any box for a search, as the home page and the page of a search
+ * that can't be run have one of their own, but not the filter of a table.
+ * An Escape that closes the box's suggestions does only that (see
  * js/suggest.ts).
  */
 export function setupSearchBoxEscape(doc: Document): void {
@@ -68,7 +70,10 @@ export function setupSearchBoxEscape(doc: Document): void {
       !event.defaultPrevented &&
       !event.isComposing
     ) {
-      searchBox(doc)?.blur();
+      // Only the one with the focus, if any, has something to lose.
+      for (const box of doc.querySelectorAll<HTMLElement>('input[name=q]')) {
+        box.blur();
+      }
     }
   });
 }

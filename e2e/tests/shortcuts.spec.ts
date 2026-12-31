@@ -131,6 +131,22 @@ test('/ replaces the search, and an arrow key keeps it', async ({ page }) => {
   await expect(entry).toHaveValue('rome');
 });
 
+test('Escape leaves the box of a search to correct', async ({
+  page,
+  consoleErrors,
+}) => {
+  consoleErrors.allow(/status of 400/);
+  await page.goto('/search?q=countri%3Aitaly');
+  const again = page.locator('#search-again');
+  await expect(again).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(again).not.toBeFocused();
+  await page.keyboard.press('?');
+  await expect(
+    page.getByRole('dialog', { name: 'Keyboard shortcuts' }),
+  ).toBeVisible();
+});
+
 test('/ leaves the full screen of the viewer', async ({ page }) => {
   await page.goto(FOLDER_URL);
   await keyLeadsTo(page, 'v', /\/view\//);
