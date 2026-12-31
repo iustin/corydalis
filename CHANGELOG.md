@@ -4,6 +4,9 @@
 
 ### Upgrading
 
+- Copy the database (normally the directory `db`) before upgrading, with
+  Corydalis stopped: the previous version may refuse to start on a
+  database that this one has used, so going back needs the copy.
 - The repository cache has a new format, so the first start after
   upgrading scans the library again.
 - An address that has its search as parameters of its own (such as
@@ -223,6 +226,7 @@
 - The `infinite-scroll` library is no longer needed.
 - The `zip-writer` library (from Hackage, not yet in Stackage) is now
   needed, and the tests need `unzip`.
+- The `unicode-transforms` library is now needed.
 
 ## v2026.50.0 - "Folders, events and more"
 
