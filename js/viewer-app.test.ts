@@ -86,7 +86,7 @@ const PAGE = `
     <a id="navlink3"><span id="navtext3"></span></a>
     <button id="menuToggle"></button>
     <div id="imageNavGroup"></div>
-    <input id="entry">
+    <input name="q" id="entry">
   </nav>
   <div id="main" class="container-fluid">
     <canvas id="imageCanvas"></canvas>

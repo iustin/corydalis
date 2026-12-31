@@ -24,7 +24,7 @@ import { HELP_ID, setupShortcuts } from './shortcuts.ts';
 
 /** A page with the search box and a filter of its own. */
 const PAGE = `
-  <nav><form><input type="text" id="entry" value="rome 2018"></form></nav>
+  <nav><form><input type="text" name="q" id="entry" value="rome 2018"></form></nav>
   <input type="search" id="filter">
   <p>Content</p>`;
 
@@ -109,7 +109,17 @@ describe('the search box', () => {
     assert.equal(page.doc.activeElement, page.entry);
   });
 
-  it('is the only field that Escape leaves', () => {
+  it('is left with Escape also if it is a box of the page itself', () => {
+    const page = load(`${PAGE}<input type="text" name="q" id="again">`);
+    page.doc.getElementById('again')!.focus();
+    // Text, until then.
+    assert.equal(page.key('?'), false);
+    page.key('Escape');
+    assert.equal(page.doc.activeElement, page.doc.body);
+    assert.equal(page.key('?'), true);
+  });
+
+  it('is not the filter of a table, which Escape does not leave', () => {
     const page = load();
     page.filter.focus();
     page.key('Escape');
