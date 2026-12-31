@@ -18,6 +18,7 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 // The image grid's entry point: sets up the grid (js/grid.ts) once the
 // page is ready.
 
+import Modal from 'bootstrap/js/dist/modal.js';
 import { setupImageGrid } from './grid';
 import { setupLiveUpdates } from './live-update';
 import { showPageNotices } from './notices';
@@ -27,12 +28,13 @@ import { setupRescanForms } from './rescan';
 import { setupShortcuts } from './shortcuts';
 import { setupSearchSuggestions } from './suggest';
 
-// Only Bootstrap's toasts, for the notifications (see js/notify-toast.ts):
-// the page doesn't use the rest of Bootstrap.
+// Only two parts of Bootstrap, as the page doesn't use the others: the
+// toasts, for the notifications (see js/notify-toast.ts), and the dialog,
+// for the list of the keys.
 showPageNotices(notify);
 setupRescanForms({ notify });
 setupSearchSuggestions();
-setupShortcuts(notify);
+setupShortcuts({ notify, helpModal: (element) => new Modal(element) });
 setupLiveUpdates(document, { notify });
 
 whenReady(() => setupImageGrid());

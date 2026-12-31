@@ -114,6 +114,18 @@ for (const path of ['/about', '/search/images/grid/0', '/stats/cameras']) {
     await expect(help).toBeHidden();
     // That key did nothing else.
     await expect(entry).not.toBeFocused();
+    // The other ways to close it, which the page's script must have.
+    for (const close of [
+      () => page.keyboard.press('Escape'),
+      () => help.getByRole('button', { name: 'Close' }).click(),
+      () => page.mouse.click(5, 5),
+    ]) {
+      await page.keyboard.press('?');
+      await expect(help).toBeVisible();
+      await close();
+      await expect(help).toBeHidden();
+    }
+    expect(new URL(page.url()).pathname).toBe(path);
   });
 }
 

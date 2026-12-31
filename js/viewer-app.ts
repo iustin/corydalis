@@ -27,7 +27,11 @@ import { type RequestEnv, getJSON, requestFailureMessage } from './http.ts';
 import { isBrowserKey, isModifierAlone, isTyping } from './key-events.ts';
 import { type LiveUpdatesEnv, applyLiveUpdate } from './live-update.ts';
 import { LOAD_FAILURE_MESSAGE, playFailureMessage } from './media.ts';
-import { goToSearchBox, setupSearchBoxEscape } from './shortcuts.ts';
+import {
+  type HelpModal,
+  goToSearchBox,
+  setupSearchBoxEscape,
+} from './shortcuts.ts';
 import {
   Cory,
   Dimensions,
@@ -47,12 +51,6 @@ import {
   seekTime,
   wheelZoomRatio,
 } from './viewer-logic.ts';
-
-/** The help dialog: the parts of Bootstrap's Modal used by the viewer. */
-export type HelpModal = {
-  toggle(): void;
-  hide(): void;
-};
 
 /** The full screen API: the parts of screenfull used by the viewer. */
 export type FullScreenApi = {

@@ -32,16 +32,18 @@ const PAGE = `
 function load(html = PAGE) {
   const { window: win } = new JSDOM(html, { url: 'https://cory.example/' });
   const doc = win.document;
-  // jsdom has dialogs, but can't open or close them.
-  const dialogs = win.HTMLDialogElement.prototype;
-  dialogs.showModal = function (this: HTMLDialogElement) {
-    this.open = true;
-  };
-  dialogs.close = function (this: HTMLDialogElement) {
-    this.open = false;
-  };
   const notices: string[] = [];
-  setupShortcuts((text, kind) => notices.push(`${kind}: ${text}`), doc);
+  setupShortcuts(
+    {
+      notify: (text, kind) => notices.push(`${kind}: ${text}`),
+      // As Bootstrap's does, which marks the element that it shows.
+      helpModal: ({ classList }) => ({
+        toggle: () => classList.toggle('show'),
+        hide: () => classList.remove('show'),
+      }),
+    },
+    doc,
+  );
   return {
     win,
     doc,
@@ -50,7 +52,7 @@ function load(html = PAGE) {
     filter: doc.getElementById('filter') as HTMLInputElement,
     /** Whether the help is shown. */
     helped: () =>
-      doc.querySelector<HTMLDialogElement>(`#${HELP_ID}`)?.open ?? false,
+      doc.getElementById(HELP_ID)?.classList.contains('show') ?? false,
     /** Presses a key where the focus is; says if the page handled it. */
     key(key: string, init: KeyboardEventInit = {}): boolean {
       const event = new win.KeyboardEvent('keydown', {
@@ -160,17 +162,7 @@ describe('the help', () => {
     page.key('?');
     page.key('?');
     assert.equal(page.helped(), true);
-    assert.equal(page.doc.querySelectorAll('dialog').length, 1);
-  });
-
-  it('closes with a click outside it', () => {
-    const page = load();
-    page.key('?');
-    const help = page.doc.getElementById(HELP_ID)!;
-    help.querySelector('dl')!.click();
-    assert.equal(page.helped(), true);
-    help.click();
-    assert.equal(page.helped(), false);
+    assert.equal(page.doc.querySelectorAll('.modal').length, 1);
   });
 });
 
@@ -241,7 +233,7 @@ describe("the page's own keys", () => {
         (element) => element.textContent,
       );
     assert.deepEqual(texts('kbd'), ['b', 'B', 'a', '/', '?']);
-    assert.deepEqual(texts('dd').slice(0, 3), [
+    assert.deepEqual(texts('.keyDesc').slice(0, 3), [
       'As a grid',
       'The folder',
       'Flag the picture',

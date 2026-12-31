@@ -15,7 +15,7 @@
   <div .modal-dialog .modal-dialog-centered .modal-dialog-scrollable .modal-lg>
     <div .modal-content>
       <div .modal-header>
-        <h1 .modal-title>Keyboard Shortcuts
+        <h1 .modal-title>Keyboard shortcuts
         <button type="button" .btn-close data-bs-dismiss="modal" aria-label="Close"></button>
       <div .modal-body>
         <p>
