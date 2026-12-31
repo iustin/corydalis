@@ -92,8 +92,8 @@ ahead can start one.
   server that uses it.
 - Over HTTP/2, the same library also ends a reply that takes longer
   than the server's timeout, about a minute, even if the data flows
-  well (fixed in its version 5.4.8). The download pauses that timeout
-  for itself.
+  well (fixed in its version 5.4.8). Corydalis pauses that timeout for
+  every request, as movies and large images had the same problem.
 - A download that breaks off is logged with the user, and with the
   reason if it was a file that couldn't be read.
 - Some proxies store a reply that the client reads slowly. The header

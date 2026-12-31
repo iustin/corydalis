@@ -210,6 +210,8 @@
   processed file.
 - The viewer no longer takes the browser's own key combinations, such as
   Ctrl+R, for its shortcuts.
+- When Corydalis serves HTTPS itself, a movie or a large image sent over
+  a slow connection is no longer cut off after a minute or two.
 
 ### Internal changes
 
