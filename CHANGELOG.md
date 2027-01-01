@@ -1,6 +1,22 @@
 # Changelog
 
-## vNext
+## v2026.53.0 - "Search, autocomplete and downloads!"
+
+Released: _Fri, 01 Jan 2027_.
+
+Unfortunately, this is again a large release, even though it's been less
+than a month since the last one. However, the set of features is rather
+good: search was finally, after many years of just "intending to",
+redone from scratch, and is now much more human-friendly. Together with
+the search language, there's auto-complete, and many improvements
+related to the search atoms (what can be searched).
+
+Beyond search, flags are now personal, so each user can pick their own
+pictures, and download them as one zip file. Keyboard shortcuts now work
+on all pages, not only in the viewer (where a few keys have changed),
+and searches, the home page and many lists are much faster.
+
+Happy new year, everyone!
 
 ### Upgrading
 
