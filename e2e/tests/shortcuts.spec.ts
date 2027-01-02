@@ -63,6 +63,19 @@ test('the keys go between a picture, its page and its folder', async ({
   keepsSearch(page);
 });
 
+test('h goes home, from a page and from the viewer', async ({ page }) => {
+  const home = (u: URL) => u.pathname === '/';
+  for (const path of ['/search/images/grid/0', '/stats/cameras']) {
+    await page.goto(path);
+    await page.keyboard.press('h');
+    await page.waitForURL(home);
+  }
+  await page.goto('/search/images/list');
+  await keyLeadsTo(page, 'v', /\/view\//);
+  await page.keyboard.press('h');
+  await page.waitForURL(home);
+});
+
 test('a and A flag the picture of its page', async ({ page }) => {
   await page.goto(`${FOLDER_URL}/images/IMG_0003`);
   for (const [key, method] of [

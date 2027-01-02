@@ -169,8 +169,9 @@ spec = parallel $ withApp $ do
       htmlCount "button[data-shortcut=a][data-flag=true]" 1
       htmlCount "button[data-shortcut=A][data-flag=false]" 1
   describe "a page without a search" $
-    it "has no keys of its own" $ do
+    it "has only the key to the home page, in the navigation bar" $ do
       addPictures
       login
-      checkRoute HomeR
-      htmlCount "[data-shortcut]" 0
+      checkRoute AboutR
+      htmlCount "[data-shortcut]" 1
+      htmlCount "#nav a[data-shortcut=h][href$=/]" 1

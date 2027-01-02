@@ -81,6 +81,7 @@ function viewInfo(
 /** The viewer's page, as rendered by the server (templates/view.hamlet). */
 const PAGE = `
   <nav id="nav">
+    <a href="/home" data-shortcut="h"></a>
     <a id="navlink1"><span id="navtext1"></span></a>
     <a id="navlink2"><span id="navtext2"></span></a>
     <a id="navlink3"><span id="navtext3"></span></a>
@@ -1083,8 +1084,7 @@ describe('keys', () => {
   it('toggles the help, closing it with any key', () => {
     const v = loaded();
     v.key('?');
-    v.key('h');
-    assert.equal(v.modal.toggles, 2);
+    assert.equal(v.modal.toggles, 1);
     v.byId('helpDiv').classList.add('show');
     assert.equal(v.key('r', { ctrlKey: true }), false);
     assert.equal(v.key('Shift'), false);
@@ -1092,6 +1092,13 @@ describe('keys', () => {
     assert.ok(v.key('ArrowRight'));
     assert.equal(v.modal.hides, 1);
     assert.equal(v.message(), 'a');
+  });
+
+  it('goes to the home page', () => {
+    const v = loaded();
+    assert.ok(v.key('h'));
+    assert.deepEqual(v.navigations, [`${BASE}/home`]);
+    assert.equal(v.modal.toggles, 0);
   });
 
   it('opens the menu', () => {

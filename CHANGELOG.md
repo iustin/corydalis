@@ -1,5 +1,12 @@
 # Changelog
 
+## vNext
+
+### Improvements
+
+- The `h` key goes to the home page, from every page. In the viewer, it
+  no longer shows the help, which has only the `?` key now.
+
 ## v2026.53.0 - "Search, autocomplete and downloads!"
 
 Released: _Fri, 01 Jan 2027_.

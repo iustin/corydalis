@@ -791,6 +791,13 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
     );
   }
 
+  /// Goes to the home page, whose link is in the navigation bar.
+  function gotoHome() {
+    navigate(
+      document.querySelector<HTMLAnchorElement>('a[data-shortcut=h]')!.href,
+    );
+  }
+
   function gotoFolder() {
     navigate(cory.info.folderurl);
   }
@@ -1400,8 +1407,10 @@ export function startViewer(win: ViewerWindow, deps: ViewerDeps): Cory | null {
       case 'm':
         menuToggle.click();
         break;
-      case '?':
       case 'h':
+        gotoHome();
+        break;
+      case '?':
         toggleHelp();
         break;
       case '/':

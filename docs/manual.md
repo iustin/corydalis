@@ -75,7 +75,8 @@ controls:
 - `m` or `.`: open the navigation menu (bottom right).
 - `/`: go to the search box, leaving full screen mode; `escape` goes
   back from it.
-- `?`/`h`: show shortcuts help.
+- `h`: go to the home page;
+- `?`: show shortcuts help.
 
 And that is it. The image advancing flows continuously from one folder
 to the next, so in theory you could go to the very first image in
@@ -99,7 +100,8 @@ Some of the viewer's keys work on the other pages too. `?` lists those
 of the page you are on. On every page:
 
 - `/`: go to the search box, with its text selected, so that typing
-  replaces the search. `escape` leaves the box again.
+  replaces the search. `escape` leaves the box again;
+- `h`: go to the home page.
 
 On the image grid, the image list, the folders, and the pages of a
 folder and of an image, these keys show the page's search in another
