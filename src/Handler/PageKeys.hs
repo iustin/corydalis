@@ -37,6 +37,7 @@ module Handler.PageKeys
   , foldersKey
   , folderGridKey
   , folderListKey
+  , everythingKeys
   , foldersOnlyMessage
   ) where
 
@@ -89,3 +90,13 @@ folderGridKey folder params =
   keyTo "B" "The pictures of the folder, as a grid" (FolderR folder, params)
 folderListKey folder params =
   keyTo "L" "The pictures of the folder, as a list" (FolderListR folder, params)
+
+-- | The keys of a page that is not about a search, to the views of all
+-- the pictures and folders.
+everythingKeys :: Widget
+everythingKeys = do
+  foldersR <- handlerToWidget getFoldersRoute
+  keyTo "v" "All pictures, one by one" (SearchViewR, [])
+  keyTo "b" "All pictures, as a grid" (BrowseImagesR 0, [])
+  keyTo "l" "All pictures, as a list" (ListImagesR, [])
+  keyTo "d" "All folders" (foldersR, [])
