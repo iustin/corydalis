@@ -206,9 +206,12 @@
               Open the navigation menu
           <tr>
             <td .keyName>
-              <kbd>?
-              /
               <kbd>h
+            <td .keyDesc>
+              Go to the home page
+          <tr>
+            <td .keyName>
+              <kbd>?
             <td .keyDesc>
               Show this help
 $# The style attribute is for disabling zooming, for context see

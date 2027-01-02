@@ -28,7 +28,9 @@ $doctype 5
       <div .container-fluid>
         <ul .navbar-nav .me-auto #nav-breadcrumbs>
           <li .nav-item>
-            <a .nav-link href=@{HomeR}>
+            $# Its key works on every page: js/shortcuts.ts clicks it, and
+            $# the viewer, with keys of its own, goes to its address.
+            <a .nav-link href=@{HomeR} data-shortcut=h title="Go to the home page">
               <span .fa-solid .fa-house>
               <span .d-none .d-xxl-inline>
                 Corydalis

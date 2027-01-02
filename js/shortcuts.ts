@@ -17,12 +17,13 @@ along with this program.  If not, see <http://www.gnu.org/licenses/>.
 
 // The keyboard shortcuts of all the pages but the viewer's, which has
 // many keys of its own (see js/viewer-app.ts) and shares only the search
-// box's.
+// box's. Its key to the home page goes by the same link as here.
 //
-// Two keys are on every page: `/` and `?`. The others are up to the page,
-// and so to the server: an element with a `data-shortcut` is clicked when
-// that key is pressed. It can be a button of the page, or a link that is
-// there only for its key (see src/Handler/PageKeys.hs). One that also has
+// Two keys are the script's own: `/` and `?`. The others are up to the
+// server: an element with a `data-shortcut` is clicked when that key is
+// pressed. It can be a link or button that the page shows, such as the
+// navigation bar's link to the home page, or a link that is there only
+// for its key (see src/Handler/PageKeys.hs). One that also has
 // `data-unavailable` does nothing on this page, and says why.
 
 import type { Notify } from './flag-actions.ts';

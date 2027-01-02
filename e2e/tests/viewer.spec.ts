@@ -445,7 +445,7 @@ test.describe('overlays', () => {
     const help = page.locator('#helpDiv');
     await page.keyboard.press('?');
     await expect(help).toBeVisible();
-    await page.keyboard.press('h');
+    await page.keyboard.press('?');
     await expect(help).toBeHidden();
     await page.keyboard.press('?');
     await expect(help).toBeVisible();
