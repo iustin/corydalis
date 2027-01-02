@@ -5,7 +5,9 @@
 ### Improvements
 
 - The `h` key goes to the home page, from every page. In the viewer, it
-  no longer shows the help, which has only the `?` key now.
+  no longer shows the help, which has only the `?` key now. The home
+  page has keys too, such as `r` for a random image (see "Keyboard
+  shortcuts" in the user manual).
 
 ## v2026.53.0 - "Search, autocomplete and downloads!"
 

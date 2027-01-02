@@ -129,6 +129,12 @@ On a folder's or an image's page, there are also:
 - `a` and `A`: [flag](#flagged-images) the image, respectively un-flag
   it, on the overview of an image's page.
 
+On the home page, `v`, `b`, `l` and `d` show everything in the same four
+ways, and there are also:
+
+- `r`: a random image, in the viewer, where `r` goes on to another one;
+- `t`: what was taken on today's date, in every year.
+
 ### The folders
 
 A search that finds folders shows them in one of two views, chosen

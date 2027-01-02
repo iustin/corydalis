@@ -76,6 +76,20 @@ test('h goes home, from a page and from the viewer', async ({ page }) => {
   await page.waitForURL(home);
 });
 
+test('the keys of the home page', async ({ page }) => {
+  for (const [key, address] of [
+    ['v', /\/view\//],
+    ['b', /\/search\/images\/grid\/0/],
+    ['l', /\/search\/images\/list/],
+    ['d', /\/search\/folders\//],
+    ['r', /\/view\//],
+    ['t', /\?q=on(%3A|:)/],
+  ] as const) {
+    await page.goto('/');
+    await keyLeadsTo(page, key, address);
+  }
+});
+
 test('a and A flag the picture of its page', async ({ page }) => {
   await page.goto(`${FOLDER_URL}/images/IMG_0003`);
   for (const [key, method] of [

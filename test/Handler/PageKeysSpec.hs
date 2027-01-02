@@ -168,7 +168,30 @@ spec = parallel $ withApp $ do
       checkRoute $ ImageR "middle" "one"
       htmlCount "button[data-shortcut=a][data-flag=true]" 1
       htmlCount "button[data-shortcut=A][data-flag=false]" 1
-  describe "a page without a search" $
+  describe "the keys of the home page" $ do
+    it "lead to all the pictures and folders" $ do
+      addPictures
+      login
+      checkRoute HomeR
+      keysAre ["v", "b", "l", "d"]
+      "v" `leadsTo` "/search/images/view"
+      "b" `leadsTo` "/search/images/grid/0"
+      "l" `leadsTo` "/search/images/list"
+      "d" `leadsTo` "/search/folders/covers"
+    it "are on its buttons for a random image and for today" $ do
+      addPictures
+      login
+      checkRoute HomeR
+      htmlCount "#main a[data-shortcut=r][href*=/view/]" 1
+      htmlAllContain "#main a[data-shortcut=r]" "random"
+      htmlCount "#main a[data-shortcut=t][href*=?q=on%3A]" 1
+      htmlAllContain "#main a[data-shortcut=t]" "On this date"
+    it "leave out the buttons that an empty library doesn't have" $ do
+      login
+      checkRoute HomeR
+      keysAre ["v", "b", "l", "d"]
+      htmlCount "#main a.btn[data-shortcut]" 0
+  describe "a page without keys of its own" $
     it "has only the key to the home page, in the navigation bar" $ do
       addPictures
       login

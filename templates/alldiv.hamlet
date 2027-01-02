@@ -9,10 +9,10 @@
         <a .btn .btn-light .py-1 .my-1 href="@{SearchR}">
           <span .fa-solid .fa-play>
           Start at the beginning
-        <a .btn .btn-light .py-1 .my-1 href="@{ViewR (imgParent ri) (imgName ri)}">
+        <a .btn .btn-light .py-1 .my-1 href="@{ViewR (imgParent ri) (imgName ri)}" data-shortcut=r>
           <span .fa-solid .fa-shuffle>
           View a random image
-        <a .btn .btn-light .py-1 .my-1 href="@?{(SearchR,onDaysAround Today)}">
+        <a .btn .btn-light .py-1 .my-1 href="@?{(SearchR,onDaysAround Today)}" data-shortcut=t title="Pictures and folders of this date, in every year">
           <span .fa-solid .fa-calendar-day>
           On this date…
         <a .btn .btn-light .py-1 .my-1 href="@?{(SearchR,onDaysAround ThisWeek)}">
